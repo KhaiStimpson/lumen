@@ -23,6 +23,9 @@ public sealed class AppSettings
     /// <summary>Side-by-side diffs (plan v2 M6), remembered per user.</summary>
     public bool SplitView { get; set; }
 
+    /// <summary>Changed tests in one Tests slice; false reads each with the code it tests.</summary>
+    public bool TestsInOneSlice { get; set; }
+
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumen", "app.json");
 

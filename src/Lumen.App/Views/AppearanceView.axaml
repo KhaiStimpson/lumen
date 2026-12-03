@@ -44,5 +44,21 @@
         </StackPanel>
       </Border>
     </Grid>
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="2" VerticalAlignment="Center">
+        <TextBlock Classes="body" Text="Tests in slices" />
+        <TextBlock Classes="caption tertiary" TextWrapping="Wrap"
+                   Text="With their code reads each test last in the slice of the code it tests. One slice gathers every changed test into a Tests slice. Switching regroups the open review at once." />
+      </StackPanel>
+      <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <RadioButton Name="TestsWithCode" Classes="segment" GroupName="TestsPlacement" Content="With their code"
+                       IsChecked="{Binding !TestsInOneSlice}" />
+          <RadioButton Name="TestsOneSlice" Classes="segment" GroupName="TestsPlacement" Content="One slice"
+                       IsChecked="{Binding TestsInOneSlice}" />
+        </StackPanel>
+      </Border>
+    </Grid>
   </StackPanel>
 </UserControl>

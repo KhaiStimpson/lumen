@@ -139,8 +139,42 @@ public sealed partial class PullRequestViewModel
     [ObservableProperty]
     public partial int ReviewedSliceCount { get; private set; }
 
+    /// <summary>The engine's slicing, kept so a change of where tests go can regroup without asking again.</summary>
+    private SlicesReady? _slicesReady;
+
+    /// <summary>The slice that holds every changed test when <see cref="TestsInOneSlice"/> is on.</summary>
+    internal const string TestsSliceId = "s-tests";
+
+    /// <summary>
+    /// Where changed tests go: false keeps each with the code it tests (the engine's grouping, read last in that
+    /// slice); true gathers them into one Tests slice. A per-user setting; switching regroups in place.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool TestsInOneSlice { get; set; }
+
+    partial void OnTestsInOneSliceChanged(bool value)
+    {
+        if (_slicesReady is { FellBack: false } ready)
+        {
+            BuildSlices(ready, keepPlace: true);
+        }
+    }
+
+    [RelayCommand]
+    public void UseTestsWithCode() => TestsInOneSlice = false;
+
+    [RelayCommand]
+    public void UseTestsInOneSlice() => TestsInOneSlice = true;
+
     partial void ApplySlices(SlicesReady slices)
     {
+        _slicesReady = slices;
+        BuildSlices(slices, keepPlace: false);
+    }
+
+    private void BuildSlices(SlicesReady slices, bool keepPlace)
+    {
+        var place = keepPlace ? SelectedFile?.Path : null;
         StopSlicing();
         _slices.Clear();
         _units.Clear();
@@ -159,9 +193,10 @@ public sealed partial class PullRequestViewModel
         }
 
         var edges = slices.Edges.Select(e => new SliceEdgeViewModel(e)).ToList();
-        foreach (var slice in slices.Slices)
+        foreach (var slice in TestsInOneSlice ? GatherTests(slices.Slices) : [.. slices.Slices])
         {
-            var files = slice.Files.OrderBy(f => f.Order).ThenBy(f => f.Path, StringComparer.Ordinal)
+            // Tests are read last in a slice, after the code they test.
+            var files = slice.Files.OrderBy(f => Domain.TestPaths.IsTest(f.Path)).ThenBy(f => f.Order).ThenBy(f => f.Path, StringComparer.Ordinal)
                 .Select((f, i) => new SliceFileViewModel(f, Files.FirstOrDefault(e => e.Path == f.Path), i + 1))
                 .ToList();
             var paths = files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
@@ -177,13 +212,61 @@ public sealed partial class PullRequestViewModel
         HasSlices = _slices.Count > 0;
         SliceFallbackReason = null;
         RecountSlices();
+        if (_sinceLook is { } since)
+        {
+            var lines = since.Files.ToDictionary(f => f.Path, f => f.Hunks.Sum(h => h.Lines.Count(l => l.Kind != DiffLineKind.Context)), StringComparer.Ordinal);
+            foreach (var slice in _slices)
+            {
+                slice.SinceLines = slice.Files.Sum(f => lines.GetValueOrDefault(f.Path));
+            }
+        }
+
         RebuildSliceGroups();
         RecomputeReviewed();
         if (HasSlices)
         {
             ShowFileList = false;
-            _ = SelectSliceAsync(_slices.FirstOrDefault(s => s.IsFeature) ?? _slices[0]);
+            var kept = place is null ? null : _slices.FirstOrDefault(s => !s.IsMechanicalOnly && s.Files.Any(f => f.Path == place));
+            _ = SelectSliceAsync(kept ?? _slices.FirstOrDefault(s => s.IsFeature && !s.IsTestsSlice) ?? _slices[0]);
         }
+    }
+
+    /// <summary>
+    /// Every changed test, pulled out of the slice it was read in and gathered into one Tests slice. Mechanical-only
+    /// files stay where they are; a slice left with no files is dropped.
+    /// </summary>
+    internal static List<Slice> GatherTests(IEnumerable<Slice> slices)
+    {
+        var result = new List<Slice>();
+        var tests = new Slice { Id = TestsSliceId, Title = "Tests", Kind = SliceKind.Feature };
+        foreach (var slice in slices)
+        {
+            if (slice.Kind == SliceKind.MechanicalOnly || !slice.Files.Any(f => Domain.TestPaths.IsTest(f.Path)))
+            {
+                result.Add(slice);
+                continue;
+            }
+
+            var kept = slice.Clone();
+            kept.Files.Clear();
+            kept.Files.AddRange(slice.Files.Where(f => !Domain.TestPaths.IsTest(f.Path)));
+            tests.Files.AddRange(slice.Files.Where(f => Domain.TestPaths.IsTest(f.Path) && tests.Files.All(t => t.Path != f.Path)));
+            if (kept.Files.Count > 0)
+            {
+                result.Add(kept);
+            }
+        }
+
+        if (tests.Files.Count > 0)
+        {
+            // Ordered by name, so a test sits next to the others for the same code; each says what it tests.
+            var ordered = tests.Files.OrderBy(f => f.Path[(f.Path.LastIndexOf('/') + 1)..], StringComparer.Ordinal).ToList();
+            tests.Files.Clear();
+            tests.Files.AddRange(ordered);
+            result.Add(tests);
+        }
+
+        return result;
     }
 
     private static string PathOf(string node) => node.Split("::", 2)[0];
@@ -211,12 +294,18 @@ public sealed partial class PullRequestViewModel
     {
         SliceGroups.Clear();
         var visible = _slices.Where(s => _sinceLook is null || s.SinceLines > 0).ToList();
-        var pages = visible.Where(s => s.IsFeature).ToList();
+        var pages = visible.Where(s => s.IsFeature && !s.IsTestsSlice).ToList();
+        var tests = visible.Where(s => s.IsTestsSlice).ToList();
         var across = visible.Where(s => s.IsShared || s.IsUnlinked).ToList();
         var nothing = visible.Where(s => s.IsMechanicalOnly).ToList();
         if (pages.Count > 0)
         {
             SliceGroups.Add(new SliceGroupViewModel("Pages", pages));
+        }
+
+        if (tests.Count > 0)
+        {
+            SliceGroups.Add(new SliceGroupViewModel("Tests", tests));
         }
 
         if (across.Count > 0)
@@ -288,6 +377,7 @@ public sealed partial class PullRequestViewModel
         foreach (var other in _slices)
         {
             other.IsCurrent = other == slice;
+            other.IsExpanded = other == slice;
         }
 
         CurrentSlice = slice;
@@ -301,6 +391,19 @@ public sealed partial class PullRequestViewModel
 
         HighlightSliceFile();
         OnPropertyChanged(nameof(FilePositionLabel));
+    }
+
+    /// <summary>A click on a slice in the list: opens it with its files showing, or folds its files away if it is already open.</summary>
+    [RelayCommand]
+    public Task OpenSliceFromListAsync(SliceViewModel? slice)
+    {
+        if (slice is not null && slice == CurrentSlice)
+        {
+            slice.IsExpanded = !slice.IsExpanded;
+            return Task.CompletedTask;
+        }
+
+        return SelectSliceAsync(slice);
     }
 
     [RelayCommand]
@@ -842,6 +945,7 @@ public sealed partial class PullRequestViewModel
     {
         StopSlicing();
         _slices.Clear();
+        _slicesReady = null;
         _units.Clear();
         _marks.Clear();
         _sinceLook = null;

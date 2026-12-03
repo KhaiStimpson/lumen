@@ -63,6 +63,12 @@ public sealed partial class SliceFileViewModel(SliceFile file, FileEntryViewMode
 
     public bool HasSection => Model.Section.Length > 0;
 
+    /// <summary>Test code, read last in its slice under a "Tests" heading.</summary>
+    public bool IsTest { get; } = Lumen.Domain.TestPaths.IsTest(file.Path);
+
+    /// <summary>Lines left to read in the file, for its row in the slice list, or "folded" when none are.</summary>
+    public string LinesLabel => OpenLines > 0 ? string.Create(CultureInfo.InvariantCulture, $"{OpenLines:N0}") : "folded";
+
     public string OutsideCallersLabel => Model.OutsideCallers switch
     {
         0 => "nothing uses it",
@@ -71,6 +77,7 @@ public sealed partial class SliceFileViewModel(SliceFile file, FileEntryViewMode
     };
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LinesLabel))]
     public partial int OpenLines { get; set; }
 
     [ObservableProperty]
@@ -81,6 +88,7 @@ public sealed partial class SliceFileViewModel(SliceFile file, FileEntryViewMode
 
     public string FlagLabel => FlagCount == 1 ? "1 flag" : string.Create(CultureInfo.InvariantCulture, $"{FlagCount} flags");
 
+    /// <summary>The file open in the diff; its row in the slice list also says why it is in the slice.</summary>
     [ObservableProperty]
     public partial bool IsCurrent { get; set; }
 
@@ -101,6 +109,8 @@ public sealed partial class SliceViewModel : ObservableObject
         Edges = edges;
         PossibleLinks = [.. slice.PossibleLinks.Select(e => new SliceEdgeViewModel(e))];
         PageLinks = [.. slice.PageLinks.Select(e => new SliceEdgeViewModel(e))];
+        CodeFiles = [.. files.Where(f => !f.IsTest)];
+        TestFiles = [.. files.Where(f => f.IsTest)];
     }
 
     public Slice Model { get; }
@@ -120,6 +130,27 @@ public sealed partial class SliceViewModel : ObservableObject
     public bool IsMechanicalOnly => Kind == SliceKind.MechanicalOnly;
 
     public IReadOnlyList<SliceFileViewModel> Files { get; }
+
+    /// <summary>The slice's files that aren't tests, in reading order: the tree under the slice in the list.</summary>
+    public IReadOnlyList<SliceFileViewModel> CodeFiles { get; }
+
+    /// <summary>Its tests, read last, under a "Tests · 3" heading.</summary>
+    public IReadOnlyList<SliceFileViewModel> TestFiles { get; }
+
+    /// <summary>A "Tests" heading inside the slice: only when it mixes code and tests.</summary>
+    public bool HasTestHeading => TestFiles.Count > 0 && CodeFiles.Count > 0;
+
+    public string TestHeading => string.Create(CultureInfo.InvariantCulture, $"Tests · {TestFiles.Count}");
+
+    /// <summary>The one slice gathering every changed test (the "In one Tests slice" setting).</summary>
+    public bool IsTestsSlice => Id == PullRequestViewModel.TestsSliceId;
+
+    /// <summary>The caption line under the slice's title: for Shared, Unlinked, Mechanical only and Tests.</summary>
+    public bool ShowsCaption => !IsFeature || IsTestsSlice;
+
+    /// <summary>The slice's files show under it in the list. The open slice expands; clicking it again folds them away.</summary>
+    [ObservableProperty]
+    public partial bool IsExpanded { get; set; }
 
     /// <summary>Membership edges inside the slice: "Why these files are together".</summary>
     public IReadOnlyList<SliceEdgeViewModel> Edges { get; }
@@ -198,6 +229,7 @@ public sealed partial class SliceViewModel : ObservableObject
         SliceKind.UnlinkedUsed => "used only by code outside this change",
         SliceKind.UnlinkedUnused => "nothing in this change uses it",
         SliceKind.MechanicalOnly => "renames, moves, formatting, imports, generated",
+        _ when IsTestsSlice => "every changed test, each saying what it tests",
         _ => Model.SeedPath,
     };
 

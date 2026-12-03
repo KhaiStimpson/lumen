@@ -331,27 +331,6 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <!-- Read in this order -->
-            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding !IsMechanicalSlice}">
-              <TextBlock Classes="caption" Text="Read in this order:" VerticalAlignment="Center" Margin="0,0,4,0" />
-              <ItemsControl Name="ReadingOrder" ItemsSource="{Binding CurrentSlice.Files, FallbackValue={x:Null}}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:SliceFileViewModel">
-                    <Button Classes="crumb" Classes.current="{Binding IsCurrent}" Padding="5,1" Margin="0,0,2,0"
-                            Command="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).SelectSliceFileCommand}"
-                            CommandParameter="{Binding}" ToolTip.Tip="{Binding Why}">
-                      <TextBlock FontSize="11.5" FontFamily="{StaticResource CodeFont}">
-                        <Run Text="{Binding Name, Mode=OneWay}" /><Run Text=" ✓" Foreground="{DynamicResource Gauge.Ok}" FontFamily="{StaticResource UiFont}"
-                                                          Classes.hidden="{Binding !IsMarked}" />
-                      </TextBlock>
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
           </StackPanel>
         </Border>
 

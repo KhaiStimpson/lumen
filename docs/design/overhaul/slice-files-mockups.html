@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kelpie Review: files under a slice, three mock-ups</title>
+<script>try{const t=localStorage.getItem('gauge.theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+<style>
+:root{color-scheme:dark;--gauge-sans:'Segoe UI Variable Text','Segoe UI Variable','Inter','Segoe UI',system-ui,sans-serif;--gauge-mono:'Cascadia Code','JetBrains Mono','Consolas',ui-monospace,monospace;
+--gauge-motion-fast:120ms;--gauge-motion-base:180ms;--gauge-ease-standard:cubic-bezier(0.2,0,0,1);--gauge-ease-enter:cubic-bezier(0,0,0,1);
+--gauge-bg-0:#1e1e1e;--gauge-bg-1:#252525;--gauge-bg-2:#2b2b2b;--gauge-bg-3:#333333;--gauge-bg-4:#444444;--gauge-line:#3c3c3c;--gauge-line-2:#555555;--gauge-line-ctl:#767676;
+--gauge-fg-0:#f2f2f2;--gauge-fg-1:#dcdcdc;--gauge-fg-2:#c4c4c4;--gauge-fg-3:#9e9e9e;--gauge-accent:#7cc0ff;--gauge-accent-dim:#7cc0ff22;--gauge-accent-ink:#06263f;
+--gauge-sel:#0a4a78;--gauge-sel-fg:#ffffff;--gauge-sel-edge:#7cc0ff;--gauge-crit:#ff7b72;--gauge-crit-dim:#ff7b721f;--gauge-warn:#e9b44c;--gauge-warn-dim:#e9b44c1f;--gauge-ok:#6fcf97;--gauge-ok-dim:#6fcf971f;--gauge-code:#d6b4ff;--gauge-shadow:#00000088;}
+:root[data-theme="light"]{color-scheme:light;--gauge-bg-0:#ffffff;--gauge-bg-1:#fafafa;--gauge-bg-2:#f3f3f3;--gauge-bg-3:#e8e8e8;--gauge-bg-4:#dcdcdc;--gauge-line:#e1e1e1;--gauge-line-2:#c6c6c6;--gauge-line-ctl:#858585;
+--gauge-fg-0:#1b1b1b;--gauge-fg-1:#2f2f2f;--gauge-fg-2:#4d4d4d;--gauge-fg-3:#6b6b6b;--gauge-accent:#0a64c8;--gauge-accent-dim:#0a64c81a;--gauge-accent-ink:#ffffff;
+--gauge-sel:#d6e6f8;--gauge-sel-fg:#1b1b1b;--gauge-sel-edge:#0a64c8;--gauge-crit:#b42318;--gauge-crit-dim:#b4231814;--gauge-warn:#8a5700;--gauge-warn-dim:#8a570014;--gauge-ok:#1d7a3a;--gauge-ok-dim:#1d7a3a14;--gauge-code:#7a3fc4;--gauge-shadow:#00000026;}
+@media (prefers-reduced-motion:reduce){:root{--gauge-motion-fast:0ms;--gauge-motion-base:0ms}}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--gauge-bg-0);color:var(--gauge-fg-1);font:13px/1.45 var(--gauge-sans)}
+a{color:var(--gauge-accent)}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--gauge-accent);outline-offset:2px}
+.mono{font-family:var(--gauge-mono);font-size:12px}
+.cap{font-size:12px;color:var(--gauge-fg-2)}
+.q{color:var(--gauge-fg-3)}
+.num{font-variant-numeric:tabular-nums;text-align:right}
+.crit{color:var(--gauge-crit);font-weight:600}
+.ok{color:var(--gauge-ok)}
+.warn{color:var(--gauge-warn)}
+
+/* page chrome */
+.page{max-width:1448px;margin:0 auto;padding:20px 24px 60px}
+.top{display:flex;align-items:center;gap:16px;margin-bottom:6px}
+.top h1{font-size:18px;font-weight:600;color:var(--gauge-fg-0);margin:0;flex:1}
+.lede{color:var(--gauge-fg-2);max-width:900px;margin:0 0 16px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--gauge-line);margin-bottom:16px;flex-wrap:wrap}
+.tab{background:none;border:0;padding:8px 14px;color:var(--gauge-fg-2);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:color var(--gauge-motion-fast) var(--gauge-ease-standard)}
+.tab:hover{color:var(--gauge-fg-0)}
+.tab[aria-selected="true"]{color:var(--gauge-fg-0);font-weight:600;border-bottom-color:var(--gauge-accent)}
+.btn{white-space:nowrap;background:var(--gauge-bg-3);border:1px solid var(--gauge-line-ctl);border-radius:3px;padding:3px 10px;cursor:pointer}
+.btn:hover{background:var(--gauge-bg-4)}
+.btn.primary{background:var(--gauge-accent);color:var(--gauge-accent-ink);border-color:var(--gauge-accent);font-weight:600}
+.seg{display:inline-flex;border:1px solid var(--gauge-line-ctl);border-radius:3px;padding:1px;gap:1px}
+.seg button{border:0;background:none;padding:2px 9px;border-radius:2px;cursor:pointer;font-size:12px;color:var(--gauge-fg-2)}
+.seg button[aria-pressed="true"]{background:var(--gauge-bg-4);color:var(--gauge-fg-0);font-weight:600}
+.view{display:none}
+.view.on{display:block;animation:fade var(--gauge-motion-fast) var(--gauge-ease-standard)}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+
+.notes{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:20px;margin-top:16px}
+.notes h3{font-size:13px;font-weight:600;color:var(--gauge-fg-0);margin:0 0 6px}
+.notes ul{margin:0;padding-left:18px;color:var(--gauge-fg-1)}
+.notes li{margin:3px 0}
+.notes p{margin:0 0 6px}
+
+/* app frame */
+.app{border:1px solid var(--gauge-line-2);border-radius:4px;overflow:hidden;height:740px;display:grid;grid-template-rows:34px 1fr 24px;background:var(--gauge-bg-0);box-shadow:0 6px 24px var(--gauge-shadow)}
+.titlebar{background:var(--gauge-bg-2);border-bottom:1px solid var(--gauge-line);display:flex;align-items:center;gap:12px;padding:0 12px;font-size:12px;color:var(--gauge-fg-2);white-space:nowrap;overflow:hidden}
+.titlebar b{color:var(--gauge-fg-0)}
+.status{background:var(--gauge-bg-2);border-top:1px solid var(--gauge-line);display:flex;gap:16px;align-items:center;padding:0 12px;font-size:11.5px;color:var(--gauge-fg-2)}
+.body{display:grid;grid-template-columns:132px 300px minmax(0,1fr) 270px;min-height:0}
+.body.no-insp{grid-template-columns:132px 300px minmax(0,1fr)}
+.nav{background:var(--gauge-bg-1);border-right:1px solid var(--gauge-line);padding:8px 0;font-size:12.5px}
+.nav div{padding:5px 12px;color:var(--gauge-fg-2);display:flex;justify-content:space-between}
+.nav .on{background:var(--gauge-bg-4);color:var(--gauge-fg-0);font-weight:600}
+.pane{border-right:1px solid var(--gauge-line);display:flex;flex-direction:column;min-height:0;background:var(--gauge-bg-0)}
+.pane-h{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--gauge-line);position:relative}
+.pane-h h2{font-size:14px;font-weight:600;color:var(--gauge-fg-0);margin:0;flex:1}
+.scroll{overflow:auto;min-height:0;flex:1}
+.section{font-size:12px;font-weight:600;color:var(--gauge-fg-2);padding:10px 12px 4px}
+.prog{padding:8px 12px 2px;font-size:12px;color:var(--gauge-fg-2)}
+
+.slice{display:block;width:100%;text-align:left;background:none;border:0;padding:6px 12px 6px 12px;cursor:pointer;transition:background var(--gauge-motion-fast) var(--gauge-ease-standard)}
+.slice:hover{background:var(--gauge-bg-3)}
+.slice .r1,.slice .r2{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.slice .t{font-weight:600;font-size:12.5px;color:var(--gauge-fg-0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slice .r2{font-size:12px;color:var(--gauge-fg-3)}
+.slice .r2 .st{color:var(--gauge-fg-2);margin-right:8px}
+.slice.cur{background:var(--gauge-sel);box-shadow:inset 2px 0 0 var(--gauge-sel-edge)}
+.slice.cur .t,.slice.cur .r2,.slice.cur .r2 .st{color:var(--gauge-sel-fg)}
+.chev{display:inline-block;width:12px;color:var(--gauge-fg-2);transition:transform var(--gauge-motion-fast) var(--gauge-ease-standard)}
+.open>.slice .chev{transform:rotate(90deg)}
+
+/* centre */
+.centre{display:flex;flex-direction:column;min-height:0;background:var(--gauge-bg-0)}
+.c-head{padding:10px 14px 8px;border-bottom:1px solid var(--gauge-line)}
+.c-head h2{margin:0;font-size:16px;font-weight:600;color:var(--gauge-fg-0)}
+.bar{height:4px;background:var(--gauge-bg-3);border-radius:2px;margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--gauge-accent)}
+.f-head{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--gauge-line);background:var(--gauge-bg-1)}
+.f-head .name{font-weight:600;color:var(--gauge-fg-0)}
+.pill{font-size:11px;border:1px solid var(--gauge-line-ctl);border-radius:3px;padding:0 6px;color:var(--gauge-fg-2)}
+.add{color:var(--gauge-ok)} .del{color:var(--gauge-crit)}
+.sp{flex:1}
+.diff{font:12px/1.55 var(--gauge-mono);overflow:auto;flex:1;min-height:0;background:var(--gauge-bg-0)}
+.diff .ln{display:grid;grid-template-columns:38px 38px 16px 1fr;white-space:pre}
+.diff .ln span:nth-child(-n+2){color:var(--gauge-fg-3);text-align:right;padding-right:6px}
+.diff .ln.a{background:var(--gauge-ok-dim)} .diff .ln.d{background:var(--gauge-crit-dim)}
+.diff .ln.h{color:var(--gauge-fg-3);background:var(--gauge-bg-2)}
+.diff .kw{color:var(--gauge-accent)} .diff .ty{color:var(--gauge-code)}
+.fold{font:12px var(--gauge-sans);color:var(--gauge-fg-2);padding:4px 14px 4px 92px;background:var(--gauge-bg-1);border-block:1px dashed var(--gauge-line-2)}
+
+/* inspector */
+.insp{background:var(--gauge-bg-1);border-left:1px solid var(--gauge-line);display:flex;flex-direction:column;min-height:0}
+.insp .scroll{padding:10px 14px}
+.insp h4{margin:12px 0 4px;font-size:12.5px;font-weight:600;color:var(--gauge-fg-0)}
+.kv{display:flex;justify-content:space-between;font-size:12px;color:var(--gauge-fg-2)}
+.why{font-size:12px;color:var(--gauge-fg-1);margin:3px 0}
+
+/* A: tree */
+.files{padding:2px 0 6px;overflow:hidden;animation:grow var(--gauge-motion-base) var(--gauge-ease-enter)}
+@keyframes grow{from{opacity:0;transform:translateY(-4px)}to{opacity:1}}
+.file{display:grid;grid-template-columns:22px 1fr auto;gap:6px;align-items:baseline;width:100%;text-align:left;background:none;border:0;padding:3px 12px 3px 26px;cursor:pointer;font-size:12px}
+.file:hover{background:var(--gauge-bg-3)}
+.file .n{color:var(--gauge-fg-3);font-variant-numeric:tabular-nums;text-align:right}
+.file .fn{font-family:var(--gauge-mono);color:var(--gauge-fg-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file .role{font-family:var(--gauge-sans);color:var(--gauge-fg-3);margin-left:6px}
+.file .m{color:var(--gauge-fg-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.file.read .fn{color:var(--gauge-fg-3)}
+.file.cur{background:var(--gauge-sel);box-shadow:inset 2px 0 0 var(--gauge-sel-edge)}
+.file.cur .fn,.file.cur .n,.file.cur .m,.file.cur .role{color:var(--gauge-sel-fg)}
+.sub{font-size:11.5px;font-weight:600;color:var(--gauge-fg-3);padding:6px 12px 2px 54px}
+.why-inline{grid-column:2/4;font-family:var(--gauge-sans);font-size:11.5px;color:var(--gauge-fg-2);white-space:normal}
+.file.cur .why-inline{color:var(--gauge-sel-fg)}
+
+/* B: reading path */
+.path{position:relative;margin:4px 0 0}
+.node{display:grid;grid-template-columns:22px 1fr;gap:8px;width:100%;text-align:left;background:none;border:0;padding:4px 6px;border-radius:3px;cursor:pointer;position:relative}
+.node:hover{background:var(--gauge-bg-3)}
+.dot{width:20px;height:20px;border-radius:50%;border:1px solid var(--gauge-line-ctl);display:grid;place-items:center;font-size:11px;font-variant-numeric:tabular-nums;background:var(--gauge-bg-1);color:var(--gauge-fg-2);z-index:1}
+.node.read .dot{border-color:var(--gauge-ok);color:var(--gauge-ok)}
+.node.cur{background:var(--gauge-sel);box-shadow:inset 2px 0 0 var(--gauge-sel-edge)}
+.node.cur .dot{border-color:var(--gauge-sel-edge);color:var(--gauge-sel-fg)}
+.node .fn{font-family:var(--gauge-mono);font-size:12px;color:var(--gauge-fg-0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node.cur .fn,.node.cur .meta{color:var(--gauge-sel-fg)}
+.node .meta{font-size:11.5px;color:var(--gauge-fg-3)}
+.edge{font-size:11.5px;color:var(--gauge-fg-2);padding:1px 0 1px 36px;position:relative;font-style:italic}
+.edge::before{content:"";position:absolute;left:16px;top:-6px;bottom:-6px;border-left:1px solid var(--gauge-line-2)}
+
+/* C: one scroll */
+.outline{position:relative}
+.jump{display:flex;align-items:center;gap:8px;padding:6px 14px;border-bottom:1px solid var(--gauge-line);background:var(--gauge-bg-2);font-size:12px}
+.jump .crumb{background:var(--gauge-bg-3);border:1px solid var(--gauge-line-ctl);border-radius:3px;padding:2px 8px;cursor:pointer;font-family:var(--gauge-mono);font-size:12px}
+.strip{display:flex;gap:2px;height:14px;padding:0 14px 8px;background:var(--gauge-bg-2);border-bottom:1px solid var(--gauge-line)}
+.strip button{border:0;padding:0;border-radius:2px;background:var(--gauge-bg-4);cursor:pointer;min-width:6px}
+.strip button.read{background:var(--gauge-ok)}
+.strip button.cur{background:var(--gauge-accent);outline:2px solid var(--gauge-accent-dim)}
+.menu{position:absolute;left:14px;top:34px;z-index:5;width:440px;background:var(--gauge-bg-2);border:1px solid var(--gauge-line-2);border-radius:4px;box-shadow:0 8px 24px var(--gauge-shadow);padding:4px 0;transform-origin:top left;animation:reveal var(--gauge-motion-fast) var(--gauge-ease-enter)}
+@keyframes reveal{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+.menu .file{padding-left:10px}
+.stack .card{border-bottom:1px solid var(--gauge-line)}
+.stack .card .f-head{position:sticky;top:0;z-index:2}
+.stack .card.collapsed .diff{display:none}
+.chk{display:inline-flex;gap:5px;align-items:center;font-size:12px;color:var(--gauge-fg-2)}
+
+/* setting tab */
+.cmp{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;align-items:start}
+.card2{border:1px solid var(--gauge-line-2);border-radius:4px;background:var(--gauge-bg-0);overflow:hidden}
+.card2 .pane-h{background:var(--gauge-bg-1)}
+.popover{position:absolute;right:8px;top:36px;z-index:5;width:290px;background:var(--gauge-bg-2);border:1px solid var(--gauge-line-2);border-radius:4px;box-shadow:0 8px 24px var(--gauge-shadow);padding:10px 12px;animation:reveal var(--gauge-motion-fast) var(--gauge-ease-enter);transform-origin:top right}
+.popover h5{margin:0 0 6px;font-size:12.5px;font-weight:600;color:var(--gauge-fg-0)}
+.radio{display:grid;grid-template-columns:18px 1fr;gap:4px 6px;margin:6px 0;cursor:pointer}
+.radio small{grid-column:2;color:var(--gauge-fg-2);font-size:11.5px}
+.kbd{font:11px var(--gauge-mono);border:1px solid var(--gauge-line-ctl);border-radius:3px;padding:0 4px;color:var(--gauge-fg-2)}
+.callout{border:1px solid var(--gauge-line-2);border-left:3px solid var(--gauge-accent);background:var(--gauge-bg-1);padding:8px 12px;border-radius:3px;margin:12px 0;color:var(--gauge-fg-1)}
+
+@media (max-width:1100px){.notes,.cmp{grid-template-columns:1fr}}
+.app{width:1400px}
+@media (forced-colors:active){.slice.cur,.file.cur,.node.cur{outline:2px solid Highlight}.strip button.read,.strip button.cur{forced-color-adjust:none}}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="top">
+    <h1>Files under a slice: three mock-ups, plus the tests setting</h1>
+    <div class="seg" role="group" aria-label="Theme">
+      <button data-theme-set="light">Light</button><button data-theme-set="dark">Dark</button>
+    </div>
+  </div>
+  <p class="lede">The data comes from the work PR in your screenshot (22 slices, 16 of them <span class="mono">Tests / …</span>). Every mock-up drops the horizontal "Read in this order" tab strip above the diff. The slices use the "with the code they test" test setting. Click around: slices, files and the jump menu all work.</p>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-view="tests">Tests setting</button>
+    <button class="tab" role="tab" data-view="a">A · Tree in the slice list</button>
+    <button class="tab" role="tab" data-view="b">B · Reading path in the inspector</button>
+    <button class="tab" role="tab" data-view="c">C · One scroll per slice</button>
+  </div>
+
+  <section class="view" id="v-tests"></section>
+  <section class="view" id="v-a"></section>
+  <section class="view" id="v-b"></section>
+  <section class="view" id="v-c"></section>
+</div>
+
+<script>
+// ---------- data ----------
+const FILES = [
+  {fn:'ContactController.cs', dir:'Controllers', role:'controller', add:84, del:12, flags:2, kind:'cs', why:'the slice\'s entry point'},
+  {edge:'returned as the view by ContactController.Index', fn:'Index.cshtml', dir:'Views/Contact', role:'view', add:31, del:4, flags:0, kind:'cshtml', why:'ContactController.Index returns view Contact/Index'},
+  {edge:'rendered as a partial by Index.cshtml', fn:'_ContactForm.cshtml', dir:'Views/Contact', role:'partial', add:22, del:0, flags:0, kind:'cshtml', why:'Index.cshtml renders partial _ContactForm'},
+  {edge:'loaded by Index.cshtml; posts to ContactController.Save', fn:'contact-index.js', dir:'wwwroot/js', role:'script', add:18, del:6, flags:1, kind:'js', why:'Index.cshtml loads contact-index.js'},
+  {edge:'injected into ContactController (as IMakeContactVMService)', fn:'MakeContactVMService.cs', dir:'Services', role:'service', add:40, del:3, flags:1, kind:'cs', why:'ContactController injects IMakeContactVMService'},
+  {edge:'the interface MakeContactVMService implements', fn:'IMakeContactVMService.cs', dir:'Services', role:'interface', add:3, del:0, flags:0, kind:'cs', fold:'boilerplate', why:'MakeContactVMService implements it'},
+  {edge:'bound by ContactController.Save', fn:'ContactVM.cs', dir:'Models', role:'model', add:12, del:0, flags:0, kind:'cs', fold:'boilerplate', why:'ContactController binds ContactVM'},
+  {fn:'MakeContactControllerTests.cs', dir:'tests/Controllers', role:'test', add:87, del:0, flags:3, kind:'cs', test:true, why:'constructs ContactController'},
+  {edge:'constructs MakeContactVMService', fn:'MakeContactVMServiceTests.cs', dir:'tests/Services', role:'test', add:193, del:0, flags:8, kind:'cs', test:true, why:'constructs MakeContactVMService'},
+  {edge:'tests the factory MakeContactVMService uses', fn:'MakeContactServiceFactoryTests.cs', dir:'tests/Services', role:'test', add:49, del:0, flags:3, kind:'cs', test:true, why:'tests MakeContactServiceFactory, used by MakeContactVMService'},
+];
+const SLICES_WITH = [
+  {g:'Pages'},
+  {t:'ContactController', files:10, flags:18, read:165+329, of:520, id:'contact'},
+  {t:'IreMultiContactController', files:31, flags:39, read:1715+1360, of:3210},
+  {t:'LeadOldController', files:9, flags:25, read:170+820, of:1040},
+  {g:'Across slices'},
+  {t:'Shared', files:1, flags:0, read:6, cap:'used by three or more slices'},
+  {t:'Unlinked · used outside this change', files:8, flags:0, read:116, cap:'used only by code outside this change'},
+  {t:'Unlinked · nothing uses it', files:47, flags:1, read:2673, cap:'nothing in this change uses it · 2 tests went with their code'},
+];
+const SLICES_ONE = [
+  {g:'Pages'},
+  {t:'ContactController', files:7, flags:4, read:165},
+  {t:'IreMultiContactController', files:22, flags:6, read:1715},
+  {t:'LeadOldController', files:5, flags:0, read:170},
+  {g:'Tests'},
+  {t:'Tests', files:16, flags:57, read:2474, cap:'every changed test, grouped by what it tests'},
+  {g:'Across slices'},
+  {t:'Shared', files:1, flags:0, read:6, cap:'used by three or more slices'},
+  {t:'Unlinked · used outside this change', files:8, flags:0, read:116, cap:'used only by code outside this change'},
+  {t:'Unlinked · nothing uses it', files:61, flags:0, read:3120, cap:'nothing in this change uses it'},
+];
+let cur = 2;            // current file index (third file)
+const readUpTo = 2;     // files before this are read
+let openSlice = 'contact';
+let testMode = 'with';
+let menuOpen = false, popOpen = true;
+
+const fmt = n => n.toLocaleString('en-GB');
+const plural = (n,w) => `${n} ${w}${n===1?'':'s'}`;
+const lines = f => f.add + f.del;
+
+// ---------- snippets ----------
+const SNIP = {
+ cs: [['h','','','@@ -18,9 +18,14 @@ public class ContactController : Controller'],
+      [' ','18','18','    <span class="kw">private readonly</span> <span class="ty">IMakeContactVMService</span> _vm;'],
+      [' ','19','19',''],
+      ['d','20','','    <span class="kw">public</span> <span class="ty">IActionResult</span> Index(<span class="kw">int</span> id) => View(_repo.Get(id));'],
+      ['a','','20','    <span class="kw">public async</span> <span class="ty">Task</span>&lt;<span class="ty">IActionResult</span>&gt; Index(<span class="kw">int</span> id, <span class="ty">CancellationToken</span> ct)'],
+      ['a','','21','    {'],
+      ['a','','22','        <span class="kw">var</span> model = <span class="kw">await</span> _vm.BuildAsync(id, ct);'],
+      ['a','','23','        <span class="kw">return</span> model <span class="kw">is null</span> ? NotFound() : View(model);'],
+      ['a','','24','    }'],
+      [' ','21','25',''],
+      [' ','22','26','    [<span class="ty">HttpPost</span>]'],
+      ['d','23','','    <span class="kw">public</span> <span class="ty">IActionResult</span> Save(<span class="ty">ContactVM</span> vm)'],
+      ['a','','27','    <span class="kw">public async</span> <span class="ty">Task</span>&lt;<span class="ty">IActionResult</span>&gt; Save(<span class="ty">ContactVM</span> vm, <span class="ty">CancellationToken</span> ct)'],
+      [' ','24','28','    {']],
+ cshtml: [['h','','','@@ -1,6 +1,12 @@'],
+      [' ','1','1','@model <span class="ty">ContactVM</span>'],
+      [' ','2','2','&lt;form id="contact-form" method="post" asp-action="Save"&gt;'],
+      ['a','','3','  &lt;div class="field"&gt;'],
+      ['a','','4','    &lt;label asp-for="PreferredName"&gt;&lt;/label&gt;'],
+      ['a','','5','    &lt;input asp-for="PreferredName" class="input" /&gt;'],
+      ['a','','6','    &lt;span asp-validation-for="PreferredName"&gt;&lt;/span&gt;'],
+      ['a','','7','  &lt;/div&gt;'],
+      [' ','3','8','  &lt;partial name="_Address" model="Model.Address" /&gt;'],
+      ['d','4','','  &lt;button type="submit"&gt;Save&lt;/button&gt;'],
+      ['a','','9','  &lt;button type="submit" class="btn primary" data-saving="Saving…"&gt;Save&lt;/button&gt;'],
+      [' ','5','10','&lt;/form&gt;']],
+ js: [['h','','','@@ -4,8 +4,14 @@ $(function () {'],
+      [' ','4','4','  <span class="kw">const</span> $form = $(<span class="ty">\'#contact-form\'</span>);'],
+      ['d','5','','  $form.on(<span class="ty">\'submit\'</span>, () => $form.find(<span class="ty">\'button\'</span>).prop(<span class="ty">\'disabled\'</span>, <span class="kw">true</span>));'],
+      ['a','','5','  $form.on(<span class="ty">\'submit\'</span>, <span class="kw">async</span> e => {'],
+      ['a','','6','    e.preventDefault();'],
+      ['a','','7','    <span class="kw">const</span> res = <span class="kw">await</span> $.post(<span class="ty">\'/Contact/Save\'</span>, $form.serialize());'],
+      ['a','','8','    <span class="kw">if</span> (!res.ok) showErrors(res.errors);'],
+      ['a','','9','  });'],
+      [' ','6','10','});']],
+};
+const diff = f => `<div class="diff">${(SNIP[f.kind]).map(([k,a,b,c])=>`<div class="ln ${k==='a'?'a':k==='d'?'d':k==='h'?'h':''}"><span>${a}</span><span>${b}</span><span>${k==='a'?'+':k==='d'?'−':''}</span><span>${c}</span></div>`).join('')}${f.fold?`<div class="fold">▸ ${f.add} lines folded: ${f.fold}, not verified · press O to open</div>`:''}</div>`;
+
+// ---------- shared pieces ----------
+const frame = (inner, {noInsp=false, title='ContactController'}={}) => `
+<div class="app">
+  <div class="titlebar"><b>Kelpie Review</b><span>work / crm</span><span>/</span><b>#1984</b><span>Make-contact rewrite, multi-contact translators</span><span class="sp"></span><span class="q">Go to file, pull request or command…</span><span class="kbd">Ctrl K</span></div>
+  <div class="body ${noInsp?'no-insp':''}">
+    <div class="nav"><div>Inbox</div><div class="q" style="font-size:11.5px">#1984 · Open</div><div class="on"><span>Slices</span><span>8</span></div><div><span>Files</span><span>0 / 97</span></div><div>Conversation</div><div>Commits</div><div>Checks</div></div>
+    ${inner}
+  </div>
+  <div class="status"><span class="ok" style="font-weight:600">Ready</span><span>Analysed in 6.2s</span><span>feature/make-contact → main</span><span>2 / 97 viewed</span></div>
+</div>`;
+
+const sliceRow = (s, opts={}) => s.g ? `<div class="section">${s.g}</div>` : `
+  <button class="slice ${opts.cur?'cur':''}" data-slice="${s.id||''}" ${opts.expandable?`aria-expanded="${!!opts.open}"`:''}>
+    <div class="r1"><span class="t">${opts.expandable?'<span class="chev">›</span>':''}${s.t}</span>${s.flags?`<span class="crit" style="font-size:12px${opts.cur?';color:var(--gauge-sel-fg)':''}">${plural(s.flags,'flag')}</span>`:''}</div>
+    <div class="r2" style="${opts.expandable?'padding-left:12px':''}"><span><span class="st">Not reviewed</span>${plural(s.files,'file')}</span><span>${fmt(s.read)} to read</span></div>
+    ${s.cap?`<div class="r2" style="${opts.expandable?'padding-left:12px':''}"><span>${s.cap}</span></div>`:''}
+  </button>`;
+
+const slicePaneHead = (extra='') => `
+  <div class="pane-h"><h2>Slices</h2><div class="seg"><button aria-pressed="true">All</button><button>Since last look</button></div>${extra}</div>
+  <div class="prog">0 of 8 slices reviewed · 7,254 lines left</div>`;
+
+const centreHead = (sub) => `
+  <div class="c-head"><div style="display:flex;align-items:baseline;gap:10px"><h2>ContactController</h2><span class="cap">10 files · 494 to read</span><span class="sp"></span>${sub||''}</div>
+  <div class="bar"><i style="width:${Math.round(100*FILES.slice(0,readUpTo).reduce((a,f)=>a+lines(f),0)/FILES.reduce((a,f)=>a+lines(f),0))}%"></i></div></div>`;
+
+const fileHead = (f,i,{nav=true,check=false}={}) => `
+  <div class="f-head">${check?`<label class="chk"><input type="checkbox" ${i<readUpTo?'checked':''}> Viewed</label>`:''}
+    <span class="name mono" style="font-size:12.5px">${f.fn}</span><span class="pill">${f.role}</span><span class="q mono" style="font-size:11.5px">${f.dir}/</span>
+    <span class="add">+${f.add}</span>${f.del?`<span class="del">−${f.del}</span>`:''}${f.flags?`<span class="crit" style="font-size:12px">${plural(f.flags,'flag')}</span>`:''}
+    <span class="sp"></span>${nav?`<button class="btn" data-step="-1" aria-label="Previous file">‹</button><span class="cap">File ${i+1} of ${FILES.length}</span><button class="btn" data-step="1" aria-label="Next file">›</button>`:''}
+  </div>`;
+
+const inspector = (body) => `
+  <div class="insp"><div class="pane-h" style="background:var(--gauge-bg-1)"><h2>ContactController</h2><button class="btn">Mark reviewed <span class="kbd">M</span></button></div>
+  <div class="scroll">${body}</div></div>`;
+
+const inspCounts = `
+  <div class="kv"><span>Changed</span><span class="num">520</span></div>
+  <div class="kv"><span>Boilerplate, not verified</span><span class="num">15</span></div>
+  <div class="kv"><span>Mechanical, proven</span><span class="num">11</span></div>
+  <div class="kv" style="color:var(--gauge-fg-0);font-weight:600"><span>To read</span><span class="num">494</span></div>
+  <h4>Flags · 18</h4><div class="why"><span class="crit">2</span> in ContactController.cs · <span class="crit">14</span> in tests</div>`;
+
+const fileRow = (f,i,{showWhy=false}={}) => `
+  <button class="file ${i===cur?'cur':''} ${i<readUpTo?'read':''}" data-file="${i}" title="${f.dir}/${f.fn}">
+    <span class="n">${i<readUpTo?'<span class="ok" aria-label="read">✓</span>':i+1}</span>
+    <span class="fn">${f.fn}<span class="role">${f.role}</span></span>
+    <span class="m">${f.flags?`<span class="crit">${f.flags}⚑</span> `:''}${f.fold?'folded':`+${f.add}${f.del?` −${f.del}`:''}`}</span>
+    ${showWhy && i===cur ? `<span></span><span class="why-inline">${f.why}</span>`:''}
+  </button>`;
+
+const fileList = (opts={}) => {
+  const code = FILES.map((f,i)=>[f,i]).filter(([f])=>!f.test), tests = FILES.map((f,i)=>[f,i]).filter(([f])=>f.test);
+  return code.map(([f,i])=>fileRow(f,i,opts)).join('') + (tests.length?`<div class="sub">Tests · ${tests.length}</div>`+tests.map(([f,i])=>fileRow(f,i,opts)).join(''):'');
+};
+
+// ---------- tests setting ----------
+function renderTests(){
+  const list = arr => arr.map(s=>sliceRow(s)).join('');
+  const pop = `<div class="popover" role="dialog" aria-label="Slice options">
+      <h5>Where tests go</h5>
+      <label class="radio"><input type="radio" name="tm" value="with" ${testMode==='with'?'checked':''}><span>With the code they test</span><small>A test joins the slice that holds what it tests: a page, Shared or Unlinked. It's read last in that slice.</small></label>
+      <label class="radio"><input type="radio" name="tm" value="one" ${testMode==='one'?'checked':''}><span>In one Tests slice</span><small>Every changed test in one slice, grouped by what it tests. Read the code first, then the tests.</small></label>
+      <div class="cap" style="margin-top:8px;border-top:1px solid var(--gauge-line);padding-top:6px">Also under Settings › Review. Reviewed marks are kept when you switch.</div>
+    </div>`;
+  document.getElementById('v-tests').innerHTML = `
+  <div class="cmp">
+    <div><h3 style="font-size:13px;margin:0 0 8px;color:var(--gauge-fg-0)">Today (your screenshot)</h3>
+      <div class="card2"><div class="pane-h"><h2>Slices</h2></div><div class="prog">0 of 22 slices reviewed · 7,254 lines left</div>
+      ${sliceRow({g:'Pages'})}${sliceRow({t:'ContactController',files:7,flags:4,read:165})}${sliceRow({t:'IreMultiContactController',files:22,flags:6,read:1715})}${sliceRow({t:'LeadOldController',files:5,flags:0,read:170})}
+      ${sliceRow({t:'Tests / MakeContactServiceFactoryTests',files:1,flags:3,read:49})}${sliceRow({t:'Tests / MessageDraftGeneratorTests',files:3,flags:1,read:44})}${sliceRow({t:'Tests / AppHeaderTranslatorTests',files:3,flags:0,read:20})}
+      <div class="section q" style="font-weight:400">… 13 more <span class="mono">Tests / …</span> slices</div>${sliceRow({g:'Across slices'})}${sliceRow({t:'Unlinked · nothing uses it',files:41,flags:0,read:2608})}</div>
+      <p class="cap" style="margin-top:8px">A test only joins a slice when the slicer reaches what it tests from a page. Tests of translators and services that no page reaches each get their own slice, which hides the three real pages.</p>
+    </div>
+    <div style="grid-column:span 2">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><h3 style="font-size:13px;margin:0;color:var(--gauge-fg-0);flex:1">With the setting</h3>
+        <div class="seg" role="group" aria-label="Where tests go"><button data-tm="with" aria-pressed="${testMode==='with'}">With the code they test</button><button data-tm="one" aria-pressed="${testMode==='one'}">In one Tests slice</button></div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start">
+        <div class="card2" style="position:relative"><div class="pane-h"><h2>Slices</h2><button class="btn" id="popbtn" aria-expanded="${popOpen}" title="Slice options">⋯</button></div>${popOpen?pop:''}
+          <div class="prog">0 of 8 slices reviewed · 7,254 lines left</div>${list(testMode==='with'?SLICES_WITH:SLICES_ONE)}</div>
+        <div>
+          <div class="callout"><b>${testMode==='with'?'With the code they test':'In one Tests slice'}</b><br>${testMode==='with'
+            ? 'Every test follows what it tests, even into Shared and Unlinked. So <span class="mono">MakeContactVMServiceTests</span> joins ContactController, and <span class="mono">AppHeaderTranslatorTests</span> joins IreMultiContactController because the translator is built there. You get 22 slices down to 8, and the <span class="mono">Tests / …</span> slices are gone.'
+            : 'The pages shrink back to just their code. One Tests slice holds all 16 test files. Inside it, files are grouped under what they test (<span class="mono">MakeContactVMService</span>, <span class="mono">AppHeaderTranslator</span> …), so each group still says why it is there.'}</div>
+          <p class="cap">Where the setting lives: a <b>⋯</b> menu on the Slices pane header (shown open), plus Settings › Review. It is per user, not per PR. Switching re-groups the slices immediately and doesn't re-analyse anything. Slice ids come from kind+seed, so marks on the page slices survive. Marks on the Tests slice reset when you switch.</p>
+          <p class="cap">A test that tests nothing in this change (rare) goes in an <b>Unlinked tests</b> row under Across slices in both modes.</p>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ---------- A ----------
+function renderA(){
+  const rows = SLICES_WITH.map(s=>{
+    if(s.g) return sliceRow(s);
+    const open = s.id && s.id===openSlice;
+    return `<div class="${open?'open':''}">${sliceRow(s,{expandable:true,open,cur:open})}${open?`<div class="files">${fileList({showWhy:true})}</div>`:''}</div>`;
+  }).join('');
+  const f = FILES[cur];
+  document.getElementById('v-a').innerHTML = frame(`
+    <div class="pane">${slicePaneHead()}<div class="scroll">${rows}</div></div>
+    <div class="centre">${centreHead()}${fileHead(f,cur)}${diff(f)}</div>
+    ${inspector(inspCounts + `<h4>This file</h4><div class="why">${f.why}</div><h4>Links to other pages</h4><div class="why q">None</div>
+      <h4>Keys</h4><div class="why"><span class="kbd">J</span> <span class="kbd">K</span> next / previous slice</div><div class="why"><span class="kbd">.</span> <span class="kbd">,</span> next / previous file</div><div class="why"><span class="kbd">→</span> <span class="kbd">←</span> expand / collapse slice</div>`)}`) + `
+  <div class="notes">
+    <div><h3>How it works</h3><p>Clicking a slice opens it and expands it in place to show its files in reading order. Only one slice is open at a time, so the list stays short. Code comes first, then a <b>Tests</b> sub-group. Read files get a ✓, folded files say "folded" instead of a line count, and the current file shows its one-line "why" under its name.</p>
+      <p>The tab strip is gone. The diff header keeps ‹ File 3 of 10 › for stepping through files.</p></div>
+    <div><h3>Good</h3><ul><li>Slices and files share one tree, which matches how you think about a slice.</li><li>You can see where you are in the slice without looking up.</li><li>The cheapest to build: a nested ItemsControl in SliceListView.</li><li>Files hold flags and fold state, so you can skip the boilerplate rows.</li></ul></div>
+    <div><h3>Costs</h3><ul><li>A 31-file slice (IreMultiContactController) pushes the rest of the list a long way down. It needs a sticky slice header while you scroll.</li><li>In a 300px pane, long names like <span class="mono">MultiContactContextJsonConverterTests.cs</span> get cut off, so the folder only shows on hover.</li><li>The "why these files are together" list in the inspector half-repeats the tree.</li></ul></div>
+  </div>`;
+}
+
+// ---------- B ----------
+function renderB(){
+  const f = FILES[cur];
+  const path = FILES.map((x,i)=>{
+    const head = i===7 ? `<div class="sub" style="padding-left:6px;margin-top:6px">Tests · 3 · read last</div>` : '';
+    const edge = i>0 && i!==7 ? `<div class="edge">${x.edge||x.why}</div>` : '';
+    return `${head}${edge}<button class="node ${i===cur?'cur':''} ${i<readUpTo?'read':''}" data-file="${i}" title="${x.dir}/${x.fn}">
+      <span class="dot">${i<readUpTo?'✓':i+1}</span><span style="min-width:0"><div class="fn">${x.fn}</div><div class="meta">${x.role} · ${x.fold?'folded, '+x.fold:'+'+x.add+(x.del?' −'+x.del:'')}${x.flags?` · <span class="crit">${plural(x.flags,'flag')}</span>`:''}${i<readUpTo?' · read':''}</div></span></button>`;
+  }).join('');
+  document.getElementById('v-b').innerHTML = frame(`
+    <div class="pane">${slicePaneHead()}<div class="scroll">${SLICES_WITH.map(s=>sliceRow(s,{cur:s.id==='contact'})).join('')}</div></div>
+    <div class="centre">${centreHead()}${fileHead(f,cur)}${diff(f)}</div>
+    <div class="insp" style="grid-column:4"><div class="pane-h" style="background:var(--gauge-bg-1)"><h2>Reading path</h2><button class="btn">Mark reviewed <span class="kbd">M</span></button></div>
+      <div class="scroll"><div class="cap" style="margin-bottom:6px">2 of 10 read · 494 lines left · 18 flags</div><div class="path">${path}</div>
+      <h4>Links to other pages</h4><div class="why q">None</div></div></div>`) + `
+  <div class="notes">
+    <div><h3>How it works</h3><p>The slice list stays as it is today, one row per slice. The inspector's top section becomes the <b>Reading path</b>: a numbered chain of the slice's files, and each link between them is written on the line (<i>renders partial</i>, <i>loads</i>, <i>injects</i>). This one list replaces both the tab strip and "Why these files are together".</p>
+      <p>Below 1100px the inspector stacks under the diff, and the path goes with it.</p></div>
+    <div><h3>Good</h3><ul><li>The order and the reason sit together, so you can see why file 4 comes after file 3.</li><li>The slice list stays easy to scan, even with 31-file slices.</li><li>Removes the duplication we have today (tab strip + why list).</li><li>The room under each file can later hold "what changed in this file since the mark".</li></ul></div>
+    <div><h3>Costs</h3><ul><li>The inspector has to be open. Today you can close it (R) to make the diff wider.</li><li>To navigate, your eyes go to the right edge, while the slice list is on the left.</li><li>Links aren't always a chain (a page loads three scripts), so some steps say "also from Index.cshtml".</li></ul></div>
+  </div>`;
+}
+
+// ---------- C ----------
+function renderC(){
+  const total = FILES.reduce((a,f)=>a+lines(f),0);
+  const strip = FILES.map((f,i)=>`<button class="${i<readUpTo?'read':i===cur?'cur':''}" style="flex:${lines(f)}" data-file="${i}" title="${i+1}. ${f.fn} · ${i<readUpTo?'read':i===cur?'reading':'not read'} · ${lines(f)} lines"></button>`).join('');
+  const menu = menuOpen ? `<div class="menu" role="menu">${fileList()}</div>` : '';
+  const cards = FILES.map((f,i)=>`<div class="card ${i<readUpTo?'collapsed':''}" id="c-card-${i}">${fileHead(f,i,{nav:false,check:true})}${i<readUpTo?'':diff(f)}</div>`).join('');
+  document.getElementById('v-c').innerHTML = frame(`
+    <div class="pane">${slicePaneHead()}<div class="scroll">${SLICES_WITH.map(s=>sliceRow(s,{cur:s.id==='contact'})).join('')}</div></div>
+    <div class="centre">
+      <div class="c-head" style="border-bottom:0;padding-bottom:4px"><div style="display:flex;align-items:baseline;gap:10px"><h2>ContactController</h2><span class="cap">10 files · 494 to read · 2 of 10 viewed</span></div></div>
+      <div class="outline"><div class="jump"><span class="cap">Reading</span><button class="crumb" id="jumpbtn" aria-expanded="${menuOpen}">${cur+1}. ${FILES[cur].fn} ▾</button><span class="q">of ${FILES.length}</span><span class="sp"></span><span class="cap">Viewed files collapse</span></div>
+      <div class="strip" aria-label="Files in reading order, width is lines changed">${strip}</div>${menu}</div>
+      <div class="scroll stack" id="c-stack">${cards}</div>
+    </div>
+    ${inspector(inspCounts + `<h4>Why these files are together</h4>${FILES.slice(1).map(f=>`<div class="why"><span class="mono">${f.fn}</span>: ${f.edge||f.why}</div>`).join('')}`)}`) + `
+  <div class="notes">
+    <div><h3>How it works</h3><p>Opening a slice shows every file in one scroll, in reading order, each with a sticky header and a <b>Viewed</b> box that syncs with GitHub. Viewed files collapse. A <b>jump bar</b> names the file you're in and opens the file list. Under it, a strip has one segment per file, sized by lines changed (filled = read, accent = here). Click a segment to jump to that file.</p></div>
+    <div><h3>Good</h3><ul><li>No clicking between files. A slice reads like one change, which is the point of a slice.</li><li>Close to the GitHub "Files changed" view your colleagues already know.</li><li>The strip shows how big each file is before you start.</li></ul></div>
+    <div><h3>Costs</h3><ul><li>The most work: the diff view has to virtualise across files, or a 31-file slice will be slow.</li><li>Folds, comments and "since my last look" have to work per card.</li><li>Hard to keep your place if you scroll past a file without checking it.</li><li>The strip's read state is shown by colour, so it relies on the tooltip and the "2 of 10 viewed" text.</li></ul></div>
+  </div>`;
+}
+
+// ---------- wiring ----------
+const views = {tests:renderTests, a:renderA, b:renderB, c:renderC};
+let active = (location.hash||'#tests').slice(1); if(!views[active]) active='tests';
+var show=function(v){ active=v; location.hash=v;
+  document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected', t.dataset.view===v));
+  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on', s.id==='v-'+v));
+  views[v](); };
+var rerender=function(){ views[active](); };
+document.addEventListener('click', e=>{
+  const t = e.target.closest('[data-view],[data-file],[data-slice],[data-step],[data-tm],[data-theme-set],#jumpbtn,#popbtn');
+  if(!t){ if(menuOpen){menuOpen=false;rerender();} return; }
+  if(t.dataset.view) return show(t.dataset.view);
+  if(t.dataset.themeSet){ document.documentElement.dataset.theme=t.dataset.themeSet; try{localStorage.setItem('gauge.theme',t.dataset.themeSet)}catch(_){}; syncTheme(); return; }
+  if(t.dataset.tm){ testMode=t.dataset.tm; return rerender(); }
+  if(t.id==='popbtn'){ popOpen=!popOpen; return rerender(); }
+  if(t.id==='jumpbtn'){ menuOpen=!menuOpen; return rerender(); }
+  if(t.dataset.step){ cur=Math.max(0,Math.min(FILES.length-1,cur+ +t.dataset.step)); return rerender(); }
+  if(t.dataset.file!==undefined){ cur=+t.dataset.file; menuOpen=false; rerender();
+    if(active==='c'){ document.getElementById('c-card-'+cur)?.scrollIntoView({block:'start'}); } return; }
+  if(t.dataset.slice!==undefined && active==='a'){ openSlice = openSlice===t.dataset.slice ? '' : t.dataset.slice; return rerender(); }
+});
+document.addEventListener('change', e=>{ if(e.target.name==='tm'){ testMode=e.target.value; rerender(); } });
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape' && (menuOpen||popOpen)){ menuOpen=false; popOpen=false; rerender(); document.getElementById(active==='c'?'jumpbtn':'popbtn')?.focus(); }
+  if(e.key==='.'||e.key===','){ cur=Math.max(0,Math.min(FILES.length-1,cur+(e.key==='.'?1:-1))); rerender(); }
+});
+function syncTheme(){ const th=document.documentElement.dataset.theme||'light'; document.querySelectorAll('[data-theme-set]').forEach(b=>b.setAttribute('aria-pressed', b.dataset.themeSet===th)); }
+function fit(){ const w=document.querySelector('.page').clientWidth; document.querySelectorAll('.app').forEach(a=>a.style.zoom=Math.min(1,w/1400)); }
+const _show=show; show=v=>{_show(v);fit();}; const _rr=rerender; rerender=()=>{_rr();fit();};
+addEventListener('resize',fit);
+syncTheme(); show(active);
+</script>
+</body>
+</html>

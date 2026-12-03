@@ -50,7 +50,7 @@ internal static class DevCapture
     /// Capture steps. Overhaul: <c>slice</c>, <c>slice:N</c> (the Nth slice), <c>slicefile:name</c>, <c>nextslice</c>,
     /// <c>files</c> (the file tree), <c>fold</c> (open the current file's folds), <c>slicefolds</c>, <c>flag</c> (the
     /// next flag), <c>mark</c> (press Mark reviewed), <c>since</c> (since my last look), <c>all</c>, <c>pane</c> (toggle
-    /// the right pane), <c>unlinked</c>, <c>shared</c>, <c>mechanical</c>. Review client: <c>inbox</c>,
+    /// the right pane), <c>unlinked</c>, <c>shared</c>, <c>mechanical</c>, <c>testsone</c> / <c>testswith</c> (where tests go). Review client: <c>inbox</c>,
     /// <c>open</c>, <c>local</c> (open the first local branch), <c>conversation</c>, <c>commits</c>, <c>checks</c>, <c>thread</c>, <c>draft</c>, <c>tray</c>,
     /// <c>split</c>, <c>find</c>, <c>palette</c>, <c>file:name</c>. Setup: <c>dark</c>, <c>light</c>, <c>size:WxH</c>.
     /// </summary>
@@ -84,6 +84,12 @@ internal static class DevCapture
                 break;
             case var s when s.StartsWith("slicefile:", StringComparison.Ordinal) && pr?.CurrentSlice is { } current:
                 await pr.SelectSliceFileAsync(current.Files.FirstOrDefault(f => f.Name == s["slicefile:".Length..])).ConfigureAwait(true);
+                break;
+            case "testsone" when pr is not null:
+                pr.TestsInOneSlice = true;
+                break;
+            case "testswith" when pr is not null:
+                pr.TestsInOneSlice = false;
                 break;
             case "nextslice" when pr is not null:
                 await pr.NextSliceAsync().ConfigureAwait(true);
