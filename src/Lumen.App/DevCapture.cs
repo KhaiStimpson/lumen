@@ -103,6 +103,9 @@ internal static class DevCapture
             case "unlinked" when pr?.Slices.FirstOrDefault(x => x.IsUnlinked) is { } unlinked:
                 await pr.SelectSliceAsync(unlinked).ConfigureAwait(true);
                 break;
+            case "deleted" when pr?.Slices.FirstOrDefault(x => x.IsDeleted) is { } deleted:
+                await pr.SelectSliceAsync(deleted).ConfigureAwait(true);
+                break;
             case "mechanical" when pr?.Slices.FirstOrDefault(x => x.IsMechanicalOnly) is { } mechanical:
                 await pr.SelectSliceAsync(mechanical).ConfigureAwait(true);
                 break;

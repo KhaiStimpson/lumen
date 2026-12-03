@@ -22,6 +22,9 @@ public enum SliceKind
 
     /// <summary>Files whose every change folds as proven mechanical.</summary>
     MechanicalOnly,
+
+    /// <summary>Every file the change deletes, confirmed in one place.</summary>
+    Deleted,
 }
 
 /// <summary>The kind of entry point a feature slice grows from.</summary>
