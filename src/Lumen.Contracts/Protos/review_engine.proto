@@ -797,6 +797,8 @@ enum SliceKind {
   SLICE_KIND_UNLINKED_UNUSED = 3;
   // Files whose every change folds as mechanical: listed as groups, not read.
   SLICE_KIND_MECHANICAL_ONLY = 4;
+  // Every file the change deletes, wherever its links went: confirmed in one place.
+  SLICE_KIND_DELETED = 5;
 }
 
 // A link between two nodes (a file path, or "path::Type.Member"), always with its reason in words.

@@ -109,6 +109,9 @@ code-behind uses.
 4. **Unlinked.** Changed code no seed reaches goes to **Unlinked**, which is never hidden. It has two groups:
    - "Used outside this change", with a count of unchanged callers;
    - "Nothing uses it".
+   **Deleted.** Every deleted file goes to one **Deleted** slice ("removed in this change"), whatever it was, a
+   deleted test included, so the removals are confirmed in one place rather than scattered through Unlinked and
+   Mechanical only (a deleted file has no head lines to link from). Renames aren't deletions.
 5. **Large slices** are split into sub-sections by handler (e.g. `OnGet` / `OnPostSave`), each with its own
    progress.
 6. **Reading order** inside a slice is by dependency: entities and input models → data → services →
@@ -243,6 +246,7 @@ The mockups show five screens. Changes the review asked for (all built in the ap
   analysis, mark the "to read" figure as out of date.
 - **"Mechanical only"** lists groups ("rename `GetOrder` → `GetOrderAsync`, 12 sites"), not files.
 - **Unlinked** shows its two groups (used outside this change, nothing uses it).
+- **Deleted** has its own group after "Across slices", and is marked reviewed like any slice.
 - **"Since my last look"** gets a state for rewritten history.
 - **Keys** to be rechecked against existing bindings (`F`, `L`, `K` and `Space` are taken). Add previous file,
   previous flag, "open all folds in slice", and comment.

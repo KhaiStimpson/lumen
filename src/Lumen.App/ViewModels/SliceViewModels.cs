@@ -129,6 +129,9 @@ public sealed partial class SliceViewModel : ObservableObject
 
     public bool IsMechanicalOnly => Kind == SliceKind.MechanicalOnly;
 
+    /// <summary>Every file the change deletes, in one place.</summary>
+    public bool IsDeleted => Kind == SliceKind.Deleted;
+
     public IReadOnlyList<SliceFileViewModel> Files { get; }
 
     /// <summary>The slice's files that aren't tests, in reading order: the tree under the slice in the list.</summary>
@@ -145,7 +148,7 @@ public sealed partial class SliceViewModel : ObservableObject
     /// <summary>The one slice gathering every changed test (the "In one Tests slice" setting).</summary>
     public bool IsTestsSlice => Id == PullRequestViewModel.TestsSliceId;
 
-    /// <summary>The caption line under the slice's title: for Shared, Unlinked, Mechanical only and Tests.</summary>
+    /// <summary>The caption line under the slice's title: for Shared, Unlinked, Deleted, Mechanical only and Tests.</summary>
     public bool ShowsCaption => !IsFeature || IsTestsSlice;
 
     /// <summary>The slice's files show under it in the list. The open slice expands; clicking it again folds them away.</summary>
@@ -229,6 +232,7 @@ public sealed partial class SliceViewModel : ObservableObject
         SliceKind.UnlinkedUsed => "used only by code outside this change",
         SliceKind.UnlinkedUnused => "nothing in this change uses it",
         SliceKind.MechanicalOnly => "renames, moves, formatting, imports, generated",
+        SliceKind.Deleted => "removed in this change",
         _ when IsTestsSlice => "every changed test, each saying what it tests",
         _ => Model.SeedPath,
     };

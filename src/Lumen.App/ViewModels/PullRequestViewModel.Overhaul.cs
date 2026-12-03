@@ -233,7 +233,7 @@ public sealed partial class PullRequestViewModel
 
     /// <summary>
     /// Every changed test, pulled out of the slice it was read in and gathered into one Tests slice. Mechanical-only
-    /// files stay where they are; a slice left with no files is dropped.
+    /// files and deleted tests (a deletion first) stay where they are; a slice left with no files is dropped.
     /// </summary>
     internal static List<Slice> GatherTests(IEnumerable<Slice> slices)
     {
@@ -241,7 +241,7 @@ public sealed partial class PullRequestViewModel
         var tests = new Slice { Id = TestsSliceId, Title = "Tests", Kind = SliceKind.Feature };
         foreach (var slice in slices)
         {
-            if (slice.Kind == SliceKind.MechanicalOnly || !slice.Files.Any(f => Domain.TestPaths.IsTest(f.Path)))
+            if (slice.Kind is SliceKind.MechanicalOnly or SliceKind.Deleted || !slice.Files.Any(f => Domain.TestPaths.IsTest(f.Path)))
             {
                 result.Add(slice);
                 continue;
@@ -297,6 +297,7 @@ public sealed partial class PullRequestViewModel
         var pages = visible.Where(s => s.IsFeature && !s.IsTestsSlice).ToList();
         var tests = visible.Where(s => s.IsTestsSlice).ToList();
         var across = visible.Where(s => s.IsShared || s.IsUnlinked).ToList();
+        var deleted = visible.Where(s => s.IsDeleted).ToList();
         var nothing = visible.Where(s => s.IsMechanicalOnly).ToList();
         if (pages.Count > 0)
         {
@@ -311,6 +312,11 @@ public sealed partial class PullRequestViewModel
         if (across.Count > 0)
         {
             SliceGroups.Add(new SliceGroupViewModel("Across slices", across));
+        }
+
+        if (deleted.Count > 0)
+        {
+            SliceGroups.Add(new SliceGroupViewModel("Deleted", deleted));
         }
 
         if (nothing.Count > 0)

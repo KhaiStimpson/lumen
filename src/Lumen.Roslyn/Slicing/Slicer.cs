@@ -27,10 +27,11 @@ public sealed record ChangedFileFacts(string Path, FileChangeKind Kind, IReadOnl
 /// along membership links with a depth cap. A changed file reached from <see cref="SlicerOptions.SharedThreshold"/>
 /// slices goes to Shared; changed code nothing reaches goes to Unlinked (used outside this change, or nothing uses
 /// it); files whose every change is proven mechanical and that no slice reaches are listed as Mechanical only.
+/// Every deleted file goes to one Deleted slice instead, so the removals are confirmed in one place.
 /// </summary>
 public static class Slicer
 {
-    public const string Version = "slicer/2";
+    public const string Version = "slicer/3";
 
     private static readonly string[] SiteWideNames = ["_Layout", "_ViewImports", "_ViewStart"];
 
@@ -75,6 +76,11 @@ public static class Slicer
         options ??= new SlicerOptions();
         var stopwatch = Stopwatch.StartNew();
         var index = graph.Index;
+
+        // Deleted files have nothing at head to link from, so they would scatter into Unlinked or Mechanical only. They
+        // are set aside and listed together at the end; a deleted test is a deletion, not a test to place.
+        var deleted = changes.Where(c => c.Kind == FileChangeKind.Deleted).ToList();
+        changes = [.. changes.Where(c => c.Kind != FileChangeKind.Deleted)];
         var changed = changes.ToDictionary(c => c.Path, StringComparer.Ordinal);
         var seeds = Seeds(index, changes);
         if (seeds.Count == 0 && !changes.Any(c => TestPaths.IsTest(c.Path)))
@@ -348,6 +354,12 @@ public static class Slicer
         if (unused.Count > 0)
         {
             slicesOut.Add(new Domain.Slice(Domain.Slice.IdFor(SliceKind.UnlinkedUnused, "unlinked-unused"), "Unlinked · nothing uses it", SliceKind.UnlinkedUnused, "", [.. unused.OrderBy(f => f.Order).ThenBy(f => f.Path, StringComparer.Ordinal)]));
+        }
+
+        if (deleted.Count > 0)
+        {
+            slicesOut.Add(new Domain.Slice(Domain.Slice.IdFor(SliceKind.Deleted, "deleted"), "Deleted files", SliceKind.Deleted, "",
+                [.. deleted.Select(d => new SliceFile(d.Path, Order(index, d.Path), "removed in this change")).OrderBy(f => f.Order).ThenBy(f => f.Path, StringComparer.Ordinal)]));
         }
 
         if (mechanical.Count > 0)
