@@ -19,7 +19,7 @@ public enum MotionChoice
     Full,
 }
 
-/// <summary>App-only preferences (app.json, never the engine's settings.json). Both apply at once.</summary>
+/// <summary>App-only preferences (app.json, never the engine's settings.json). Each applies at once.</summary>
 public sealed partial class AppearanceViewModel : ObservableObject
 {
     private readonly AppSettings _settings;
@@ -41,6 +41,17 @@ public sealed partial class AppearanceViewModel : ObservableObject
             false => MotionChoice.Full,
             null => MotionChoice.System,
         };
+        TestsInOneSlice = settings.TestsInOneSlice;
+    }
+
+    /// <summary>Where changed tests go in the slice list: with the code they test (false) or in one Tests slice (true).</summary>
+    [ObservableProperty]
+    public partial bool TestsInOneSlice { get; set; }
+
+    partial void OnTestsInOneSliceChanged(bool value)
+    {
+        _settings.TestsInOneSlice = value;
+        _settings.Save(_settingsPath);
     }
 
     [ObservableProperty]

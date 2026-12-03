@@ -33,6 +33,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Palette = new CommandPaletteViewModel(PaletteSources);
         Review = new ReviewSettingsViewModel(source);
         Appearance = new AppearanceViewModel(settings, settingsPath);
+        Appearance.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AppearanceViewModel.TestsInOneSlice) && PullRequest is { } pr)
+            {
+                pr.TestsInOneSlice = Appearance.TestsInOneSlice;
+            }
+        };
         Review.Saved += (_, _) =>
         {
             if (PullRequest is { } pr)
@@ -219,8 +226,22 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 _settings.Save(_settingsPath);
             }
         };
+        FollowTestsSetting(pullRequest);
         Current = pullRequest;
         pullRequest.Start();
+    }
+
+    /// <summary>Where tests go is one setting: the review starts with it, and the slice list's menu changes it for every review.</summary>
+    private void FollowTestsSetting(PullRequestViewModel review)
+    {
+        review.TestsInOneSlice = Appearance.TestsInOneSlice;
+        review.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PullRequestViewModel.TestsInOneSlice))
+            {
+                Appearance.TestsInOneSlice = review.TestsInOneSlice;
+            }
+        };
     }
 
     /// <summary>
@@ -259,6 +280,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             IsSplitView = _settings.SplitView,
         };
+        FollowTestsSetting(review);
         Current = review;
         review.Start();
     }

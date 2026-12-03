@@ -30,7 +30,7 @@ public sealed record ChangedFileFacts(string Path, FileChangeKind Kind, IReadOnl
 /// </summary>
 public static class Slicer
 {
-    public const string Version = "slicer/1";
+    public const string Version = "slicer/2";
 
     private static readonly string[] SiteWideNames = ["_Layout", "_ViewImports", "_ViewStart"];
 
@@ -259,8 +259,38 @@ public static class Slicer
             });
         }
 
+        // A test no slice took goes with the changed code it tests, wherever that code lands (Shared or Unlinked), so a
+        // translator's test sits next to the translator rather than in a slice of its own. Only a change with no entry
+        // point at all keeps one slice per test class: there is nothing else to read it beside.
+        var testFollows = new Dictionary<string, Link>(StringComparer.Ordinal);
+        if (seeds.Count > 0)
+        {
+            foreach (var test in changes.Where(c => TestPaths.IsTest(c.Path) && !membership.ContainsKey(c.Path) && !shared.Contains(c.Path)).Select(c => c.Path))
+            {
+                var tested = graph.From(test).Where(l => l.Kind == EdgeKind.Tests && changed.ContainsKey(l.To) && !TestPaths.IsTest(l.To)).ToList();
+                var named = Path.GetFileNameWithoutExtension(test) is var testName && testName.LastIndexOf("Test", StringComparison.Ordinal) is > 0 and var at
+                    ? tested.FirstOrDefault(l => l.Reason.StartsWith($"`{testName}` tests `{testName[..at]}`", StringComparison.Ordinal))
+                    : null;
+                var follow = named ?? tested.FirstOrDefault(l => l.Reason.EndsWith("(constructs it)", StringComparison.Ordinal)) ?? tested.FirstOrDefault();
+                if (follow is null)
+                {
+                    continue;
+                }
+
+                if (shared.Contains(follow.To))
+                {
+                    shared.Add(test);
+                    sharedReasons[test] = follow.Reason;
+                }
+                else
+                {
+                    testFollows[test] = follow;
+                }
+            }
+        }
+
         // Test classes no seed reaches become their own slice, with the changed code they test.
-        foreach (var test in changes.Where(c => TestPaths.IsTest(c.Path) && !membership.ContainsKey(c.Path) && !shared.Contains(c.Path)).Select(c => c.Path))
+        foreach (var test in changes.Where(c => seeds.Count == 0 && TestPaths.IsTest(c.Path) && !membership.ContainsKey(c.Path) && !shared.Contains(c.Path)).Select(c => c.Path))
         {
             var tested = graph.From(test).Where(l => l.Kind == EdgeKind.Tests && changed.ContainsKey(l.To) && !membership.ContainsKey(l.To) && !shared.Contains(l.To)).ToList();
             var files = new List<SliceFile> { new(test, Order(index, test), "a changed test with no page, controller or endpoint above it") { Members = ChangedMembers(index, changed[test]) } };
@@ -287,7 +317,7 @@ public static class Slicer
         var mechanical = rest.Where(c => c.AllMechanical).ToList();
         var used = new List<SliceFile>();
         var unused = new List<SliceFile>();
-        foreach (var file in rest.Where(c => !c.AllMechanical))
+        foreach (var file in rest.Where(c => !c.AllMechanical && !testFollows.ContainsKey(c.Path)))
         {
             // Anything unchanged that points at it counts: callers, a layout loading it, an unchanged test.
             var callers = graph.To(file.Path)
@@ -299,6 +329,15 @@ public static class Slicer
                 OutsideCallers = callers,
             };
             (callers > 0 ? used : unused).Add(entry);
+        }
+
+        // Tests that follow their code: beside it in its Unlinked group (or in "nothing uses it" when that code folded away).
+        foreach (var file in rest.Where(c => !c.AllMechanical && testFollows.ContainsKey(c.Path)))
+        {
+            var follow = testFollows[file.Path];
+            var entry = new SliceFile(file.Path, Order(index, file.Path), follow.Reason) { Members = ChangedMembers(index, file) };
+            (used.Any(f => f.Path == follow.To) ? used : unused).Add(entry);
+            edges.Add(new SliceEdge(follow.From, follow.To, follow.Reason));
         }
 
         if (used.Count > 0)
