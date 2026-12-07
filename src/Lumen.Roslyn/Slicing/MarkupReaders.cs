@@ -110,6 +110,9 @@ public sealed record WebFormsFile(string Path)
     public IReadOnlyList<MarkupRef> Scripts { get; init; } = [];
 
     public string? MasterPage { get; init; }
+
+    /// <summary>The line of the directive naming <see cref="MasterPage"/>, or 0.</summary>
+    public int MasterPageLine { get; init; }
 }
 
 public static partial class MarkupReaders
@@ -431,8 +434,9 @@ public static partial class MarkupReaders
             CodeBehind = Attr("CodeBehind") ?? Attr("CodeFile"),
             Inherits = Attr("Inherits"),
             MasterPage = Attr("MasterPageFile"),
+            MasterPageLine = directive.Success ? LineOf(text, directive.Index) : 0,
             Registers = Find(lines, RegisterSrc(), "src"),
-            Scripts = Find(lines, ScriptSrc(), "src"),
+            Scripts = Find(lines, ScriptSrc(), "src").Concat(Find(lines, ScriptReference(), "src")).Concat(Find(lines, StylesheetHref(), "href")).ToList(),
         };
     }
 
@@ -569,4 +573,8 @@ public static partial class MarkupReaders
 
     [GeneratedRegex(@"<%@\s*Register\b[^%]*\bSrc\s*=\s*""(?<src>[^""]+)""", RegexOptions.IgnoreCase)]
     private static partial Regex RegisterSrc();
+
+    /// <summary><c>&lt;asp:ScriptReference Path="~/Scripts/orders.js" /&gt;</c> inside a ScriptManager.</summary>
+    [GeneratedRegex(@"<asp:ScriptReference\b[^>]*\bPath\s*=\s*""(?<src>[^""]+)""", RegexOptions.IgnoreCase)]
+    private static partial Regex ScriptReference();
 }

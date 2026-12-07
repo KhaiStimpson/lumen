@@ -840,24 +840,30 @@ public static partial class LinkResolver
     private static void WebFormsLinks(RepositoryIndex index, WebFormsFile form, List<Link> links)
     {
         var name = Path.GetFileName(form.Path);
-        var codeBehind = form.CodeBehind is { } cb
-            ? index.CSharp.Keys.FirstOrDefault(p => p.EndsWith("/" + cb.TrimStart('~', '/'), StringComparison.OrdinalIgnoreCase) || p == Path.Combine(Path.GetDirectoryName(form.Path) ?? "", cb).Replace('\\', '/'))
+        var lookups = Lookups.For(index);
+
+        // CodeBehind="Default.aspx.cs" is beside the page: another folder's Default.aspx.cs is never it.
+        var codeBehind = form.CodeBehind is { } cb && ResolveVirtual(index, form.Path, cb) is { } found && index.CSharp.ContainsKey(found)
+            ? found
             : index.CSharp.ContainsKey(form.Path + ".cs") ? form.Path + ".cs" : null;
         if (codeBehind is not null)
         {
             links.Add(new Link(form.Path, codeBehind, EdgeKind.PageModel, $"`{name}` has its code-behind in `{Path.GetFileName(codeBehind)}`"));
             links.Add(new Link(codeBehind, form.Path, EdgeKind.PageModel, $"`{Path.GetFileName(codeBehind)}` is the code-behind of `{name}`"));
-            var designer = codeBehind[..^".cs".Length] + ".designer.cs";
-            if (index.CSharp.Keys.FirstOrDefault(k => k.Equals(designer, StringComparison.OrdinalIgnoreCase)) is { } d)
+            if (lookups.PathAt(codeBehind[..^".cs".Length] + ".designer.cs") is { } d)
             {
                 links.Add(new Link(form.Path, d, EdgeKind.PageModel, $"`{name}` has its designer file `{Path.GetFileName(d)}`"));
             }
         }
 
+        if (form.MasterPage is { } master && ResolveVirtual(index, form.Path, master) is { } masterPath && masterPath != form.Path)
+        {
+            links.Add(new Link(form.Path, masterPath, EdgeKind.Layout, $"`{name}` uses master page `{Path.GetFileName(masterPath)}`", form.MasterPageLine));
+        }
+
         foreach (var register in form.Registers)
         {
-            var target = index.WebForms.Keys.FirstOrDefault(p => p.EndsWith(register.Value.TrimStart('~', '/'), StringComparison.OrdinalIgnoreCase));
-            if (target is not null)
+            if (ResolveVirtual(index, form.Path, register.Value) is { } target && index.WebForms.ContainsKey(target))
             {
                 links.Add(new Link(form.Path, target, EdgeKind.Partial, $"`{name}` registers control `{Path.GetFileName(target)}`", register.Line));
             }
@@ -865,13 +871,45 @@ public static partial class LinkResolver
 
         foreach (var script in form.Scripts)
         {
-            var target = index.AllPaths.FirstOrDefault(p => p.EndsWith(script.Value.TrimStart('~', '/'), StringComparison.OrdinalIgnoreCase));
-            if (target is not null)
+            if (ResolveVirtual(index, form.Path, script.Value) is { } target)
             {
                 links.Add(new Link(form.Path, target, form.Path.EndsWith(".master", StringComparison.OrdinalIgnoreCase) ? EdgeKind.SiteWide : EdgeKind.Script,
                     $"`{name}` loads `{Path.GetFileName(target)}`", script.Line));
             }
         }
+    }
+
+    /// <summary>
+    /// A WebForms path as ASP.NET reads it, without knowing the application root: "~/Controls/Header.ascx" and
+    /// "/Scripts/app.js" end with that path under some folder (the one in the page's own project when two match);
+    /// "Header.ascx" and "../js/app.js" are relative to the page's folder. A file whose name merely ends the same way
+    /// ("PageHeader.ascx") never matches. Query strings and absolute URLs are ignored.
+    /// </summary>
+    private static string? ResolveVirtual(RepositoryIndex index, string from, string reference)
+    {
+        var clean = reference.Split('?', '#')[0].Trim().Replace('\\', '/');
+        if (clean.Length == 0 || clean.Contains("://", StringComparison.Ordinal) || clean.StartsWith("//", StringComparison.Ordinal) || clean.Contains("<%", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var lookups = Lookups.For(index);
+        if (clean.StartsWith('~') || clean.StartsWith('/'))
+        {
+            var suffix = "/" + clean.TrimStart('~', '/');
+            var matches = lookups.PathsNamed(Path.GetFileName(clean)).Where(p => ("/" + p).EndsWith(suffix, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (matches.Count <= 1)
+            {
+                return matches.FirstOrDefault();
+            }
+
+            var best = matches.Max(m => CommonPrefix(m, from));
+            var closest = matches.Where(m => CommonPrefix(m, from) == best).ToList();
+            return closest.Count == 1 ? closest[0] : null;
+        }
+
+        var dir = Path.GetDirectoryName(from)?.Replace('\\', '/') ?? "";
+        return lookups.PathAt(Normalize(dir.Length == 0 ? clean : dir + "/" + clean));
     }
 
     private static int CommonPrefix(string a, string b)
@@ -1096,6 +1134,8 @@ public static partial class LinkResolver
         private Dictionary<string, List<string>>? _wwwroot;
         private Dictionary<string, List<string>>? _razorByName;
         private Dictionary<string, string>? _razorByPath;
+        private Dictionary<string, string>? _byPath;
+        private Dictionary<string, List<string>>? _byName;
 
         private Lookups(RepositoryIndex index) => _index = index;
 
@@ -1106,6 +1146,28 @@ public static partial class LinkResolver
         public System.Collections.Concurrent.ConcurrentDictionary<string, TypeInfo?> TagHelpers { get; } = new(StringComparer.Ordinal);
 
         public System.Collections.Concurrent.ConcurrentDictionary<string, List<string>> Globs { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Any file at this path (case-insensitive), as the index spells it.</summary>
+        public string? PathAt(string path)
+        {
+            lock (_gate)
+            {
+                _byPath ??= _index.AllPaths.GroupBy(p => p, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            }
+
+            return _byPath.GetValueOrDefault(path);
+        }
+
+        /// <summary>Every file with this file name (case-insensitive), in the index's order.</summary>
+        public List<string> PathsNamed(string fileName)
+        {
+            lock (_gate)
+            {
+                _byName ??= _index.AllPaths.GroupBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+            }
+
+            return _byName.GetValueOrDefault(fileName) ?? [];
+        }
 
         /// <summary>The Razor view at this path (case-insensitive), as the index spells it.</summary>
         public string? RazorAt(string path)

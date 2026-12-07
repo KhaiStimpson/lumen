@@ -330,4 +330,55 @@ public sealed class RazorLinkTests
         var inline = MarkupReaders.ReadRazor("Pages/W.cshtml", "@page\n@{ ViewData[\"Title\"] = \"W\"; Layout = \"_Wide\"; }\n");
         Assert.Equal(("_Wide", 2), (inline.Layout, inline.LayoutLine));
     }
+
+    // ---------------------------------------------------------------- WebForms paths
+
+    private static readonly (string, string)[] WebForms =
+    [
+        ("Web/Default.aspx", "<%@ Page Language=\"C#\" CodeBehind=\"Default.aspx.cs\" Inherits=\"Web._Default\" MasterPageFile=\"~/Site.Master\" %>\n<%@ Register TagPrefix=\"uc\" TagName=\"Header\" Src=\"~/Controls/Header.ascx\" %>\n<script src=\"Scripts/default.js\"></script>"),
+        ("Web/Default.aspx.cs", "namespace Web; public partial class _Default : System.Web.UI.Page { }"),
+        ("Web/Default.aspx.designer.cs", "namespace Web; public partial class _Default { }"),
+        ("Web/Admin/Default.aspx", "<%@ Page Language=\"C#\" CodeBehind=\"Default.aspx.cs\" Inherits=\"Web.Admin._Default\" MasterPageFile=\"../Site.Master\" %>\n<%@ Register TagPrefix=\"uc\" TagName=\"Header\" Src=\"Header.ascx\" %>\n<asp:ScriptManager runat=\"server\"><Scripts><asp:ScriptReference Path=\"~/Scripts/admin.js\" /></Scripts></asp:ScriptManager>"),
+        ("Web/Admin/Default.aspx.cs", "namespace Web.Admin; public partial class _Default : System.Web.UI.Page { }"),
+        ("Web/Site.Master", "<%@ Master Language=\"C#\" CodeBehind=\"Site.master.cs\" %>\n<script src=\"/Scripts/site.js\"></script>"),
+        ("Web/Site.master.cs", "namespace Web; public partial class SiteMaster : System.Web.UI.MasterPage { }"),
+        ("Web/Controls/Header.ascx", "<%@ Control Language=\"C#\" CodeBehind=\"Header.ascx.cs\" %>"),
+        ("Web/Controls/PageHeader.ascx", "<%@ Control Language=\"C#\" %>"),
+        ("Web/Scripts/default.js", ""),
+        ("Web/Scripts/admin.js", ""),
+        ("Web/Scripts/site.js", ""),
+        ("Web/Scripts/mysite.js", ""),
+    ];
+
+    [Fact]
+    public void AWebFormsPagesCodeBehindIsTheOneBesideItNeverAnotherFoldersSameNamedFile()
+    {
+        var graph = Graph(WebForms);
+
+        Assert.Equal(EdgeKind.PageModel, Single(graph, "Web/Admin/Default.aspx", "Web/Admin/Default.aspx.cs").Kind);
+        Assert.DoesNotContain(graph.From("Web/Admin/Default.aspx"), l => l.To == "Web/Default.aspx.cs");
+        Assert.DoesNotContain(graph.From("Web/Default.aspx.cs"), l => l.To == "Web/Admin/Default.aspx");
+        Assert.Equal("`Default.aspx` has its designer file `Default.aspx.designer.cs`", Single(graph, "Web/Default.aspx", "Web/Default.aspx.designer.cs").Reason);
+    }
+
+    [Fact]
+    public void AWebFormsPageUsesItsMasterPageAndResolvesControlsAndScriptsByPath()
+    {
+        var graph = Graph(WebForms);
+
+        var master = Single(graph, "Web/Default.aspx", "Web/Site.Master");
+        Assert.Equal((EdgeKind.Layout, "`Default.aspx` uses master page `Site.Master`", 1), (master.Kind, master.Reason, master.Line));
+        Assert.Equal(EdgeKind.Layout, Single(graph, "Web/Admin/Default.aspx", "Web/Site.Master").Kind);
+
+        Assert.Equal(EdgeKind.Partial, Single(graph, "Web/Default.aspx", "Web/Controls/Header.ascx").Kind);
+        Assert.DoesNotContain(graph.From("Web/Default.aspx"), l => l.To == "Web/Controls/PageHeader.ascx");
+
+        // "Header.ascx" is relative to Admin/, where there is none: no guess at Controls/Header.ascx.
+        Assert.DoesNotContain(graph.From("Web/Admin/Default.aspx"), l => l.Kind == EdgeKind.Partial);
+
+        Assert.Equal(EdgeKind.Script, Single(graph, "Web/Default.aspx", "Web/Scripts/default.js").Kind);
+        Assert.Equal(EdgeKind.Script, Single(graph, "Web/Admin/Default.aspx", "Web/Scripts/admin.js").Kind);
+        Assert.Equal(EdgeKind.SiteWide, Single(graph, "Web/Site.Master", "Web/Scripts/site.js").Kind);
+        Assert.DoesNotContain(graph.From("Web/Site.Master"), l => l.To == "Web/Scripts/mysite.js");
+    }
 }
