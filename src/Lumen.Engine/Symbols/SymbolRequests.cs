@@ -158,7 +158,7 @@ public static class SymbolRequests
         yield return new UsagesUpdate
         {
             Status = SymbolStatus.Ready,
-            Symbol = symbols[0].ToDisplayString(SymbolQueries.SignatureFormat),
+            Symbol = SymbolQueries.Signature(symbols[0]),
             SymbolKind = Kind(SymbolQueries.KindOf(symbols[0])),
         };
 

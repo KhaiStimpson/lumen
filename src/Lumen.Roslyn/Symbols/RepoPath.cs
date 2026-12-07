@@ -25,7 +25,7 @@ internal static class RepoPath
         if (marker >= 0)
         {
             directory = "";
-            relative = relative[(marker + 1)..];
+            relative = relative[(marker + 1)..].TrimStart('/');
         }
 
         if (relative.Length == 0)

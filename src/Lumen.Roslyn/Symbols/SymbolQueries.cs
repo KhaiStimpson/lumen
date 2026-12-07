@@ -405,11 +405,7 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
         }
 
         var symbol = symbols[0];
-        var signature = symbol switch
-        {
-            INamedTypeSymbol or INamespaceSymbol => symbol.ToDisplayString(TypeSignatureFormat),
-            _ => symbol.ToDisplayString(SignatureFormat),
-        };
+        var signature = Signature(symbol);
         if (symbols.Count > 1)
         {
             signature += $" (+{symbols.Count - 1} other candidate{(symbols.Count > 2 ? "s" : "")})";
@@ -474,7 +470,7 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
         }
 
         var distinct = Distinct(usages);
-        listener.Finish(distinct);
+        listener.Finish();
         return distinct;
     }
 
@@ -653,7 +649,7 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
         {
         }
 
-        public void OnFindInDocumentCompleted(Document document) => Flush(searchedOne: true);
+        public void OnFindInDocumentCompleted(Document document) => Flush();
 
         public void OnReferenceFound(ISymbol symbol, ReferenceLocation location)
         {
@@ -671,15 +667,19 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
             }
         }
 
+        /// <summary>Roslyn counts its work items (documents, mostly) as it goes.</summary>
         public void ReportProgress(int current, int maximum)
         {
             lock (_gate)
             {
+                _searched = Math.Max(_searched, current);
                 _total = Math.Max(_total, maximum);
             }
+
+            Flush();
         }
 
-        private void Flush(bool searchedOne)
+        private void Flush(bool final = false)
         {
             if (progress is null)
             {
@@ -689,9 +689,9 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
             UsageProgress report;
             lock (_gate)
             {
-                if (searchedOne)
+                if (final)
                 {
-                    _searched++;
+                    _searched = _total = Math.Max(Math.Max(_total, _searched), 1);
                 }
 
                 report = new UsageProgress([.. _pending], _searched, Math.Max(_total, _searched));
@@ -701,8 +701,8 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
             progress.Report(report);
         }
 
-        /// <summary>The final list replaces what was streamed (it adds definitions and enclosing members).</summary>
-        public void Finish(IReadOnlyList<Usage> all) => Flush(searchedOne: false);
+        /// <summary>The last report: everything searched. The final list replaces what was streamed (definitions, enclosing members).</summary>
+        public void Finish() => Flush(final: true);
     }
 
     // ---------------------------------------------------------------- search and lenses
@@ -823,6 +823,11 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
 
     private static bool IsGeneratedTree(SyntaxTree? tree) =>
         tree?.FilePath is { } path && path.EndsWith(".GlobalUsings.g.cs", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The quick info signature: types with their namespace, members with their containing type.</summary>
+    public static string Signature(ISymbol symbol) => symbol is INamedTypeSymbol or INamespaceSymbol
+        ? symbol.ToDisplayString(TypeSignatureFormat)
+        : symbol.ToDisplayString(SignatureFormat);
 
     public static string Display(ISymbol symbol, bool withContainer = false)
     {

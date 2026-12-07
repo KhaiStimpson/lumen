@@ -190,8 +190,8 @@ public sealed class CodeWorkspace : IDisposable
             documents.Count,
             skippedLarge,
             projects.Count,
-            projects.Sum(p => p.PackagesFound.Count),
-            projects.Sum(p => p.PackagesMissing.Count),
+            projects.SelectMany(p => p.PackagesFound).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+            projects.SelectMany(p => p.PackagesMissing).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
             readTime,
             total.Elapsed);
         progress?.Report(new CodeWorkspaceProgress("ready", stats.Files, stats.Projects, stats.PackagesFound, stats.PackagesMissing));
@@ -232,7 +232,9 @@ public sealed class CodeWorkspace : IDisposable
                 progress?.Report(new CodeWorkspaceProgress("projects", sources.Count, results.Count, found, missing));
             }
 
-            var orphans = sources.Where(s => !owners.ContainsKey(s)).ToList();
+            // Files under no project folder go to the fallback project; a file a project's folder holds but the project
+            // leaves out (Compile Remove, an old-style project's unlisted file) isn't compiled, as with MSBuild.
+            var orphans = sources.Where(s => !owners.ContainsKey(s) && !projects.Any(p => RepoPath.IsUnder(s, p.Directory))).ToList();
             if (orphans.Count > 0)
             {
                 var (info, result) = FallbackProject(orphans, texts, documents);
