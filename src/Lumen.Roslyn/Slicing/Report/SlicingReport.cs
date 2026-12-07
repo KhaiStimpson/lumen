@@ -326,6 +326,24 @@ public sealed record ReportSlice
 
     public int PageLinks { get; init; }
 
+    /// <summary>
+    /// What the slice is beyond its kind: which supporting group (SiteWide, Styles, OtherTests, BuildAndConfig,
+    /// Infrastructure, Docs, OtherFiles), or PagesTogether for pages read together by folder. Empty otherwise.
+    /// </summary>
+    public string Group { get; init; } = "";
+
+    /// <summary>
+    /// The line under the slice's title, as a class: UsedBySlices, UsedByShared, ReachedFromUnchanged, UsedByUnchanged,
+    /// NothingUses, or None.
+    /// </summary>
+    public string Caption { get; init; } = "";
+
+    /// <summary>The shared groups this slice uses (their stand-ins): its files there are read once, in that group.</summary>
+    public IReadOnlyList<string> Uses { get; init; } = [];
+
+    /// <summary>For a shared group: how many slices use it.</summary>
+    public int UsedBy { get; init; }
+
     public IReadOnlyList<ReportSliceFile> Files { get; init; } = [];
 
     /// <summary>Slice fields this report version does not know, made safe (numbers, kinds, pseudonyms).</summary>
@@ -337,7 +355,7 @@ public sealed record ReportSection
     /// <summary>The section's pseudonym within its slice ("H2"); "Page" for the page's own files.</summary>
     public string Section { get; init; } = "";
 
-    /// <summary>Page, OnGet, OnPost, OnPut, OnDelete, OnPatch or Other.</summary>
+    /// <summary>Page, Controller, OnGet, OnPost, OnPut, OnDelete, OnPatch, Action or Other.</summary>
     public string Kind { get; init; } = "";
 
     /// <summary>A named handler (OnPostSave) rather than the bare verb (OnPost).</summary>

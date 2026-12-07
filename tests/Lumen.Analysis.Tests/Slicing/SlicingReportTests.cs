@@ -86,12 +86,49 @@ public sealed class SlicingReportTests
     {
         var (_, json) = Export();
         var vias = json["slices"]!.AsArray().SelectMany(s => s!["files"]!.AsArray()).Select(f => (string)f!["via"]!).ToHashSet();
-        var allowed = Enum.GetNames<EdgeKind>().Concat(["Seed", "TestSeed", "Reached", "UsedBySlices", "Unreached", "Deleted", "Mechanical", "Other"]).ToHashSet();
+        var allowed = Enum.GetNames<EdgeKind>().Concat([
+            "Seed", "TestSeed", "Reached", "UsedBySlices", "UsedBySliceAndShared", "UsedByShared", "ReachedFromUnchanged", "UsedByUnchanged", "NothingUses",
+            "Unreached", "Startup", "SiteWide", "Supporting", "Deleted", "Mechanical", "Other",
+        ]).ToHashSet();
         Assert.Subset(allowed, vias);
         Assert.Contains("Seed", vias);
         Assert.Contains(nameof(EdgeKind.Injects), vias);
         Assert.Contains(nameof(EdgeKind.Script), vias);
         Assert.DoesNotContain("Other", vias);
+
+        // What slicer/4 says about its groups comes through as classes, never as its words.
+        Assert.Contains("UsedBySlices", vias);
+        Assert.Contains("UsedBySliceAndShared", vias);
+        Assert.Contains("ReachedFromUnchanged", vias);
+        Assert.Contains("NothingUses", vias);
+        Assert.Contains("Startup", vias);
+    }
+
+    [Fact]
+    public void SharedGroupsSayHowManySlicesUseThemAndSupportingGroupsSayWhichTheyAre()
+    {
+        var (_, json) = Export();
+        var slices = json["slices"]!.AsArray().Select(s => s!).ToList();
+
+        var shared = slices.Where(s => (string)s["kind"]! == nameof(SliceKind.Shared)).ToList();
+        Assert.NotEmpty(shared);
+        Assert.All(shared, s => Assert.True((int)s["usedBy"]! >= 2));
+        Assert.All(shared, s => Assert.Equal("UsedBySlices", (string)s["caption"]!));
+
+        // A page points at the shared groups it uses by their stand-ins, and the counts agree.
+        var uses = slices.SelectMany(s => s["uses"]!.AsArray().Select(u => (string)u!)).ToList();
+        Assert.NotEmpty(uses);
+        Assert.All(uses, u => Assert.Matches("^S[0-9]+$", u));
+        Assert.All(shared, s => Assert.Equal(uses.Count(u => u == (string)s["slice"]!), (int)s["usedBy"]!));
+
+        var groups = slices.Select(s => (Kind: (string)s["kind"]!, Group: (string)s["group"]!)).ToList();
+        Assert.Contains((nameof(SliceKind.Supporting), "SiteWide"), groups);
+        Assert.Contains((nameof(SliceKind.Supporting), "BuildAndConfig"), groups);
+        Assert.Contains((nameof(SliceKind.Feature), "PagesTogether"), groups);
+        Assert.All(groups.Where(g => g.Kind == nameof(SliceKind.Supporting)), g => Assert.NotEqual("Other", g.Group));
+
+        // No file is in two slices any more, and the summary says so.
+        Assert.Equal(0, (int)json["diagnostics"]!["repeatedFiles"]!);
     }
 
     [Fact]

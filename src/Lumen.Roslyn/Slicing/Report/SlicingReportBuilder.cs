@@ -53,6 +53,8 @@ public static partial class SlicingReportBuilder
     private static readonly string[] Words =
     [
         "Seed", "TestSeed", "Reached", "UsedBySlices", "Unreached", "Deleted", "Mechanical", "Other", "None",
+        "UsedBySliceAndShared", "UsedByShared", "ReachedFromUnchanged", "UsedByUnchanged", "NothingUses", "Startup", "Supporting",
+        "SiteWide", "Styles", "OtherTests", "BuildAndConfig", "Infrastructure", "Docs", "OtherFiles", "PagesTogether", "Controller", "Action",
         "NoEntryPoint", "OverBudget", "Failed", "Index", "Links", "Slicing", "PullRequest", "LocalBranch",
         "SeveralImplementations", "InjectedCollection", "PageLinkBuiltAtRunTime", "UrlBuiltAtRunTime", "IdInManyViews",
         "IdInFewViews", "UnresolvedHandlerUrl", "Page", "other", "none", "kelpie", "slicing", "report", "slicer",
@@ -65,10 +67,10 @@ public static partial class SlicingReportBuilder
         "Change: {0} files, {1} changed lines, {2} open lines to read, {3} folded.",
         "Outcome: {0} slices, {1} of them feature slices.",
         "Outcome: fell back to the file list ({0}).",
-        "Open lines outside feature slices: {0} percent (Shared {1}, UnlinkedUsed {2}, UnlinkedUnused {3}); Deleted {4}; MechanicalOnly {5}.",
+        "Open lines outside feature slices: {0} percent (Shared {1}, Group {6}, UnlinkedUsed {2}, UnlinkedUnused {3}, Supporting {7}); Deleted {4}; MechanicalOnly {5}.",
         "Feature slices: {0}; one file {1}; over {2} files {3}; seeded by a test {4}; largest {5} files.",
         "Files in more than one slice: {0}, repeating {1} open lines.",
-        "Leftover files (Shared and Unlinked): {0}; linked to a feature slice {1}; linked only to other leftovers {2}; connected groups {3}.",
+        "Leftover files (outside feature slices): {0}; linked to a feature slice {1}; linked only to other leftovers {2}; connected groups {3}.",
         "Files in UnlinkedUnused that a changed file links to: {0}.",
         "Changed files the index does not read: {0}.",
         "Timings: index {0} ms, links {1} ms, slicing {2} ms, total {3} ms{4}.",
@@ -84,7 +86,8 @@ public static partial class SlicingReportBuilder
     private static readonly HashSet<string> KnownSliceProperties = new(StringComparer.Ordinal)
     {
         nameof(Domain.Slice.Id), nameof(Domain.Slice.Title), nameof(Domain.Slice.Kind), nameof(Domain.Slice.SeedPath), nameof(Domain.Slice.Files),
-        nameof(Domain.Slice.Seed), nameof(Domain.Slice.Sections), nameof(Domain.Slice.PossibleLinks), nameof(Domain.Slice.PageLinks), "EqualityContract",
+        nameof(Domain.Slice.Seed), nameof(Domain.Slice.Sections), nameof(Domain.Slice.PossibleLinks), nameof(Domain.Slice.PageLinks), nameof(Domain.Slice.Caption),
+        nameof(Domain.Slice.Uses), "EqualityContract",
     };
 
     private static readonly HashSet<string> KnownFileProperties = new(StringComparer.Ordinal)
@@ -129,6 +132,7 @@ public static partial class SlicingReportBuilder
 
         var sliceIds = result.Slices.ToDictionary(s => s.Id, s => sliceNames[s], StringComparer.Ordinal);
         var slices = ordered.Select(o => SliceOf(o.Slice, sliceNames[o.Slice], index, facts, names, slicesByPath, reasonKinds, sliceIds)).ToList();
+        slices = [.. slices.Select(s => s with { UsedBy = slices.Count(other => other.Uses.Contains(s.Slice)) })];
 
         var report = new SlicingReport
         {
@@ -148,7 +152,7 @@ public static partial class SlicingReportBuilder
                 TotalMs = (long)(input.Times.Total > TimeSpan.Zero ? input.Times.Total : result.Duration).TotalMilliseconds,
                 FromCache = input.Times.FromCache,
                 RepositoryFiles = index.AllPaths.Count,
-                IndexedFiles = index.CSharp.Count + index.Razor.Count + index.Scripts.Count + index.WebForms.Count,
+                IndexedFiles = index.CSharp.Count + index.Razor.Count + index.Scripts.Count + index.WebForms.Count + index.Styles.Count + index.BuildConfigs.Count,
                 ChangedFiles = facts.Count,
             },
             Change = ChangeOf(index, facts.Values),
@@ -182,7 +186,7 @@ public static partial class SlicingReportBuilder
             if (!sectionNames.ContainsKey(section))
             {
                 var (kind, named) = SectionKind(section);
-                sectionNames[section] = (kind == "Page" ? "Page" : names.Add($"H{sectionNames.Count(s => s.Value.Name != "Page") + 1}"), kind, named);
+                sectionNames[section] = (kind is "Page" or "Controller" ? kind : names.Add($"H{sectionNames.Count(s => s.Value.Name is not ("Page" or "Controller")) + 1}"), kind, named);
             }
         }
 
@@ -222,6 +226,9 @@ public static partial class SlicingReportBuilder
             PossibleLinks = slice.PossibleLinks.Count,
             PossibleByReason = Counts(slice.PossibleLinks.Select(l => PossibleClass(l.Reason))),
             PageLinks = slice.PageLinks.Count,
+            Group = GroupOf(slice),
+            Caption = WhyClass(slice.Caption),
+            Uses = [.. slice.Uses.Select(id => sliceIds.GetValueOrDefault(id)).OfType<string>().OrderBy(Number)],
             Files = files,
             Extra = Extra(slice, KnownSliceProperties, names, sliceIds),
         };
@@ -236,11 +243,14 @@ public static partial class SlicingReportBuilder
             return slice.Seed == SeedKind.TestOnly ? "TestSeed" : "Seed";
         }
 
+        // The slicer wraps a link's reason in a few fixed phrases: the link's kind is what is reported.
         var why = file.Why;
-        const string SharedSuffix = " (shared code)";
-        if (why.EndsWith(SharedSuffix, StringComparison.Ordinal))
+        foreach (var suffix in new[] { " (shared code)", "; nothing else uses it", ", which did not change", ": site-wide" })
         {
-            why = why[..^SharedSuffix.Length];
+            if (why.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                why = why[..^suffix.Length];
+            }
         }
 
         if (reasonKinds.TryGetValue(why, out var kind))
@@ -252,24 +262,71 @@ public static partial class SlicingReportBuilder
         {
             SliceKind.Deleted => "Deleted",
             SliceKind.MechanicalOnly => "Mechanical",
+            _ when why is "reached from the entry point" or "used by the code above" => "Reached",
+
+            // Pages read together by folder: each is still the entry point it was.
+            SliceKind.Feature when SeedPhrases.Any(p => why.StartsWith(p, StringComparison.Ordinal)) => "Seed",
+            _ when WhyClass(why) is var known and not "None" => known,
+            SliceKind.Supporting => "Supporting",
             SliceKind.UnlinkedUsed or SliceKind.UnlinkedUnused => "Unreached",
-            SliceKind.Shared when UsedBySlices().IsMatch(why) => "UsedBySlices",
-            _ when why == "reached from the entry point" => "Reached",
             _ => "Other",
         };
+    }
+
+    private static readonly string[] SeedPhrases = ["page `", "WebForms page `", "controller `", "hosted service `", "middleware `", "filter `", "minimal API "];
+
+    /// <summary>The slicer's fixed phrases for how a file or slice is used, as a class. Never the phrase itself: it names slices and pages.</summary>
+    private static string WhyClass(string why) => why switch
+    {
+        "" => "None",
+        "used by shared code" => "UsedByShared",
+        "nothing uses it" or "nothing outside this change uses it" or "no view or stylesheet in the repository loads it" => "NothingUses",
+        "no changed page, handler or test reaches it" => "Unreached",
+        _ when why.StartsWith("reached from ", StringComparison.Ordinal) => "ReachedFromUnchanged",
+        _ when why.StartsWith("used by ", StringComparison.Ordinal) && (why.EndsWith(" unchanged file", StringComparison.Ordinal) || why.EndsWith(" unchanged files", StringComparison.Ordinal)) => "UsedByUnchanged",
+        _ when why.StartsWith("used by ", StringComparison.Ordinal) && why.EndsWith(" and by shared code", StringComparison.Ordinal) => "UsedBySliceAndShared",
+        _ when why.StartsWith("used by ", StringComparison.Ordinal) => "UsedBySlices",
+        _ when why.StartsWith("app startup", StringComparison.Ordinal) => "Startup",
+        _ when why.StartsWith("site-wide", StringComparison.Ordinal) || why.StartsWith("the layout of ", StringComparison.Ordinal) || why.StartsWith("applies to ", StringComparison.Ordinal) => "SiteWide",
+        _ => "None",
+    };
+
+    /// <summary>Which supporting group a slice is (by the slicer's own id for it), or pages read together by folder.</summary>
+    private static string GroupOf(Domain.Slice slice)
+    {
+        if (slice.Kind == SliceKind.Feature)
+        {
+            return slice.Seed is SeedKind.RazorPage or SeedKind.WebFormsPage && slice.Id == Domain.Slice.IdFor(SliceKind.Feature, "area:" + slice.SeedPath) ? "PagesTogether" : "";
+        }
+
+        if (slice.Kind != SliceKind.Supporting)
+        {
+            return "";
+        }
+
+        foreach (var (key, name) in new[] { ("site", "SiteWide"), ("styles", "Styles"), ("tests", "OtherTests"), ("config", "BuildAndConfig"), ("infra", "Infrastructure"), ("docs", "Docs"), ("other", "OtherFiles") })
+        {
+            if (slice.Id == Domain.Slice.IdFor(SliceKind.Supporting, key))
+            {
+                return name;
+            }
+        }
+
+        return "Other";
     }
 
     /// <summary>"OnPostSave" → (OnPost, named); "OnGet" → (OnGet, not named); "Page" → Page.</summary>
     private static (string Kind, bool Named) SectionKind(string section)
     {
-        if (section == "Page")
+        if (section is "Page" or "Controller")
         {
-            return ("Page", false);
+            return (section, false);
         }
 
         if (!LinkResolver.IsHandler(section))
         {
-            return ("Other", false);
+            // In a controller slice, a sub-section is one of its actions.
+            return ("Action", true);
         }
 
         var (verb, name) = LinkResolver.HandlerParts(section);
@@ -567,7 +624,7 @@ public static partial class SlicingReportBuilder
         }
 
         var totalOpen = facts.Values.Sum(f => f.OpenLines);
-        var leftoverKinds = new[] { SliceKind.Shared, SliceKind.UnlinkedUsed, SliceKind.UnlinkedUnused };
+        var leftoverKinds = new[] { SliceKind.Shared, SliceKind.Group, SliceKind.UnlinkedUsed, SliceKind.UnlinkedUnused, SliceKind.Supporting };
         var leftover = slices.Where(s => leftoverKinds.Contains(s.Kind)).SelectMany(s => s.Files).Select(f => f.Path).Where(facts.ContainsKey).ToHashSet(StringComparer.Ordinal);
         var features = slices.Where(s => s.Kind == SliceKind.Feature).ToList();
         var inFeature = features.SelectMany(s => s.Files).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
@@ -662,7 +719,7 @@ public static partial class SlicingReportBuilder
         if (!r.Outcome.FellBack)
         {
             lines.Add(Line(4, Math.Round(d.OutsideFeatureShare * 100, 1), Group(nameof(SliceKind.Shared)), Group(nameof(SliceKind.UnlinkedUsed)), Group(nameof(SliceKind.UnlinkedUnused)),
-                Group(nameof(SliceKind.Deleted)), Group(nameof(SliceKind.MechanicalOnly))));
+                Group(nameof(SliceKind.Deleted)), Group(nameof(SliceKind.MechanicalOnly)), Group(nameof(SliceKind.Group)), Group(nameof(SliceKind.Supporting))));
             lines.Add(Line(5, d.FeatureSlices, d.OneFileSlices, d.OversizeThreshold, d.OversizeSlices, d.TestSeededSlices, d.LargestSliceFiles));
             lines.Add(Line(6, d.RepeatedFiles, d.RepeatedOpenLines));
             lines.Add(Line(7, d.LeftoverLinks.LeftoverFiles, d.LeftoverLinks.FilesLinkedToFeature, d.LeftoverLinks.FilesLinkedOnlyToLeftovers, d.LeftoverLinks.Groups.Count));
