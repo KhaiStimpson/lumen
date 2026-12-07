@@ -116,5 +116,14 @@
         </Border>
       </Panel>
     </Panel>
+
+    <!-- The anonymized slicing report: a modal card like Settings; Escape or Close dismisses it. -->
+    <Panel Name="SlicingReportOverlay" Grid.Row="1" IsVisible="{Binding IsSlicingReportOpen}">
+      <Border Background="{DynamicResource Gauge.Scrim}" />
+      <Border Name="SlicingReportCard" Classes="card" Width="860" MaxHeight="720" Margin="24,32,24,28" HorizontalAlignment="Center"
+              BoxShadow="0 12 32 0 #88000000">
+        <views:SlicingReportView DataContext="{Binding SlicingReport}" />
+      </Border>
+    </Panel>
   </Grid>
 </Window>

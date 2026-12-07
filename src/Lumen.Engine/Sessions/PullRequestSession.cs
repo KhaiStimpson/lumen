@@ -53,6 +53,9 @@ public sealed class PullRequestSession : IDisposable
     /// <summary>The head's repository index (for unit fingerprints and flags); null when it couldn't be built.</summary>
     internal Lumen.Roslyn.Slicing.RepositoryIndex? Index { get; set; }
 
+    /// <summary>The last slicing run (graph, result, step times), fallbacks included, for the anonymized slicing report.</summary>
+    internal Overhaul.SlicingRun? SliceRun { get; set; }
+
     /// <summary>Red flags at this head.</summary>
     public IReadOnlyList<Domain.RedFlag> Flags { get; internal set; } = [];
 

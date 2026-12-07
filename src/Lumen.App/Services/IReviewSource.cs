@@ -72,4 +72,8 @@ public interface IReviewSource : IAsyncDisposable
     Task<MarksUpdated> SetMarkedAsync(SetMarkedRequest request, CancellationToken cancellationToken);
 
     Task<SinceLastLook> GetSinceLastLookAsync(PullRequestRef pullRequest, CancellationToken cancellationToken);
+
+    /// <summary>The anonymized slicing report for the open review, leak-checked by the engine; nothing is written.</summary>
+    Task<SlicingReportReply> GetSlicingReportAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) =>
+        Task.FromException<SlicingReportReply>(new NotSupportedException("This source has no slicing report."));
 }

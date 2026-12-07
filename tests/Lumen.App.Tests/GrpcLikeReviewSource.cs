@@ -67,6 +67,9 @@ internal sealed class GrpcLikeReviewSource(FixtureReviewSource inner) : IReviewS
     public Task<SinceLastLook> GetSinceLastLookAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) =>
         inner.GetSinceLastLookAsync(pullRequest, cancellationToken);
 
+    public Task<SlicingReportReply> GetSlicingReportAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) =>
+        inner.GetSlicingReportAsync(pullRequest, cancellationToken);
+
     public IReadOnlyList<PullRequestEvent>? RefreshEvents { get; set; }
 
     public string? FailDiffPath { get; set; }

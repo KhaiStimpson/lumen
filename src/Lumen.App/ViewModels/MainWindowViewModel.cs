@@ -163,6 +163,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             }
 
             items.Add(Action("Re-analyse", "", () => pr.RefreshCommand.ExecuteAsync(null)));
+            items.Add(Action("Export anonymized slicing report…", "", ExportSlicingReportAsync, "Counts and stand-ins only; read it before you save it"));
             items.Add(Action("Inbox", "", () => GoHomeCommand.ExecuteAsync(null)));
         }
         else

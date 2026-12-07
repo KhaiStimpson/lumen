@@ -197,6 +197,46 @@ A flag's identity is (kind, member, normalised line). That identity lets "since 
 Flag text says only what its detector found. Cross-references like "Notes are typed in by users" appear only
 when a detector produces them.
 
+### Anonymized slicing report
+
+The slicer has to be tuned on work changes whose code, names and logs may never leave work. So the review screen can
+export a report of the *shape* of the repository, the change and the slicer's result, which you read in full and can
+then hand to someone (or an assistant) who never sees the code.
+
+- **Where:** the command palette's "Export anonymized slicing report…", for a pull request or a local branch. The
+  engine builds the report (`GetSlicingReport`), checks it, and the app shows all of it in a card. Only **Save…**
+  writes it, to a file you pick. Nothing goes over the network.
+- **What it holds** (one indented JSON file, a few plain summary lines at the top):
+  - the outcome (sliced, or the fallback's class: no entry point, over budget, failed) and each step's time and
+    file count (index, links, slicing; whether the slices came from the cache);
+  - the change: files, changed / open / folded lines by change kind, extension, role and folder depth, and the
+    changed files the index doesn't read;
+  - the repository's conventions as counts: files by extension; pages, page models, areas, partials, layouts, view
+    components, tag helpers; how scripts are loaded (a tag in a page, a partial, another view, the layout,
+    `asp-src-include`, after `@section Scripts`, written by C#); class, interface, wrapped and external injection,
+    and interfaces by number of implementations; ids by how many views declare them;
+  - links by `EdgeKind`, possible links by the class of their reason, links among changed files by kind;
+  - diagnostics: open lines by group (feature, Shared, Unlinked used / unused, Deleted, Mechanical only) and the
+    share outside feature slices; leftover files by extension and role; one-file, oversize (over 15 files) and
+    test-seeded slices; files in more than one slice and the lines repeated; links among leftovers and from
+    leftovers to feature slices by kind, with the connected groups; "nothing uses it" files a changed file links
+    to; files per handler section kind;
+  - every slice (kind, seed kind, sections) and its files (stand-in, extension, role, test or not, change kind,
+    changed / open / folded lines, why it is there as an edge kind, section, changed-member count, outside callers,
+    the other slices holding it), and the links among changed files, stand-in → stand-in with their kind.
+- **What it keeps and drops.** Files become `F1`…, slices `S1`…, handler sections `H1`…, folder segments `d1`…
+  (the same segment gets the same stand-in, and a `.Tests` suffix is kept), anything else `V1`…. Numbers are handed
+  out in a random order per report; no hashes, which a dictionary could reverse for short names. Kept as they are:
+  extensions, roles, kinds, and an allowlist in `ReportAllowlist.cs` of framework folder names (`Pages`, `Areas`,
+  `Shared`, `wwwroot`, `Services`…), file names (`_Layout`, `_ViewStart`, `_ViewImports`, `Program`, `Index`…) and
+  handler verbs. The slicer's reasons are reduced to their edge kind or a fixed class and never copied. Slice and
+  file fields a later slicer adds come through as numbers, kinds and stand-ins.
+- **Leak check, on every export.** The report is refused, and the card says which JSON field and word were at fault
+  (on screen only), if (1) any name-like token of the index or the change (types, members, namespaces, file and
+  folder names, ids, routes, script and view references, slice titles) or of the target (owner, repository,
+  branches, title, author, commit messages, clone path) appears outside the allowlist, or (2) any word in the report
+  is not a report word, an allowlisted name, a stand-in or a number.
+
 ## What gets cut
 
 In place, on a branch:
@@ -483,6 +523,15 @@ Made during implementation (2026-11-27), for your review:
 - **Red flags run with triage.** They read the same sources, are cached with the triage per head, and open any fold
   they sit in before the triage is published.
 - **Test code and two flags.** Query safety and raw SQL do not read test code: it never serves a request.
+
+Made for the anonymized slicing report (2026-12-07), for your review:
+
+- **Folder structure kept as depth plus allowlisted names.** Other folder names are stand-ins, consistent within a
+  report, so "these pages share a folder" survives but the folder's name does not.
+- **Allowlisted file names kept.** `Index`, `Default`, `Error`, `_Layout` and the like appear as they are, since
+  routing and slicing rules depend on them.
+- **Section counts read the views again.** `@section Scripts` isn't in the index, so the export reads the views'
+  text once and keeps only the counts.
 
 ## Open questions
 

@@ -1,0 +1,106 @@
+using Grpc.Core;
+using Lumen.Contracts;
+using Lumen.Domain;
+using Lumen.Engine.Sessions;
+using Lumen.Roslyn.Slicing;
+using Lumen.Roslyn.Slicing.Report;
+
+namespace Lumen.Engine.Overhaul;
+
+/// <summary>
+/// One slicing run as the anonymized report needs it: the link graph (null when the slices came from the cache), the
+/// result (fallbacks included) and how long each step took.
+/// </summary>
+public sealed record SlicingRun(LinkGraph? Graph, SliceResult Result, SliceRunTimes Times)
+{
+    /// <summary>The engine's progress wording for a step → the report's step name.</summary>
+    public static string Step(string stage) => stage switch
+    {
+        "reading the repository" => "Index",
+        "linking files" => "Links",
+        "grouping changes" => "Slicing",
+        _ => "",
+    };
+}
+
+/// <summary>
+/// The anonymized slicing report for an open review (docs/overhaul.md, "Anonymized slicing report"). It is built from
+/// what the session already holds, checked for leaks, and handed to the app, which shows it before the user saves it.
+/// Nothing here writes a file or uses the network.
+/// </summary>
+public static class SlicingReports
+{
+    public static async Task<SlicingReportReply> ExportAsync(PullRequestSession session, CancellationToken cancellationToken)
+    {
+        if (session.Snapshot is not { } snapshot || session.Index is not { } index || session.SliceRun is not { } run)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, "The slices aren't ready yet: export the report once slicing has finished."));
+        }
+
+        // A cached result has no graph with it: build it again from the index (no slicing, no git).
+        var graph = run.Graph ?? await Task.Run(() => LinkResolver.Build(index), cancellationToken).ConfigureAwait(false);
+        var facts = Slicer.Facts(snapshot, session.Triage);
+        IReadOnlyDictionary<string, string>? views = null;
+        if (session.Checkout is { } checkout)
+        {
+            try
+            {
+                views = await checkout.ReadHeadFilesAsync([.. index.Razor.Keys], cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The section counts are left out (-1) rather than failing the report.
+            }
+        }
+
+        var input = new SlicingReportInput(graph, facts, run.Result)
+        {
+            Target = session.Target is LocalBranchTarget ? "LocalBranch" : "PullRequest",
+            Times = run.Times,
+            ViewTexts = views,
+        };
+        var export = await Task.Run(() => SlicingReportWriter.Export(input, NamesOutsideTheIndex(session)), cancellationToken).ConfigureAwait(false);
+        var reply = new SlicingReportReply
+        {
+            Passed = export.Passed,
+            Text = export.Text,
+            SuggestedFileName = SlicingReportWriter.SuggestedFileName(DateTimeOffset.Now),
+        };
+        if (export.Leak is { } leak)
+        {
+            reply.LeakField = leak.Field;
+            reply.LeakToken = leak.Token;
+            reply.LeakProblem = leak.Problem;
+        }
+
+        return reply;
+    }
+
+    /// <summary>Names the index doesn't hold that must not appear either: repository, branches, title, authors, clone path.</summary>
+    private static List<string> NamesOutsideTheIndex(PullRequestSession session)
+    {
+        var names = new List<string> { session.Key.Repository.Owner, session.Key.Repository.Name };
+        if (session.Snapshot is { } snapshot)
+        {
+            var m = snapshot.Metadata;
+            names.AddRange([m.Title, m.Author, m.BaseRef, m.HeadRef, m.Url, m.Body ?? ""]);
+        }
+
+        if (session.Target is LocalBranchTarget local)
+        {
+            names.AddRange([local.ClonePath, local.BaseRef, local.HeadRef ?? ""]);
+        }
+
+        if (session.Checkout is { } checkout)
+        {
+            names.Add(checkout.RootPath);
+        }
+
+        foreach (var commit in session.Details?.Commits ?? [])
+        {
+            names.AddRange([commit.Message, commit.Author]);
+        }
+
+        return names;
+    }
+}

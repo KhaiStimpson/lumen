@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lumen.App.ViewModels"
+             x:Class="Lumen.App.Views.SlicingReportView"
+             x:DataType="vm:SlicingReportViewModel">
+  <!-- The anonymized slicing report (docs/overhaul.md): the whole report, read-only, before Save writes it anywhere. -->
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="20,14,12,12">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="h2" Text="Anonymized slicing report" VerticalAlignment="Center" />
+        <Button Name="CloseReport" Grid.Column="1" Classes="ghost" Padding="7" Command="{Binding CloseCommand}" ToolTip.Tip="Close (Esc)">
+          <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="11" Height="11" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <StackPanel Grid.Row="1" Spacing="6" Margin="20,12,20,8">
+      <TextBlock Classes="secondary" TextWrapping="Wrap"
+                 Text="Counts, kinds and stand-ins only: F12 is a file, S3 a slice, d4 a folder. No names, code, paths or messages. The engine checked it for leaks; read it here, then save it to a file you choose. Nothing is sent anywhere." />
+      <TextBlock Classes="secondary" Text="Building the report…" IsVisible="{Binding IsLoading}" />
+      <TextBlock Name="ReportProblem" Text="{Binding Problem}" IsVisible="{Binding HasProblem}" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <TextBox Name="ReportText" Grid.Row="2" Margin="20,0,20,0" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+             FontFamily="{StaticResource CodeFont}" FontSize="12" Text="{Binding Text}" IsVisible="{Binding HasText}"
+             ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+
+    <Border Grid.Row="3" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="20,10,20,12" Margin="0,12,0,0">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <TextBlock Classes="caption tertiary" Text="{Binding Status}" VerticalAlignment="Center" TextWrapping="Wrap" />
+        <Button Name="CloseReportFooter" Grid.Column="1" Classes="subtle" Content="Close" Margin="8,0,0,0" Command="{Binding CloseCommand}" />
+        <Button Name="SaveReport" Grid.Column="2" Classes="primary" Content="Save…" Margin="8,0,0,0" Command="{Binding SaveCommand}" />
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>
