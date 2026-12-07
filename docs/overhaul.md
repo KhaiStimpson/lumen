@@ -520,9 +520,9 @@ pages share (its 67 lines were counted in both slices, so "lines left" said 796 
   `CartService.cs`, proven mechanical, which the key puts in the Checkout slice. It also declares a type the
   shared order service uses, so it is shared, and a proven-mechanical file never makes a shared group.
 - Scale (`LUMEN_SLICE_BENCH=1500`, 16,520 files, 141 changed): index 0.8 s, links 0.6 s, slices under 0.1 s.
-- Tests: 441 analysis, 76 engine, 110 app, plus storage, GitHub and repository, all passing on an LF checkout.
-  On a Windows checkout with `core.autocrlf=true`, 17 triage and red-flag tests fail, on `main` as well: their
-  raw-string inputs pick up CRLF. `.gitattributes` now keeps test sources LF.
+- Tests: **701**, all passing (442 analysis, 76 engine, 109 app, 32 repository, 29 GitHub, 13 storage). Before
+  this, on a Windows checkout with `core.autocrlf=true`, 17 triage and red-flag tests failed, on `main` as well:
+  their raw-string inputs picked up CRLF. `.gitattributes` now keeps test sources LF.
 
 Not done, and why:
 
