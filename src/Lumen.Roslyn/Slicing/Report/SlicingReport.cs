@@ -38,6 +38,121 @@ public sealed record SlicingReport
 
     /// <summary>Links among changed files, file to file, by kind.</summary>
     public IReadOnlyList<ReportEdge> Edges { get; init; } = [];
+
+    /// <summary>How well symbols resolved in the code workspace (docs/code-area.md, part 2).</summary>
+    public ReportSymbols Symbols { get; init; } = new();
+}
+
+/// <summary>
+/// Symbol resolution for the head's code workspace: per project, how identifiers resolved (repository source,
+/// framework or package metadata, or nowhere), what was found and missing, and how long it took. Projects are stand-ins
+/// ("P3"); kinds and frameworks are fixed words.
+/// </summary>
+public sealed record ReportSymbols
+{
+    /// <summary>Ready, NotAvailable (the workspace couldn't be built) or NotLoaded (still loading, or never started).</summary>
+    public string Status { get; init; } = "NotLoaded";
+
+    public long BuildMs { get; init; }
+
+    public long ReadMs { get; init; }
+
+    /// <summary>Time to bind every file and count identifiers.</summary>
+    public long SurveyMs { get; init; }
+
+    /// <summary>The survey hit its time budget: the counts cover the files bound by then.</summary>
+    public bool Sampled { get; init; }
+
+    public int Files { get; init; }
+
+    public int FilesBound { get; init; }
+
+    public int SkippedLargeFiles { get; init; }
+
+    public int Projects { get; init; }
+
+    public int PackagesFound { get; init; }
+
+    public int PackagesMissing { get; init; }
+
+    public double FileBindMedianMs { get; init; }
+
+    public double FileBindP95Ms { get; init; }
+
+    public double FileBindMaxMs { get; init; }
+
+    /// <summary>Every identifier.</summary>
+    public ReportResolution All { get; init; } = new();
+
+    /// <summary>Identifiers named like a type or member the repository declares: the feasibility test's measure.</summary>
+    public ReportResolution RepositoryNamed { get; init; } = new();
+
+    public IReadOnlyList<ReportSymbolProject> ProjectList { get; init; } = [];
+
+    public IReadOnlyList<ReportSkippedProject> Skipped { get; init; } = [];
+}
+
+/// <summary>Identifiers by where they resolved, as counts and percentages (one decimal).</summary>
+public sealed record ReportResolution
+{
+    public int Identifiers { get; init; }
+
+    public double SourcePercent { get; init; }
+
+    public double MetadataPercent { get; init; }
+
+    public double UnresolvedPercent { get; init; }
+}
+
+public sealed record ReportSymbolProject
+{
+    /// <summary>The project's stand-in ("P3").</summary>
+    public string Project { get; init; } = "";
+
+    /// <summary>Plain, Web, Razor, Worker, BlazorWebAssembly, Legacy or Fallback (files under no project).</summary>
+    public string Kind { get; init; } = "";
+
+    /// <summary>NetCore, NetStandard, NetFramework or Unknown.</summary>
+    public string Framework { get; init; } = "";
+
+    /// <summary>"10.0", "4.8".</summary>
+    public string FrameworkVersion { get; init; } = "";
+
+    public int Files { get; init; }
+
+    public int FilesBound { get; init; }
+
+    public int ProjectReferences { get; init; }
+
+    public int PackageReferences { get; init; }
+
+    public int PackagesFound { get; init; }
+
+    public int PackagesMissing { get; init; }
+
+    /// <summary>Packages present only in another version than asked for (that version was used).</summary>
+    public int PackagesOtherVersion { get; init; }
+
+    public int Assemblies { get; init; }
+
+    public int AssembliesMissing { get; init; }
+
+    /// <summary>Fallbacks taken, as classes: FrameworkStandIn, PackMissing, NoProject, Other.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+
+    public ReportResolution All { get; init; } = new();
+
+    public ReportResolution RepositoryNamed { get; init; } = new();
+
+    public long BindMs { get; init; }
+}
+
+public sealed record ReportSkippedProject
+{
+    public string Project { get; init; } = "";
+
+    /// <summary>InvalidXml, Unreadable or Other.</summary>
+    public string Reason { get; init; } = "";
 }
 
 public sealed record ReportOutcome
