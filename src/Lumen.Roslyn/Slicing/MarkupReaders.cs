@@ -99,10 +99,61 @@ public sealed record ScriptFile(string Path)
     /// <summary>AJAX calls whose URL isn't a resolvable literal (data-url attributes, variables, concatenated pages).</summary>
     public IReadOnlyList<MarkupRef> LooseAjax { get; init; } = [];
 
+    /// <summary>
+    /// URLs built from literals and run-time values, as a pattern with <c>*</c> for each value:
+    /// <c>'/Orders/' + section + '?handler=Summary'</c> is "/Orders/*?handler=Summary", a template literal the same.
+    /// </summary>
+    public IReadOnlyList<MarkupRef> BuiltUrls { get; init; } = [];
+
     public IReadOnlyList<MarkupRef> IdSelectors { get; init; } = [];
+
+    /// <summary>
+    /// Relative or root-relative module specifiers: <c>import … from './x.js'</c>, <c>import './x.js'</c>,
+    /// <c>export … from</c>, <c>import('./x.js')</c> and <c>require('./x')</c>. Bare package names are left out.
+    /// </summary>
+    public IReadOnlyList<MarkupRef> Imports { get; init; } = [];
+
+    /// <summary>
+    /// Globals the script defines: dotted names under a capitalised namespace (<c>Shop.OrderLines = …</c>,
+    /// <c>window.App.orders = …</c>) and jQuery plugins (<c>$.fn.bulkSelect = …</c>, kept as "$.fn.bulkSelect").
+    /// </summary>
+    public IReadOnlyList<MarkupRef> Defines { get; init; } = [];
+
+    /// <summary>Dotted names under a capitalised namespace it reads or calls, and method calls that could be plugins (".x(").</summary>
+    public IReadOnlyList<MarkupRef> Uses { get; init; } = [];
 
     public bool IsVendored => Path.Contains("/lib/", StringComparison.OrdinalIgnoreCase) || Path.EndsWith(".min.js", StringComparison.OrdinalIgnoreCase);
 }
+
+/// <summary>
+/// One stylesheet (.css, .scss, .sass, .less): what it imports and the element ids its selectors name. Read with
+/// patterns, not a Sass compiler.
+/// </summary>
+public sealed record StyleFile(string Path)
+{
+    /// <summary><c>@use</c>, <c>@forward</c> and <c>@import</c> targets as written ("variables", "../base/_mixins.scss").</summary>
+    public IReadOnlyList<MarkupRef> Imports { get; init; } = [];
+
+    /// <summary><c>#id</c> in selectors (never in declarations, so <c>color: #fff</c> is not one).</summary>
+    public IReadOnlyList<MarkupRef> IdSelectors { get; init; } = [];
+
+    /// <summary>A Sass partial (<c>_name.scss</c>): compiled only into the stylesheets that import it.</summary>
+    public bool IsPartial => System.IO.Path.GetFileName(Path).StartsWith('_') && IsSass;
+
+    public bool IsSass => System.IO.Path.GetExtension(Path).ToLowerInvariant() is ".scss" or ".sass";
+}
+
+/// <summary>
+/// A bundling or compile config that ties sources to outputs: <c>bundleconfig.json</c> (BundlerMinifier) and
+/// <c>compilerconfig.json</c> (WebCompiler). Paths are relative to the config's folder, as the tools read them.
+/// </summary>
+public sealed record BuildConfigFile(string Path)
+{
+    public IReadOnlyList<BuildOutput> Outputs { get; init; } = [];
+}
+
+/// <summary>One output file and the source paths or globs it is built from.</summary>
+public sealed record BuildOutput(string Output, IReadOnlyList<string> Inputs, int Line);
 
 /// <summary>A WebForms page, control or master page and what it registers and loads.</summary>
 public sealed record WebFormsFile(string Path)
@@ -565,15 +616,322 @@ public static partial class MarkupReaders
     public static ScriptFile ReadScript(string path, string text)
     {
         var lines = Lines(text);
-        var literal = Find(lines, AjaxLiteral(), "url").Where(r => r.Value.Contains("handler=", StringComparison.OrdinalIgnoreCase) || r.Value.StartsWith('/')).ToList();
-        var literalLines = literal.Select(r => r.Line).ToHashSet();
-        var loose = Find(lines, AjaxCall(), "call").Where(r => !literalLines.Contains(r.Line)).ToList();
+        var literal = new List<MarkupRef>();
+        var built = new List<MarkupRef>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            foreach (Match m in AjaxLiteral().Matches(lines[i]))
+            {
+                // A literal followed by `+`, or a template with `${…}`, before its `?` is only the start of a URL built at
+                // run time: the page is unknown. Values added to the query leave the page and handler literal.
+                var url = m.Groups["url"].Value;
+                var query = url.IndexOf('?', StringComparison.Ordinal) is var q and >= 0 ? q : url.Length;
+                var hole = url.IndexOf("${", StringComparison.Ordinal);
+                if ((lines[i][(m.Index + m.Length)..].TrimStart().StartsWith('+') && query == url.Length) || (hole >= 0 && hole < query))
+                {
+                    built.Add(new MarkupRef(UrlPattern(lines[i], m.Groups["url"].Index - 1), i + 1));
+                }
+                else if (url.Contains("handler=", StringComparison.OrdinalIgnoreCase) || url.StartsWith('/'))
+                {
+                    literal.Add(new MarkupRef(url, i + 1));
+                }
+            }
+        }
+
+        var resolvedLines = literal.Concat(built).Select(r => r.Line).ToHashSet();
+        var loose = new List<MarkupRef>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (resolvedLines.Contains(i + 1))
+            {
+                continue;
+            }
+
+            foreach (Match m in AjaxCall().Matches(lines[i]))
+            {
+                // `$.post(url + '?handler=Save')`: the literal part still names the handler.
+                var pattern = UrlPattern(lines[i], m.Index + m.Length);
+                if (pattern.Trim('*').Length > 0 && (pattern.Contains("handler=", StringComparison.OrdinalIgnoreCase) || pattern.StartsWith('/')))
+                {
+                    built.Add(new MarkupRef(pattern, i + 1));
+                }
+                else
+                {
+                    loose.Add(new MarkupRef(m.Groups["call"].Value, i + 1));
+                }
+            }
+        }
         return new ScriptFile(path)
         {
             AjaxUrls = literal,
             LooseAjax = loose,
-            IdSelectors = Find(lines, IdSelector(), "id"),
+            BuiltUrls = built,
+            IdSelectors = ScriptIds(lines),
+            Imports = ModuleImports(lines),
+            Defines = GlobalDefinitions(lines),
+            Uses = GlobalUses(lines),
         };
+    }
+
+    private static readonly HashSet<string> BuiltInRoots = new(StringComparer.Ordinal)
+    {
+        "Object", "Math", "JSON", "Array", "String", "Number", "Boolean", "Date", "Promise", "Symbol", "Reflect", "Intl", "Element",
+        "Document", "HTMLElement", "Node", "Event", "Error", "RegExp", "Map", "Set", "URL", "Function", "Proxy", "Atomics", "BigInt",
+    };
+
+    private static List<MarkupRef> GlobalDefinitions(string[] lines)
+    {
+        var found = new List<MarkupRef>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var m = GlobalDefinition().Match(lines[i]);
+            if (m.Success && m.Groups["plugin"].Success)
+            {
+                found.Add(new MarkupRef("$.fn." + m.Groups["plugin"].Value, i + 1));
+            }
+            else if (m.Success && !BuiltInRoots.Contains(m.Groups["name"].Value.Split('.')[0]) && !m.Groups["name"].Value.Contains(".prototype", StringComparison.Ordinal))
+            {
+                found.Add(new MarkupRef(m.Groups["name"].Value, i + 1));
+            }
+        }
+
+        return found;
+    }
+
+    private static List<MarkupRef> GlobalUses(string[] lines)
+    {
+        var found = new List<MarkupRef>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var trimmed = line.TrimStart();
+            if (trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith('*'))
+            {
+                continue;
+            }
+
+            foreach (Match m in DottedName().Matches(line))
+            {
+                if (!BuiltInRoots.Contains(m.Groups["name"].Value.Split('.')[0]))
+                {
+                    found.Add(new MarkupRef(m.Groups["name"].Value, i + 1));
+                }
+            }
+
+            foreach (Match m in MethodCall().Matches(line))
+            {
+                found.Add(new MarkupRef("$.fn." + m.Groups["name"].Value, i + 1));
+            }
+        }
+
+        // The first use of each name is enough: links are per name, and a big script calls `.on(` hundreds of times.
+        return [.. found.DistinctBy(r => r.Value)];
+    }
+
+    /// <summary>
+    /// Element ids a script selects: <c>getElementById('x')</c>, and every <c>#x</c> in a selector passed to jQuery,
+    /// <c>querySelector</c>, a traversal (<c>.find</c>, <c>.closest</c>…) or a delegated <c>.on(event, selector)</c>.
+    /// </summary>
+    private static List<MarkupRef> ScriptIds(string[] lines)
+    {
+        var found = new List<MarkupRef>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            if (!line.Contains('#', StringComparison.Ordinal) && !line.Contains("ById", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (Match m in GetElementById().Matches(line))
+            {
+                found.Add(new MarkupRef(m.Groups["id"].Value, i + 1));
+            }
+
+            foreach (Match m in SelectorArgument().Matches(line))
+            {
+                // Colours never reach these calls (.css('color', '#fff') isn't one), so every #name is an id.
+                foreach (Match id in SelectorIdToken().Matches(m.Groups["sel"].Value))
+                {
+                    found.Add(new MarkupRef(id.Groups["id"].Value, i + 1));
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The URL expression starting at the quote at <paramref name="start"/>: string literals kept, everything between
+    /// them (variables, calls, <c>${…}</c>) one <c>*</c>, up to the first <c>,</c>, <c>)</c> or <c>;</c> outside a string.
+    /// </summary>
+    private static string UrlPattern(string line, int start)
+    {
+        var pattern = new System.Text.StringBuilder();
+        var i = start;
+        while (i < line.Length && line[i] is not (',' or ')' or ';' or '}'))
+        {
+            var c = line[i];
+            if (c is '\'' or '"' or '`')
+            {
+                var end = line.IndexOf(c, i + 1);
+                var content = end < 0 ? line[(i + 1)..] : line[(i + 1)..end];
+                pattern.Append(TemplateHole().Replace(content, "*"));
+                i = end < 0 ? line.Length : end + 1;
+            }
+            else if (c is '+' || char.IsWhiteSpace(c))
+            {
+                i++;
+            }
+            else
+            {
+                var depth = 0;
+                while (i < line.Length && (depth > 0 || line[i] is not (',' or ')' or ';' or '+' or '}' or '\'' or '"' or '`')))
+                {
+                    depth += line[i] == '(' ? 1 : line[i] == ')' ? -1 : 0;
+                    i++;
+                }
+
+                if (pattern.Length == 0 || pattern[^1] != '*')
+                {
+                    pattern.Append('*');
+                }
+            }
+        }
+
+        return pattern.ToString();
+    }
+
+    /// <summary>Module specifiers that point at a file (start with ./, ../ or /), skipping comment lines.</summary>
+    private static List<MarkupRef> ModuleImports(string[] lines)
+    {
+        var found = new List<MarkupRef>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].TrimStart();
+            if (line.StartsWith("//", StringComparison.Ordinal) || line.StartsWith('*') || line.StartsWith("/*", StringComparison.Ordinal)
+                || !(line.Contains("import", StringComparison.Ordinal) || line.Contains("from", StringComparison.Ordinal) || line.Contains("require", StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            foreach (Match m in ModuleSpecifier().Matches(lines[i]))
+            {
+                var spec = m.Groups["spec"].Value;
+                if ((spec.StartsWith("./", StringComparison.Ordinal) || spec.StartsWith("../", StringComparison.Ordinal) || (spec.StartsWith('/') && !spec.StartsWith("//", StringComparison.Ordinal)))
+                    && !spec.Contains("${", StringComparison.Ordinal))
+                {
+                    found.Add(new MarkupRef(spec, i + 1));
+                }
+            }
+        }
+
+        return found;
+    }
+
+    public static StyleFile ReadStyle(string path, string text)
+    {
+        var lines = Lines(StripCssComments(text));
+        var imports = new List<MarkupRef>();
+        var ids = new List<MarkupRef>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var trimmed = line.TrimStart();
+            if (trimmed.StartsWith("//", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var at = StyleImport().Match(line);
+            if (at.Success)
+            {
+                // `@import 'a', 'b';` imports both; `url(...)` is the plain-CSS form.
+                foreach (Match target in StyleImportTarget().Matches(line[(at.Index + at.Length)..]))
+                {
+                    var value = target.Groups["q"].Success ? target.Groups["q"].Value : target.Groups["u"].Value;
+                    if (value.Length > 0 && !value.Contains("://", StringComparison.Ordinal) && !value.StartsWith("//", StringComparison.Ordinal) && !value.StartsWith("sass:", StringComparison.Ordinal))
+                    {
+                        imports.Add(new MarkupRef(value, i + 1));
+                    }
+                }
+
+                continue;
+            }
+
+            // One selector of a list split over lines: `#order-lines,` with no declaration on it.
+            if (trimmed.EndsWith(',') && !trimmed.Contains(';', StringComparison.Ordinal) && !trimmed.Contains('{', StringComparison.Ordinal) && !trimmed.StartsWith('@') && !trimmed.Contains("#{", StringComparison.Ordinal)
+                && !trimmed.Contains(": ", StringComparison.Ordinal))
+            {
+                ids.AddRange(SelectorIds(trimmed, i + 1));
+                continue;
+            }
+
+            // A selector is the text before a `{`, back to the previous `;`, `{` or `}`: declarations never reach it.
+            var start = 0;
+            for (var brace = line.IndexOf('{', StringComparison.Ordinal); brace >= 0; brace = line.IndexOf('{', brace + 1))
+            {
+                var from = Math.Max(start, line.LastIndexOfAny([';', '{', '}'], Math.Max(0, brace - 1)) + 1);
+                var selector = line[Math.Min(from, brace)..brace];
+                if (!selector.TrimStart().StartsWith('@') && !selector.Contains("#{", StringComparison.Ordinal))
+                {
+                    ids.AddRange(SelectorIds(selector, i + 1));
+                }
+
+                start = brace + 1;
+            }
+        }
+
+        return new StyleFile(path) { Imports = imports, IdSelectors = ids };
+    }
+
+    /// <summary>Ids in a selector; a name that could be a hex colour (<c>#fff</c>, <c>#facade</c>) is left out.</summary>
+    private static IEnumerable<MarkupRef> SelectorIds(string selector, int line) =>
+        SelectorId().Matches(selector).Select(m => m.Groups["id"].Value)
+            .Where(id => !(id.Length is 3 or 4 or 6 or 8 && id.All(char.IsAsciiHexDigit)))
+            .Select(id => new MarkupRef(id, line));
+
+    /// <summary>Block comments blanked out (line breaks kept, so line numbers hold).</summary>
+    private static string StripCssComments(string text) =>
+        BlockComment().Replace(text, m => new string(m.Value.Where(c => c == '\n').ToArray()));
+
+    /// <summary>bundleconfig.json / compilerconfig.json: an array of { outputFileName|outputFile, inputFiles|inputFile }.</summary>
+    public static BuildConfigFile ReadBuildConfig(string path, string text)
+    {
+        var outputs = new List<BuildOutput>();
+        using var json = System.Text.Json.JsonDocument.Parse(text, new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true });
+        if (json.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array)
+        {
+            return new BuildConfigFile(path);
+        }
+
+        var lines = Lines(text);
+        foreach (var entry in json.RootElement.EnumerateArray().Where(e => e.ValueKind == System.Text.Json.JsonValueKind.Object))
+        {
+            string? output = null;
+            var inputs = new List<string>();
+            foreach (var property in entry.EnumerateObject())
+            {
+                if (property.Name is "outputFileName" or "outputFile" && property.Value.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    output = property.Value.GetString();
+                }
+                else if (property.Name is "inputFiles" or "inputFile")
+                {
+                    inputs.AddRange(property.Value.ValueKind == System.Text.Json.JsonValueKind.Array
+                        ? property.Value.EnumerateArray().Where(v => v.ValueKind == System.Text.Json.JsonValueKind.String).Select(v => v.GetString()!)
+                        : property.Value.ValueKind == System.Text.Json.JsonValueKind.String ? [property.Value.GetString()!] : []);
+                }
+            }
+
+            if (output is { Length: > 0 } && inputs.Count > 0)
+            {
+                var line = Array.FindIndex(lines, l => l.Contains(output, StringComparison.Ordinal)) + 1;
+                outputs.Add(new BuildOutput(output.Replace('\\', '/'), [.. inputs.Select(i => i.Replace('\\', '/'))], line));
+            }
+        }
+
+        return new BuildConfigFile(path) { Outputs = outputs };
     }
 
     public static WebFormsFile ReadWebForms(string path, string text)
@@ -716,8 +1074,48 @@ public static partial class MarkupReaders
     [GeneratedRegex(@"(?<call>\$\.(?:post|get|getJSON|ajax)|fetch)\s*\(")]
     private static partial Regex AjaxCall();
 
-    [GeneratedRegex(@"\$\(\s*['""]#(?<id>[A-Za-z][\w\-]*)['""]\s*\)")]
-    private static partial Regex IdSelector();
+    // `Shop.OrderLines = …`, `window.App.orders = …` (not `==`), or `$.fn.bulkSelect = …` / `jQuery.fn.x = …`.
+    [GeneratedRegex(@"^\s*(?:(?:\$|jQuery)\.fn\.(?<plugin>[A-Za-z_]\w*)|(?:window\.)?(?<name>[A-Z][\w$]*(?:\.[A-Za-z_$][\w$]*)+))\s*=(?!=)")]
+    private static partial Regex GlobalDefinition();
+
+    // A dotted name under a capitalised root, not itself a member (`x.Shop.y`) or part of a longer word.
+    [GeneratedRegex(@"(?<![\w$.])(?:window\.)?(?<name>[A-Z][\w$]*(?:\.[A-Za-z_$][\w$]*)+)")]
+    private static partial Regex DottedName();
+
+    // `.name(`: a method call that may be a jQuery plugin; matched against plugins some script defines.
+    [GeneratedRegex(@"\.(?<name>[A-Za-z_]\w*)\(")]
+    private static partial Regex MethodCall();
+
+    [GeneratedRegex(@"\$\{[^}]*\}")]
+    private static partial Regex TemplateHole();
+
+    [GeneratedRegex(@"getElementById\(\s*['""](?<id>[A-Za-z][\w\-]*)['""]\s*\)")]
+    private static partial Regex GetElementById();
+
+    // A selector string given to jQuery, querySelector(All), a traversal or filter, or as the delegate of .on/.off/.one.
+    [GeneratedRegex(@"(?:(?<![\w.])\$|\bjQuery|\bquerySelector(?:All)?|\.(?:find|closest|children|parents|parentsUntil|siblings|next|nextAll|prev|prevAll|is|not|filter|has|add)|\.(?:on|off|one|delegate)\(\s*['""][^'""]*['""]\s*,)\s*\(?\s*(?<q>['""])(?<sel>[^'""]*#[^'""]*)\k<q>")]
+    private static partial Regex SelectorArgument();
+
+    // `#id` in a selector, not inside an attribute value ([href="#x"]) or a URL.
+    [GeneratedRegex(@"(?<![\w\-/=""'])#(?<id>[A-Za-z][\w\-]*)")]
+    private static partial Regex SelectorIdToken();
+
+    // import x from '…' / export { x } from '…' (also the closing line of a multi-line import), import '…', import('…'), require('…').
+    [GeneratedRegex(@"(?:\bfrom\s*|^\s*import\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)(?<q>['""`])(?<spec>[^'""`\s]+)\k<q>")]
+    private static partial Regex ModuleSpecifier();
+
+    [GeneratedRegex(@"^\s*@(?:use|forward|import)\b")]
+    private static partial Regex StyleImport();
+
+    [GeneratedRegex(@"['""](?<q>[^'""]+)['""]|url\(\s*['""]?(?<u>[^'""\)\s]+)")]
+    private static partial Regex StyleImportTarget();
+
+    // `#id` not followed by more name characters; `#{…}` (Sass interpolation) is skipped by the caller.
+    [GeneratedRegex(@"#(?<id>[A-Za-z][\w\-]*)")]
+    private static partial Regex SelectorId();
+
+    [GeneratedRegex(@"/\*.*?\*/", RegexOptions.Singleline)]
+    private static partial Regex BlockComment();
 
     [GeneratedRegex(@"<%@\s*(?:Page|Control|Master)\b[^%]*%>", RegexOptions.IgnoreCase)]
     private static partial Regex WebFormsDirective();

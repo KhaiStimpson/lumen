@@ -37,11 +37,16 @@ public static partial class LinkResolver
 
         HostHandlerLinks(index, pages, links);
 
-        ScriptLinks(index, pages, links);
+        // WebForms first: a master page's scripts are site-wide, which the script links need to know.
         foreach (var form in index.WebForms.Values)
         {
             WebFormsLinks(index, form, links);
         }
+
+        BuildLinks(index, links);
+        CollocatedLinks(index, links);
+        ScriptLinks(index, pages, links);
+        StyleLinks(index, links);
 
         return new LinkGraph(index, links);
     }
@@ -797,7 +802,54 @@ public static partial class LinkResolver
         }
 
         var candidates = Lookups.For(index).UnderWwwroot(clean);
-        return [.. candidates.OrderByDescending(c => CommonPrefix(c, from)).Take(1)];
+        if (candidates.Count > 0)
+        {
+            return [.. candidates.OrderByDescending(c => CommonPrefix(c, from)).Take(1)];
+        }
+
+        // Not in the repository: build output. A bundle or compile config names its sources; failing that, the one Sass
+        // or Less entry stylesheet of the same name ("css/orders.css" from "Styles/orders.scss") is its source.
+        var built = BuildOutputs(index).Where(o => o.Output.EndsWith("wwwroot/" + clean, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(o => CommonPrefix(o.Output, from)).FirstOrDefault();
+        if (built.Output is not null)
+        {
+            return built.Inputs;
+        }
+
+        if (extension == ".css")
+        {
+            var stem = Path.GetFileNameWithoutExtension(clean);
+            var sources = index.Styles.Values.Where(s => !s.IsPartial && StyleSources.Contains(Path.GetExtension(s.Path).ToLowerInvariant())
+                && Path.GetFileNameWithoutExtension(s.Path).Equals(stem, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+            if (sources is [var only])
+            {
+                return [only.Path];
+            }
+        }
+
+        return [];
+    }
+
+    /// <summary>
+    /// A module specifier from <paramref name="from"/>: "./x.js" and "../x" resolve against the importing file's
+    /// folder (as a browser resolves them against the module's URL), "/js/x.js" under wwwroot. Without an extension,
+    /// ".js", ".mjs" and "/index.js" are tried, as bundlers do. Nothing found means no link.
+    /// </summary>
+    private static string? ResolveImport(RepositoryIndex index, string from, string spec)
+    {
+        var clean = spec.Split('?', '#')[0];
+        string[] Candidates(string basePath) => Path.GetExtension(basePath).Length > 0 && !basePath.EndsWith('/')
+            ? [basePath, basePath + ".js"]
+            : [basePath + ".js", basePath + ".mjs", basePath.TrimEnd('/') + "/index.js"];
+
+        if (clean.StartsWith('/'))
+        {
+            return Candidates(clean.TrimStart('/')).Select(c => Lookups.For(index).UnderWwwroot(c).OrderByDescending(p => CommonPrefix(p, from)).FirstOrDefault()).FirstOrDefault(p => p is not null);
+        }
+
+        return Join(Path.GetDirectoryName(from)?.Replace('\\', '/') ?? "", clean) is { } joined
+            ? Candidates(joined + (clean.EndsWith('/') ? "/" : "")).FirstOrDefault(index.AllPaths.Contains)
+            : null;
     }
 
     private static PageRoute? ResolvePage(List<PageRoute> pages, string from, string page)
@@ -854,10 +906,28 @@ public static partial class LinkResolver
             .ToDictionary(g => g.Key, g => g.Select(x => x.Path).Distinct(StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
         var viewIds = index.Razor.Values.ToDictionary(v => v.Path, v => v.Ids.Select(i => i.Value).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
         var parents = links.Where(l => l.Kind is EdgeKind.Partial or EdgeKind.ViewComponent or EdgeKind.TagHelper).ToLookup(l => l.To, l => l.From, StringComparer.Ordinal);
+        Dictionary<string, List<(PageRoute Page, string Member)>>? handlers = null;
+
+        // Module imports first: a module imported by a page's script is loaded by that page too.
+        var imports = new List<Link>();
+        foreach (var script in index.Scripts.Values.Where(s => !s.IsVendored))
+        {
+            foreach (var import in script.Imports)
+            {
+                if (ResolveImport(index, script.Path, import.Value) is { } target && target != script.Path)
+                {
+                    imports.Add(new Link(script.Path, target, EdgeKind.Imports, $"`{Path.GetFileName(script.Path)}` imports `{Path.GetFileName(target)}`", import.Line));
+                }
+            }
+        }
+
+        links.AddRange(imports);
+        var importers = imports.ToLookup(l => l.To, l => l.From, StringComparer.Ordinal);
+        GlobalLinks(index, links, imports);
 
         foreach (var script in index.Scripts.Values.Where(s => !s.IsVendored))
         {
-            var owners = PagesLoading(index, parents, loadedBy, script.Path);
+            var owners = PagesLoading(index, parents, loadedBy, importers, script.Path);
             foreach (var url in script.AjaxUrls)
             {
                 foreach (var owner in owners.DefaultIfEmpty(""))
@@ -871,19 +941,25 @@ public static partial class LinkResolver
                 links.Add(new Link(script.Path, "", EdgeKind.Possible, $"`{Path.GetFileName(script.Path)}` calls a URL built at run time (`{loose.Value}`, line {loose.Line})", loose.Line));
             }
 
+            foreach (var built in script.BuiltUrls)
+            {
+                handlers ??= HandlersByName(index, pages);
+                BuiltUrlLinks(script.Path, built, owners, pages, handlers, links);
+            }
+
             foreach (var selector in script.IdSelectors.DistinctBy(s => s.Value))
             {
                 var declaring = ids.GetValueOrDefault(selector.Value) ?? [];
                 if (declaring.Count == 1)
                 {
-                    links.Add(new Link(script.Path, declaring[0], EdgeKind.IdSelector, $"`{Path.GetFileName(script.Path)}` selects `#{selector.Value}`, declared in `{Path.GetFileName(declaring[0])}`", selector.Line));
+                    IdLink(index, script.Path, declaring[0], owners, selector, $"declared in `{Path.GetFileName(declaring[0])}`", links);
                 }
                 else if (declaring.Count > 1 && owners.Where(o => viewIds.TryGetValue(o, out var declared) && declared.Contains(selector.Value)).Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 and <= MaxPossibleIdViews } loading)
                 {
                     // Of the views declaring it, the ones that load this script are the ones it means.
                     foreach (var view in loading)
                     {
-                        links.Add(new Link(script.Path, view, EdgeKind.IdSelector, $"`{Path.GetFileName(script.Path)}` selects `#{selector.Value}`, declared in `{Path.GetFileName(view)}`, which loads it", selector.Line));
+                        IdLink(index, script.Path, view, owners, selector, $"declared in `{Path.GetFileName(view)}`, which loads it", links);
                     }
                 }
                 else if (declaring.Count is > 1 and <= MaxPossibleIdViews)
@@ -903,17 +979,215 @@ public static partial class LinkResolver
         }
     }
 
-    /// <summary>Pages that load a script directly or through a partial, view component or tag helper.</summary>
-    private static List<string> PagesLoading(RepositoryIndex index, ILookup<string, string> parents, Dictionary<string, List<string>> loadedBy, string script)
+    /// <summary>Every page handler by its name ("Summary" → <c>BulkEditModel.OnGetSummaryAsync</c>), case-insensitive.</summary>
+    private static Dictionary<string, List<(PageRoute Page, string Member)>> HandlersByName(RepositoryIndex index, List<PageRoute> pages)
+    {
+        var found = new Dictionary<string, List<(PageRoute, string)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var page in pages)
+        {
+            if (page.PageModel is not { } modelPath || !index.CSharp.TryGetValue(modelPath, out var model))
+            {
+                continue;
+            }
+
+            foreach (var type in model.Types)
+            {
+                foreach (var member in type.Members.Where(m => IsHandler(m.Name)))
+                {
+                    var name = HandlerParts(member.Name).Name;
+                    if (!found.TryGetValue(name, out var list))
+                    {
+                        found[name] = list = [];
+                    }
+
+                    list.Add((page, $"{modelPath}::{type.SimpleName}.{member.Name}"));
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// A URL built at run time ("/Orders/*?handler=Summary") can only suggest: the handlers of that name on pages whose
+    /// route fits the pattern (the pages loading the script first, when the page part is unknown), as possible links when
+    /// there are one to three, otherwise one note. It never makes membership: a literal prefix is not the whole URL.
+    /// </summary>
+    private static void BuiltUrlLinks(string script, MarkupRef built, List<string> owners, List<PageRoute> pages, Dictionary<string, List<(PageRoute Page, string Member)>> handlers, List<Link> links)
+    {
+        var name = Path.GetFileName(script);
+        var pattern = built.Value;
+        var pagePart = pattern.Split('?')[0];
+        var route = pagePart.StartsWith('/') ? new Regex("^" + Regex.Escape(pagePart.TrimEnd('/')).Replace("\\*", "[^?]*", StringComparison.Ordinal) + "(/.*)?$", RegexOptions.IgnoreCase) : null;
+        bool Fits(PageRoute page) => route is null || route.IsMatch(page.Route) || route.IsMatch(page.Route + "/x");
+
+        var handler = Regex.Match(pattern, @"handler=(?<h>\w+)");
+        List<(string To, string What)> candidates;
+        if (handler.Success)
+        {
+            var named = (handlers.GetValueOrDefault(handler.Groups["h"].Value) ?? []).Where(h => Fits(h.Page)).ToList();
+            if (route is null && named.Where(h => owners.Contains(h.Page.View)).ToList() is { Count: > 0 } loading)
+            {
+                named = loading;
+            }
+
+            candidates = [.. named.Select(h => (h.Member, $"`{h.Member.Split("::")[^1]}`"))];
+        }
+        else if (route is not null && route.ToString() != "^(/.*)?$")
+        {
+            candidates = [.. pages.Where(Fits).Select(p => (p.View, $"page `{PageTitle(p.View)}`"))];
+        }
+        else
+        {
+            candidates = [];
+        }
+
+        if (candidates.Count is > 0 and <= MaxPossibleIdViews)
+        {
+            foreach (var (to, what) in candidates)
+            {
+                links.Add(new Link(script, to, EdgeKind.Possible, $"`{name}` calls `{pattern}`, built at run time: could be {what}", built.Line));
+            }
+        }
+        else
+        {
+            links.Add(new Link(script, "", EdgeKind.Possible, $"`{name}` calls a URL built at run time (`{pattern}`, line {built.Line})", built.Line));
+        }
+    }
+
+    /// <summary>
+    /// Scripts tied by globals: a script using <c>Shop.OrderLines.render</c> or <c>$(x).bulkSelect(…)</c> needs the one
+    /// script that defines <c>Shop.OrderLines</c> or <c>$.fn.bulkSelect</c>. One definer makes membership, unless a
+    /// layout loads it (site-wide helpers such as <c>Shop.toast</c> never join a page slice); two or three definers are
+    /// possible links; more say nothing. One link per pair of scripts, however many names they share.
+    /// </summary>
+    private static void GlobalLinks(RepositoryIndex index, List<Link> links, List<Link> imports)
+    {
+        var definers = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var script in index.Scripts.Values.Where(s => !s.IsVendored))
+        {
+            foreach (var name in script.Defines.Select(d => d.Value).Distinct(StringComparer.Ordinal))
+            {
+                if (!definers.TryGetValue(name, out var list))
+                {
+                    definers[name] = list = [];
+                }
+
+                list.Add(script.Path);
+            }
+        }
+
+        if (definers.Count == 0)
+        {
+            return;
+        }
+
+        // Site-wide scripts: loaded by a layout, or imported (at any depth) by one that is.
+        var siteWide = links.Where(l => l.Kind == EdgeKind.SiteWide && index.Scripts.ContainsKey(l.To)).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
+        var imported = imports.ToLookup(l => l.From, l => l.To, StringComparer.Ordinal);
+        var queue = new Queue<string>(siteWide);
+        while (queue.Count > 0)
+        {
+            foreach (var next in imported[queue.Dequeue()].Where(siteWide.Add))
+            {
+                queue.Enqueue(next);
+            }
+        }
+
+        foreach (var script in index.Scripts.Values.Where(s => !s.IsVendored))
+        {
+            var name = Path.GetFileName(script.Path);
+            var linked = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var use in script.Uses)
+            {
+                if (DefinedPrefix(definers, use.Value) is not { } defined || definers[defined].Contains(script.Path))
+                {
+                    continue;
+                }
+
+                var found = definers[defined];
+                var what = defined.StartsWith("$.fn.", StringComparison.Ordinal) ? $"jQuery plugin `{defined[5..]}`" : $"`{defined}`";
+                if (found is [var only] && linked.Add(only))
+                {
+                    var siteWideDefiner = siteWide.Contains(only);
+                    links.Add(new Link(script.Path, only, siteWideDefiner ? EdgeKind.SiteWide : EdgeKind.UsesGlobal,
+                        $"`{name}` uses {what}, defined in {(siteWideDefiner ? "site-wide " : "")}`{Path.GetFileName(only)}`", use.Line));
+                }
+                else if (found.Count is > 1 and <= MaxPossibleIdViews)
+                {
+                    foreach (var definer in found.Where(linked.Add))
+                    {
+                        links.Add(new Link(script.Path, definer, EdgeKind.Possible, $"`{name}` uses {what}, defined in {found.Count} scripts: `{Path.GetFileName(definer)}` is one", use.Line));
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>The longest defined name a use starts with ("Shop.OrderLines.render" → "Shop.OrderLines"), two parts at least.</summary>
+    private static string? DefinedPrefix(Dictionary<string, List<string>> definers, string use)
+    {
+        if (use.StartsWith("$.fn.", StringComparison.Ordinal))
+        {
+            return definers.ContainsKey(use) ? use : null;
+        }
+
+        for (var name = use; name.Contains('.', StringComparison.Ordinal); name = name[..name.LastIndexOf('.')])
+        {
+            if (definers.ContainsKey(name))
+            {
+                return name;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A script's link to the view declaring an id it selects. Growth runs from a page out to its scripts, so a link from a
+    /// script to a page only ever adds that page to the slices the script is in: right when it is the one page loading the
+    /// script (or none is known), but for a script several pages load (each guarding its own markup with <c>if (el)</c>)
+    /// it would pull one page into the others' slices. Then it is a possible link.
+    /// </summary>
+    private static void IdLink(RepositoryIndex index, string script, string view, List<string> owners, MarkupRef selector, string declared, List<Link> links)
+    {
+        var name = Path.GetFileName(script);
+        var isPage = index.Razor.TryGetValue(view, out var razor) && razor.PageRoute is not null;
+        if (isPage && owners.Count > 0 && !(owners.Count == 1 && owners[0] == view))
+        {
+            var why = owners.Contains(view) ? $"one of the {owners.Count} pages loading it" : "which doesn't load it";
+            links.Add(new Link(script, view, EdgeKind.Possible, $"`{name}` selects `#{selector.Value}`, declared in page `{PageTitle(view)}`, {why}", selector.Line));
+            return;
+        }
+
+        links.Add(new Link(script, view, EdgeKind.IdSelector, $"`{name}` selects `#{selector.Value}`, {declared}", selector.Line));
+    }
+
+    /// <summary>
+    /// Pages that load a script directly, through a partial, view component or tag helper, or through the scripts that
+    /// import it.
+    /// </summary>
+    private static List<string> PagesLoading(RepositoryIndex index, ILookup<string, string> parents, Dictionary<string, List<string>> loadedBy, ILookup<string, string> importers, string script)
     {
         var pages = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var queue = new Queue<string>(loadedBy.GetValueOrDefault(script) ?? []);
+        var queue = new Queue<string>();
+        queue.Enqueue(script);
         while (queue.Count > 0)
         {
             var node = queue.Dequeue();
             if (!seen.Add(node))
             {
+                continue;
+            }
+
+            if (index.Scripts.ContainsKey(node))
+            {
+                foreach (var loader in (loadedBy.GetValueOrDefault(node) ?? []).Concat(importers[node]))
+                {
+                    queue.Enqueue(loader);
+                }
+
                 continue;
             }
 
@@ -964,6 +1238,203 @@ public static partial class LinkResolver
         foreach (var member in members)
         {
             links.Add(new Link(from, member, EdgeKind.Ajax, $"`{Path.GetFileName(from)}` calls `?handler={handler.Groups["h"].Value}` → `{member.Split('.')[^1]}`", url.Line));
+        }
+    }
+
+    // ---------------------------------------------------------------- styles and build outputs
+
+    private static readonly string[] StyleSources = [".scss", ".sass", ".less"];
+
+    private static readonly string[] SassExtensions = [".scss", ".sass", ".css"];
+
+    /// <summary>
+    /// Stylesheet imports (<c>@use</c>, <c>@forward</c>, <c>@import</c>) resolved as Sass resolves them; a <c>.css</c>
+    /// compiled from the <c>.scss</c> or <c>.less</c> of the same name beside it; and <c>#id</c> selectors, which
+    /// suggest the one view declaring the id but never pull a stylesheet into its slice (a stylesheet styles many pages).
+    /// </summary>
+    private static void StyleLinks(RepositoryIndex index, List<Link> links)
+    {
+        Dictionary<string, List<string>>? ids = null;
+        foreach (var style in index.Styles.Values)
+        {
+            var name = Path.GetFileName(style.Path);
+            foreach (var import in style.Imports)
+            {
+                if (ResolveStyleImport(index, style, import.Value) is { } target && target != style.Path)
+                {
+                    links.Add(new Link(style.Path, target, EdgeKind.Imports, $"`{name}` imports `{Path.GetFileName(target)}`", import.Line));
+                }
+            }
+
+            // site.css beside site.scss: the .css is that source's output.
+            var extension = Path.GetExtension(style.Path);
+            if (extension.Equals(".css", StringComparison.OrdinalIgnoreCase))
+            {
+                var stem = style.Path[..^extension.Length];
+                foreach (var source in StyleSources.Select(e => stem + e).Where(index.Styles.ContainsKey))
+                {
+                    links.Add(new Link(style.Path, source, EdgeKind.BuiltFrom, $"`{name}` is compiled from `{Path.GetFileName(source)}` beside it"));
+                }
+            }
+
+            if (style.IdSelectors.Count > 0)
+            {
+                ids ??= index.Razor.Values.SelectMany(v => v.Ids.Select(i => (i.Value, v.Path))).GroupBy(x => x.Value, StringComparer.Ordinal)
+                    .ToDictionary(g => g.Key, g => g.Select(x => x.Path).Distinct(StringComparer.Ordinal).Take(2).ToList(), StringComparer.Ordinal);
+                foreach (var selector in style.IdSelectors.DistinctBy(s => s.Value))
+                {
+                    if (ids.GetValueOrDefault(selector.Value) is [var view])
+                    {
+                        links.Add(new Link(style.Path, view, EdgeKind.Possible, $"`{name}` styles `#{selector.Value}`, declared only in `{Path.GetFileName(view)}`", selector.Line));
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A stylesheet import: relative to the importing file, then (for "/x" or "~/x") under wwwroot. Sass tries the
+    /// partial "_name", the extensions it knows and a folder's "_index"; Less and CSS try the name and ".less"/".css".
+    /// </summary>
+    private static string? ResolveStyleImport(RepositoryIndex index, StyleFile from, string spec)
+    {
+        var clean = spec.Split('?', '#')[0].Replace('\\', '/');
+        if (clean.StartsWith('~') && !clean.StartsWith("~/", StringComparison.Ordinal))
+        {
+            return null; // webpack's "~package": a node_modules import.
+        }
+
+        var rooted = clean.StartsWith('/') || clean.StartsWith("~/", StringComparison.Ordinal);
+        var basePath = rooted ? clean.TrimStart('~', '/') : Join(Path.GetDirectoryName(from.Path)?.Replace('\\', '/') ?? "", clean);
+        if (basePath is null)
+        {
+            return null;
+        }
+
+        var folder = basePath.Contains('/', StringComparison.Ordinal) ? basePath[..(basePath.LastIndexOf('/') + 1)] : "";
+        var file = basePath[folder.Length..];
+        var candidates = new List<string>();
+        var hasExtension = Path.GetExtension(file).ToLowerInvariant() is ".css" or ".scss" or ".sass" or ".less";
+        if (from.IsSass)
+        {
+            var stems = hasExtension ? [file] : SassExtensions.Select(e => file + e).ToArray();
+            foreach (var stem in stems)
+            {
+                candidates.Add(folder + "_" + stem);
+                candidates.Add(folder + stem);
+            }
+
+            if (!hasExtension)
+            {
+                candidates.AddRange([basePath + "/_index.scss", basePath + "/index.scss", basePath + "/_index.sass", basePath + "/index.sass"]);
+            }
+        }
+        else
+        {
+            candidates.Add(basePath);
+            if (!hasExtension)
+            {
+                candidates.Add(basePath + Path.GetExtension(from.Path));
+            }
+        }
+
+        return rooted
+            ? candidates.Select(c => Lookups.For(index).UnderWwwroot(c).OrderByDescending(p => CommonPrefix(p, from.Path)).FirstOrDefault()).FirstOrDefault(p => p is not null)
+            : candidates.FirstOrDefault(index.AllPaths.Contains);
+    }
+
+    /// <summary>"a/b" + "../c/d" → "a/c/d"; null if it climbs above the root.</summary>
+    private static string? Join(string folder, string relative)
+    {
+        var parts = new List<string>(folder.Length == 0 ? [] : folder.Split('/'));
+        foreach (var part in relative.Split('/'))
+        {
+            if (part == "..")
+            {
+                if (parts.Count == 0)
+                {
+                    return null;
+                }
+
+                parts.RemoveAt(parts.Count - 1);
+            }
+            else if (part is not ("." or ""))
+            {
+                parts.Add(part);
+            }
+        }
+
+        return string.Join('/', parts);
+    }
+
+    /// <summary>Each output of a bundleconfig.json or compilerconfig.json is built from its inputs (globs expanded).</summary>
+    private static void BuildLinks(RepositoryIndex index, List<Link> links)
+    {
+        foreach (var (output, inputs, config, line) in BuildOutputs(index))
+        {
+            foreach (var input in inputs.Where(i => i != output))
+            {
+                links.Add(new Link(output, input, EdgeKind.BuiltFrom, $"`{Path.GetFileName(output)}` is built from `{Path.GetFileName(input)}` (`{Path.GetFileName(config)}`)", line));
+            }
+        }
+    }
+
+    /// <summary>Every output named in a build config with its inputs as repository paths; outputs need not exist.</summary>
+    private static List<(string Output, List<string> Inputs, string Config, int Line)> BuildOutputs(RepositoryIndex index) => Lookups.For(index).BuildOutputs(() =>
+    {
+        var found = new List<(string, List<string>, string, int)>();
+        foreach (var config in index.BuildConfigs.Values)
+        {
+            var folder = Path.GetDirectoryName(config.Path)?.Replace('\\', '/') ?? "";
+            foreach (var output in config.Outputs)
+            {
+                if (Join(folder, output.Output) is not { } outputPath)
+                {
+                    continue;
+                }
+
+                var inputs = new List<string>();
+                foreach (var input in output.Inputs.Where(i => !i.StartsWith('!')))
+                {
+                    if (Join(folder, input) is not { } inputPath)
+                    {
+                        continue;
+                    }
+
+                    if (inputPath.Contains('*', StringComparison.Ordinal))
+                    {
+                        inputs.AddRange(index.AllPaths.Where(p => Analysis.PathPattern.Matches(inputPath, p)).Order(StringComparer.Ordinal));
+                    }
+                    else if (index.AllPaths.Contains(inputPath))
+                    {
+                        inputs.Add(inputPath);
+                    }
+                }
+
+                found.Add((outputPath, inputs.Distinct(StringComparer.Ordinal).ToList(), config.Path, output.Line));
+            }
+        }
+
+        return found;
+    });
+
+    /// <summary>
+    /// A view's collocated files: <c>Edit.cshtml.js</c> (JavaScript collocation) and <c>Edit.cshtml.css</c> (CSS
+    /// isolation, or its <c>.scss</c> source) belong to <c>Edit.cshtml</c> by name. A layout's are site-wide.
+    /// </summary>
+    private static void CollocatedLinks(RepositoryIndex index, List<Link> links)
+    {
+        foreach (var path in index.Scripts.Keys.Concat(index.Styles.Keys))
+        {
+            var extension = Path.GetExtension(path);
+            var view = path[..^extension.Length];
+            if (!view.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) || !index.Razor.TryGetValue(view, out var razor))
+            {
+                continue;
+            }
+
+            var what = index.Scripts.ContainsKey(path) ? "collocated script" : "scoped styles";
+            links.Add(new Link(view, path, razor.IsLayout ? EdgeKind.SiteWide : EdgeKind.Script, $"`{Path.GetFileName(view)}` has its {what} in `{Path.GetFileName(path)}`"));
         }
     }
 
@@ -1479,6 +1950,16 @@ public static partial class LinkResolver
 
             found.Reverse();
             return found;
+        }
+
+        private List<(string Output, List<string> Inputs, string Config, int Line)>? _buildOutputs;
+
+        public List<(string Output, List<string> Inputs, string Config, int Line)> BuildOutputs(Func<List<(string, List<string>, string, int)>> build)
+        {
+            lock (_gate)
+            {
+                return _buildOutputs ??= build();
+            }
         }
 
         /// <summary>Razor views with this file name (case-insensitive), in the index's order.</summary>
