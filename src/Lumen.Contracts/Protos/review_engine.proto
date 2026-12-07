@@ -93,6 +93,33 @@ service ReviewEngine {
   // returned (docs/overhaul.md, "Anonymized slicing report"). Nothing is written or sent anywhere by the engine.
   rpc GetSlicingReport (GetSlicingReportRequest) returns (SlicingReportReply);
 
+  // ---- code area: symbols (docs/code-area.md, "Contract") ----
+  // Every request names a review (the session from WatchPullRequest), a repository-relative path and a side. Positions
+  // are (line, column): 1-based line, 0-based UTF-16 column in that file's own text (a tab is one column), the same
+  // text GetSourceFile returns. A reply's status says whether there is an answer; nothing here fails the review. Calls
+  // made while the workspace is still being built wait for it (cancel the call to stop waiting).
+
+  // Classification, navigable spans, outline and folds for one file.
+  rpc GetFileSymbols (FileSymbolsRequest) returns (FileSymbols);
+
+  // Where the symbol at a position is declared (several for partial types or ambiguous calls).
+  rpc GetDefinition (SymbolAtRequest) returns (SymbolDefinitions);
+
+  // Signature, documentation and container of the symbol at a position.
+  rpc GetHover (SymbolAtRequest) returns (SymbolHover);
+
+  // References, implementations, callers or bases of the symbol at a position, streamed as they are found.
+  // Server-streaming rather than a unary call plus PullRequestEvent progress: progress belongs to this one request
+  // (session events are replayed to every subscriber and kept for the session's life), results can be shown while the
+  // search runs, and cancelling the call (closing the stream) cancels the search in the engine.
+  rpc FindUsages (FindUsagesRequest) returns (stream UsagesUpdate);
+
+  // Types and members by name (camel humps: "GIFP" finds GetInvoicesForPeriod), best match first: the Ctrl+T list.
+  rpc SearchSymbols (SearchSymbolsRequest) returns (SymbolSearchResults);
+
+  // For each changed type or member of a file: how many references, and how many in files outside the change.
+  rpc GetMemberLenses (MemberLensesRequest) returns (MemberLenses);
+
   // ---- v2: fast model and walkthrough (M7, M8) ----
 
 
@@ -151,6 +178,8 @@ message PullRequestEvent {
     FlagsReady flags_ready = 20;
     // Reviewed marks changed (sent once with the stored marks, then after every SetMarked).
     MarksUpdated marks_updated = 21;
+    // The code workspace for symbols is ready (or could not be built). Sent once per analysis, after the snapshot.
+    SymbolsReady symbols_ready = 22;
   }
   reserved 3, 4, 5, 8, 9, 15, 18;
 }
@@ -971,4 +1000,324 @@ message SlicingReportReply {
   string leak_token = 4;
   string leak_problem = 5;
   string suggested_file_name = 6;
+}
+
+// ---------------------------------------------------------------- code area: symbols
+
+// Which side of the review a position is on. Only the head side has symbols today; base answers SIDE_NOT_AVAILABLE.
+enum CodeSide {
+  CODE_SIDE_HEAD = 0;
+  CODE_SIDE_BASE = 1;
+}
+
+// Whether a symbol reply has an answer. The zero value is the safe one: unset means there is none.
+enum SymbolStatus {
+  // No symbols (the workspace couldn't be built, the file is in no project, or the source can't answer). status_message says why.
+  SYMBOL_STATUS_NOT_AVAILABLE = 0;
+  SYMBOL_STATUS_READY = 1;
+  // Not C#: "no symbols for this kind of file yet". Razor, scripts and styles come through the same messages later.
+  SYMBOL_STATUS_UNSUPPORTED_FILE = 2;
+  // The file has symbols but nothing is at that position (whitespace, a keyword, a comment).
+  SYMBOL_STATUS_NO_SYMBOL = 3;
+  // The other side of the review has no workspace yet.
+  SYMBOL_STATUS_SIDE_NOT_AVAILABLE = 4;
+}
+
+enum CodeSymbolKind {
+  CODE_SYMBOL_KIND_UNKNOWN = 0;
+  CODE_SYMBOL_KIND_NAMESPACE = 1;
+  CODE_SYMBOL_KIND_CLASS = 2;
+  CODE_SYMBOL_KIND_STRUCT = 3;
+  CODE_SYMBOL_KIND_INTERFACE = 4;
+  CODE_SYMBOL_KIND_ENUM = 5;
+  CODE_SYMBOL_KIND_RECORD = 6;
+  CODE_SYMBOL_KIND_RECORD_STRUCT = 7;
+  CODE_SYMBOL_KIND_DELEGATE = 8;
+  CODE_SYMBOL_KIND_METHOD = 9;
+  CODE_SYMBOL_KIND_CONSTRUCTOR = 10;
+  CODE_SYMBOL_KIND_DESTRUCTOR = 11;
+  CODE_SYMBOL_KIND_PROPERTY = 12;
+  CODE_SYMBOL_KIND_INDEXER = 13;
+  CODE_SYMBOL_KIND_FIELD = 14;
+  CODE_SYMBOL_KIND_CONSTANT = 15;
+  CODE_SYMBOL_KIND_EVENT = 16;
+  CODE_SYMBOL_KIND_ENUM_MEMBER = 17;
+  CODE_SYMBOL_KIND_LOCAL = 18;
+  CODE_SYMBOL_KIND_PARAMETER = 19;
+  CODE_SYMBOL_KIND_TYPE_PARAMETER = 20;
+  CODE_SYMBOL_KIND_OPERATOR = 21;
+  CODE_SYMBOL_KIND_LOCAL_FUNCTION = 22;
+  CODE_SYMBOL_KIND_LABEL = 23;
+  CODE_SYMBOL_KIND_RANGE_VARIABLE = 24;
+}
+
+// A place in the code, with the symbol it is about and where it stands in the review. A metadata symbol (framework or
+// package) has an empty path and zero line.
+message SymbolLocation {
+  string path = 1;
+  CodeSide side = 2;
+  // 1-based.
+  int32 line = 3;
+  // 0-based UTF-16 offset into the line.
+  int32 column = 4;
+  // Length of the name at that place, on that line.
+  int32 length = 5;
+  // The whole line's text (capped at 400 characters), for result lists.
+  string line_text = 6;
+  // "GetInvoices(DateOnly, DateOnly)", "InvoiceService", "count".
+  string symbol_name = 7;
+  CodeSymbolKind symbol_kind = 8;
+  // The containing type ("Shop.Web.Services.InvoiceService"), or namespace for a type, or member for a local.
+  string container = 9;
+  // The file is part of this change.
+  bool in_change = 10;
+  // That line was added or changed by this change (head side).
+  bool on_changed_line = 11;
+}
+
+message FileSymbolsRequest {
+  PullRequestRef pull_request = 1;
+  string path = 2;
+  CodeSide side = 3;
+}
+
+message FileSymbols {
+  SymbolStatus status = 1;
+  string status_message = 2;
+  string path = 3;
+  CodeSide side = 4;
+  // Roslyn's classification of every token, one run per line, in order.
+  repeated ClassifiedSpan classifications = 5;
+  // Names that go somewhere when Ctrl+clicked.
+  repeated NavigableSpan navigable = 6;
+  // Types and members in source order; depth gives nesting.
+  repeated OutlineItem outline = 7;
+  repeated FoldRange folds = 8;
+  // The project the file was read in ("Shop.Web", or "(files outside any project)").
+  string project = 9;
+}
+
+message ClassifiedSpan {
+  int32 line = 1;
+  int32 column = 2;
+  int32 length = 3;
+  // A Roslyn ClassificationTypeNames value: "keyword", "keyword - control", "class name", "method name", "local name",
+  // "string", "comment", "xml doc comment - text", "preprocessor keyword"… (docs/code-area.md lists them).
+  string classification = 4;
+  // Additive classifications on the same run, e.g. "static symbol".
+  repeated string modifiers = 5;
+}
+
+enum NavigationKind {
+  // A symbol declared in the repository: location is its (first) declaration.
+  NAVIGATION_KIND_SOURCE = 0;
+  // A framework or package symbol: assembly names it; there is no location.
+  NAVIGATION_KIND_METADATA = 1;
+  // Not a symbol: a link (a partial, a script, a page) with a target location and a reason in words.
+  NAVIGATION_KIND_LINK = 2;
+}
+
+message NavigableSpan {
+  int32 line = 1;
+  int32 column = 2;
+  int32 length = 3;
+  NavigationKind kind = 4;
+  // Where Ctrl+click lands: the declaration (SOURCE) or the link's target (LINK). Unset for METADATA.
+  SymbolLocation target = 5;
+  // In words: the symbol's display name, or why a link goes where it does.
+  string reason = 6;
+  // For METADATA: "Microsoft.Extensions.Logging.Abstractions 10.0.0.0".
+  string assembly = 7;
+  CodeSymbolKind symbol_kind = 8;
+}
+
+message OutlineItem {
+  string name = 1;
+  CodeSymbolKind kind = 2;
+  // Where the name is.
+  int32 line = 3;
+  int32 column = 4;
+  int32 length = 5;
+  // The last line of the declaration.
+  int32 end_line = 6;
+  // 0 for a top-level type, 1 for its members, and so on.
+  int32 depth = 7;
+  // "GetInvoices(DateOnly, DateOnly)".
+  string detail = 8;
+  // Some line of the declaration was added or changed by this change.
+  bool changed = 9;
+}
+
+enum CodeFoldKind {
+  CODE_FOLD_KIND_BLOCK = 0;
+  CODE_FOLD_KIND_REGION = 1;
+  CODE_FOLD_KIND_COMMENT = 2;
+  CODE_FOLD_KIND_USINGS = 3;
+}
+
+// Lines start_line..end_line fold; the start line stays visible with label after it.
+message FoldRange {
+  int32 start_line = 1;
+  int32 end_line = 2;
+  CodeFoldKind kind = 3;
+  string label = 4;
+}
+
+message SymbolAtRequest {
+  PullRequestRef pull_request = 1;
+  string path = 2;
+  CodeSide side = 3;
+  int32 line = 4;
+  int32 column = 5;
+}
+
+message SymbolDefinitions {
+  SymbolStatus status = 1;
+  string status_message = 2;
+  repeated SymbolDefinition definitions = 3;
+}
+
+message SymbolDefinition {
+  SymbolLocation location = 1;
+  // From a framework or package assembly: location has no path.
+  bool in_metadata = 2;
+  string assembly = 3;
+}
+
+message SymbolHover {
+  SymbolStatus status = 1;
+  string status_message = 2;
+  // C# display form: "Task<List<Invoice>> InvoiceService.GetInvoicesForPeriodAsync(DateOnly from, …)".
+  string signature = 3;
+  CodeSymbolKind kind = 4;
+  // Visual Studio's prefix: "class", "method", "extension method", "local variable", "parameter"…
+  string kind_label = 5;
+  // Doc comment as plain text (inheritdoc followed). Paragraphs and list items are separated by newlines.
+  string summary = 6;
+  repeated HoverParameter parameters = 7;
+  repeated HoverParameter type_parameters = 8;
+  // <returns> (or <value> for a property).
+  string returns = 9;
+  string remarks = 10;
+  string containing_type = 11;
+  string namespace = 12;
+  // For metadata symbols: "Microsoft.Extensions.Logging.Abstractions 10.0.0.0".
+  string assembly = 13;
+  bool in_metadata = 14;
+  // Where it is declared in the repository (empty for metadata).
+  repeated SymbolLocation definitions = 15;
+}
+
+message HoverParameter {
+  string name = 1;
+  string text = 2;
+}
+
+enum UsageSearch {
+  USAGE_SEARCH_REFERENCES = 0;
+  // Interface -> implementations and derived interfaces; abstract/virtual member -> overrides; class -> derived classes.
+  USAGE_SEARCH_IMPLEMENTATIONS = 1;
+  // Call sites, each with the calling member.
+  USAGE_SEARCH_CALLERS = 2;
+  // The reverse of implementations: base classes, interfaces, overridden and implemented members.
+  USAGE_SEARCH_BASES = 3;
+}
+
+message FindUsagesRequest {
+  PullRequestRef pull_request = 1;
+  string path = 2;
+  CodeSide side = 3;
+  int32 line = 4;
+  int32 column = 5;
+  UsageSearch search = 6;
+}
+
+enum UsageKind {
+  USAGE_KIND_REFERENCE = 0;
+  USAGE_KIND_DEFINITION = 1;
+  USAGE_KIND_IMPLEMENTATION = 2;
+  USAGE_KIND_OVERRIDE = 3;
+  USAGE_KIND_DERIVED = 4;
+  USAGE_KIND_BASE = 5;
+  USAGE_KIND_CALL = 6;
+}
+
+message SymbolUsage {
+  SymbolLocation location = 1;
+  UsageKind kind = 2;
+  // The member the usage sits in: "OrderService.SaveAsync(Order)", "top-level statements". For CALLERS, the caller.
+  string enclosing = 3;
+  bool in_metadata = 4;
+  string assembly = 5;
+}
+
+// One message of a FindUsages stream. The first names the symbol (or carries a status other than READY and done);
+// then progress with batches of usages as documents are searched; the last has done = true and, for REFERENCES, the
+// complete list in final_usages (definitions first, enclosing members filled in), which replaces what was streamed.
+message UsagesUpdate {
+  SymbolStatus status = 1;
+  string status_message = 2;
+  // The symbol searched for, in C# display form (first message).
+  string symbol = 3;
+  CodeSymbolKind symbol_kind = 4;
+  // New usages since the previous message.
+  repeated SymbolUsage usages = 5;
+  int32 searched_documents = 6;
+  int32 total_documents = 7;
+  bool done = 8;
+  repeated SymbolUsage final_usages = 9;
+}
+
+message SearchSymbolsRequest {
+  PullRequestRef pull_request = 1;
+  string query = 2;
+  CodeSide side = 3;
+  // At most this many results (default 100, at most 500).
+  int32 limit = 4;
+}
+
+message SymbolSearchResults {
+  SymbolStatus status = 1;
+  string status_message = 2;
+  repeated SymbolLocation results = 3;
+}
+
+message MemberLensesRequest {
+  PullRequestRef pull_request = 1;
+  string path = 2;
+  CodeSide side = 3;
+}
+
+message MemberLenses {
+  SymbolStatus status = 1;
+  string status_message = 2;
+  repeated MemberLens lenses = 3;
+}
+
+// "N references, M outside this change" above a changed member.
+message MemberLens {
+  string name = 1;
+  CodeSymbolKind kind = 2;
+  // Where the member's name is.
+  int32 line = 3;
+  int32 column = 4;
+  int32 length = 5;
+  string detail = 6;
+  int32 references = 7;
+  int32 outside_change = 8;
+}
+
+// The head side's code workspace was built (status READY), or could not be (NOT_AVAILABLE, message says why).
+message SymbolsReady {
+  SymbolStatus status = 1;
+  string message = 2;
+  int32 projects = 3;
+  int32 files = 4;
+  int32 packages_found = 5;
+  int32 packages_missing = 6;
+  int64 duration_ms = 7;
+  // Project files left out, each "path: reason".
+  repeated string skipped_projects = 8;
+  // Fallbacks worth knowing, each "project: note" (e.g. a framework that isn't installed).
+  repeated string notes = 9;
 }

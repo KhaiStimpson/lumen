@@ -440,6 +440,35 @@ public sealed partial class ReviewEngineService(
     public override Task<SlicingReportReply> GetSlicingReport(GetSlicingReportRequest request, ServerCallContext context) =>
         Run(() => Overhaul.SlicingReports.ExportAsync(RequireSession(request.PullRequest), context.CancellationToken));
 
+    // ---------------------------------------------------------------- code area: symbols (docs/code-area.md, "Contract")
+
+    public override Task<FileSymbols> GetFileSymbols(FileSymbolsRequest request, ServerCallContext context) =>
+        Symbols.SymbolRequests.GetFileSymbolsAsync(SymbolsOf(request.PullRequest), request, context.CancellationToken);
+
+    public override Task<SymbolDefinitions> GetDefinition(SymbolAtRequest request, ServerCallContext context) =>
+        Symbols.SymbolRequests.GetDefinitionAsync(SymbolsOf(request.PullRequest), request, context.CancellationToken);
+
+    public override Task<SymbolHover> GetHover(SymbolAtRequest request, ServerCallContext context) =>
+        Symbols.SymbolRequests.GetHoverAsync(SymbolsOf(request.PullRequest), request, context.CancellationToken);
+
+    public override async Task FindUsages(FindUsagesRequest request, IServerStreamWriter<UsagesUpdate> responseStream, ServerCallContext context)
+    {
+        await foreach (var update in Symbols.SymbolRequests.FindUsagesAsync(SymbolsOf(request.PullRequest), request, context.CancellationToken).ConfigureAwait(false))
+        {
+            await responseStream.WriteAsync(update, context.CancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public override Task<SymbolSearchResults> SearchSymbols(SearchSymbolsRequest request, ServerCallContext context) =>
+        Symbols.SymbolRequests.SearchSymbolsAsync(SymbolsOf(request.PullRequest), request, context.CancellationToken);
+
+    public override Task<MemberLenses> GetMemberLenses(MemberLensesRequest request, ServerCallContext context) =>
+        Symbols.SymbolRequests.GetMemberLensesAsync(SymbolsOf(request.PullRequest), request, context.CancellationToken);
+
+    /// <summary>The review's symbols; before its diff is published there are none yet (asking again later works).</summary>
+    private Symbols.SymbolSource SymbolsOf(PullRequestRef pullRequest) =>
+        RequireSession(pullRequest).Symbols ?? Symbols.SymbolSource.Unavailable("The review is still loading its diff; symbols load right after.");
+
     /// <summary>Posting, threads and the pending review exist only for pull requests; a local branch never reaches GitHub.</summary>
     private PullRequestSession RequirePostableSession(PullRequestRef pullRequest)
     {
