@@ -44,6 +44,12 @@ public sealed record RazorFile(string Path)
     /// <summary>Element names that could be tag helpers (contain a hyphen and aren't plain HTML).</summary>
     public IReadOnlyList<MarkupRef> Elements { get; init; } = [];
 
+    /// <summary>
+    /// Each distinct element and attribute name pair ("input date-picker"), at its first line: what an attribute-targeted
+    /// tag helper (<c>[HtmlTargetElement(Attributes = "date-picker")]</c>) matches on.
+    /// </summary>
+    public IReadOnlyList<MarkupRef> ElementAttributes { get; init; } = [];
+
     public IReadOnlyList<MarkupRef> Scripts { get; init; } = [];
 
     /// <summary><c>asp-page</c>, <c>RedirectToPage</c>-style and literal <c>Url.Page("/x")</c> links to other pages.</summary>
@@ -157,7 +163,153 @@ public static partial class MarkupReaders
             AjaxUrls = Find(lines, AjaxLiteral(), "url").Where(r => r.Value.Contains("handler=", StringComparison.OrdinalIgnoreCase)).ToList(),
             CodeNames = CodeNames(text),
             HandlerTargets = HandlerTargets(text),
+            ElementAttributes = ElementAttributes(text),
         };
+    }
+
+    /// <summary>
+    /// Distinct "element attribute" pairs from every start tag, names lower-cased. Values are skipped the way Razor
+    /// reads them: a quote inside parentheses (<c>href="@Url.Page("/X")"</c>, <c>class="@(on ? "a" : "b")"</c>) doesn't
+    /// end the value. A tag that doesn't close sensibly is dropped rather than guessed.
+    /// </summary>
+    internal static List<MarkupRef> ElementAttributes(string text)
+    {
+        var found = new List<MarkupRef>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var line = 1;
+        var counted = 0;
+        int LineAt(int offset)
+        {
+            for (; counted < offset; counted++)
+            {
+                if (text[counted] == '\n')
+                {
+                    line++;
+                }
+            }
+
+            return line;
+        }
+
+        static bool NameChar(char c) => char.IsLetterOrDigit(c) || c is '-' or '_' or ':' or '.' or '@';
+        var pairs = new List<(string, int)>();
+        for (var i = text.IndexOf('<'); i >= 0 && i < text.Length; i = text.IndexOf('<', i + 1))
+        {
+            if (i + 1 >= text.Length || !char.IsLetter(text[i + 1]))
+            {
+                continue;
+            }
+
+            var k = i + 1;
+            while (k < text.Length && NameChar(text[k]))
+            {
+                k++;
+            }
+
+            var element = text[(i + 1)..k].ToLowerInvariant();
+            pairs.Clear();
+            var closed = false;
+            while (k < text.Length)
+            {
+                while (k < text.Length && char.IsWhiteSpace(text[k]))
+                {
+                    k++;
+                }
+
+                if (k >= text.Length || text[k] == '<')
+                {
+                    break;
+                }
+
+                if (text[k] == '>' || (text[k] == '/' && k + 1 < text.Length && text[k + 1] == '>'))
+                {
+                    closed = true;
+                    break;
+                }
+
+                var nameStart = k;
+                while (k < text.Length && NameChar(text[k]))
+                {
+                    k++;
+                }
+
+                if (k == nameStart)
+                {
+                    break;
+                }
+
+                pairs.Add((text[nameStart..k].ToLowerInvariant(), nameStart));
+                var afterName = k;
+                while (k < text.Length && char.IsWhiteSpace(text[k]))
+                {
+                    k++;
+                }
+
+                if (k >= text.Length || text[k] != '=')
+                {
+                    k = afterName;
+                    continue;
+                }
+
+                k++;
+                while (k < text.Length && char.IsWhiteSpace(text[k]))
+                {
+                    k++;
+                }
+
+                k = ValueEnd(text, k);
+                if (k < 0)
+                {
+                    break;
+                }
+            }
+
+            if (!closed)
+            {
+                continue;
+            }
+
+            foreach (var (attribute, at) in pairs)
+            {
+                var pair = element + " " + attribute;
+                if (seen.Add(pair))
+                {
+                    found.Add(new MarkupRef(pair, LineAt(at)));
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>The index after an attribute value starting at <paramref name="at"/>, or -1 if it runs away (2,000 characters).</summary>
+    private static int ValueEnd(string text, int at)
+    {
+        if (at >= text.Length)
+        {
+            return -1;
+        }
+
+        var quote = text[at] is '"' or '\'' ? text[at] : (char?)null;
+        var depth = 0;
+        for (var k = quote is null ? at : at + 1; k < text.Length && k < at + 2000; k++)
+        {
+            var c = text[k];
+            if (c == '(')
+            {
+                depth++;
+            }
+            else if (c == ')' && depth > 0)
+            {
+                depth--;
+            }
+            else if (depth == 0 && (quote is { } q ? c == q : char.IsWhiteSpace(c) || c == '>' || (c == '/' && k + 1 < text.Length && text[k + 1] == '>')))
+            {
+                return quote is null ? k : k + 1;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>
@@ -518,7 +670,6 @@ public static partial class MarkupReaders
 
     [GeneratedRegex(@"<(?<name>[a-z][\w\-:]*)[\s/>]")]
     private static partial Regex ElementTag();
-
     [GeneratedRegex(@"<script\b[^>]*\bsrc\s*=\s*\\?[""'](?<src>[^""'\\]+)\\?[""']", RegexOptions.IgnoreCase)]
     private static partial Regex ScriptSrc();
 

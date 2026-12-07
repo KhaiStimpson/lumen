@@ -309,6 +309,26 @@ public static partial class LinkResolver
             }
         }
 
+        // Tag helpers that target an attribute ([HtmlTargetElement("input", Attributes = "date-picker")]).
+        var attributeHelpers = Lookups.For(index).AttributeTagHelpers();
+        if (attributeHelpers.Count > 0)
+        {
+            foreach (var pair in view.ElementAttributes)
+            {
+                var space = pair.Value.IndexOf(' ', StringComparison.Ordinal);
+                var (element, attribute) = (pair.Value[..space], pair.Value[(space + 1)..]);
+                if (!attributeHelpers.TryGetValue(attribute, out var helpers))
+                {
+                    continue;
+                }
+
+                foreach (var helper in helpers.Where(h => h.Element is "*" || h.Element == element).Select(h => h.Type).Where(t => linked.Add(t.Path)))
+                {
+                    links.Add(new Link(path, helper.Path, EdgeKind.TagHelper, $"`{name}` uses tag helper `{helper.SimpleName}` (`{attribute}` on `<{element}>`)", pair.Line));
+                }
+            }
+        }
+
         foreach (var script in view.Scripts)
         {
             foreach (var target in ResolveScripts(index, path, script.Value))
@@ -1135,6 +1155,7 @@ public static partial class LinkResolver
         private Dictionary<string, List<string>>? _razorByName;
         private Dictionary<string, string>? _razorByPath;
         private Dictionary<string, string>? _byPath;
+        private Dictionary<string, List<(string Element, TypeInfo Type)>>? _attributeHelpers;
         private Dictionary<string, List<string>>? _byName;
 
         private Lookups(RepositoryIndex index) => _index = index;
@@ -1144,6 +1165,55 @@ public static partial class LinkResolver
         public System.Collections.Concurrent.ConcurrentDictionary<string, List<string>> ViewComponents { get; } = new(StringComparer.Ordinal);
 
         public System.Collections.Concurrent.ConcurrentDictionary<string, TypeInfo?> TagHelpers { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Tag helpers that target attributes, by attribute name (lower case): each <c>[HtmlTargetElement]</c> with an
+        /// <c>Attributes = "a, b"</c> list, with the element it requires ("*" for any). Built once.
+        /// </summary>
+        public Dictionary<string, List<(string Element, TypeInfo Type)>> AttributeTagHelpers()
+        {
+            lock (_gate)
+            {
+                if (_attributeHelpers is not null)
+                {
+                    return _attributeHelpers;
+                }
+
+                var map = new Dictionary<string, List<(string, TypeInfo)>>(StringComparer.Ordinal);
+                foreach (var type in _index.Types.Where(t => !t.IsInterface))
+                {
+                    foreach (var attribute in type.AttributeText.Where(a => a.StartsWith("HtmlTargetElement", StringComparison.Ordinal)))
+                    {
+                        var names = Regex.Match(attribute, @"Attributes\s*=\s*""(?<a>[^""]+)""");
+                        if (!names.Success)
+                        {
+                            continue;
+                        }
+
+                        var tag = Regex.Match(attribute, @"^HtmlTargetElement\s*\(\s*""(?<t>[^""]+)""") is { Success: true } t ? t.Groups["t"].Value.ToLowerInvariant() : "*";
+
+                        // "date-picker, [data-mask], asp-format" → names; a selector's value part ("[x=y]") is dropped.
+                        foreach (var raw in names.Groups["a"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        {
+                            var attr = raw.Trim('[', ']').Split('=', '^', '$')[0].Trim().ToLowerInvariant();
+                            if (attr.Length == 0)
+                            {
+                                continue;
+                            }
+
+                            if (!map.TryGetValue(attr, out var list))
+                            {
+                                map[attr] = list = [];
+                            }
+
+                            list.Add((tag, type));
+                        }
+                    }
+                }
+
+                return _attributeHelpers = map;
+            }
+        }
 
         public System.Collections.Concurrent.ConcurrentDictionary<string, List<string>> Globs { get; } = new(StringComparer.OrdinalIgnoreCase);
 

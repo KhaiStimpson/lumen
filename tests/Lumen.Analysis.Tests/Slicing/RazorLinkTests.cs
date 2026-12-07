@@ -331,6 +331,39 @@ public sealed class RazorLinkTests
         Assert.Equal(("_Wide", 2), (inline.Layout, inline.LayoutLine));
     }
 
+    // ---------------------------------------------------------------- attribute tag helpers
+
+    [Fact]
+    public void ATagHelperTargetingAnAttributeLinksFromEveryViewUsingItOnTheRightElement()
+    {
+        var graph = Graph(
+            ("TagHelpers/DatePickerTagHelper.cs", "namespace Shop.TagHelpers; [HtmlTargetElement(\"input\", Attributes = \"date-picker\")] public class DatePickerTagHelper : TagHelper { void P() { var s = \"<script src=\\\"/js/taghelpers/date-picker.js\\\"></script>\"; } }"),
+            ("TagHelpers/ConfirmTagHelper.cs", "namespace Shop.TagHelpers; [HtmlTargetElement(Attributes = \"[data-confirm], confirm-text\")] public class ConfirmTagHelper : TagHelper { }"),
+            ("wwwroot/js/taghelpers/date-picker.js", "$(function () { });"),
+            ("Pages/Orders/Edit.cshtml", "@page\n<form>\n  <input asp-for=\"Input.Due\"\n         date-picker />\n  <button data-confirm=\"Sure?\">Delete</button>\n</form>\n"),
+
+            // date-picker on a div is not the input helper's; text inside a value is not an attribute.
+            ("Pages/Orders/Index.cshtml", "@page\n<div date-picker></div>\n<p title=\"confirm-text date-picker\">x</p>\n"));
+
+        var picker = Single(graph, "Pages/Orders/Edit.cshtml", "TagHelpers/DatePickerTagHelper.cs");
+        Assert.Equal((EdgeKind.TagHelper, "`Edit.cshtml` uses tag helper `DatePickerTagHelper` (`date-picker` on `<input>`)", 4), (picker.Kind, picker.Reason, picker.Line));
+        Assert.Equal(5, Single(graph, "Pages/Orders/Edit.cshtml", "TagHelpers/ConfirmTagHelper.cs").Line);
+        Assert.DoesNotContain(graph.From("Pages/Orders/Index.cshtml"), l => l.Kind == EdgeKind.TagHelper);
+
+        // The helper's own script is reached through it, as for element tag helpers.
+        Assert.Equal(EdgeKind.Script, Single(graph, "TagHelpers/DatePickerTagHelper.cs", "wwwroot/js/taghelpers/date-picker.js").Kind);
+    }
+
+    [Fact]
+    public void StartTagsGiveTheirAttributesEvenWithRazorValues()
+    {
+        var pairs = MarkupReaders.ReadRazor("Pages/X.cshtml", "<a href=\"@Url.Page(\"/X\")\" class='c' data-id=@item.Id hidden>x</a>\n<input\n  type=\"text\"\n  date-picker />").ElementAttributes.Select(r => (r.Value, r.Line)).ToList();
+
+        Assert.Contains(("a data-id", 1), pairs);
+        Assert.Contains(("a hidden", 1), pairs);
+        Assert.Contains(("input date-picker", 4), pairs);
+    }
+
     // ---------------------------------------------------------------- WebForms paths
 
     private static readonly (string, string)[] WebForms =
