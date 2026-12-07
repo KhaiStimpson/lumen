@@ -258,6 +258,17 @@ public static partial class LinkResolver
             var title = view.PageRoute is not null ? $"page `{PageTitle(path)}`" : $"`{name}`";
             links.Add(new Link(path, codeBehind, EdgeKind.PageModel, $"{title} has its PageModel `{modelType?.SimpleName ?? Path.GetFileName(codeBehind)}` in `{Path.GetFileName(codeBehind)}`"));
             links.Add(new Link(codeBehind, path, EdgeKind.PageModel, $"`{modelType?.SimpleName ?? Path.GetFileName(codeBehind)}` renders `{name}`"));
+
+            // The rest of a partial PageModel (Detail.Compose.cshtml.cs) is the same page model.
+            if (modelType is not null)
+            {
+                foreach (var part in index.Named(modelType.SimpleName).Where(t => t.QualifiedName == modelType.QualifiedName && t.Path != codeBehind).Select(t => t.Path).Distinct(StringComparer.Ordinal))
+                {
+                    links.Add(new Link(path, part, EdgeKind.PageModel, $"{title} has more of its PageModel `{modelType.SimpleName}` in `{Path.GetFileName(part)}`"));
+                    links.Add(new Link(part, path, EdgeKind.PageModel, $"`{Path.GetFileName(part)}` is part of `{modelType.SimpleName}`, which renders `{name}`"));
+                    linked.Add(part);
+                }
+            }
         }
         else if (view.Model is { } modelName)
         {
@@ -1105,11 +1116,15 @@ public static partial class LinkResolver
             return _razorScopes[view.Path] = (ns ?? "", usings);
         }
 
-        /// <summary>A partial class declared in two files is one type: keep its first declaration, a page model's own file first.</summary>
-        private static List<TypeInfo> OneTypeEach(IReadOnlyList<TypeInfo> candidates) =>
+        /// <summary>
+        /// A partial class declared in two files is one type: keep the declaration in a page's own code-behind
+        /// (Detail.cshtml.cs, not Detail.Compose.cshtml.cs), else the first.
+        /// </summary>
+        private List<TypeInfo> OneTypeEach(IReadOnlyList<TypeInfo> candidates) =>
             candidates.Count <= 1
                 ? [.. candidates]
-                : [.. candidates.GroupBy(c => c.QualifiedName, StringComparer.Ordinal).Select(g => g.FirstOrDefault(c => c.Path.EndsWith(".cshtml.cs", StringComparison.Ordinal)) ?? g.First())];
+                : [.. candidates.GroupBy(c => c.QualifiedName, StringComparer.Ordinal)
+                    .Select(g => g.FirstOrDefault(c => c.Path.EndsWith(".cshtml.cs", StringComparison.Ordinal) && Index.Razor.ContainsKey(c.Path[..^3])) ?? g.First())];
 
         private static TypeInfo? Pick(IReadOnlyList<TypeInfo> candidates, string path, string ns, IEnumerable<string> usings)
         {

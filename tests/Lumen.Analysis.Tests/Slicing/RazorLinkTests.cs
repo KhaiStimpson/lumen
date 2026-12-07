@@ -146,6 +146,28 @@ public sealed class RazorLinkTests
     }
 
     [Fact]
+    public void APageIsPairedWithEveryFileOfItsPartialPageModelAndAPartialTypedWithItLinksToTheOwnCodeBehind()
+    {
+        var graph = Graph(
+            ("Web/Pages/_ViewImports.cshtml", Imports),
+            ("Web/Pages/Contacts/Detail.cshtml", "@page\n@model Crm.Web.Pages.Contacts.DetailModel\n<partial name=\"_Sidebar\" />\n"),
+            ("Web/Pages/Contacts/Detail.Compose.cshtml.cs", "namespace Crm.Web.Pages.Contacts; public partial class DetailModel { public void OnPostSendAsync() { } }"),
+            ("Web/Pages/Contacts/Detail.cshtml.cs", "namespace Crm.Web.Pages.Contacts; public partial class DetailModel : PageModel { }"),
+            ("Web/Pages/Bulk/Detail.cshtml", "@page\n"),
+            ("Web/Pages/Bulk/Detail.cshtml.cs", "namespace Crm.Web.Pages.Bulk; public class DetailModel : PageModel { }"),
+            ("Web/Pages/Contacts/_Sidebar.cshtml", "@model Crm.Web.Pages.Contacts.DetailModel\n<aside></aside>"));
+
+        var part = Single(graph, "Web/Pages/Contacts/Detail.cshtml", "Web/Pages/Contacts/Detail.Compose.cshtml.cs");
+        Assert.Equal((EdgeKind.PageModel, "page `Contacts/Detail` has more of its PageModel `DetailModel` in `Detail.Compose.cshtml.cs`"), (part.Kind, part.Reason));
+        Assert.Equal(EdgeKind.PageModel, Single(graph, "Web/Pages/Contacts/Detail.Compose.cshtml.cs", "Web/Pages/Contacts/Detail.cshtml").Kind);
+        Assert.DoesNotContain(graph.From("Web/Pages/Bulk/Detail.cshtml"), l => l.To.Contains("Contacts", StringComparison.Ordinal));
+
+        // Declared first in the index, but the partial links to the page's own code-behind.
+        Assert.Single(graph.From("Web/Pages/Contacts/_Sidebar.cshtml"), l => l.To == "Web/Pages/Contacts/Detail.cshtml.cs");
+        Assert.DoesNotContain(graph.From("Web/Pages/Contacts/_Sidebar.cshtml"), l => l.To == "Web/Pages/Contacts/Detail.Compose.cshtml.cs");
+    }
+
+    [Fact]
     public void TypesTheViewsCodeNamesLinkWhenTheyResolve()
     {
         var graph = Graph(
