@@ -521,6 +521,7 @@ public static partial class LinkResolver
             .ToDictionary(g => g.Key, g => g.Select(x => x.Path).Distinct(StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
         var viewIds = index.Razor.Values.ToDictionary(v => v.Path, v => v.Ids.Select(i => i.Value).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
         var parents = links.Where(l => l.Kind is EdgeKind.Partial or EdgeKind.ViewComponent or EdgeKind.TagHelper).ToLookup(l => l.To, l => l.From, StringComparer.Ordinal);
+        Dictionary<string, List<(PageRoute Page, string Member)>>? handlers = null;
 
         // Module imports first: a module imported by a page's script is loaded by that page too.
         var imports = new List<Link>();
@@ -555,6 +556,12 @@ public static partial class LinkResolver
                 links.Add(new Link(script.Path, "", EdgeKind.Possible, $"`{Path.GetFileName(script.Path)}` calls a URL built at run time (`{loose.Value}`, line {loose.Line})", loose.Line));
             }
 
+            foreach (var built in script.BuiltUrls)
+            {
+                handlers ??= HandlersByName(index, pages);
+                BuiltUrlLinks(script.Path, built, owners, pages, handlers, links);
+            }
+
             foreach (var selector in script.IdSelectors.DistinctBy(s => s.Value))
             {
                 var declaring = ids.GetValueOrDefault(selector.Value) ?? [];
@@ -584,6 +591,82 @@ public static partial class LinkResolver
                     links.Add(new Link(script.Path, "", EdgeKind.Possible, $"`#{selector.Value}` is declared in {declaring.Count:N0} views, too many to tie `{Path.GetFileName(script.Path)}` to one", selector.Line));
                 }
             }
+        }
+    }
+
+    /// <summary>Every page handler by its name ("Summary" → <c>BulkEditModel.OnGetSummaryAsync</c>), case-insensitive.</summary>
+    private static Dictionary<string, List<(PageRoute Page, string Member)>> HandlersByName(RepositoryIndex index, List<PageRoute> pages)
+    {
+        var found = new Dictionary<string, List<(PageRoute, string)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var page in pages)
+        {
+            if (page.PageModel is not { } modelPath || !index.CSharp.TryGetValue(modelPath, out var model))
+            {
+                continue;
+            }
+
+            foreach (var type in model.Types)
+            {
+                foreach (var member in type.Members.Where(m => IsHandler(m.Name)))
+                {
+                    var name = HandlerParts(member.Name).Name;
+                    if (!found.TryGetValue(name, out var list))
+                    {
+                        found[name] = list = [];
+                    }
+
+                    list.Add((page, $"{modelPath}::{type.SimpleName}.{member.Name}"));
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// A URL built at run time ("/Orders/*?handler=Summary") can only suggest: the handlers of that name on pages whose
+    /// route fits the pattern (the pages loading the script first, when the page part is unknown), as possible links when
+    /// there are one to three, otherwise one note. It never makes membership: a literal prefix is not the whole URL.
+    /// </summary>
+    private static void BuiltUrlLinks(string script, MarkupRef built, List<string> owners, List<PageRoute> pages, Dictionary<string, List<(PageRoute Page, string Member)>> handlers, List<Link> links)
+    {
+        var name = Path.GetFileName(script);
+        var pattern = built.Value;
+        var pagePart = pattern.Split('?')[0];
+        var route = pagePart.StartsWith('/') ? new Regex("^" + Regex.Escape(pagePart.TrimEnd('/')).Replace("\\*", "[^?]*", StringComparison.Ordinal) + "(/.*)?$", RegexOptions.IgnoreCase) : null;
+        bool Fits(PageRoute page) => route is null || route.IsMatch(page.Route) || route.IsMatch(page.Route + "/x");
+
+        var handler = Regex.Match(pattern, @"handler=(?<h>\w+)");
+        List<(string To, string What)> candidates;
+        if (handler.Success)
+        {
+            var named = (handlers.GetValueOrDefault(handler.Groups["h"].Value) ?? []).Where(h => Fits(h.Page)).ToList();
+            if (route is null && named.Where(h => owners.Contains(h.Page.View)).ToList() is { Count: > 0 } loading)
+            {
+                named = loading;
+            }
+
+            candidates = [.. named.Select(h => (h.Member, $"`{h.Member.Split("::")[^1]}`"))];
+        }
+        else if (route is not null && route.ToString() != "^(/.*)?$")
+        {
+            candidates = [.. pages.Where(Fits).Select(p => (p.View, $"page `{PageTitle(p.View)}`"))];
+        }
+        else
+        {
+            candidates = [];
+        }
+
+        if (candidates.Count is > 0 and <= MaxPossibleIdViews)
+        {
+            foreach (var (to, what) in candidates)
+            {
+                links.Add(new Link(script, to, EdgeKind.Possible, $"`{name}` calls `{pattern}`, built at run time: could be {what}", built.Line));
+            }
+        }
+        else
+        {
+            links.Add(new Link(script, "", EdgeKind.Possible, $"`{name}` calls a URL built at run time (`{pattern}`, line {built.Line})", built.Line));
         }
     }
 

@@ -63,6 +63,12 @@ public sealed record ScriptFile(string Path)
     /// <summary>AJAX calls whose URL isn't a resolvable literal (data-url attributes, variables, concatenated pages).</summary>
     public IReadOnlyList<MarkupRef> LooseAjax { get; init; } = [];
 
+    /// <summary>
+    /// URLs built from literals and run-time values, as a pattern with <c>*</c> for each value:
+    /// <c>'/Orders/' + section + '?handler=Summary'</c> is "/Orders/*?handler=Summary", a template literal the same.
+    /// </summary>
+    public IReadOnlyList<MarkupRef> BuiltUrls { get; init; } = [];
+
     public IReadOnlyList<MarkupRef> IdSelectors { get; init; } = [];
 
     /// <summary>
@@ -169,13 +175,56 @@ public static partial class MarkupReaders
     public static ScriptFile ReadScript(string path, string text)
     {
         var lines = Lines(text);
-        var literal = Find(lines, AjaxLiteral(), "url").Where(r => r.Value.Contains("handler=", StringComparison.OrdinalIgnoreCase) || r.Value.StartsWith('/')).ToList();
-        var literalLines = literal.Select(r => r.Line).ToHashSet();
-        var loose = Find(lines, AjaxCall(), "call").Where(r => !literalLines.Contains(r.Line)).ToList();
+        var literal = new List<MarkupRef>();
+        var built = new List<MarkupRef>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            foreach (Match m in AjaxLiteral().Matches(lines[i]))
+            {
+                // A literal followed by `+`, or a template with `${…}`, before its `?` is only the start of a URL built at
+                // run time: the page is unknown. Values added to the query leave the page and handler literal.
+                var url = m.Groups["url"].Value;
+                var query = url.IndexOf('?', StringComparison.Ordinal) is var q and >= 0 ? q : url.Length;
+                var hole = url.IndexOf("${", StringComparison.Ordinal);
+                if ((lines[i][(m.Index + m.Length)..].TrimStart().StartsWith('+') && query == url.Length) || (hole >= 0 && hole < query))
+                {
+                    built.Add(new MarkupRef(UrlPattern(lines[i], m.Groups["url"].Index - 1), i + 1));
+                }
+                else if (url.Contains("handler=", StringComparison.OrdinalIgnoreCase) || url.StartsWith('/'))
+                {
+                    literal.Add(new MarkupRef(url, i + 1));
+                }
+            }
+        }
+
+        var resolvedLines = literal.Concat(built).Select(r => r.Line).ToHashSet();
+        var loose = new List<MarkupRef>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (resolvedLines.Contains(i + 1))
+            {
+                continue;
+            }
+
+            foreach (Match m in AjaxCall().Matches(lines[i]))
+            {
+                // `$.post(url + '?handler=Save')`: the literal part still names the handler.
+                var pattern = UrlPattern(lines[i], m.Index + m.Length);
+                if (pattern.Trim('*').Length > 0 && (pattern.Contains("handler=", StringComparison.OrdinalIgnoreCase) || pattern.StartsWith('/')))
+                {
+                    built.Add(new MarkupRef(pattern, i + 1));
+                }
+                else
+                {
+                    loose.Add(new MarkupRef(m.Groups["call"].Value, i + 1));
+                }
+            }
+        }
         return new ScriptFile(path)
         {
             AjaxUrls = literal,
             LooseAjax = loose,
+            BuiltUrls = built,
             IdSelectors = ScriptIds(lines),
             Imports = ModuleImports(lines),
             Defines = GlobalDefinitions(lines),
@@ -269,6 +318,47 @@ public static partial class MarkupReaders
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// The URL expression starting at the quote at <paramref name="start"/>: string literals kept, everything between
+    /// them (variables, calls, <c>${…}</c>) one <c>*</c>, up to the first <c>,</c>, <c>)</c> or <c>;</c> outside a string.
+    /// </summary>
+    private static string UrlPattern(string line, int start)
+    {
+        var pattern = new System.Text.StringBuilder();
+        var i = start;
+        while (i < line.Length && line[i] is not (',' or ')' or ';' or '}'))
+        {
+            var c = line[i];
+            if (c is '\'' or '"' or '`')
+            {
+                var end = line.IndexOf(c, i + 1);
+                var content = end < 0 ? line[(i + 1)..] : line[(i + 1)..end];
+                pattern.Append(TemplateHole().Replace(content, "*"));
+                i = end < 0 ? line.Length : end + 1;
+            }
+            else if (c is '+' || char.IsWhiteSpace(c))
+            {
+                i++;
+            }
+            else
+            {
+                var depth = 0;
+                while (i < line.Length && (depth > 0 || line[i] is not (',' or ')' or ';' or '+' or '}' or '\'' or '"' or '`')))
+                {
+                    depth += line[i] == '(' ? 1 : line[i] == ')' ? -1 : 0;
+                    i++;
+                }
+
+                if (pattern.Length == 0 || pattern[^1] != '*')
+                {
+                    pattern.Append('*');
+                }
+            }
+        }
+
+        return pattern.ToString();
     }
 
     /// <summary>Module specifiers that point at a file (start with ./, ../ or /), skipping comment lines.</summary>
@@ -518,6 +608,9 @@ public static partial class MarkupReaders
     // `.name(`: a method call that may be a jQuery plugin; matched against plugins some script defines.
     [GeneratedRegex(@"\.(?<name>[A-Za-z_]\w*)\(")]
     private static partial Regex MethodCall();
+
+    [GeneratedRegex(@"\$\{[^}]*\}")]
+    private static partial Regex TemplateHole();
 
     [GeneratedRegex(@"getElementById\(\s*['""](?<id>[A-Za-z][\w\-]*)['""]\s*\)")]
     private static partial Regex GetElementById();

@@ -185,6 +185,61 @@ public sealed class ScriptAndStyleLinkTests
         Assert.Equal((EdgeKind.Possible, "`orders.js` selects `#orders-grid`, declared in page `Orders/Index`, which doesn't load it"), (link.Kind, link.Reason));
     }
 
+    // ---------------------------------------------------------------- URLs built at run time
+
+    [Fact]
+    public void AConcatenatedOrTemplatedUrlIsNeverALiteral()
+    {
+        var script = MarkupReaders.ReadScript("wwwroot/js/a.js", """
+            $.getJSON('/Orders/' + ordersSection + '?handler=Summary');
+            fetch(`/Orders/Edit/${id}?handler=Lines`);
+            $.post(base + '?handler=Save');
+            $.get('/Orders/Index?handler=Rows');
+            """);
+
+        Assert.Equal(["/Orders/Index?handler=Rows"], script.AjaxUrls.Select(u => u.Value));
+        Assert.Equal(["/Orders/*?handler=Summary", "/Orders/Edit/*?handler=Lines", "*?handler=Save"], script.BuiltUrls.Select(u => u.Value));
+        Assert.Empty(script.LooseAjax);
+        Assert.Equal(["fetch", "$.ajax"], MarkupReaders.ReadScript("a.js", "fetch(draftUrl, { method: 'POST' });\n$.ajax({ url: $form.data('url') });\n").LooseAjax.Select(u => u.Value));
+    }
+
+    [Fact]
+    public void ABuiltUrlSuggestsTheHandlersItCouldReachButNeverMakesMembership()
+    {
+        var graph = Graph(
+            ("Areas/Admin/Pages/Dashboard.cshtml", "@page\n<script src=\"~/js/dashboard.js\"></script>\n"),
+            ("Pages/Orders/Index.cshtml", "@page\n"),
+            ("Pages/Orders/Index.cshtml.cs", "namespace Shop.Pages.Orders; public class IndexModel : PageModel { public void OnGet() { } }"),
+            ("Pages/Orders/BulkEdit.cshtml", "@page\n"),
+            ("Pages/Orders/BulkEdit.cshtml.cs", "namespace Shop.Pages.Orders; public class BulkEditModel : PageModel { public void OnGetSummaryAsync() { } }"),
+            ("Pages/Invoices/Index.cshtml", "@page\n"),
+            ("Pages/Invoices/Index.cshtml.cs", "namespace Shop.Pages.Invoices; public class IndexModel : PageModel { public void OnGetSummary() { } }"),
+            ("wwwroot/js/dashboard.js", "$.getJSON('/Orders/' + ordersSection + '?handler=Summary');\n"));
+
+        // Before: the literal '/Orders/' resolved to the Orders/Index page and made membership.
+        var link = Assert.Single(graph.From("wwwroot/js/dashboard.js"));
+        Assert.Equal(
+            (EdgeKind.Possible, "Pages/Orders/BulkEdit.cshtml.cs::BulkEditModel.OnGetSummaryAsync", "`dashboard.js` calls `/Orders/*?handler=Summary`, built at run time: could be `BulkEditModel.OnGetSummaryAsync`"),
+            (link.Kind, link.To, link.Reason));
+    }
+
+    [Fact]
+    public void ABuiltUrlWithNoPagePartPrefersThePagesLoadingTheScript()
+    {
+        var pages = Enumerable.Range(0, 5).SelectMany(i => new[]
+        {
+            ($"Pages/P{i}/Index.cshtml", i == 0 ? "@page\n<script src=\"~/js/p.js\"></script>\n" : "@page\n"),
+            ($"Pages/P{i}/Index.cshtml.cs", $"namespace Shop.Pages.P{i}; public class IndexModel : PageModel {{ public void OnPostSave() {{ }} }}"),
+        });
+        var graph = Graph([.. pages, ("wwwroot/js/p.js", "$.post(url + '?handler=Save');\n"), ("wwwroot/js/q.js", "$.post(url + '?handler=Save');\n")]);
+
+        Assert.Equal("Pages/P0/Index.cshtml.cs::IndexModel.OnPostSave", Assert.Single(graph.From("wwwroot/js/p.js")).To);
+
+        // Loaded by no page, five pages have a Save handler: one note.
+        var note = Assert.Single(graph.From("wwwroot/js/q.js"));
+        Assert.Equal((EdgeKind.Possible, "", "`q.js` calls a URL built at run time (`*?handler=Save`, line 1)"), (note.Kind, note.To, note.Reason));
+    }
+
     // ---------------------------------------------------------------- globals and plugins
 
     [Fact]
