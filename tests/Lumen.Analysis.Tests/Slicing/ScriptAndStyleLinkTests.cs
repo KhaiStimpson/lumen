@@ -154,6 +154,37 @@ public sealed class ScriptAndStyleLinkTests
         Assert.Equal(EdgeKind.IdSelector, Single(graph, "wwwroot/js/features/composer.js", "Pages/Contacts/Detail.cshtml").Kind);
     }
 
+    [Fact]
+    public void AScriptSeveralPagesLoadOnlySuggestsThePageDeclaringAnId()
+    {
+        // conversations.js runs on both pages and guards each one's markup; #inbox-list is only on Conversations/Index.
+        var graph = Graph(
+            ("Pages/Contacts/Detail.cshtml", "@page\n<div id=\"stream\"></div>\n<script src=\"~/js/conversations.js\"></script>\n"),
+            ("Pages/Conversations/Index.cshtml", "@page\n<div id=\"inbox-list\"></div><div id=\"stream\"></div>\n<script src=\"~/js/conversations.js\"></script>\n"),
+            ("Pages/Shared/_Composer.cshtml", "<form id=\"reply-form\"></form>\n"),
+            ("wwwroot/js/conversations.js", "var list = document.getElementById('inbox-list');\nvar s = $('#stream');\n$('#reply-form').submit();\n"));
+
+        var links = graph.From("wwwroot/js/conversations.js");
+        var inbox = Assert.Single(links, l => l.To == "Pages/Conversations/Index.cshtml" && l.Line == 1);
+        Assert.Equal((EdgeKind.Possible, "`conversations.js` selects `#inbox-list`, declared in page `Conversations/Index`, one of the 2 pages loading it"), (inbox.Kind, inbox.Reason));
+        Assert.All(links.Where(l => l.Line == 2), l => Assert.False(l.MakesMembership));
+
+        // A partial is not another page: it still joins.
+        Assert.Equal(EdgeKind.IdSelector, Single(graph, "wwwroot/js/conversations.js", "Pages/Shared/_Composer.cshtml").Kind);
+    }
+
+    [Fact]
+    public void AnIdOnlyAPageThatDoesNotLoadTheScriptDeclaresIsAPossibleLink()
+    {
+        var graph = Graph(
+            ("Pages/Orders/Edit.cshtml", "@page\n<script src=\"~/js/orders.js\"></script>\n"),
+            ("Pages/Orders/Index.cshtml", "@page\n<table id=\"orders-grid\"></table>\n"),
+            ("wwwroot/js/orders.js", "if (document.getElementById('orders-grid')) { }\n"));
+
+        var link = Single(graph, "wwwroot/js/orders.js", "Pages/Orders/Index.cshtml");
+        Assert.Equal((EdgeKind.Possible, "`orders.js` selects `#orders-grid`, declared in page `Orders/Index`, which doesn't load it"), (link.Kind, link.Reason));
+    }
+
     // ---------------------------------------------------------------- stylesheets
 
     [Fact]

@@ -557,14 +557,14 @@ public static partial class LinkResolver
                 var declaring = ids.GetValueOrDefault(selector.Value) ?? [];
                 if (declaring.Count == 1)
                 {
-                    links.Add(new Link(script.Path, declaring[0], EdgeKind.IdSelector, $"`{Path.GetFileName(script.Path)}` selects `#{selector.Value}`, declared in `{Path.GetFileName(declaring[0])}`", selector.Line));
+                    IdLink(index, script.Path, declaring[0], owners, selector, $"declared in `{Path.GetFileName(declaring[0])}`", links);
                 }
                 else if (declaring.Count > 1 && owners.Where(o => viewIds.TryGetValue(o, out var declared) && declared.Contains(selector.Value)).Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 and <= MaxPossibleIdViews } loading)
                 {
                     // Of the views declaring it, the ones that load this script are the ones it means.
                     foreach (var view in loading)
                     {
-                        links.Add(new Link(script.Path, view, EdgeKind.IdSelector, $"`{Path.GetFileName(script.Path)}` selects `#{selector.Value}`, declared in `{Path.GetFileName(view)}`, which loads it", selector.Line));
+                        IdLink(index, script.Path, view, owners, selector, $"declared in `{Path.GetFileName(view)}`, which loads it", links);
                     }
                 }
                 else if (declaring.Count is > 1 and <= MaxPossibleIdViews)
@@ -582,6 +582,26 @@ public static partial class LinkResolver
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// A script's link to the view declaring an id it selects. Growth runs from a page out to its scripts, so a link from a
+    /// script to a page only ever adds that page to the slices the script is in: right when it is the one page loading the
+    /// script (or none is known), but for a script several pages load (each guarding its own markup with <c>if (el)</c>)
+    /// it would pull one page into the others' slices. Then it is a possible link.
+    /// </summary>
+    private static void IdLink(RepositoryIndex index, string script, string view, List<string> owners, MarkupRef selector, string declared, List<Link> links)
+    {
+        var name = Path.GetFileName(script);
+        var isPage = index.Razor.TryGetValue(view, out var razor) && razor.PageRoute is not null;
+        if (isPage && owners.Count > 0 && !(owners.Count == 1 && owners[0] == view))
+        {
+            var why = owners.Contains(view) ? $"one of the {owners.Count} pages loading it" : "which doesn't load it";
+            links.Add(new Link(script, view, EdgeKind.Possible, $"`{name}` selects `#{selector.Value}`, declared in page `{PageTitle(view)}`, {why}", selector.Line));
+            return;
+        }
+
+        links.Add(new Link(script, view, EdgeKind.IdSelector, $"`{name}` selects `#{selector.Value}`, {declared}", selector.Line));
     }
 
     /// <summary>
