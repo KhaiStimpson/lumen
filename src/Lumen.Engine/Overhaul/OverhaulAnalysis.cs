@@ -72,6 +72,8 @@ public sealed partial class OverhaulAnalysis(
         var stopwatch = Stopwatch.StartNew();
         var step = Stopwatch.StartNew();
         var stage = "reading the repository";
+        var times = new Roslyn.Slicing.Report.SliceRunTimes();
+        LinkGraph? graph = null;
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(options.SliceBudget);
         try
@@ -82,21 +84,25 @@ public sealed partial class OverhaulAnalysis(
             var index = await BuildIndexAsync(checkout, budget.Token).ConfigureAwait(false);
             var indexed = index.CSharp.Count + index.Razor.Count + index.Scripts.Count + index.WebForms.Count;
             session.Index = index;
+            times = times with { Index = step.Elapsed };
             var key = CacheKey(session.Target, snapshot.HeadSha, snapshot.MergeBaseSha);
             if (await cache.GetCacheAsync(key, ct).ConfigureAwait(false) is { } cached && JsonSerializer.Deserialize<SliceResult>(cached, Json) is { } hit)
             {
+                session.SliceRun = new SlicingRun(null, hit, times with { Total = stopwatch.Elapsed, FromCache = true });
                 return hit;
             }
 
             stage = "linking files";
             SliceProgress(session, string.Create(CultureInfo.InvariantCulture, $"Building feature slices: linking {indexed:N0} files (read in {Describe(step.Elapsed)})…"));
             step.Restart();
-            var graph = await Task.Run(() => LinkResolver.Build(index), budget.Token).ConfigureAwait(false);
+            graph = await Task.Run(() => LinkResolver.Build(index), budget.Token).ConfigureAwait(false);
+            times = times with { Links = step.Elapsed };
             stage = "grouping changes";
             SliceProgress(session, string.Create(CultureInfo.InvariantCulture, $"Building feature slices: grouping {snapshot.Files.Count:N0} changed files (linked in {Describe(step.Elapsed)})…"));
             step.Restart();
             var result = await Task.Run(() => Slicer.Slice(graph, Slicer.Facts(snapshot, triage), options.Slicer, budget.Token), budget.Token).ConfigureAwait(false);
             result = result with { Duration = stopwatch.Elapsed };
+            session.SliceRun = new SlicingRun(graph, result, times with { Slicing = step.Elapsed, Total = stopwatch.Elapsed });
             await cache.SetCacheAsync(key, JsonSerializer.Serialize(result, Json), ct).ConfigureAwait(false);
             LogSliced(logger, session.Key, result.Slices.Count, stopwatch.ElapsedMilliseconds);
             return result;
@@ -104,12 +110,16 @@ public sealed partial class OverhaulAnalysis(
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             LogOverBudget(logger, session.Key, (long)options.SliceBudget.TotalMilliseconds);
-            return SliceResult.Fallback($"Slicing took longer than {Describe(options.SliceBudget)} (it stopped while {stage}), so the change is shown as a file list.", stopwatch.Elapsed);
+            var over = SliceResult.Fallback($"Slicing took longer than {Describe(options.SliceBudget)} (it stopped while {stage}), so the change is shown as a file list.", stopwatch.Elapsed);
+            session.SliceRun = new SlicingRun(graph, over, times with { Total = stopwatch.Elapsed, StoppedIn = SlicingRun.Step(stage) });
+            return over;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             LogSliceFailed(logger, ex, session.Key);
-            return SliceResult.Fallback($"Slicing failed while {stage} ({ex.GetType().Name}), so the change is shown as a file list.", stopwatch.Elapsed);
+            var failed = SliceResult.Fallback($"Slicing failed while {stage} ({ex.GetType().Name}), so the change is shown as a file list.", stopwatch.Elapsed);
+            session.SliceRun = new SlicingRun(graph, failed, times with { Total = stopwatch.Elapsed, StoppedIn = SlicingRun.Step(stage) });
+            return failed;
         }
     }
 

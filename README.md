@@ -104,6 +104,15 @@ shows the path change ("Moved without changes") instead of a diff; a rename with
 Posting anything always requires an explicit click or key; nothing is sent to GitHub otherwise, and a review stays
 pending until you submit it.
 
+### Anonymized slicing report
+
+For tuning the slicer on code that can't leave your machine: the command palette's **Export anonymized slicing
+report…** (pull requests and local branches) shows a JSON report of the change's and the repository's shape and
+where the slicer put each file, with every name replaced by a stand-in (`F12` is a file, `S3` a slice, `d4` a
+folder). Read it in the card, then **Save…** it where you choose. Every export is checked for leaks first and
+refused, with the field at fault, if any name from the repository or the target would appear. Details:
+[docs/overhaul.md](docs/overhaul.md#anonymized-slicing-report).
+
 ## Projects
 
 | Project | Role |

@@ -89,6 +89,10 @@ service ReviewEngine {
   // "Since my last look": each file's patch against its own merge-base, old head vs the current one.
   rpc GetSinceLastLook (GetSinceLastLookRequest) returns (SinceLastLook);
 
+  // The anonymized slicing report for the open review: counts, kinds and stand-ins only, checked for leaks before it is
+  // returned (docs/overhaul.md, "Anonymized slicing report"). Nothing is written or sent anywhere by the engine.
+  rpc GetSlicingReport (GetSlicingReportRequest) returns (SlicingReportReply);
+
   // ---- v2: fast model and walkthrough (M7, M8) ----
 
 
@@ -942,4 +946,21 @@ message LocalBranchItem {
 
 message LocalBranches {
   repeated LocalBranchItem items = 1;
+}
+
+// ---- Anonymized slicing report ----
+
+message GetSlicingReportRequest {
+  PullRequestRef pull_request = 1;
+}
+
+message SlicingReportReply {
+  // True when the report passed the leak check; text is then the report (JSON) and the leak fields are empty.
+  bool passed = 1;
+  string text = 2;
+  // Where the report would have leaked: the JSON field, the word, and what it is. Shown locally, never written.
+  string leak_field = 3;
+  string leak_token = 4;
+  string leak_problem = 5;
+  string suggested_file_name = 6;
 }

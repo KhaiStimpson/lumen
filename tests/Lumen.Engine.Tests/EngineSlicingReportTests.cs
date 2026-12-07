@@ -1,0 +1,134 @@
+using System.Text.Json.Nodes;
+using Grpc.Core;
+using Lumen.Contracts;
+using Lumen.Domain;
+using Lumen.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Lumen.Engine.Tests;
+
+/// <summary>The anonymized slicing report over the real engine, for a pull request and for a local branch.</summary>
+public sealed class EngineSlicingReportTests : IAsyncLifetime
+{
+    private static readonly PullRequestRef Pr = new() { Owner = "acme", Name = "billing", Number = 42 };
+
+    private readonly string _pipe = $"lumen-test-{Guid.NewGuid():N}";
+    private readonly string _dataDir = Path.Combine(Path.GetTempPath(), $"lumen-test-{Guid.NewGuid():N}");
+    private readonly FixtureRepository _repo = FixtureRepository.Create();
+    private Microsoft.AspNetCore.Builder.WebApplication? _engine;
+    private Grpc.Net.Client.GrpcChannel? _channel;
+
+    private ReviewEngine.ReviewEngineClient Client => new(_channel!);
+
+    public async Task InitializeAsync()
+    {
+        var checkout = WorkerScenario.CreateCheckout(Path.Combine(_dataDir, "checkout"));
+        _engine = EngineHost.Build(
+            new EngineOptions { PipeName = _pipe, DataDirectory = _dataDir },
+            services =>
+            {
+                services.RemoveAll<IGitHubClient>();
+                services.AddSingleton<IGitHubClient>(new FakeGitHub());
+                services.RemoveAll<IRepositoryWorkspace>();
+                services.AddSingleton<IRepositoryWorkspace>(new FakeWorkspace(checkout));
+                services.RemoveAll<Lumen.Storage.ISecretStore>();
+                services.AddSingleton<Lumen.Storage.ISecretStore>(new Lumen.Storage.UnavailableSecretStore());
+            });
+        await _engine.StartAsync();
+        _channel = EngineEndpoint.CreateChannel(_pipe);
+    }
+
+    public async Task DisposeAsync()
+    {
+        _channel?.Dispose();
+        if (_engine is not null)
+        {
+            await _engine.StopAsync();
+            await _engine.DisposeAsync();
+        }
+
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        _repo.Dispose();
+        try
+        {
+            Directory.Delete(_dataDir, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    [Fact]
+    public async Task APullRequestsReportPassesTheCheckAndNamesNothing()
+    {
+        await WatchAsync(new WatchPullRequestRequest { PullRequest = Pr });
+
+        var reply = await Client.GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = Pr });
+
+        Assert.True(reply.Passed, $"{reply.LeakField}: {reply.LeakToken} {reply.LeakProblem}");
+        Assert.Matches(@"^slicing-report-\d{8}-\d{4}\.json$", reply.SuggestedFileName);
+        var json = JsonNode.Parse(reply.Text)!;
+        Assert.Equal("PullRequest", (string?)json["target"]);
+        Assert.NotEmpty(json["slices"]!.AsArray());
+        Assert.Contains(json["slices"]!.AsArray(), s => (string?)s!["seed"] == "HostedService");
+        foreach (var name in new[] { "acme", "billing", "Invoice", "Retry", "Worker", "QueueClaim", "Workers", "reviewer", "feature/retry" })
+        {
+            Assert.DoesNotContain(name, reply.Text, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task ALocalBranchsReportPassesTheCheckAndSurvivesTheCache()
+    {
+        var local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch };
+        var events = await WatchAsync(new WatchPullRequestRequest { Local = local });
+        var pr = events.First(e => e.Snapshot is not null).Snapshot.PullRequest;
+
+        var first = await Client.GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = pr });
+
+        Assert.True(first.Passed, $"{first.LeakField}: {first.LeakToken} {first.LeakProblem}");
+        var json = JsonNode.Parse(first.Text)!;
+        Assert.Equal("LocalBranch", (string?)json["target"]);
+        Assert.False((bool)json["timings"]!["fromCache"]!);
+        Assert.True((int)json["conventions"]!["scripts"]!["viewsWithSectionScripts"]! > 0);
+        foreach (var name in new[] { "Shop", "Contoso", "Invoices", "Customers", "ai-change", Path.GetFileName(_repo.Root) })
+        {
+            Assert.DoesNotContain(name, first.Text, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Re-analysed: the slices come from the cache and the graph is rebuilt for the report.
+        await WatchAsync(new WatchPullRequestRequest { Local = local, Refresh = true });
+        var second = await Client.GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = pr });
+
+        Assert.True(second.Passed, $"{second.LeakField}: {second.LeakToken}");
+        var again = JsonNode.Parse(second.Text)!;
+        Assert.True((bool)again["timings"]!["fromCache"]!);
+        Assert.Equal(json["diagnostics"]!["byGroup"]!.ToJsonString(), again["diagnostics"]!["byGroup"]!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task AReviewThatIsNotOpenHasNoReport()
+    {
+        var error = await Assert.ThrowsAsync<RpcException>(async () => await Client.GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = Pr }));
+        Assert.Equal(StatusCode.NotFound, error.StatusCode);
+    }
+
+    private async Task<List<PullRequestEvent>> WatchAsync(WatchPullRequestRequest request)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var call = Client.WatchPullRequest(request, cancellationToken: cts.Token);
+        var events = new List<PullRequestEvent>();
+        await foreach (var evt in call.ResponseStream.ReadAllAsync(cts.Token))
+        {
+            events.Add(evt);
+            if (evt.Complete is not null || evt.Failed is not null)
+            {
+                break;
+            }
+        }
+
+        Assert.DoesNotContain(events, e => e.Failed is not null);
+        return events;
+    }
+}

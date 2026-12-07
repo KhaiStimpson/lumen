@@ -571,4 +571,20 @@ public sealed partial class FixtureReviewSource
 
     public Task<SinceLastLook> GetSinceLastLookAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) =>
         Task.FromResult(_sinceLastLook?.Clone() ?? new SinceLastLook { NewHeadSha = _details.HeadSha });
+
+    /// <summary>The slicing report the fixture returns (tests and capture scripts); a small passing one by default.</summary>
+    public SlicingReportReply SlicingReport { get; set; } = new()
+    {
+        Passed = true,
+        Text = """
+            {
+              "format": "kelpie-slicing-report/1",
+              "summary": ["Change: 3 files, 40 changed lines, 30 open lines to read, 10 folded."]
+            }
+            """,
+        SuggestedFileName = "slicing-report-20261207-0900.json",
+    };
+
+    public Task<SlicingReportReply> GetSlicingReportAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) =>
+        Task.FromResult(SlicingReport.Clone());
 }

@@ -437,6 +437,9 @@ public sealed partial class ReviewEngineService(
     public override Task<SinceLastLook> GetSinceLastLook(GetSinceLastLookRequest request, ServerCallContext context) =>
         Run(() => tracking.SinceLastLookAsync(RequireSession(request.PullRequest), context.CancellationToken));
 
+    public override Task<SlicingReportReply> GetSlicingReport(GetSlicingReportRequest request, ServerCallContext context) =>
+        Run(() => Overhaul.SlicingReports.ExportAsync(RequireSession(request.PullRequest), context.CancellationToken));
+
     /// <summary>Posting, threads and the pending review exist only for pull requests; a local branch never reaches GitHub.</summary>
     private PullRequestSession RequirePostableSession(PullRequestRef pullRequest)
     {

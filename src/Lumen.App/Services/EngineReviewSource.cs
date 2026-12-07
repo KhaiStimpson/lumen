@@ -188,6 +188,11 @@ public sealed class EngineReviewSource : IReviewSource
             .GetSinceLastLookAsync(new GetSinceLastLookRequest { PullRequest = pullRequest }, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
+    public async Task<SlicingReportReply> GetSlicingReportAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) =>
+        await (await ClientAsync(cancellationToken).ConfigureAwait(false))
+            .GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = pullRequest }, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
     private async Task<ReviewEngine.ReviewEngineClient> ClientAsync(CancellationToken cancellationToken)
     {
         await _connectGate.WaitAsync(cancellationToken).ConfigureAwait(false);

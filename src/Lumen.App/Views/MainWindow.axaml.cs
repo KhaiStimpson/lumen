@@ -36,6 +36,7 @@ public sealed partial class MainWindow : Window
         {
             if (ViewModel is { } vm)
             {
+                vm.ReportSaver = new WindowReportSaver(this);
                 vm.OpenUrlRequested += async (_, url) =>
                 {
                     if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
@@ -82,6 +83,19 @@ public sealed partial class MainWindow : Window
     /// <summary>Keyboard-first review (TDD §29, plan v2: every new action has a key).</summary>
     private async void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
+        // The slicing report card is modal too: Escape closes it.
+        if (ViewModel is { IsSlicingReportOpen: true } reporting)
+        {
+            if (e.Key == Key.Escape)
+            {
+                reporting.CloseSlicingReport();
+                Focus();
+                e.Handled = true;
+            }
+
+            return;
+        }
+
         // The Settings card is modal: Escape closes it, and review shortcuts stay with the view underneath.
         if (ViewModel is { IsSettingsOpen: true } main)
         {
