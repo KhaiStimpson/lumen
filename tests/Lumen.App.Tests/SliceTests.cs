@@ -384,7 +384,8 @@ public sealed class SliceTests
             await Fixture.WaitUntilAsync(() => pr.IsSlicing);
             Assert.True(pr.ShowsFileTree);
             Assert.Equal("Building feature slices: linking files…", pr.SlicingStatus);
-            Assert.Equal("0:00", pr.SlicingElapsedLabel);
+            // Just started: the clock may already have ticked once on a busy machine.
+            Assert.Matches("^0:0[01]$", pr.SlicingElapsedLabel);
             var banner = window.GetVisualDescendants().OfType<Avalonia.Controls.Border>().Single(b => b.Name == "SlicingBanner");
             Assert.True(banner.IsEffectivelyVisible);
 

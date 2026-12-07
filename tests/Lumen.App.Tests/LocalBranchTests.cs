@@ -80,7 +80,12 @@ public sealed class LocalBranchTests
             await Fixture.WaitUntilAsync(() => !pr.IsAnalysing && pr.HasSlices);
             Assert.True(pr.IsLocal);
             Assert.False(pr.CanPost);
-            Assert.Equal(9, pr.SliceGroups.SelectMany(g => g.Slices).Count(s => s.Kind == SliceKind.Feature));
+            // Nine pages changed; the two that changed only themselves are read together. Shared code is named groups.
+            Assert.Equal(8, pr.SliceGroups.SelectMany(g => g.Slices).Count(s => s.Kind == SliceKind.Feature));
+            Assert.Equal(["Pages", "Shared code", "No changed entry point", "Supporting files", "Nothing to read"], pr.SliceGroups.Select(g => g.Title));
+            Assert.Contains(pr.Slices, s => s.IsShared && s.Title.StartsWith("OrderService and ", StringComparison.Ordinal) && s.Caption.StartsWith("used by ", StringComparison.Ordinal));
+            Assert.Contains(pr.Slices, s => s.IsSupporting && s.Title == "Site-wide and startup");
+            Assert.Contains("OrderService and ", pr.Slices.Single(s => s.Title == "Orders / Edit").UsesSuffix, StringComparison.Ordinal);
             Assert.Equal(17, pr.Flags.Count);
 
             // Orders / Edit was marked before the follow-up push touched it.

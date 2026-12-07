@@ -104,24 +104,52 @@ code-behind uses.
    - New parsers: a `.cshtml` reader (directives, tag helpers, `<partial>`, `<script>`, `asp-*`, `@section`) and
      a JS reader (AJAX calls, `#id` selectors, `$(document).on`). Neither exists today.
 2. **Seed and grow.** Seed one slice per changed entry point, then grow along the edges, with a depth cap.
-3. **Shared.** A file reached from three or more slices goes to **Shared**, reviewed once. The threshold gets
-   tuned on the fixture.
-4. **Unlinked.** Changed code no seed reaches goes to **Unlinked**, which is never hidden. It has two groups:
-   - "Used outside this change", with a count of unchanged callers;
-   - "Nothing uses it".
-   **Deleted.** Every deleted file goes to one **Deleted** slice ("removed in this change"), whatever it was, a
-   deleted test included, so the removals are confirmed in one place rather than scattered through Unlinked and
-   Mechanical only (a deleted file has no head lines to link from). Renames aren't deletions.
-5. **Large slices** are split into sub-sections by handler (e.g. `OnGet` / `OnPostSave`), each with its own
-   progress.
+3. **One home per file** (slicer/4). Every changed file is in exactly one slice. See "Grouping" below for where
+   a file goes when more than one slice reaches it, or none does.
+4. **Deleted.** Every deleted file goes to one **Deleted** slice ("removed in this change"), whatever it was, a
+   deleted test included, so the removals are confirmed in one place (a deleted file has no head lines to link
+   from). Renames aren't deletions.
+5. **Large slices** are split into sub-sections by handler (`OnGet` / `OnPostSave`) or, for a controller, by
+   action. A file one handler reaches goes under it; one several reach stays with the page. A split that would
+   put everything under one heading is not made.
 6. **Reading order** inside a slice is by dependency: entities and input models → data → services →
-   `PageModel`/code-behind → `.cshtml` → JS → tests.
+   `PageModel`/code-behind → `.cshtml` → styles → JS → tests.
 
 Every edge carries its reason in words ("page loads `orders-edit.js`", "`EditModel` injects `IOrderService` →
 `OrderService`"), so a slice can always explain why a file is in it.
 
-**Fallback:** if the repo isn't Razor/WebForms-shaped, or slicing fails or runs past its time budget, the review
-opens as today's file list with the mechanical folds. Slices appear when they're ready.
+**Grouping** (slicer/4; measured in Phase 8):
+
+- **Shared groups.** A file two or more slices reach is read once, in a shared group. Growth stops at shared
+  code, so what only shared code reaches is shared with it, and a file one slice reaches itself and another only
+  through shared code is shared too. Shared files are grouped by what uses what: a shared file no other shared
+  file names is the top of a group and brings what only it reaches; groups the same slices use are one group. A
+  group is named after its leading file ("OrderService and 5 more"), says who uses it ("used by Orders / Edit and
+  Orders / Details", or "used by 5 slices"), and each slice lists the groups it uses.
+- **Groups for code with no changed entry point.** Changed code no changed page or endpoint reaches is grown the
+  same way, from the files nothing else in the change names (one changed file naming another, never through
+  unchanged code). Such a group is named after its top file and says what reaches it: "reached from page
+  `Contacts/Merge`, unchanged", "used by 3 unchanged files", or "nothing outside this change uses it". What
+  several such groups use is a shared group between them.
+- **Unlinked** is what is left: a single file with nothing beside it. "Used outside this change" says which
+  unchanged page reaches it; "Nothing uses it" is now only said when nothing does, changed or not. A class
+  nothing names (a mapping profile, a validator) whose own links all point into one slice is read there.
+- **Pages that changed only themselves** (their own view and page model, at most 150 lines to read) are read
+  together, one slice per folder: "Contacts · 6 pages". What only those pages share is read with them.
+- **Supporting groups** for what is not linked code, each saying what it is: *Site-wide and startup* (layouts,
+  `_ViewStart`, `_ViewImports`, `Program.cs`, and what a layout brings to every page: the scripts and styles it
+  loads, the modules those import, the Sass a loaded stylesheet is built from, the partials and view components
+  it renders), *Styles*, *Other tests*, *Build and config*, *Infrastructure and pipelines*, *Docs*, *Other files*.
+  A layout or the composition root never joins a page slice. `Program.cs` says which slice each registration it
+  changed belongs with.
+- **Tests** join the one slice of what they test: the class their name says, else the pages they request
+  (`client.GetAsync("/Orders/Edit/5")`), else the most specific type they construct, else what they use. A test
+  helper follows the tests that use it. A test spread over several slices is shared between them, not copied
+  into each; a test of code that did not change goes to *Other tests* and says what it tests.
+
+**Fallback:** if no changed file is code the slicer reads (C#, Razor, scripts, styles, WebForms), or slicing
+fails or runs past its time budget, the review opens as today's file list with the mechanical folds. Slices
+appear when they're ready. A change with code but no changed entry point is grouped, not dropped to the list.
 
 ### Collapsing
 
@@ -216,12 +244,13 @@ then hand to someone (or an assistant) who never sees the code.
     `asp-src-include`, after `@section Scripts`, written by C#); class, interface, wrapped and external injection,
     and interfaces by number of implementations; ids by how many views declare them;
   - links by `EdgeKind`, possible links by the class of their reason, links among changed files by kind;
-  - diagnostics: open lines by group (feature, Shared, Unlinked used / unused, Deleted, Mechanical only) and the
-    share outside feature slices; leftover files by extension and role; one-file, oversize (over 15 files) and
-    test-seeded slices; files in more than one slice and the lines repeated; links among leftovers and from
-    leftovers to feature slices by kind, with the connected groups; "nothing uses it" files a changed file links
-    to; files per handler section kind;
-  - every slice (kind, seed kind, sections) and its files (stand-in, extension, role, test or not, change kind,
+  - diagnostics: open lines by group (feature, Shared, Group, Unlinked used / unused, Supporting, Deleted,
+    Mechanical only) and the share outside feature slices; leftover files by extension and role; one-file,
+    oversize (over 15 files) and test-seeded slices; files in more than one slice and the lines repeated; links
+    among leftovers and from leftovers to feature slices by kind, with the connected groups; "nothing uses it"
+    files a changed file links to; files per handler section kind;
+  - every slice (kind, seed kind, sections; which supporting group it is, or pages read together; its caption as
+    a class; the shared groups it uses and, for a shared group, how many slices use it) and its files (stand-in, extension, role, test or not, change kind,
     changed / open / folded lines, why it is there as an edge kind, section, changed-member count, outside callers,
     the other slices holding it), and the links among changed files, stand-in → stand-in with their kind.
 - **What it keeps and drops.** Files become `F1`…, slices `S1`…, handler sections `H1`…, folder segments `d1`…
@@ -430,6 +459,85 @@ Your OK on them is still wanted.
   classes whose subject no page reaches), Shared 8 files, Unlinked 1 + 5, Mechanical only 14. The recorded #58
   session still replays in the app, and every app test that uses it passes.
 
+### Phase 8: Grouping (slicer/4, 2026-12-07)
+
+The fixture hid most of slicing's problems, because nearly everything in it sits under a changed page. Running the
+slicer on real changes showed them: 40 andrew-crm changes of 12 or more files (each first-parent commit on
+`origin/main`), 39,822 lines to read.
+
+| Measure, 40 real changes | slicer/3 | slicer/4 |
+|---|---|---|
+| Files listed in two slices | 117 | **0** |
+| Lines in Unlinked | 8,951 (281 files) | **355** (16 files) |
+| "Nothing uses it" files a changed file uses | 12 | **0** |
+| One-file feature slices | 55 of 154 | 22 of 95 |
+| Slices seeded by a test class | 32 | 0 |
+| Changes that fell back to the file list | 0 | 0 |
+
+Where the lines to read now sit: feature slices 51.5%, shared groups 25.6% (48 groups), groups with no changed
+entry point 5.9% (16 groups), supporting groups 15.9% (224 files, mostly docs, config and site-wide CSS),
+Unlinked 0.9%.
+
+Before and after in the app, for a markup change across 22 pages (25 slices become 12) and for a service two
+pages share (its 67 lines were counted in both slices, so "lines left" said 796 for a 729-line change):
+`docs/screenshots/overhaul/slicer4-markup-change-before.png` / `-after.png` and
+`slicer4-shared-service-before.png` / `-after.png`.
+
+- [x] One home per file; shared groups, named and saying who uses them; groups for code with no changed entry
+      point; supporting groups; pages that changed only themselves read together; tests placed once.
+- [x] Links (three investigations, each measured on real changes and with near-miss tests):
+      - **C#.** A name in a body only resolves to a type the file can see (its namespace, a `using`, or written
+        with its namespace): `Activity.Current` was being read as the repository's `Activity` entity. A member,
+        local, label or right-hand side of a member access named like a type is not that type. A partial class
+        is one type, and every file of it is linked. Handlers and controller actions link to the services they
+        call through fields (`_orders.Save()`), which is what makes handler sections work. An integration test
+        tests the pages it requests.
+      - **Razor.** Views link to their layout, `_ViewStart` and `_ViewImports` (shown, never membership), to the
+        C# types their code names (`@Icons.Render(…)`), to tag helpers that target an attribute, and to every
+        file of a partial page model. Partials resolve along Razor's search path. A form in a partial links to
+        the handler that receives it. WebForms code-behind, controls and scripts resolve by path, not by a
+        matching file name anywhere in the repository.
+      - **Scripts and styles.** ES module imports, `import()` and `require`; ids from `getElementById`,
+        compound selectors, traversals and delegated events; a shared script's id selectors no longer pull other
+        pages into a slice; a URL built at run time is a pattern that only suggests handlers; namespace members
+        and jQuery plugins one script defines. Stylesheets are read (`.css`, `.scss`, `.sass`, `.less`):
+        `@use` / `@forward` / `@import`, a compiled `.css` and its source, `bundleconfig.json` and
+        `compilerconfig.json` outputs, and `X.cshtml.css` / `X.cshtml.js` beside their view.
+- [x] Fixed on the way: a test-seeded slice listed one file once per link; "nothing uses it" ignored changed
+      callers; a change with only deletions fell back before its Deleted slice.
+- [x] The app: headings *Pages*, *Shared code*, *No changed entry point*, *Supporting files*, *Deleted*,
+      *Nothing to read*; each group's caption in the slicer's words; a slice's header names the shared groups it
+      also uses.
+- [ ] **Run it on real work PRs and export the anonymized report**, so what is still wrong there can be seen
+      without the code leaving work. *Yours to do.*
+
+**Results.**
+
+- Fixture against the answer key, read with one home per file (a file the key lists in two slices is expected
+  in a shared group; its Unlinked files, which it doubts itself for host and config files, anywhere outside the
+  feature slices): file precision and recall **98.7%** (74/75), member precision 82.7%, member recall 95.7%,
+  largest feature slice 11 files, 25.9% of the lines to read outside feature slices. The one difference:
+  `CartService.cs`, proven mechanical, which the key puts in the Checkout slice. It also declares a type the
+  shared order service uses, so it is shared, and a proven-mechanical file never makes a shared group.
+- Scale (`LUMEN_SLICE_BENCH=1500`, 16,520 files, 141 changed): index 0.8 s, links 0.6 s, slices under 0.1 s.
+- Tests: 441 analysis, 76 engine, 110 app, plus storage, GitHub and repository, all passing on an LF checkout.
+  On a Windows checkout with `core.autocrlf=true`, 17 triage and red-flag tests fail, on `main` as well: their
+  raw-string inputs pick up CRLF. `.gitattributes` now keeps test sources LF.
+
+Not done, and why:
+
+- **Placing part of a file.** `Program.cs`, a DbContext or an `Entities.cs` holding every entity still go where
+  the file goes. Showing a file's hunks in different slices needs the diff view to show part of a file per
+  slice. `Program.cs` says, per registration, which slice it belongs with.
+- **A theme group for one edit repeated across pages** (the Razor investigation found two rules that cover 40
+  of 50 one-file page slices: a changed `class` that the same change's CSS adds or removes, and the same line
+  changed the same way in three or more files). Pages are read together by folder instead.
+- **`class` and `data-*` attributes as links between views, scripts and styles.** Measured as strong signals
+  (82% of the `data-*` names scripts read are declared in one view), not built: the Razor reader does not
+  capture them yet.
+- TypeScript sources, gulp / webpack / vite configs, MVC `Views/{Controller}/{Action}` to actions, display and
+  editor templates.
+
 ### Phase 5: Boilerplate folding
 
 - [x] The listed shapes only, each with near-miss tests (an initialiser, a computed getter, `SupportsGet`, a
@@ -524,6 +632,17 @@ Made during implementation (2026-11-27), for your review:
   they sit in before the triage is published.
 - **Test code and two flags.** Query safety and raw SQL do not read test code: it never serves a request.
 
+Made for slicer/4 (2026-12-07), for your review:
+
+- **A file two slices use is shared, not shown in both.** The answer key lists such files in both slices; it is
+  read as expecting them in a shared group.
+- **Pages stay first in the list.** Shared code comes after them, and each page names the shared groups it uses.
+- **Pages that changed only themselves are read together by folder**, up to 150 lines to read each
+  (`SlicerOptions.ThinPageLines`).
+- **A proven-mechanical file never makes a shared group**; if two slices reach it, it is listed under Mechanical
+  only.
+- **Test sources are kept LF** (`.gitattributes`), so the tests pass on a Windows checkout.
+
 Made for the anonymized slicing report (2026-12-07), for your review:
 
 - **Folder structure kept as depth plus allowlisted names.** Other folder names are stand-ins, consistent within a
@@ -535,6 +654,9 @@ Made for the anonymized slicing report (2026-12-07), for your review:
 
 ## Open questions
 
-- Is three slices the right threshold for Shared? Tune on the fixture. *Kept at 3: on the fixture it gives file
-  precision 97.5% and Unlinked + Shared 22.4%; the one disagreement with the key is recorded above.*
+- Is three slices the right threshold for Shared? Tune on the fixture. *Answered by slicer/4: two. At three, a
+  file two slices used was shown in both (117 repeats across 40 real changes). Every file now has one home.*
+- Shared code is listed after the pages, each page's header naming the shared groups it uses. Reading shared
+  code first would match the reading order inside a slice (dependencies first). *Left as it was (the first page
+  opens first); it is one sort key to change.*
 - Copy comments for local branches (from the mockups): keep? *Not built; waiting on your OK.*

@@ -104,6 +104,16 @@ shows the path change ("Moved without changes") instead of a diff; a rename with
 Posting anything always requires an explicit click or key; nothing is sent to GitHub otherwise, and a review stays
 pending until you submit it.
 
+### How a change is grouped
+
+Every changed file is in exactly one slice. **Pages** are the changed entry points (Razor and WebForms pages,
+controllers, minimal APIs, hosted services, middleware, filters), each with the code only it reaches; pages that
+changed only themselves are read together by folder. **Shared code** is what two or more slices use, in groups
+named after their leading file that say who uses them. **No changed entry point** holds changed code no changed
+page reaches, grouped from its top file and saying which unchanged page reaches it. **Supporting files** are
+site-wide files and startup, styles, docs, build and config, and infrastructure. Details and measurements:
+[docs/overhaul.md](docs/overhaul.md#feature-slices).
+
 ### Anonymized slicing report
 
 For tuning the slicer on code that can't leave your machine: the command palette's **Export anonymized slicing

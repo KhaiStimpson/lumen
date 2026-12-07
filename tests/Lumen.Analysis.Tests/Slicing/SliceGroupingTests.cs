@@ -194,6 +194,25 @@ public sealed class SliceGroupingTests
     }
 
     [Fact]
+    public void ALayoutIsNeverTakenByAPageEvenWhenThePagesScriptSelectsAnIdItDeclares()
+    {
+        var graph = LinkResolver.Build(RepositoryIndex.Build(new (string Path, string Text)[]
+        {
+            ("Pages/Shared/_Layout.cshtml", "<html><body><span id=\"inboxBadge\"></span>@RenderBody()</body></html>"),
+            ("Pages/_ViewStart.cshtml", "@{ Layout = \"_Layout\"; }"),
+            ("Pages/Inbox/Index.cshtml", "@page\n<h1>Inbox</h1>\n<script src=\"~/js/inbox.js\"></script>"),
+            ("wwwroot/js/inbox.js", "document.getElementById('inboxBadge').textContent = '3';"),
+        }.Select(f => new KeyValuePair<string, string>(f.Path, f.Text))));
+        ChangedFileFacts Changed(string path) => new(path, FileChangeKind.Modified, new HashSet<int> { 1 }, 5, false, 5);
+        List<ChangedFileFacts> facts = [Changed("Pages/Shared/_Layout.cshtml"), Changed("Pages/Inbox/Index.cshtml"), Changed("wwwroot/js/inbox.js")];
+
+        var result = Slicer.Slice(graph, facts);
+
+        Assert.Equal(["Pages/Inbox/Index.cshtml", "wwwroot/js/inbox.js"], result.Slices.Single(s => s.Kind == SliceKind.Feature).Files.Select(f => f.Path));
+        Assert.Equal("Site-wide and startup", Holding(result, "Pages/Shared/_Layout.cshtml").Title);
+    }
+
+    [Fact]
     public void StartupSaysWhichSliceEachRegistrationItChangedBelongsWith()
     {
         var result = Slice([.. OrdersPages, "Services/OrderService.cs", "Program.cs"]);

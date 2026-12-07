@@ -173,8 +173,10 @@ public static class Slicer
 
         private void EntryPoints(List<Seed> seeds)
         {
-            // Tests are placed afterwards, beside what they test: growth never reaches them.
-            var eligible = changes.Select(c => c.Path).Where(p => !TestPaths.IsTest(p)).ToHashSet(StringComparer.Ordinal);
+            // Tests are placed afterwards, beside what they test: growth never reaches them. A layout, view imports or
+            // the composition root is every page's, so no page takes it (a script selecting an id the layout declares
+            // reaches the layout, and stops there).
+            var eligible = changes.Select(c => c.Path).Where(p => !TestPaths.IsTest(p) && !IsEveryPages(p)).ToHashSet(StringComparer.Ordinal);
             var parts = Split(seeds, eligible, []);
             var at = new List<int>();
             for (var i = 0; i < seeds.Count; i++)
@@ -723,11 +725,7 @@ public static class Slicer
         /// </summary>
         private bool IsSiteWide(string path)
         {
-            var file = Path.GetFileName(path);
-            var name = Path.GetFileNameWithoutExtension(file.Replace(".cshtml", "", StringComparison.OrdinalIgnoreCase));
-            if (file is "Program.cs" or "Startup.cs" || path.EndsWith(".master", StringComparison.OrdinalIgnoreCase)
-                || (path.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) && SiteWideNames.Any(n => name.StartsWith(n, StringComparison.OrdinalIgnoreCase)))
-                || (_index.Razor.TryGetValue(path, out var view) && (view.IsLayout || view.IsViewImports)))
+            if (IsEveryPages(path))
             {
                 return true;
             }
@@ -760,6 +758,16 @@ public static class Slicer
             }
 
             return _siteWide.Contains(path);
+        }
+
+        /// <summary>A layout, <c>_ViewStart</c>, <c>_ViewImports</c>, a master page, or the composition root: site-wide by what it is.</summary>
+        private bool IsEveryPages(string path)
+        {
+            var file = Path.GetFileName(path);
+            var name = Path.GetFileNameWithoutExtension(file.Replace(".cshtml", "", StringComparison.OrdinalIgnoreCase));
+            return file is "Program.cs" or "Startup.cs" || path.EndsWith(".master", StringComparison.OrdinalIgnoreCase)
+                || (path.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) && SiteWideNames.Any(n => name.StartsWith(n, StringComparison.OrdinalIgnoreCase)))
+                || (_index.Razor.TryGetValue(path, out var view) && (view.IsLayout || view.IsViewImports));
         }
 
         private string SiteWideWhy(ChangedFileFacts change)
