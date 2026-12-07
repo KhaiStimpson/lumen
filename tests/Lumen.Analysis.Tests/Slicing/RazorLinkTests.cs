@@ -296,7 +296,13 @@ public sealed class RazorLinkTests
 
         var detail = Assert.Single(result.Slices, s => s.SeedPath == "Pages/Contacts/Detail.cshtml");
         var index = Assert.Single(result.Slices, s => s.SeedPath == "Pages/Index.cshtml");
-        Assert.Contains(detail.Files, f => f.Path == "Pages/Shared/_Timeline.cshtml");
+
+        // Index renders the partial and Detail's handler receives its form: it is read once, shared by the two, and
+        // none of Detail's code is pulled into Index.
+        var partial = Assert.Single(result.Slices, s => s.Files.Any(f => f.Path == "Pages/Shared/_Timeline.cshtml"));
+        Assert.Equal(Lumen.Domain.SliceKind.Shared, partial.Kind);
+        Assert.Contains(partial.Id, detail.Uses);
+        Assert.Contains(partial.Id, index.Uses);
         Assert.DoesNotContain(index.Files, f => f.Path == "Pages/Contacts/Detail.cshtml.cs");
     }
 

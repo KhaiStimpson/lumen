@@ -55,10 +55,12 @@ public sealed class SliceFrontEndTests
         var edit = Assert.Single(result.Slices, s => s.SeedPath == "Pages/Orders/Edit.cshtml");
         Assert.Equal(["Pages/Orders/Edit.cshtml"], edit.Files.Select(f => f.Path));
 
-        // The unchanged layout loads site.css and imports flash.js through layout.js. site.scss is used only by site.css,
-        // which changed too, so the slicer (counting unchanged callers) says nothing uses it.
-        var used = Assert.Single(result.Slices, s => s.Kind == SliceKind.UnlinkedUsed);
-        Assert.Equal(["wwwroot/css/site.css", "wwwroot/js/features/flash.js"], used.Files.Select(f => f.Path).Order(StringComparer.Ordinal));
-        Assert.Contains(result.Slices, s => s.Kind == SliceKind.UnlinkedUnused && s.Files.Any(f => f.Path == "Styles/site.scss"));
+        // The unchanged layout loads site.css and imports flash.js through layout.js, and site.css is built from
+        // site.scss: all three reach every page, so they are read together as site-wide, each saying how it gets there.
+        var site = Assert.Single(result.Slices, s => s.Kind == SliceKind.Supporting);
+        Assert.Equal("Site-wide and startup", site.Title);
+        Assert.Equal(["Styles/site.scss", "wwwroot/css/site.css", "wwwroot/js/features/flash.js"], site.Files.Select(f => f.Path).Order(StringComparer.Ordinal));
+        Assert.All(site.Files, f => Assert.EndsWith(": site-wide", f.Why, StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Slices, s => s.Kind is SliceKind.UnlinkedUnused or SliceKind.UnlinkedUsed);
     }
 }

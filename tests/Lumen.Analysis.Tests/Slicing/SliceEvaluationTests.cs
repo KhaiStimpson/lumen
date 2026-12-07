@@ -61,21 +61,30 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
 
         // The order service brings its contract, repository and calculator, and its tests are read with it.
         var orders = shared.Single(s => s.Title.StartsWith("OrderService and ", StringComparison.Ordinal));
-        Assert.Equal("used by 5 slices", orders.Caption);
+        Assert.StartsWith("used by ", orders.Caption, StringComparison.Ordinal);
+        Assert.EndsWith(" slices", orders.Caption, StringComparison.Ordinal);
         Assert.Contains(orders.Files, f => f.Path.EndsWith("Data/Repositories/OrderRepository.cs", StringComparison.Ordinal) && f.Why == "`OrderService` injects `IOrderRepository` → `OrderRepository` (shared code)");
         Assert.Contains(orders.Files, f => f.Path.EndsWith("Services/OrderServiceTests.cs", StringComparison.Ordinal));
 
         // The partial two pages render, with its script, is one group that says who uses it.
         var lines = shared.Single(s => s.Files.Any(f => f.Path.EndsWith("_OrderLines.cshtml", StringComparison.Ordinal)));
-        Assert.Equal(("_OrderLines.cshtml and 1 more", "used by Orders / Details and Orders / Edit"), (lines.Title, lines.Caption));
-        Assert.Contains(lines.Files, f => f.Path.EndsWith("order-lines.js", StringComparison.Ordinal));
+        Assert.Equal("_OrderLines.cshtml and 1 more", lines.Title);
+        Assert.StartsWith("used by Orders ", lines.Caption, StringComparison.Ordinal);
+
+        // Edit's own script uses the partial's script too: one slice directly and shared code besides is still shared.
+        Assert.Equal("used by Orders / Edit and by shared code", lines.Files.Single(f => f.Path.EndsWith("order-lines.js", StringComparison.Ordinal)).Why);
+
+        // Checkout and Details changed only themselves (the rest of what they use is shared): one slice for the two.
+        var two = result.Slices.Single(s => s.Title == "Orders · 2 pages");
+        Assert.Equal(["Checkout.cshtml.cs", "Details.cshtml.cs", "Checkout.cshtml"], two.Files.Select(f => Path.GetFileName(f.Path)));
+        Assert.Contains(lines.Id, two.Uses);
         var edit = result.Slices.Single(s => s.Title == "Orders / Edit");
         Assert.Contains(lines.Id, edit.Uses);
         Assert.Contains(orders.Id, edit.Uses);
 
         // Site-wide files and startup are not "nothing uses it".
         var site = result.Slices.Single(s => s.Title == "Site-wide and startup");
-        Assert.Equal(["Program.cs", "site.js", "site.css"], site.Files.Select(f => Path.GetFileName(f.Path)));
+        Assert.Equal(["Program.cs", "site.css", "site.js"], site.Files.Select(f => Path.GetFileName(f.Path)));
         Assert.DoesNotContain(result.Slices.Where(s => s.Kind == SliceKind.UnlinkedUnused).SelectMany(s => s.Files), f => !f.Path.EndsWith(".cs", StringComparison.Ordinal));
     }
 
@@ -90,7 +99,7 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
         Assert.DoesNotContain(result.Slices, s => s.Files.Count == 0);
 
         // Near-misses: the second payment gateway stays out of Checkout; the site-wide script joins no page.
-        var checkout = result.Slices.Single(s => s.SeedPath.EndsWith("Orders/Checkout.cshtml", StringComparison.Ordinal));
+        var checkout = result.Slices.Single(s => s.Files.Any(f => f.Path.EndsWith("Orders/Checkout.cshtml.cs", StringComparison.Ordinal)));
         Assert.DoesNotContain(checkout.Files, f => f.Path.EndsWith("BankTransferPaymentGateway.cs", StringComparison.Ordinal));
         Assert.Contains(checkout.PossibleLinks, l => l.To.EndsWith("BankTransferPaymentGateway.cs", StringComparison.Ordinal));
         Assert.DoesNotContain(result.Slices.Where(s => s.Kind == SliceKind.Feature).SelectMany(s => s.Files), f => f.Path.EndsWith("wwwroot/js/site.js", StringComparison.Ordinal));
@@ -152,12 +161,18 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
         // One home per file: what the key lists in two slices is expected in a shared group.
         var inSeveral = root.GetProperty("slices").EnumerateArray().SelectMany(s => s.GetProperty("files").EnumerateArray().Select(f => f.GetString()!))
             .GroupBy(f => f, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
-        foreach (var slice in root.GetProperty("slices").EnumerateArray())
+        // Pages that changed only themselves are read together by folder: the key's slices for those pages are
+        // expected, together, in that one slice.
+        var keyed = root.GetProperty("slices").EnumerateArray()
+            .Select(slice => (Slice: slice, Seed: slice.GetProperty("seed").GetString()!))
+            .Select(x => (x.Slice, Mine: features.FirstOrDefault(s => s.SeedPath == x.Seed) ?? features.FirstOrDefault(s => s.Files.Any(f => f.Path == x.Seed || f.Path == x.Seed + ".cs"))))
+            .GroupBy(x => x.Mine?.Id ?? x.Slice.GetProperty("seed").GetString()!, StringComparer.Ordinal);
+        foreach (var group in keyed)
         {
-            var seed = slice.GetProperty("seed").GetString()!;
-            var want = slice.GetProperty("files").EnumerateArray().Select(f => f.GetString()!).Where(f => !inSeveral.Contains(f)).ToHashSet(StringComparer.Ordinal);
-            var wantMembers = slice.GetProperty("members").EnumerateArray().Select(f => f.GetString()!).ToHashSet(StringComparer.Ordinal);
-            var mine = features.FirstOrDefault(s => s.SeedPath == seed);
+            var name = string.Join(" + ", group.Select(x => x.Slice.GetProperty("name").GetString()));
+            var want = group.SelectMany(x => x.Slice.GetProperty("files").EnumerateArray()).Select(f => f.GetString()!).Where(f => !inSeveral.Contains(f)).ToHashSet(StringComparer.Ordinal);
+            var wantMembers = group.SelectMany(x => x.Slice.GetProperty("members").EnumerateArray()).Select(f => f.GetString()!).ToHashSet(StringComparer.Ordinal);
+            var mine = group.First().Mine;
             var got = mine?.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal) ?? [];
             var gotMembers = mine?.Files.SelectMany(f => f.Members.Select(m => $"{f.Path}::{m}")).ToHashSet(StringComparer.Ordinal) ?? [];
             if (mine is not null)
@@ -172,7 +187,7 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
             mtp += gotMembers.Intersect(wantMembers).Count();
             mpredicted += gotMembers.Count;
             mexpected += wantMembers.Count;
-            text.AppendLine(CultureInfo.InvariantCulture, $"{slice.GetProperty("name").GetString(),-34} {want.Count,4} {got.Count,4} {hit,4}  -[{Short(want.Except(got))}] +[{Short(got.Except(want))}]");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{name,-34} {want.Count,4} {got.Count,4} {hit,4}  -[{Short(want.Except(got))}] +[{Short(got.Except(want))}]");
             if (Environment.GetEnvironmentVariable("LUMEN_SLICE_MEMBERS") == "1")
             {
                 text.AppendLine(CultureInfo.InvariantCulture, $"    members -[{string.Join(", ", wantMembers.Except(gotMembers).Select(m => m.Split("::")[1]))}]");

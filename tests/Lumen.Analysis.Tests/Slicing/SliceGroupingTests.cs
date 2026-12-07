@@ -189,7 +189,7 @@ public sealed class SliceGroupingTests
 
         var site = result.Slices.Single(s => s.Title == "Site-wide and startup");
         Assert.Equal("`_Layout.cshtml` loads `site.js`: site-wide", site.Files.Single(f => f.Path == "wwwroot/js/site.js").Why);
-        Assert.Equal("site-wide: every page uses it", site.Files.Single(f => f.Path == "Pages/Shared/_Layout.cshtml").Why);
+        Assert.Equal("the layout of 6 views: site-wide", site.Files.Single(f => f.Path == "Pages/Shared/_Layout.cshtml").Why);
         Assert.Equal("not read for links (.png)", result.Slices.Single(s => s.Title == "Other files").Files.Single().Why);
     }
 

@@ -137,8 +137,19 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
 
         var ready = Assert.Single(events, e => e.SlicesReady is not null).SlicesReady;
         Assert.False(ready.FellBack, ready.FallbackReason);
-        Assert.Equal(9, ready.Slices.Count(s => s.Kind == Contracts.SliceKind.Feature));
-        Assert.Contains(ready.Slices, s => s.Kind == Contracts.SliceKind.Shared);
+        // Nine pages changed; the two that changed only themselves (Checkout, Details) are read together.
+        Assert.Equal(8, ready.Slices.Count(s => s.Kind == Contracts.SliceKind.Feature));
+        Assert.Contains(ready.Slices, s => s is { Kind: Contracts.SliceKind.Feature, Title: "Orders · 2 pages" });
+
+        // Shared code arrives as named groups that say who uses them, and the pages point at the groups they use.
+        var shared = ready.Slices.Where(s => s.Kind == Contracts.SliceKind.Shared).ToList();
+        Assert.Contains(shared, s => s.Title.StartsWith("OrderService and ", StringComparison.Ordinal) && s.Caption.StartsWith("used by ", StringComparison.Ordinal));
+        Assert.Contains(shared.Single(s => s.Title.StartsWith("OrderService and ", StringComparison.Ordinal)).Id, ready.Slices.Single(s => s.Title == "Orders / Edit").Uses);
+        Assert.Contains(ready.Slices, s => s is { Kind: Contracts.SliceKind.Supporting, Title: "Site-wide and startup" });
+
+        // No file is listed in two slices.
+        var listed = ready.Slices.SelectMany(s => s.Files).Select(f => f.Path).ToList();
+        Assert.Equal(listed.Count, listed.Distinct(StringComparer.Ordinal).Count());
         Assert.Contains(ready.Slices, s => s.Kind == Contracts.SliceKind.UnlinkedUnused);
         Assert.Contains(ready.Slices, s => s.Kind == Contracts.SliceKind.MechanicalOnly);
         var edit = ready.Slices.Single(s => s.SeedPath == "src/Shop.Web/Pages/Orders/Edit.cshtml");

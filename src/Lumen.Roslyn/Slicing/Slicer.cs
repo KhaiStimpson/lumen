@@ -98,7 +98,7 @@ public static class Slicer
         var seeds = Seeds(index, changes);
         if (seeds.Count == 0 && deleted.Count == 0 && !changes.Any(c => IsCode(index, c.Path)))
         {
-            return SliceResult.Fallback("No changed code the slicer reads (C#, Razor, scripts or WebForms): showing the file list.", stopwatch.Elapsed);
+            return SliceResult.Fallback("No changed code the slicer reads (C#, Razor, scripts, styles or WebForms): showing the file list.", stopwatch.Elapsed);
         }
 
         var work = new Work(graph, changes, options, cancellationToken);
@@ -107,7 +107,7 @@ public static class Slicer
 
     /// <summary>Files the link resolver reads: the ones a slice can be grown through.</summary>
     private static bool IsCode(RepositoryIndex index, string path) =>
-        index.CSharp.ContainsKey(path) || index.Razor.ContainsKey(path) || index.Scripts.ContainsKey(path) || index.WebForms.ContainsKey(path);
+        index.CSharp.ContainsKey(path) || index.Razor.ContainsKey(path) || index.Scripts.ContainsKey(path) || index.WebForms.ContainsKey(path) || index.Styles.ContainsKey(path);
 
     // ---------------------------------------------------------------- the work
 
@@ -196,9 +196,9 @@ public static class Slicer
         /// <summary>
         /// Grows every seed, stopping at <paramref name="walls"/> and at shared files, until nothing moves. A file two
         /// seeds reach is shared, and growth stops there, so what is reachable only through shared code is shared too
-        /// instead of belonging to every slice above it. A file that then turns out to be reached directly by one seed
-        /// only (the other came through code that is now shared) goes back to that seed. With <paramref name="only"/>,
-        /// growth passes through those files alone: "uses" then means one changed file naming another.
+        /// instead of belonging to every slice above it. A file one seed reaches itself and another only through shared
+        /// code stays shared: both depend on it. With <paramref name="only"/>, growth passes through those files alone:
+        /// "uses" then means one changed file naming another.
         /// </summary>
         private Parts Split(IReadOnlyList<Seed> seeds, HashSet<string> eligible, HashSet<string> walls, HashSet<string>? only = null)
         {
@@ -241,13 +241,7 @@ public static class Slicer
                     continue;
                 }
 
-                var lone = shared.Where(f => reachers.TryGetValue(f, out var by) && by.Count == 1).ToList();
-                if (lone.Count == 0)
-                {
-                    break;
-                }
-
-                shared.ExceptWith(lone);
+                break;
             }
 
             // If the rounds ran out before settling, anything two seeds still reach is shared: never two homes.
@@ -366,7 +360,7 @@ public static class Slicer
                 {
                     var by = parts.Users[file].Select(i => draftOf[i]).Distinct().ToList();
                     var link = parts.Via.GetValueOrDefault(file);
-                    Place(at, file, by.Count > 0 ? UsedBy(by) : link is not null ? $"{link.Reason} (shared code)" : "used by shared code", link);
+                    Place(at, file, by.Count > 1 ? UsedBy(by) : by.Count == 1 ? $"{UsedBy(by)} and by shared code" : link is not null ? $"{link.Reason} (shared code)" : "used by shared code", link);
                 }
             }
         }
@@ -474,6 +468,13 @@ public static class Slicer
             {
                 var file = seeds[i].Key;
                 var callers = OutsideCallers(file);
+                if (_index.Styles.ContainsKey(file))
+                {
+                    Place(Bucket(SliceKind.Supporting, "styles", "Styles", "stylesheets no changed page loads on its own"), file,
+                        callers > 0 ? WhereUsed(file, callers) : "no view or stylesheet in the repository loads it", null, callers);
+                    continue;
+                }
+
                 if (callers > 0)
                 {
                     var where = WhereUsed(file, callers);
@@ -500,7 +501,7 @@ public static class Slicer
         /// <summary>Unchanged files that point at it: callers, a layout loading it, an unchanged test.</summary>
         private int OutsideCallers(string file) =>
             graph.To(file)
-                .Where(l => l.Kind != EdgeKind.PageLink && !_changed.ContainsKey(LinkGraph.FileOf(l.From)))
+                .Where(l => l.Kind is not (EdgeKind.PageLink or EdgeKind.Possible) && !_changed.ContainsKey(LinkGraph.FileOf(l.From)))
                 .Select(l => LinkGraph.FileOf(l.From)).Distinct(StringComparer.Ordinal).Count();
 
         /// <summary>"reached from page `Orders/Details`, unchanged", "used by 3 unchanged files", "nothing outside this change uses it".</summary>
@@ -713,18 +714,52 @@ public static class Slicer
             }
         }
 
-        /// <summary>Layouts and view imports, the composition root, and scripts or styles a layout loads: every page is affected.</summary>
+        private HashSet<string>? _siteWide;
+
+        /// <summary>
+        /// Layouts and view imports, the composition root, and what a layout brings to every page: the scripts and
+        /// styles it loads, the modules those import, the sources a loaded stylesheet is built from, and the partials
+        /// and view components it renders. A page's own slice comes first: only what no page reaches lands here.
+        /// </summary>
         private bool IsSiteWide(string path)
         {
             var file = Path.GetFileName(path);
             var name = Path.GetFileNameWithoutExtension(file.Replace(".cshtml", "", StringComparison.OrdinalIgnoreCase));
             if (file is "Program.cs" or "Startup.cs" || path.EndsWith(".master", StringComparison.OrdinalIgnoreCase)
-                || (path.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) && SiteWideNames.Any(n => name.StartsWith(n, StringComparison.OrdinalIgnoreCase))))
+                || (path.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) && SiteWideNames.Any(n => name.StartsWith(n, StringComparison.OrdinalIgnoreCase)))
+                || (_index.Razor.TryGetValue(path, out var view) && (view.IsLayout || view.IsViewImports)))
             {
                 return true;
             }
 
-            return graph.To(path).Any(l => l.Kind == EdgeKind.SiteWide);
+            if (_siteWide is null)
+            {
+                var layouts = _index.Razor.Values.Where(v => v.IsLayout).Select(v => v.Path).Concat(_index.WebForms.Keys.Where(p => p.EndsWith(".master", StringComparison.OrdinalIgnoreCase))).ToList();
+                var found = new HashSet<string>(StringComparer.Ordinal);
+                var queue = new Queue<string>(layouts);
+                while (queue.Count > 0)
+                {
+                    var from = queue.Dequeue();
+                    foreach (var link in graph.From(from).Where(l => l.To.Length > 0
+                        && l.Kind is EdgeKind.SiteWide or EdgeKind.Imports or EdgeKind.BuiltFrom or EdgeKind.UsesGlobal or EdgeKind.Partial or EdgeKind.ViewComponent or EdgeKind.Script))
+                    {
+                        if (found.Add(LinkGraph.FileOf(link.To)))
+                        {
+                            queue.Enqueue(LinkGraph.FileOf(link.To));
+                        }
+                    }
+                }
+
+                // A script or style tagged site-wide by any other route (a tag helper's script the layout uses).
+                foreach (var loaded in graph.All.Where(l => l.Kind == EdgeKind.SiteWide && l.To.Length > 0).Select(l => LinkGraph.FileOf(l.To)).ToList())
+                {
+                    found.Add(loaded);
+                }
+
+                _siteWide = found;
+            }
+
+            return _siteWide.Contains(path);
         }
 
         private string SiteWideWhy(ChangedFileFacts change)
@@ -733,6 +768,19 @@ public static class Slicer
             if (graph.To(path).FirstOrDefault(l => l.Kind == EdgeKind.SiteWide) is { } loaded)
             {
                 return $"{loaded.Reason}: site-wide";
+            }
+
+            if (_index.Razor.TryGetValue(path, out var view) && (view.IsLayout || view.IsViewImports))
+            {
+                var views = graph.To(path).Where(l => l.Kind == EdgeKind.Layout).Select(l => LinkGraph.FileOf(l.From)).Distinct(StringComparer.Ordinal).Count();
+                return views == 0 ? "site-wide: every page uses it"
+                    : string.Create(CultureInfo.InvariantCulture, $"{(view.IsLayout ? "the layout of" : "applies to")} {views} {(views == 1 ? "view" : "views")}: site-wide");
+            }
+
+            // Brought in by something site-wide: a module the layout's script imports, the Sass a loaded stylesheet is built from.
+            if (_siteWide is not null && graph.To(path).FirstOrDefault(l => l.MakesMembership && (_siteWide.Contains(LinkGraph.FileOf(l.From)) || IsSiteWide(LinkGraph.FileOf(l.From)))) is { } brought)
+            {
+                return $"{brought.Reason}: site-wide";
             }
 
             if (!_index.CSharp.TryGetValue(path, out var cs))
@@ -1152,7 +1200,7 @@ public static class Slicer
 
     // ---------------------------------------------------------------- order, members, sections
 
-    /// <summary>Reading order: entities and input models → data → services → page model → view → script → tests.</summary>
+    /// <summary>Reading order: entities and input models → data → services → page model → view → styles → script → tests.</summary>
     public static int Order(RepositoryIndex index, string path) => (int)Role(index, path);
 
     public static NodeRole Role(RepositoryIndex index, string path)
@@ -1168,9 +1216,14 @@ public static class Slicer
             return NodeRole.View;
         }
 
-        if (extension == ".js")
+        if (extension is ".js" or ".mjs")
         {
             return NodeRole.Script;
+        }
+
+        if (extension is ".css" or ".scss" or ".sass" or ".less")
+        {
+            return NodeRole.Style;
         }
 
         if (extension != ".cs")
@@ -1258,7 +1311,16 @@ public static class Slicer
             return files;
         }
 
-        var entries = cs.Types.SelectMany(t => t.Members.Where(m => LinkResolver.IsEntryMember(t, m)).Select(m => (Node: $"{model}::{t.SimpleName}.{m.Name}", m.Name))).ToList();
+        // A page model split across files (Detail.cshtml.cs, Detail.Compose.cshtml.cs) has handlers in each of them.
+        var models = new List<string> { model };
+        if (seed.Kind == SeedKind.RazorPage)
+        {
+            models.AddRange(seed.Files.SelectMany(graph.From).Where(l => l.Kind == EdgeKind.PageModel && l.To.EndsWith(".cs", StringComparison.Ordinal)).Select(l => l.To).Where(f => f != model).Distinct(StringComparer.Ordinal));
+        }
+
+        var entries = models.Where(graph.Index.CSharp.ContainsKey)
+            .SelectMany(f => graph.Index.CSharp[f].Types.SelectMany(t => t.Members.Where(m => LinkResolver.IsEntryMember(t, m)).Select(m => (Node: $"{f}::{t.SimpleName}.{m.Name}", m.Name))))
+            .ToList();
         if (entries.Count < 2)
         {
             return files;

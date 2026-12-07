@@ -63,6 +63,7 @@ public enum NodeRole
     Service,
     PageModel,
     View,
+    Style,
     Script,
     Test,
     Config,
