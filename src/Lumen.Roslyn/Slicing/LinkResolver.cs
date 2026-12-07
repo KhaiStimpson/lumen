@@ -249,6 +249,7 @@ public static partial class LinkResolver
         var path = view.Path;
         var name = Path.GetFileName(path);
         var codeBehind = path + ".cs";
+        var linked = new HashSet<string>(StringComparer.Ordinal) { path, codeBehind };
         if (index.CSharp.TryGetValue(codeBehind, out var model))
         {
             var modelType = model.Types.FirstOrDefault(t => t.DerivesFrom("PageModel") || t.SimpleName.EndsWith("Model", StringComparison.Ordinal));
@@ -256,9 +257,12 @@ public static partial class LinkResolver
             links.Add(new Link(path, codeBehind, EdgeKind.PageModel, $"{title} has its PageModel `{modelType?.SimpleName ?? Path.GetFileName(codeBehind)}` in `{Path.GetFileName(codeBehind)}`"));
             links.Add(new Link(codeBehind, path, EdgeKind.PageModel, $"`{modelType?.SimpleName ?? Path.GetFileName(codeBehind)}` renders `{name}`"));
         }
-        else if (view.Model is { } modelName && names.ResolveRazorModel(modelName, view) is { } modelInfo)
+        else if (view.Model is { } modelName)
         {
-            links.Add(new Link(path, modelInfo.Path, EdgeKind.References, $"`{name}` is typed with `@model {modelInfo.SimpleName}`"));
+            foreach (var modelInfo in names.ResolveRazorModelTypes(modelName, view).Where(t => linked.Add(t.Path)))
+            {
+                links.Add(new Link(path, modelInfo.Path, EdgeKind.References, $"`{name}` is typed with `@model {modelName.Trim()}`"));
+            }
         }
 
         foreach (var injected in view.Injected)
@@ -266,6 +270,16 @@ public static partial class LinkResolver
             if (names.ResolveRazorModel(injected.Value, view) is { } service)
             {
                 links.Add(new Link(path, service.Path, EdgeKind.Injects, $"`{name}` injects `{service.SimpleName}` (`@inject`)", injected.Line));
+                linked.Add(service.Path);
+            }
+        }
+
+        // Types the view's own C# names (`@Icons.Render(…)`, `new TriageBarModel(…)`), when each resolves to one type it can see.
+        foreach (var used in view.CodeNames)
+        {
+            if (names.ResolveRazorModel(used.Value, view) is { } type && linked.Add(type.Path))
+            {
+                links.Add(new Link(path, type.Path, EdgeKind.References, $"`{name}` uses `{type.SimpleName}`", used.Line));
             }
         }
 
@@ -792,7 +806,7 @@ public static partial class LinkResolver
         private readonly Dictionary<(string, string), TypeInfo?> _cache = [];
         private readonly Dictionary<string, List<TypeInfo>> _implementations = new(StringComparer.Ordinal);
         private ILookup<string, TypeInfo>? _byBaseName;
-        private List<RazorFile>? _viewImports;
+        private readonly Dictionary<string, (string, List<string>)> _razorScopes = new(StringComparer.Ordinal);
         private Dictionary<string, List<TypeInfo>>? _bySuffix;
 
         /// <summary>
@@ -881,7 +895,7 @@ public static partial class LinkResolver
             if (clean.Contains('.', StringComparison.Ordinal))
             {
                 var simple = clean[(clean.LastIndexOf('.') + 1)..];
-                var exact = QualifiedSuffix(clean);
+                var exact = OneTypeEach(QualifiedSuffix(clean));
                 if (exact.Count == 1)
                 {
                     return exact[0];
@@ -890,18 +904,66 @@ public static partial class LinkResolver
                 clean = simple;
             }
 
-            // _ViewImports up the folder chain supply the namespace and usings a view sees.
-            var usings = new List<string>(view.Usings);
-            string? ns = view.Namespace;
-            _viewImports ??= [.. Index.Razor.Values.Where(v => v.IsViewImports)];
-            foreach (var imports in _viewImports.Where(v => view.Path.StartsWith(Path.GetDirectoryName(v.Path)!.Replace('\\', '/') + "/", StringComparison.Ordinal)))
+            var (ns, usings) = RazorScope(view);
+            return Pick(OneTypeEach(Index.Named(clean)), view.Path, ns, usings);
+        }
+
+        /// <summary>
+        /// The types a view's <c>@model</c> names: the type itself, or what a wrapper holds
+        /// (<c>IReadOnlyList&lt;CatchMeUpSourceLink&gt;</c> → <c>CatchMeUpSourceLink</c>); each resolved as
+        /// <see cref="ResolveRazorModel"/> does.
+        /// </summary>
+        public List<TypeInfo> ResolveRazorModelTypes(string name, RazorFile view)
+        {
+            if (ResolveRazorModel(name, view) is { } whole)
             {
-                usings.AddRange(imports.Usings);
-                ns ??= imports.Namespace;
+                return [whole];
             }
 
-            return Pick(Index.Named(clean), view.Path, ns ?? "", usings);
+            return [.. Regex.Matches(name, @"[A-Za-z_][\w\.]*").Skip(1).Select(m => ResolveRazorModel(m.Value, view)).OfType<TypeInfo>().DistinctBy(t => t.QualifiedName)];
         }
+
+        /// <summary>
+        /// The namespace Razor compiles a view into and the usings it sees: the nearest <c>@namespace</c> (its own, else
+        /// a <c>_ViewImports</c>'s) plus the folders between that file and the view, as Razor does
+        /// ("AndrewCrm.Web.Pages" + Pages/Contacts/Detail.cshtml → "AndrewCrm.Web.Pages.Contacts"), and every
+        /// <c>_ViewImports</c> up the folder chain's usings. Cached per view.
+        /// </summary>
+        public (string Namespace, List<string> Usings) RazorScope(RazorFile view)
+        {
+            if (_razorScopes.TryGetValue(view.Path, out var known))
+            {
+                return known;
+            }
+
+            var usings = new List<string>(view.Usings);
+            var ns = view.Namespace;
+            var imports = Lookups.For(Index).AppliesTo(view.Path, "_ViewImports.cshtml");
+            for (var i = imports.Count - 1; i >= 0; i--)
+            {
+                if (!Index.Razor.TryGetValue(imports[i], out var file))
+                {
+                    continue;
+                }
+
+                usings.AddRange(file.Usings);
+                if (ns is null && file.Namespace is { } declared)
+                {
+                    var from = Path.GetDirectoryName(file.Path)?.Replace('\\', '/') ?? "";
+                    var to = Path.GetDirectoryName(view.Path)?.Replace('\\', '/') ?? "";
+                    var rest = to.Length > from.Length ? to[(from.Length == 0 ? 0 : from.Length + 1)..] : "";
+                    ns = rest.Length == 0 ? declared : declared + "." + rest.Replace('/', '.');
+                }
+            }
+
+            return _razorScopes[view.Path] = (ns ?? "", usings);
+        }
+
+        /// <summary>A partial class declared in two files is one type: keep its first declaration, a page model's own file first.</summary>
+        private static List<TypeInfo> OneTypeEach(IReadOnlyList<TypeInfo> candidates) =>
+            candidates.Count <= 1
+                ? [.. candidates]
+                : [.. candidates.GroupBy(c => c.QualifiedName, StringComparer.Ordinal).Select(g => g.FirstOrDefault(c => c.Path.EndsWith(".cshtml.cs", StringComparison.Ordinal)) ?? g.First())];
 
         private static TypeInfo? Pick(IReadOnlyList<TypeInfo> candidates, string path, string ns, IEnumerable<string> usings)
         {

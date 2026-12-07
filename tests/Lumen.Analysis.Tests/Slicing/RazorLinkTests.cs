@@ -119,6 +119,95 @@ public sealed class RazorLinkTests
         Assert.DoesNotContain(graph.From("Admin/Pages/Index.cshtml"), l => l.To.EndsWith("_Shell.cshtml", StringComparison.Ordinal));
     }
 
+    // ---------------------------------------------------------------- @model and types named in the view's C#
+
+    private const string Imports = "@namespace Crm.Web.Pages\n@using Crm.Web.Services\n";
+
+    [Fact]
+    public void APartialTypedWithAPartialPageModelOrAListOfRowsLinksToTheType()
+    {
+        var graph = Graph(
+            ("Web/Pages/_ViewImports.cshtml", Imports),
+            ("Web/Pages/Contacts/Detail.cshtml", "@page\n@model Crm.Web.Pages.Contacts.DetailModel\n"),
+            ("Web/Pages/Contacts/Detail.cshtml.cs", "namespace Crm.Web.Pages.Contacts; public partial class DetailModel : PageModel { }"),
+            ("Web/Pages/Contacts/Detail.Compose.cshtml.cs", "namespace Crm.Web.Pages.Contacts; public partial class DetailModel { }"),
+            ("Web/Pages/Bulk/Detail.cshtml.cs", "namespace Crm.Web.Pages.Bulk; public class DetailModel : PageModel { }"),
+            ("Web/Pages/Contacts/_Sidebar.cshtml", "@model Crm.Web.Pages.Contacts.DetailModel\n<aside></aside>"),
+
+            // Bare: Razor compiles Pages/Contacts/* into Crm.Web.Pages.Contacts, so Contacts' DetailModel is the one it sees.
+            ("Web/Pages/Contacts/_Header.cshtml", "@model DetailModel\n<h1></h1>"),
+            ("Web/Pages/Shared/_Sources.cshtml", "@model IReadOnlyList<SourceLink>\n<ul></ul>"),
+            ("Web/Services/SourceLink.cs", "namespace Crm.Web.Services; public sealed record SourceLink(string Url);"));
+
+        Assert.Equal("`_Sidebar.cshtml` is typed with `@model Crm.Web.Pages.Contacts.DetailModel`", Single(graph, "Web/Pages/Contacts/_Sidebar.cshtml", "Web/Pages/Contacts/Detail.cshtml.cs").Reason);
+        Assert.Equal(EdgeKind.References, Single(graph, "Web/Pages/Contacts/_Header.cshtml", "Web/Pages/Contacts/Detail.cshtml.cs").Kind);
+        Assert.DoesNotContain(graph.From("Web/Pages/Contacts/_Header.cshtml"), l => l.To.Contains("Bulk", StringComparison.Ordinal) || l.To.Contains("Compose", StringComparison.Ordinal));
+        Assert.Equal("`_Sources.cshtml` is typed with `@model IReadOnlyList<SourceLink>`", Single(graph, "Web/Pages/Shared/_Sources.cshtml", "Web/Services/SourceLink.cs").Reason);
+    }
+
+    [Fact]
+    public void TypesTheViewsCodeNamesLinkWhenTheyResolve()
+    {
+        var graph = Graph(
+            ("Web/Pages/_ViewImports.cshtml", Imports),
+            ("Web/Services/Icons.cs", "namespace Crm.Web.Services; public static class Icons { }"),
+            ("Web/Services/MergeFields.cs", "namespace Crm.Web.Services; public static class MergeFields { }"),
+            ("Web/Services/TimelineFilter.cs", "namespace Crm.Web.Services; public enum TimelineFilter { All }"),
+            ("Web/Pages/Contacts/TriageBarModel.cs", "namespace Crm.Web.Pages.Contacts; public sealed record TriageBarModel(int Count);"),
+            ("Web/Pages/Contacts/Detail.cshtml", """
+                @page
+                @{ var all = TimelineFilter.All; }
+                <button>@Icons.Render("pin") Pin</button>
+                <partial name="_TriageBar" model="@(new TriageBarModel(Model.Count))" />
+                @foreach (var field in MergeFields.KnownFields) { <option>@field</option> }
+                """));
+
+        var uses = graph.From("Web/Pages/Contacts/Detail.cshtml").Where(l => l.Kind == EdgeKind.References).ToDictionary(l => l.To, l => (l.Reason, l.Line));
+        Assert.Equal(("`Detail.cshtml` uses `TimelineFilter`", 2), uses["Web/Services/TimelineFilter.cs"]);
+        Assert.Equal(("`Detail.cshtml` uses `Icons`", 3), uses["Web/Services/Icons.cs"]);
+        Assert.Equal(("`Detail.cshtml` uses `TriageBarModel`", 4), uses["Web/Pages/Contacts/TriageBarModel.cs"]);
+        Assert.Equal(("`Detail.cshtml` uses `MergeFields`", 5), uses["Web/Services/MergeFields.cs"]);
+        Assert.True(graph.From("Web/Pages/Contacts/Detail.cshtml").Single(l => l.To == "Web/Services/Icons.cs").MakesMembership);
+    }
+
+    [Fact]
+    public void ProseEmailsCommentsEscapesAndMembersNeverNameATypeAndAnAmbiguousNameLinksNowhere()
+    {
+        var graph = Graph(
+            ("Web/Pages/_ViewImports.cshtml", Imports),
+            ("Web/Services/Icons.cs", "namespace Crm.Web.Services; public static class Icons { }"),
+            ("Web/Services/Contact.cs", "namespace Crm.Web.Services; public class Contact { }"),
+            ("Web/Reports/Exporter.cs", "namespace Crm.Web.Reports; public class Exporter { }"),
+            ("Web/Billing/Exporter.cs", "namespace Crm.Web.Billing; public class Exporter { }"),
+            ("Web/Pages/Help.cshtml", """
+                @page
+                <p>Icons.Render is how a page draws icons; write to support@Icons.Render or use @@Icons.Render.</p>
+                @* @Icons.Render("x") *@
+                <span>@Model.Contact.Name</span> <span>@Model.Icons.Count</span>
+                @{ var x = new Exporter(); }
+                """));
+
+        Assert.DoesNotContain(graph.From("Web/Pages/Help.cshtml"), l => l.Kind == EdgeKind.References);
+        Assert.Empty(MarkupReaders.ReadRazor("Pages/X.cshtml", "<p>Use Icons.Render() and new Contact() in code.</p>").CodeNames);
+    }
+
+    [Fact]
+    public void CodeNamesAreReadFromBlocksExpressionsAndHeadersOnly()
+    {
+        var names = MarkupReaders.ReadRazor("Pages/X.cshtml", """
+            @page
+            @model IndexModel
+            @functions {
+                string Label(Status s) => s is Archived ? Format.Short(s) : nameof(Pending);
+            }
+            @if (Flags.On) { <p>Flags.Off is text</p> }
+            <a href="@Url.Page("/X")">@(typeof(Widget).Name)</a>
+            @await Component.InvokeAsync(nameof(CartSummary))
+            """).CodeNames.Select(n => (n.Value, n.Line)).ToList();
+
+        Assert.Equal([("Archived", 4), ("Format", 4), ("Pending", 4), ("Flags", 6), ("Widget", 7), ("CartSummary", 8)], names);
+    }
+
     // ---------------------------------------------------------------- partials along the search path
 
     [Fact]

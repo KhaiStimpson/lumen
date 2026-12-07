@@ -63,6 +63,9 @@ public sealed record RazorFile(string Path)
     public IReadOnlyList<string> Usings { get; init; } = [];
 
     public string? Namespace { get; init; }
+
+    /// <summary>Names the view's C# uses as types (<c>@Icons.Render(…)</c>, <c>new TriageBarModel(…)</c>), each once.</summary>
+    public IReadOnlyList<MarkupRef> CodeNames { get; init; } = [];
 }
 
 /// <summary>One script: AJAX URLs, <c>#id</c> selectors and the looser references that only make possible links.</summary>
@@ -133,8 +136,199 @@ public static partial class MarkupReaders
             Injected = Find(lines, InjectDirective(), "type"),
             Ids = Find(lines, IdAttribute(), "id"),
             AjaxUrls = Find(lines, AjaxLiteral(), "url").Where(r => r.Value.Contains("handler=", StringComparison.OrdinalIgnoreCase)).ToList(),
+            CodeNames = CodeNames(text),
         };
     }
+
+    /// <summary>
+    /// Names that look like types in the view's C#: <c>@{ }</c>, <c>@functions</c> and <c>@code</c> blocks, <c>@( )</c>
+    /// and <c>@Name.Member</c> expressions, <c>@if</c>/<c>@foreach</c> headers and <c>&lt;partial model="…"&gt;</c>. Only
+    /// <c>new X(…)</c>, <c>X.Member</c> where X isn't a member itself, <c>typeof(X)</c>, <c>nameof(X)</c>, <c>is X</c>
+    /// and <c>as X</c> count, each name once at its first line. Markup text is never read, so a word in a paragraph
+    /// can't link. The resolver links a name only when it resolves to one type the view can see.
+    /// </summary>
+    internal static List<MarkupRef> CodeNames(string text)
+    {
+        var found = new List<MarkupRef>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        void Take(int start, int end)
+        {
+            if (end <= start)
+            {
+                return;
+            }
+
+            var code = text[start..end];
+            foreach (Match m in TypeUse().Matches(code))
+            {
+                var name = m.Groups["t"].Value;
+                if (!RazorMembers.Contains(name) && seen.Add(name))
+                {
+                    found.Add(new MarkupRef(name, LineOf(text, start + m.Groups["t"].Index)));
+                }
+            }
+        }
+
+        var i = 0;
+        while ((i = text.IndexOf('@', i)) >= 0)
+        {
+            var at = i;
+            i++;
+            if (i >= text.Length)
+            {
+                break;
+            }
+
+            // @@ is a literal @; name@host is an e-mail address; @* … *@ is a comment.
+            if (text[i] == '@' || (at > 0 && (char.IsLetterOrDigit(text[at - 1]) || text[at - 1] == '.')))
+            {
+                i++;
+                continue;
+            }
+
+            if (text[i] == '*')
+            {
+                var close = text.IndexOf("*@", i + 1, StringComparison.Ordinal);
+                i = close < 0 ? text.Length : close + 2;
+                continue;
+            }
+
+            if (text[i] is '{' or '(')
+            {
+                var end = Balanced(text, i);
+                Take(i + 1, end);
+                i = end;
+                continue;
+            }
+
+            var word = Word(text, i);
+            switch (word)
+            {
+                case "functions" or "code":
+                    var open = text.IndexOf('{', i);
+                    if (open >= 0 && text.AsSpan(i + word.Length, open - i - word.Length).IsWhiteSpace())
+                    {
+                        var end = Balanced(text, open);
+                        Take(open + 1, end);
+                        i = end;
+                    }
+
+                    continue;
+                case "if" or "foreach" or "for" or "while" or "switch" or "using" or "lock":
+                    var paren = i + word.Length;
+                    while (paren < text.Length && text[paren] is ' ' or '\t')
+                    {
+                        paren++;
+                    }
+
+                    if (paren < text.Length && text[paren] == '(')
+                    {
+                        var end = Balanced(text, paren);
+                        Take(paren + 1, end);
+                        i = end;
+                    }
+
+                    continue;
+                case "page" or "model" or "inject" or "namespace" or "addTagHelper" or "removeTagHelper" or "tagHelperPrefix" or "section" or "inherits" or "implements" or "layout" or "attribute" or "typeparam" or "rendermode" or "preservewhitespace":
+                    continue;
+                case "await":
+                    i += word.Length;
+                    while (i < text.Length && text[i] == ' ')
+                    {
+                        i++;
+                    }
+
+                    break;
+            }
+
+            // An implicit expression: Name(.Name | (…) | […])* with no spaces.
+            var start = i;
+            var j = i;
+            while (j < text.Length)
+            {
+                if (char.IsLetterOrDigit(text[j]) || text[j] == '_')
+                {
+                    j++;
+                }
+                else if (text[j] == '.' && j + 1 < text.Length && (char.IsLetter(text[j + 1]) || text[j + 1] == '_'))
+                {
+                    j++;
+                }
+                else if (text[j] is '(' or '[' && j > start)
+                {
+                    j = Balanced(text, j) + 1;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            Take(start, Math.Min(j, text.Length));
+            i = Math.Max(j, i);
+        }
+
+        // <partial model="new X(…)" /> and for="…": tag helper attributes are C#.
+        foreach (Match m in PartialModelAttribute().Matches(text))
+        {
+            Take(m.Groups["code"].Index, m.Groups["code"].Index + m.Groups["code"].Length);
+        }
+
+        return found;
+    }
+
+    /// <summary>The index of the bracket closing the one at <paramref name="open"/>, skipping strings; the end of text if none.</summary>
+    private static int Balanced(string text, int open)
+    {
+        var (opener, closer) = text[open] switch { '{' => ('{', '}'), '(' => ('(', ')'), _ => ('[', ']') };
+        var depth = 0;
+        for (var k = open; k < text.Length; k++)
+        {
+            var c = text[k];
+            if (c is '"' or '\'')
+            {
+                // A string or char literal: skip to its unescaped end on the same line.
+                var q = c;
+                k++;
+                while (k < text.Length && text[k] != q && text[k] != '\n')
+                {
+                    k += text[k] == '\\' ? 2 : 1;
+                }
+
+                continue;
+            }
+
+            if (c == opener)
+            {
+                depth++;
+            }
+            else if (c == closer && --depth == 0)
+            {
+                return k;
+            }
+        }
+
+        return text.Length;
+    }
+
+    private static string Word(string text, int at)
+    {
+        var end = at;
+        while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_'))
+        {
+            end++;
+        }
+
+        return text[at..end];
+    }
+
+    /// <summary>What a Razor view's code names that isn't a type: the page's own members and the framework's helpers.</summary>
+    private static readonly HashSet<string> RazorMembers = new(StringComparer.Ordinal)
+    {
+        "Model", "Html", "Url", "ViewData", "ViewBag", "TempData", "ViewContext", "Context", "User", "Component", "Json", "Layout", "Request",
+        "Response", "Path", "PageContext", "RouteData", "ModelState", "Output", "Section", "IsSectionDefined", "RenderBody", "RenderSection",
+        "RenderSectionAsync", "Write", "WriteLiteral", "Microsoft", "System",
+    };
 
     public static ScriptFile ReadScript(string path, string text)
     {
@@ -218,6 +412,13 @@ public static partial class MarkupReaders
 
     [GeneratedRegex(@"(?<=^[ \t]*|[{;][ \t]*)Layout\s*=\s*null\s*;", RegexOptions.Multiline)]
     private static partial Regex NoLayoutAssignment();
+
+    /// <summary>A type used in code: <c>new X(</c>, <c>X.Member</c> (X not itself a member), <c>typeof(X)</c>, <c>nameof(X</c>, <c>is X</c>, <c>as X</c>.</summary>
+    [GeneratedRegex(@"\bnew\s+(?<t>[A-Z]\w*)\s*[\(\{<\[]|(?<![\w\.@""'])(?<t>[A-Z]\w*)\s*\.\s*[A-Za-z_]|\b(?:typeof|nameof)\(\s*(?<t>[A-Z]\w*)|\b(?:is|as)\s+(?<t>[A-Z]\w*)\b")]
+    private static partial Regex TypeUse();
+
+    [GeneratedRegex(@"<partial\b[^>]*?\b(?:model|for)\s*=\s*""@?(?<code>[^""]+)""")]
+    private static partial Regex PartialModelAttribute();
 
     [GeneratedRegex(@"\bRenderBody\s*\(\s*\)")]
     private static partial Regex RenderBody();
