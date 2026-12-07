@@ -32,6 +32,7 @@ public static partial class LinkResolver
         foreach (var view in index.Razor.Values)
         {
             RazorLinks(index, resolver, view, pages, links);
+            LayoutLinks(index, view, links);
         }
 
         ScriptLinks(index, pages, links);
@@ -332,6 +333,162 @@ public static partial class LinkResolver
         {
             ResolveAjax(index, pages, path, url, links, path);
         }
+    }
+
+    /// <summary>
+    /// A view's layout and the <c>_ViewStart</c> / <c>_ViewImports</c> files that apply to it, as <see cref="EdgeKind.Layout"/>
+    /// links: site-wide, never membership, but they tell the slicer who uses a changed layout. A page or MVC view takes the
+    /// layout it sets, else the one its nearest <c>_ViewStart</c> sets (<c>Layout = null</c> opts out); partials, view
+    /// component views and templates take no layout and run no <c>_ViewStart</c>, but every view sees its <c>_ViewImports</c>.
+    /// </summary>
+    private static void LayoutLinks(RepositoryIndex index, RazorFile view, List<Link> links)
+    {
+        var path = view.Path;
+        var name = Path.GetFileName(path);
+        var lookups = Lookups.For(index);
+        if (view.IsViewImports)
+        {
+            if (view.IsViewStart && view.Layout is { } started && ResolveView(index, path, started) is { } startedLayout)
+            {
+                links.Add(new Link(path, startedLayout, EdgeKind.Layout, $"`{name}` sets layout `{Path.GetFileNameWithoutExtension(startedLayout)}`", view.LayoutLine));
+            }
+
+            return;
+        }
+
+        foreach (var imports in lookups.AppliesTo(path, "_ViewImports.cshtml"))
+        {
+            links.Add(new Link(path, imports, EdgeKind.Layout, $"`{name}` takes its usings and tag helpers from `{RelativeTo(path, imports)}`"));
+        }
+
+        var isMainView = view.PageRoute is not null || (IsMvcView(path) && !view.IsPartial && !view.IsLayout);
+        if (view.Layout is { } own)
+        {
+            if (ResolveView(index, path, own) is { } layout && layout != path)
+            {
+                links.Add(new Link(path, layout, EdgeKind.Layout, $"`{name}` uses layout `{Path.GetFileNameWithoutExtension(layout)}`", view.LayoutLine));
+            }
+        }
+
+        if (!isMainView)
+        {
+            return;
+        }
+
+        // _ViewStart files run from the root down: the nearest one that sets Layout wins, unless the view sets its own.
+        string? inherited = null;
+        var setBy = "";
+        foreach (var start in lookups.AppliesTo(path, "_ViewStart.cshtml"))
+        {
+            links.Add(new Link(path, start, EdgeKind.Layout, $"`{name}` runs `{RelativeTo(path, start)}`"));
+            if (index.Razor.TryGetValue(start, out var startFile) && (startFile.Layout is not null || startFile.NoLayout))
+            {
+                (inherited, setBy) = (startFile.Layout, start);
+            }
+        }
+
+        if (view.Layout is null && !view.NoLayout && inherited is not null && ResolveView(index, path, inherited) is { } fromStart && fromStart != path)
+        {
+            links.Add(new Link(path, fromStart, EdgeKind.Layout, $"`{name}` uses layout `{Path.GetFileNameWithoutExtension(fromStart)}` (set in `{RelativeTo(path, setBy)}`)"));
+        }
+    }
+
+    private static bool IsMvcView(string path) =>
+        ("/" + path).Contains("/Views/", StringComparison.Ordinal) && !path.Contains("/Components/", StringComparison.Ordinal)
+        && !path.Contains("/DisplayTemplates/", StringComparison.Ordinal) && !path.Contains("/EditorTemplates/", StringComparison.Ordinal);
+
+    /// <summary>"Pages/Orders/Edit.cshtml" and "Pages/_ViewStart.cshtml" → "../_ViewStart.cshtml"; same folder → the file name.</summary>
+    private static string RelativeTo(string from, string to)
+    {
+        var fromDir = Path.GetDirectoryName(from)?.Replace('\\', '/') ?? "";
+        var toDir = Path.GetDirectoryName(to)?.Replace('\\', '/') ?? "";
+        if (fromDir == toDir)
+        {
+            return Path.GetFileName(to);
+        }
+
+        return fromDir.StartsWith(toDir + "/", StringComparison.Ordinal) || toDir.Length == 0
+            ? string.Concat(Enumerable.Repeat("../", fromDir.Split('/').Length - (toDir.Length == 0 ? 0 : toDir.Split('/').Length))) + Path.GetFileName(to)
+            : to;
+    }
+
+    /// <summary>
+    /// Finds a view the way Razor's view engine does, without knowing the project root: a path ("~/Pages/Shared/_X.cshtml",
+    /// "../Shared/_X") is looked up directly; a bare name ("_Layout", "_OrderLines") is looked for in the view's folder, then
+    /// each folder above it, and beside each in <c>Shared</c>, <c>Pages/Shared</c> and <c>Views/Shared</c>; the nearest
+    /// wins. Off that path, only a name declared once in the repository (a Razor class library's view) resolves.
+    /// </summary>
+    private static string? ResolveView(RepositoryIndex index, string from, string name)
+    {
+        var lookups = Lookups.For(index);
+        var file = name.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) ? name : name + ".cshtml";
+        var fromDir = Path.GetDirectoryName(from)?.Replace('\\', '/') ?? "";
+        if (file.Contains('/', StringComparison.Ordinal))
+        {
+            if (file.StartsWith('~') || file.StartsWith('/'))
+            {
+                var suffix = "/" + file.TrimStart('~', '/');
+                var matches = lookups.RazorNamed(Path.GetFileName(file)).Where(c => ("/" + c).EndsWith(suffix, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (matches.Count <= 1)
+                {
+                    return matches.FirstOrDefault();
+                }
+
+                // One per project: the one in the view's own project (the longest shared prefix) when that is unique.
+                var best = matches.Max(m => CommonPrefix(m, from));
+                var closest = matches.Where(m => CommonPrefix(m, from) == best).ToList();
+                return closest.Count == 1 ? closest[0] : null;
+            }
+
+            return lookups.RazorAt(Normalize(fromDir.Length == 0 ? file : fromDir + "/" + file));
+        }
+
+        for (var dir = fromDir; ; dir = dir.Contains('/', StringComparison.Ordinal) ? dir[..dir.LastIndexOf('/')] : "")
+        {
+            var prefix = dir.Length == 0 ? "" : dir + "/";
+            foreach (var folder in (string[])["", "Shared/", "Pages/Shared/", "Views/Shared/"])
+            {
+                if (lookups.RazorAt(prefix + folder + file) is { } found)
+                {
+                    return found;
+                }
+            }
+
+            if (dir.Length == 0)
+            {
+                break;
+            }
+        }
+
+        var anywhere = lookups.RazorNamed(file);
+        return anywhere.Count == 1 ? anywhere[0] : null;
+    }
+
+    /// <summary>Resolves "." and ".." segments: "Pages/Orders/../Shared/_X.cshtml" → "Pages/Shared/_X.cshtml".</summary>
+    private static string Normalize(string path)
+    {
+        var parts = new List<string>();
+        foreach (var part in path.Split('/'))
+        {
+            if (part is "" or ".")
+            {
+                continue;
+            }
+
+            if (part == "..")
+            {
+                if (parts.Count > 0)
+                {
+                    parts.RemoveAt(parts.Count - 1);
+                }
+
+                continue;
+            }
+
+            parts.Add(part);
+        }
+
+        return string.Join('/', parts);
     }
 
     private static string PageTitle(string viewPath)
@@ -794,6 +951,7 @@ public static partial class LinkResolver
         private readonly Lock _gate = new();
         private Dictionary<string, List<string>>? _wwwroot;
         private Dictionary<string, List<string>>? _razorByName;
+        private Dictionary<string, string>? _razorByPath;
 
         private Lookups(RepositoryIndex index) => _index = index;
 
@@ -804,6 +962,44 @@ public static partial class LinkResolver
         public System.Collections.Concurrent.ConcurrentDictionary<string, TypeInfo?> TagHelpers { get; } = new(StringComparer.Ordinal);
 
         public System.Collections.Concurrent.ConcurrentDictionary<string, List<string>> Globs { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The Razor view at this path (case-insensitive), as the index spells it.</summary>
+        public string? RazorAt(string path)
+        {
+            lock (_gate)
+            {
+                _razorByPath ??= _index.Razor.Keys.GroupBy(p => p, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            }
+
+            return _razorByPath.GetValueOrDefault(path);
+        }
+
+        /// <summary>
+        /// The <paramref name="fileName"/> files (<c>_ViewImports.cshtml</c>, <c>_ViewStart.cshtml</c>) in the folders at or
+        /// above <paramref name="view"/>'s, outermost first: the order Razor applies them.
+        /// </summary>
+        public List<string> AppliesTo(string view, string fileName)
+        {
+            var found = new List<string>();
+            var dir = Path.GetDirectoryName(view)?.Replace('\\', '/') ?? "";
+            while (true)
+            {
+                if (RazorAt(dir.Length == 0 ? fileName : dir + "/" + fileName) is { } file && file != view)
+                {
+                    found.Add(file);
+                }
+
+                if (dir.Length == 0)
+                {
+                    break;
+                }
+
+                dir = dir.Contains('/', StringComparison.Ordinal) ? dir[..dir.LastIndexOf('/')] : "";
+            }
+
+            found.Reverse();
+            return found;
+        }
 
         /// <summary>Razor views with this file name (case-insensitive), in the index's order.</summary>
         public List<string> RazorNamed(string fileName)

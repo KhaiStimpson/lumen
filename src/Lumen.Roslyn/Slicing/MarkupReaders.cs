@@ -18,6 +18,15 @@ public sealed record RazorFile(string Path)
 
     public string? Layout { get; init; }
 
+    /// <summary>The line of the <c>Layout = "..."</c> assignment, or 0.</summary>
+    public int LayoutLine { get; init; }
+
+    /// <summary><c>Layout = null</c>: the view opts out of the layout its <c>_ViewStart</c> would give it.</summary>
+    public bool NoLayout { get; init; }
+
+    /// <summary>Calls <c>RenderBody()</c>: a layout, whatever its name (<c>_AuthLayout</c>, <c>_Shell</c>).</summary>
+    public bool RendersBody { get; init; }
+
     public IReadOnlyList<MarkupRef> Partials { get; init; } = [];
 
     public IReadOnlyList<MarkupRef> ViewComponents { get; init; } = [];
@@ -43,11 +52,13 @@ public sealed record RazorFile(string Path)
     /// <summary>Literal URLs in inline scripts (<c>$.post('?handler=X')</c>).</summary>
     public IReadOnlyList<MarkupRef> AjaxUrls { get; init; } = [];
 
-    public bool IsLayout => System.IO.Path.GetFileName(Path).StartsWith("_Layout", StringComparison.OrdinalIgnoreCase);
+    public bool IsLayout => RendersBody || System.IO.Path.GetFileName(Path).StartsWith("_Layout", StringComparison.OrdinalIgnoreCase);
 
     public bool IsPartial => System.IO.Path.GetFileName(Path).StartsWith('_') && !IsLayout && !IsViewImports;
 
     public bool IsViewImports => System.IO.Path.GetFileName(Path) is "_ViewImports.cshtml" or "_ViewStart.cshtml";
+
+    public bool IsViewStart => System.IO.Path.GetFileName(Path) == "_ViewStart.cshtml";
 
     public IReadOnlyList<string> Usings { get; init; } = [];
 
@@ -100,12 +111,16 @@ public static partial class MarkupReaders
         var page = PageDirective().Match(text);
         var model = ModelDirective().Match(text);
         var layout = LayoutAssignment().Match(text);
+        var noLayout = NoLayoutAssignment().IsMatch(text);
         var ns = NamespaceDirective().Match(text);
         return new RazorFile(path)
         {
             PageRoute = page.Success ? page.Groups["route"].Value : null,
             Model = model.Success ? model.Groups["type"].Value.Trim() : null,
             Layout = layout.Success ? layout.Groups["name"].Value : null,
+            LayoutLine = layout.Success ? LineOf(text, layout.Index) : 0,
+            NoLayout = !layout.Success && noLayout,
+            RendersBody = RenderBody().IsMatch(text),
             Namespace = ns.Success ? ns.Groups["ns"].Value.Trim() : null,
             Usings = [.. UsingDirective().Matches(text).Select(m => m.Groups["ns"].Value.Trim())],
             Partials = Find(lines, PartialTag(), "name").Concat(Find(lines, PartialCall(), "name")).ToList(),
@@ -150,6 +165,21 @@ public static partial class MarkupReaders
         };
     }
 
+    /// <summary>1-based line of a character offset.</summary>
+    private static int LineOf(string text, int offset)
+    {
+        var line = 1;
+        for (var i = 0; i < offset && i < text.Length; i++)
+        {
+            if (text[i] == '\n')
+            {
+                line++;
+            }
+        }
+
+        return line;
+    }
+
     private static string[] Lines(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 
     private static List<MarkupRef> Find(string[] lines, Regex pattern, string group)
@@ -182,8 +212,15 @@ public static partial class MarkupReaders
     [GeneratedRegex(@"^\s*@using\s+(?<ns>[\w\.]+)\s*$", RegexOptions.Multiline)]
     private static partial Regex UsingDirective();
 
-    [GeneratedRegex(@"Layout\s*=\s*""(?<name>[^""]+)""")]
+    /// <summary><c>Layout = "..."</c> as a statement: at the start of a line or after <c>{</c> or <c>;</c>, never <c>x.Layout</c> or text.</summary>
+    [GeneratedRegex(@"(?<=^[ \t]*|[{;][ \t]*)Layout\s*=\s*""(?<name>[^""]+)""", RegexOptions.Multiline)]
     private static partial Regex LayoutAssignment();
+
+    [GeneratedRegex(@"(?<=^[ \t]*|[{;][ \t]*)Layout\s*=\s*null\s*;", RegexOptions.Multiline)]
+    private static partial Regex NoLayoutAssignment();
+
+    [GeneratedRegex(@"\bRenderBody\s*\(\s*\)")]
+    private static partial Regex RenderBody();
 
     [GeneratedRegex(@"<partial\s+[^>]*name\s*=\s*""(?<name>[^""]+)""")]
     private static partial Regex PartialTag();

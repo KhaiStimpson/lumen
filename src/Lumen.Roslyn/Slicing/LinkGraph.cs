@@ -26,12 +26,18 @@ public enum EdgeKind
 
     /// <summary>A script loaded by a layout: site-wide, never joins a page slice.</summary>
     SiteWide,
+
+    /// <summary>
+    /// A view's layout, <c>_ViewStart</c> or <c>_ViewImports</c> (a WebForms page's master page): site-wide, shown, never
+    /// joins a page slice. It tells the slicer who uses a changed layout.
+    /// </summary>
+    Layout,
 }
 
 /// <summary>A link with its reason in words. <see cref="To"/> is empty for a possible link whose target is unknown.</summary>
 public sealed record Link(string From, string To, EdgeKind Kind, string Reason, int Line = 0)
 {
-    public bool MakesMembership => Kind is not (EdgeKind.PageLink or EdgeKind.Possible or EdgeKind.SiteWide);
+    public bool MakesMembership => Kind is not (EdgeKind.PageLink or EdgeKind.Possible or EdgeKind.SiteWide or EdgeKind.Layout);
 }
 
 /// <summary>A node's role, for reading order and for where growth stops.</summary>
