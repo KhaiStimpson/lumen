@@ -25,6 +25,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Lumen.App\Lumen.App.csproj" />
+    <!-- Tests only: SymbolReviewSource answers symbol calls with the engine's handlers over a real workspace. The app
+         itself never references the engine or Roslyn. -->
+    <ProjectReference Include="..\..\src\Lumen.Engine\Lumen.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Lumen.Roslyn\Lumen.Roslyn.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
   </ItemGroup>
 
   <ItemGroup>

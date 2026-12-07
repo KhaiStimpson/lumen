@@ -19,6 +19,7 @@ public sealed partial class PullRequestSessionManager(
     IPullRequestVisitStore visits,
     ILocalRepositories localRepositories,
     Overhaul.OverhaulAnalysis overhaul,
+    Symbols.SymbolLoader symbols,
     EngineOptions options,
     TimeProvider time,
     ILogger<PullRequestSessionManager> logger) : IDisposable
@@ -42,6 +43,7 @@ public sealed partial class PullRequestSessionManager(
             }
 
             existing?.Cancel();
+            existing?.Symbols?.Dispose();
             var session = new PullRequestSession(target);
             _sessions[key] = session;
             session.Completion = Task.Run(() => RunAsync(session));
@@ -66,6 +68,9 @@ public sealed partial class PullRequestSessionManager(
             LogSnapshotReady(logger, key, snapshot.Files.Count, stopwatch.ElapsedMilliseconds);
             await RecordOpenedAsync(session, snapshot.HeadSha, ct).ConfigureAwait(false);
             SessionReady?.Invoke(session);
+
+            // Symbols load beside triage and slicing, after the diff is out; they never hold up the review.
+            symbols.Start(session, snapshot, checkout);
 
             // Triage needs only the snapshot and never blocks the review: null means unavailable.
             Progress(session, "triage", "Separating mechanical changes from real ones…");

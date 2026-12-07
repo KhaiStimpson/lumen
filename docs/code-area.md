@@ -104,3 +104,242 @@ classification on both sides.
 2. Part 3 (app), with parts 5 and 6 (engine) in parallel.
 3. Part 4.
 4. Proof: screenshots of every feature, README and this document updated, pull request.
+
+## Contract
+
+Built in part 2 (symbol service). Parts 3–6 build on this section alone. The source of truth is
+`src/Lumen.Contracts/Protos/review_engine.proto` (section "code area: symbols"); the app reaches it through
+`IReviewSource` (`src/Lumen.App/Services/IReviewSource.cs`).
+
+### Positions and sides
+
+- A position is `(path, side, line, column)`: `path` is repository-relative with `/`; `side` is `CodeSide`
+  (`CODE_SIDE_HEAD` = 0, `CODE_SIDE_BASE` = 1); `line` is 1-based; `column` is a 0-based UTF-16 offset into that
+  line of the file's own text (a tab is one column). The text is exactly what `GetSourceFile` returns for that side.
+- Only the head side has symbols today. Every request carries `side`; base answers `SYMBOL_STATUS_SIDE_NOT_AVAILABLE`
+  until part 6 adds a base workspace behind the same messages.
+- A request names the review by `pull_request` (the `PullRequestRef` from the snapshot, synthetic `local/…` for a
+  local branch), like every other per-review call. An unknown review is gRPC `NOT_FOUND`, as elsewhere; everything
+  else is a status in the reply, never an error.
+
+### Statuses
+
+Every reply has `SymbolStatus status` and `string status_message` (words, for the status line or a quiet note):
+
+| Status | Meaning |
+| --- | --- |
+| `SYMBOL_STATUS_NOT_AVAILABLE` (0) | No answer: the source can't give symbols (fixtures), the workspace couldn't be built (message says why), the review's diff is still loading, or the file isn't in the head's code (build output, too large, not at head). The zero value, so an unset reply means "none". |
+| `SYMBOL_STATUS_READY` (1) | The answer is in the reply. |
+| `SYMBOL_STATUS_UNSUPPORTED_FILE` (2) | Not a `.cs` file: "No symbols for this kind of file yet." Part 5 fills Razor, scripts and styles through the same messages. |
+| `SYMBOL_STATUS_NO_SYMBOL` (3) | A C# file, but nothing at that position (whitespace, keyword, comment): "Nothing to go to here." |
+| `SYMBOL_STATUS_SIDE_NOT_AVAILABLE` (4) | Base side asked for; not loaded yet. |
+
+A call made while the workspace is still being built waits for it; cancel the call to stop waiting.
+
+### `SymbolLocation`
+
+Every location in every reply: `path`, `side`, `line`, `column`, `length` (of the name there, on that line),
+`line_text` (the whole line, capped at 400 characters), `symbol_name` (display name: `GetInvoices(DateOnly, DateOnly)`,
+`InvoiceService`, `count`), `symbol_kind` (`CodeSymbolKind`: class, struct, interface, enum, record, record struct,
+delegate, method, constructor, destructor, property, indexer, field, constant, event, enum member, local, parameter,
+type parameter, operator, local function, label, range variable, namespace, unknown), `container` (containing type
+`Shop.Web.Services.InvoiceService`; the namespace for a type; the member for a local or parameter), `in_change` (the
+file is part of this change) and `on_changed_line` (that head line was added or changed). A framework or package
+symbol has an empty `path` and `line` 0 but keeps its name, kind and container.
+
+### RPCs and `IReviewSource` methods
+
+| RPC | `IReviewSource` | Request → reply |
+| --- | --- | --- |
+| `GetFileSymbols` | `GetFileSymbolsAsync(FileSymbolsRequest, ct)` | `{pull_request, path, side}` → `FileSymbols` |
+| `GetDefinition` | `GetDefinitionAsync(SymbolAtRequest, ct)` | `{pull_request, path, side, line, column}` → `SymbolDefinitions` |
+| `GetHover` | `GetHoverAsync(SymbolAtRequest, ct)` | same → `SymbolHover` |
+| `FindUsages` (server streaming) | `FindUsagesAsync(FindUsagesRequest, ct)` → `IAsyncEnumerable<UsagesUpdate>` | `{pull_request, path, side, line, column, search}` → stream of `UsagesUpdate` |
+| `SearchSymbols` | `SearchSymbolsAsync(SearchSymbolsRequest, ct)` | `{pull_request, query, side, limit}` → `SymbolSearchResults` |
+| `GetMemberLenses` | `GetMemberLensesAsync(MemberLensesRequest, ct)` | `{pull_request, path, side}` → `MemberLenses` |
+
+`IReviewSource` gives each a default that answers `NOT_AVAILABLE` with `IReviewSource.NoSymbolsMessage`
+("This source has no symbols."), so fixture sources and test doubles keep compiling and the editor degrades quietly.
+`EngineReviewSource` calls the engine.
+
+**`FileSymbols`** — `path`, `side`, `project` (the project the file was read in, e.g. `Shop.Web`, or
+`(files outside any project)`), and:
+
+- `classifications`: `ClassifiedSpan {line, column, length, classification, modifiers}` for every token, in order,
+  one run per line (a verbatim string or block comment is split per line). `classification` is a Roslyn
+  `ClassificationTypeNames` value: `keyword`, `keyword - control`, `operator`, `punctuation`, `string`,
+  `string - verbatim`, `string - escape character`, `number`, `comment`, `excluded code`, `identifier`,
+  `class name`, `record class name`, `struct name`, `record struct name`, `interface name`, `enum name`,
+  `delegate name`, `type parameter name`, `namespace name`, `method name`, `extension method name`,
+  `property name`, `field name`, `constant name`, `enum member name`, `event name`, `local name`,
+  `parameter name`, `label name`, `preprocessor keyword`, `preprocessor text`, `xml doc comment - …` (delimiter,
+  name, attribute name, attribute value, text…), `regex - …`, `json - …`. `modifiers` holds additive
+  classifications on the same run (`static symbol`, `reassigned variable`). Whitespace is never sent.
+- `navigable`: `NavigableSpan {line, column, length, kind, target, reason, assembly, symbol_kind}` for each name that
+  goes somewhere. `kind` is `NAVIGATION_KIND_SOURCE` (declared in the repository; `target` is its first declaration,
+  a full `SymbolLocation`, so Ctrl+click needs no second call), `NAVIGATION_KIND_METADATA` (framework or package;
+  `target` unset, `assembly` like `Microsoft.Extensions.Logging.Abstractions 10.0.0.0`) or `NAVIGATION_KIND_LINK`
+  (not a symbol: part 5's partials, tag helpers, scripts, `asp-page`…; `target` is the linked place, `reason` says
+  why in words). For symbols `reason` is the display name. Locals and parameters are navigable to their declaration;
+  namespaces are not.
+- `outline`: `OutlineItem {name, kind, line, column, length, end_line, depth, detail, changed}` for types and members
+  in source order (`depth` 0 for a top-level type, 1 for its members…; namespaces are not items). `line/column/length`
+  point at the name; `end_line` is the declaration's last line; `detail` is the display (`LoadRowsAsync(InvoiceExportRequest, CancellationToken)`);
+  `changed` is true when any line of the declaration was added or changed. Use it for the sticky header and Ctrl+F12-style lists.
+- `folds`: `FoldRange {start_line, end_line, kind, label}`, `kind` `CODE_FOLD_KIND_BLOCK` (namespace, type, member
+  and accessor bodies; starts on the name's line), `REGION` (`#region` … `#endregion`, label = region name), `COMMENT`
+  (doc comments and block comments over several lines), `USINGS` (a run of using directives). Sorted by start line,
+  outer first.
+
+**`SymbolDefinitions`** — `definitions`: `SymbolDefinition {location, in_metadata, assembly}`. Several when the
+symbol has several parts (partial types, partial methods) or overload resolution was ambiguous (each candidate). In
+`new Foo(…)` on `Foo`, a constructor the repository declares is the definition; otherwise the type. A metadata
+symbol gives one definition with `in_metadata`, an empty location path and the assembly.
+
+**`SymbolHover`** — `signature` (C# display form as Visual Studio's quick info writes it: types with namespace,
+`class Shop.Web.Services.InvoiceService`; members with containing type, return type, parameter names and defaults;
+`(+N other candidates)` appended when ambiguous), `kind`, `kind_label` (`class`, `method`, `extension method`,
+`local variable`, `parameter`, `constant`…), the doc comment as plain text — `summary`, `parameters` and
+`type_parameters` (`HoverParameter {name, text}`), `returns` (`<returns>`, or `<value>` for a property), `remarks`
+— with `<inheritdoc/>` followed to the overridden or implemented member, `<see cref>` written as the name and
+paragraphs or list items separated by newlines; `containing_type`, `namespace`, `assembly` and `in_metadata` for
+framework or package symbols (documentation comes from the XML beside the reference assembly when present), and
+`definitions` (where it is declared in the repository).
+
+**`FindUsages`** — `search` is `USAGE_SEARCH_REFERENCES` (0), `IMPLEMENTATIONS` (interface → implementations and
+derived interfaces; abstract, virtual or override member → overrides; class → derived classes; a concrete member with
+nothing below it → itself, as Visual Studio does), `CALLERS` (call sites; `enclosing` is the caller) or `BASES` (the
+reverse of implementations: base classes, interfaces, overridden and implemented members). The stream:
+
+1. A header: `status`, and when READY `symbol` (the searched symbol's signature) and `symbol_kind`. Any other status
+   comes alone with `done = true`.
+2. Progress messages: `usages` (new `SymbolUsage`s since the last message), `searched_documents` of
+   `total_documents`. References stream as Roslyn finds them; the other searches send one batch.
+3. A last message with `done = true` and `final_usages`: the complete, de-duplicated list (definitions first, then by
+   path, line, column) with `enclosing` filled in. It replaces what was streamed; show streamed usages only as
+   "searching…".
+
+`SymbolUsage {location, kind, enclosing, in_metadata, assembly}`; `kind` is `USAGE_KIND_REFERENCE`, `DEFINITION`,
+`IMPLEMENTATION`, `OVERRIDE`, `DERIVED`, `BASE` or `CALL`; `enclosing` is the member the usage sits in
+(`OrderService.SaveAsync(Order)`, `top-level statements`, the declaring type for a base list). Group by
+`location.path` and mark `location.in_change` for the results panel.
+
+*Why streaming:* progress belongs to one request (session events are replayed to every subscriber and kept for the
+session's life), results can be shown while the search runs, and closing the stream cancels the search.
+*Cancellation:* cancel the `CancellationToken` passed to `FindUsagesAsync` (or stop enumerating): the gRPC call is
+cancelled and the engine stops the search; the client sees `RpcException(StatusCode.Cancelled)`. Unary calls cancel the
+same way.
+
+**`SymbolSearchResults`** — `results`: `SymbolLocation`s of types and members whose name matches `query` (camel humps:
+`GIFP` finds `GetInvoicesForPeriodAsync`; case-insensitive substrings too), best first (exact, then prefix, then
+contains, then other matches; shorter names first), at most `limit` (default 100, at most 500). Accessors and
+compiler-generated members are left out. This is the Ctrl+T list.
+
+**`MemberLenses`** — `lenses`: `MemberLens {name, kind, line, column, length, detail, references, outside_change}` for
+each type or member of the file with a changed line (`OutlineItem.changed`). `references` counts reference sites in
+source (definitions and implicit uses excluded); `outside_change` counts those in files not part of the change. The
+lens reads "`references` references, `outside_change` outside this change".
+
+### Lifecycle and progress
+
+- The engine starts the head workspace right after it publishes the snapshot (`PullRequestSessionManager`), beside
+  triage and slicing; it never delays the diff. Local branches (including the working tree with uncommitted changes)
+  and pull requests are read the same way, through the checkout (`IPullRequestCheckout.ListHeadFilesAsync` and
+  `ReadHeadFilesAsync`); nothing is written to the clone and no repository code runs.
+- Progress comes as `PullRequestEvent.Progress` with `stage = "symbols"` (`SymbolLoader.Stage`): "Loading symbols:
+  listing files…", "Loading symbols: reading N C# files and M project files…", "Loading symbols: finding references
+  for N+ projects (files read in X s)…", then "Symbols ready: N files in M projects, K packages found[, J missing]
+  (X s)." (or why they aren't).
+- Then one `PullRequestEvent.SymbolsReady {status, message, projects, files, packages_found, packages_missing,
+  duration_ms, skipped_projects, notes}`: `status` READY or NOT_AVAILABLE; `skipped_projects` are `"path: reason"`
+  (e.g. invalid XML); `notes` are `"project: note"` fallbacks (a framework pack that isn't installed and what stood in,
+  packages missing from the NuGet cache, files under no project). It may arrive before or after `AnalysisComplete`.
+  Symbol calls made before it simply wait.
+- A failure never fails the review: `SymbolsReady.status` is NOT_AVAILABLE and every symbol call answers
+  NOT_AVAILABLE with the same reason.
+
+### How the workspace reads a repository
+
+One Roslyn project per `.csproj`, read as XML (`ProjectFileReader`): properties from every `Directory.Build.props`
+above the project (outermost first), `Directory.Packages.props`, files the project imports from the repository, the
+project, then `Directory.Build.targets`; simple conditions are evaluated for a Debug build of the chosen framework
+(the newest .NET of several), anything else counts as true. Transitive project references; implicit usings for the
+SDK (plain, Web, Worker, Razor, BlazorWebAssembly, Windows Forms) when `ImplicitUsings` is on; `<Using>` items
+(static, alias, remove); `InternalsVisibleTo` items; `DefineConstants` plus the SDK's framework symbols; `LangVersion`
+and `Nullable`. Framework reference packs (`dotnet/packs/*.Ref`) for the target framework, else the nearest newer,
+else the newest, with a note; ASP.NET Core and Windows Desktop packs from the SDK and `FrameworkReference`s, flowing
+through project references. Packages from `PackageReference` (version, `VersionOverride`, central versions,
+`Update` items), walked through each `.nuspec`'s dependency group for the framework, resolved only in the NuGet
+global packages folder (`NUGET_PACKAGES` or `~/.nuget/packages`): the exact version, else the lowest that satisfies,
+else the newest present (counted as "other version"); `ref/` before `lib/`; NuGet's framework compatibility order;
+a framework assembly always wins over a package assembly of the same name. Old-style projects use their
+`<Compile Include>` list, `<Reference>` items (framework assemblies by name, a hint path on disk, the package in the
+NuGet cache) and `packages.config`, against the .NET Framework reference assemblies (Program Files, else the
+`Microsoft.NETFramework.ReferenceAssemblies.*` package; else .NET stands in, with a note). `.cs` files under no
+project folder go into a fallback project (newest .NET plus ASP.NET Core, Web implicit usings); files a project's
+folder holds but the project leaves out (`Compile Remove`, an old-style project's unlisted files) are not compiled.
+`bin/`, `obj/`, `node_modules/`, `packages/` and files over about 2 MB are left out. Compilations are lazy: asking
+about one file binds that file (plus the declarations Roslyn needs).
+
+Measured: the razor-pages-app fixture (67 files, 2 projects) resolves 100% of repository-named identifiers and every
+one of its 5,960 identifiers; andrew-crm (411 files, 10 projects) resolves 99.99% of 19,771 repository-named
+identifiers (88.9% to source, 11.1% to metadata; 2 unresolved) and all but 62 of 162,012 identifiers, with the
+workspace built in 0.6 s warm (6.6 s on a cold disk cache), a file's symbols bound in 14 ms at the median, a
+definition in 4 ms and the references of a widely used class (254) in 0.6 s.
+
+### Symbol answers in app tests and in capture mode
+
+- **App tests:** `tests/Lumen.App.Tests/SymbolReviewSource.cs` wraps any `IReviewSource` (usually a
+  `FixtureReviewSource`) and answers the six symbol calls with the engine's own handlers
+  (`Lumen.Engine.Symbols.SymbolRequests`) over a real workspace built from a directory; every other call goes to the
+  inner source. `SymbolReviewSource.FixtureHead` is `tests/fixtures/razor-pages-app/head`, the code the
+  `razor-pages-app-pr` and `razor-pages-app-local` fixtures review:
+
+  ```csharp
+  await using var source = await SymbolReviewSource.CreateAsync(
+      new FixtureReviewSource(Path.Combine(AppContext.BaseDirectory, "fixtures", "razor-pages-app-pr")),
+      SymbolReviewSource.FixtureHead,
+      changedLines: new Dictionary<string, IEnumerable<int>> { ["src/Shop.Web/Services/InvoiceService.cs"] = [28] });
+  ```
+
+  Without `changedLines` nothing counts as in the change. The test project references `Lumen.Engine` and
+  `Lumen.Roslyn` for this; the app never does.
+- **Capture mode with the real engine:** `--local-repo <path>` opens a local clone on start through the real engine:
+  `<path>` is its current branch and working tree against the default base, `<path>@branch` a branch, and
+  `<path>@branch..base` a branch against a named base. `scripts/fixture-repo.sh [dir]` materialises
+  `tests/fixtures/razor-pages-app` as a throwaway git repository (base on `main`, head on `feature/ai-change`) and
+  prints its path:
+
+  ```bash
+  repo=$(scripts/fixture-repo.sh)
+  dotnet run --project src/Lumen.App -- --local-repo "$repo@feature/ai-change..main" \
+    --capture docs/screenshots/code-area --capture-script "files,…"
+  ```
+
+  Engine tests use `tests/Shared/FixtureRepository.cs` (the same repository, built per test).
+- **Engine tests:** `tests/Lumen.Engine.Tests/EngineSymbolsTests.cs` shows every RPC over the named pipe, including
+  waiting for both `AnalysisComplete` and `SymbolsReady`.
+
+### Resolution figures in the anonymized report
+
+`GetSlicingReport` adds a `symbols` section: `status` (`Ready`, `NotAvailable`, `NotLoaded`), build, read and survey
+times, files and files bound, packages found and missing, per-file bind median, p95 and max, and identifiers resolved
+to source, metadata or nowhere for all identifiers and for repository-named ones; `projectList` gives each project as a
+stand-in (`P1`…) with kind (`Plain`, `Web`, `Razor`, `Worker`, `BlazorWebAssembly`, `Legacy`, `Fallback`), framework
+family and version, files, references, packages found / missing / other version, note classes (`FrameworkStandIn`,
+`PackMissing`, `NoProject`, `Other`) and its own resolution and bind time; `skipped` gives skipped projects as stand-ins
+with a reason class (`InvalidXml`, `Unreadable`, `Other`). The survey binds every file only when the report is
+exported, within one minute (`sampled` says when the budget ran out); a workspace still loading is `NotLoaded`. The
+report's leak check covers the section like the rest.
+
+### Known gaps
+
+- Base side: not built yet (part 6).
+- Source generators don't run (nothing from packages or the repository is executed), so generated members
+  (CommunityToolkit.Mvvm properties, Aspire's `Projects.*`, Razor's generated view classes) don't resolve; partial
+  declarations written by hand still do.
+- Strong-named `InternalsVisibleTo("X, PublicKey=…")` doesn't grant access (the workspace's compilations aren't signed).
+- Parsed trees aren't reused across heads: each new session builds its workspace afresh (cheap: well under a second
+  warm on 400 files); metadata references are shared process-wide.
+- MSBuild property functions (`$([MSBuild]::…)`), item functions and conditions beyond simple comparisons aren't
+  evaluated (conditions count as true).

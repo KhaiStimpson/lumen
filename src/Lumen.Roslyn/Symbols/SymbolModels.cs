@@ -1,0 +1,129 @@
+namespace Lumen.Roslyn.Symbols;
+
+/// <summary>A symbol's kind, for icons and wording.</summary>
+public enum CodeSymbolKind
+{
+    Unknown,
+    Namespace,
+    Class,
+    Struct,
+    Interface,
+    Enum,
+    Record,
+    RecordStruct,
+    Delegate,
+    Method,
+    Constructor,
+    Destructor,
+    Property,
+    Indexer,
+    Field,
+    Constant,
+    Event,
+    EnumMember,
+    Local,
+    Parameter,
+    TypeParameter,
+    Operator,
+    LocalFunction,
+    Label,
+    RangeVariable,
+}
+
+/// <summary>
+/// A place in the code (docs/code-area.md, "Positions"): a head path, 1-based line, 0-based UTF-16 column, the length
+/// of the name there, that line's text, the symbol it is about, and where it stands in the review.
+/// </summary>
+public sealed record SymbolPlace(
+    string Path,
+    int Line,
+    int Column,
+    int Length,
+    string LineText,
+    string Name,
+    CodeSymbolKind Kind,
+    string Container,
+    bool InChange,
+    bool OnChangedLine);
+
+/// <summary>A classified run on one line; <see cref="Modifiers"/> are Roslyn's additive classifications ("static symbol").</summary>
+public sealed record ClassifiedRun(int Line, int Column, int Length, string Classification, IReadOnlyList<string> Modifiers);
+
+public enum NavigationTarget
+{
+    /// <summary>The symbol is declared in the repository: <see cref="NavigableRun.Place"/> is its declaration.</summary>
+    Source,
+
+    /// <summary>The symbol comes from a framework or package assembly.</summary>
+    Metadata,
+
+    /// <summary>Not a symbol: a link the slicer knows (a partial, a script) with a target and a reason in words.</summary>
+    Link,
+}
+
+/// <summary>A span that goes somewhere when Ctrl+clicked.</summary>
+public sealed record NavigableRun(int Line, int Column, int Length, NavigationTarget Target, SymbolPlace? Place, string Reason, string Assembly, CodeSymbolKind Kind);
+
+/// <summary>A type or member in a file's outline; <see cref="Depth"/> is its nesting (0 for a top-level type).</summary>
+public sealed record OutlineEntry(string Name, CodeSymbolKind Kind, int Line, int Column, int Length, int EndLine, int Depth, string Detail, bool Changed);
+
+public enum CodeFoldKind
+{
+    Block,
+    Region,
+    Comment,
+    Usings,
+}
+
+/// <summary>Lines that fold together; <see cref="Label"/> is what a folded range shows.</summary>
+public sealed record FoldRun(int StartLine, int EndLine, CodeFoldKind Kind, string Label);
+
+public sealed record FileSemantics(
+    string Path,
+    string Project,
+    IReadOnlyList<ClassifiedRun> Classifications,
+    IReadOnlyList<NavigableRun> Navigable,
+    IReadOnlyList<OutlineEntry> Outline,
+    IReadOnlyList<FoldRun> Folds);
+
+/// <summary>Where a symbol is declared; metadata symbols have an empty path and name their assembly.</summary>
+public sealed record DefinitionResult(SymbolPlace Place, bool InMetadata, string Assembly);
+
+public sealed record HoverResult(
+    string Signature,
+    CodeSymbolKind Kind,
+    string KindLabel,
+    DocComment Documentation,
+    string ContainingType,
+    string Namespace,
+    string Assembly,
+    bool InMetadata,
+    IReadOnlyList<SymbolPlace> Definitions);
+
+public enum UsageSearch
+{
+    References,
+    Implementations,
+    Callers,
+    Bases,
+}
+
+public enum UsageKind
+{
+    Definition,
+    Reference,
+    Implementation,
+    Override,
+    Derived,
+    Base,
+    Call,
+}
+
+/// <summary>One result of a usage search. <see cref="Enclosing"/> is the member the usage sits in ("OrderService.Save").</summary>
+public sealed record Usage(SymbolPlace Place, UsageKind Kind, string Enclosing, bool InMetadata = false, string Assembly = "");
+
+/// <summary>Progress of a usage search: new results since the last report, and documents searched of the total.</summary>
+public sealed record UsageProgress(IReadOnlyList<Usage> Found, int Searched, int Total);
+
+/// <summary>A changed member's reference counts: in total, and in files outside the change.</summary>
+public sealed record MemberLens(string Name, CodeSymbolKind Kind, int Line, int Column, int Length, string Display, int References, int OutsideChange);

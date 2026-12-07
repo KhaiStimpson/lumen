@@ -52,6 +52,19 @@ public sealed class App : Application
             {
                 _ = viewModel.OpenAsync(reference);
             }
+            else if (Options.LocalRepository is { } repository)
+            {
+                // The real engine on a local clone: its current branch (working tree included) against the default base,
+                // so capture mode can show real symbol answers without a GitHub pull request.
+                if (MainWindowViewModel.TryParseLocal(repository) is { } local)
+                {
+                    _ = viewModel.OpenLocalAsync(local);
+                }
+                else
+                {
+                    viewModel.Home.Error = $"--local-repo: '{repository}' isn't a folder.";
+                }
+            }
 
             if (Options.CapturePath is { } capture)
             {
@@ -67,6 +80,12 @@ public sealed record LaunchOptions
 {
     /// <summary>Open this pull request on start (URL or owner/repo#n).</summary>
     public string? PullRequest { get; init; }
+
+    /// <summary>
+    /// Open a local clone as a review on start, through the real engine: "C:\srcpp" (its current branch and working
+    /// tree against the default base), "C:\srcpp@feature/x" or "C:\srcpp@feature/x..main". Ignored with --pr.
+    /// </summary>
+    public string? LocalRepository { get; init; }
 
     /// <summary>Replay a recorded fixture instead of talking to the engine.</summary>
     public string? FixtureDirectory { get; init; }
@@ -91,6 +110,7 @@ public sealed record LaunchOptions
             {
                 "--pr" => options with { PullRequest = Next() },
                 "--fixture" => options with { FixtureDirectory = Next() },
+                "--local-repo" => options with { LocalRepository = Next() },
                 "--theme" => options with { Theme = Next() },
                 "--reduced-motion" => options with { ReducedMotion = true },
                 "--capture" => options with { CapturePath = Next() },

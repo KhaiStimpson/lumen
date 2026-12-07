@@ -1,0 +1,633 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
+
+namespace Lumen.Roslyn.Symbols;
+
+/// <summary>
+/// The files a workspace is built from: every path at one side of the review, and a way to read several at once.
+/// <see cref="RootPath"/> is only used to find assemblies an old-style project names by hint path; it may be empty.
+/// </summary>
+public sealed record CodeFiles(
+    string RootPath,
+    IReadOnlyList<string> Paths,
+    Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyDictionary<string, string>>> ReadAsync)
+{
+    /// <summary>Every file under a directory except .git (for tests and tools; the engine reads through the checkout).</summary>
+    public static CodeFiles FromDirectory(string root)
+    {
+        root = Path.GetFullPath(root);
+        var paths = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/'))
+            .Where(f => !f.StartsWith(".git/", StringComparison.Ordinal))
+            .ToList();
+        return new CodeFiles(root, paths, async (wanted, ct) =>
+        {
+            var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var path in wanted)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    texts[path] = await File.ReadAllTextAsync(Path.Combine(root, path), ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+
+            return texts;
+        });
+    }
+}
+
+/// <summary>Where to look for reference assemblies and packages; the defaults are this machine's.</summary>
+public sealed record CodeWorkspaceOptions
+{
+    public ReferenceLocator References { get; init; } = ReferenceLocator.Default;
+
+    /// <summary>Files larger than this (about 2 MB) are generated or bundled: left out of the workspace.</summary>
+    public int MaxFileChars { get; init; } = 2_000_000;
+}
+
+/// <summary>Progress while a workspace is built, for the app's status line.</summary>
+public sealed record CodeWorkspaceProgress(string Step, int Files, int Projects, int PackagesFound, int PackagesMissing);
+
+/// <summary>One project as it went into the workspace: what was read, what was found, and anything that fell back.</summary>
+public sealed record WorkspaceProject
+{
+    public required ProjectId Id { get; init; }
+
+    public required ProjectFile File { get; init; }
+
+    public int Documents { get; init; }
+
+    public int ProjectReferences { get; init; }
+
+    public IReadOnlyList<string> PackagesFound { get; init; } = [];
+
+    public IReadOnlyList<string> PackagesMissing { get; init; } = [];
+
+    /// <summary>Packages present only in another version than asked for (that version was used).</summary>
+    public IReadOnlyList<string> PackagesOtherVersion { get; init; } = [];
+
+    public int AssembliesFound { get; init; }
+
+    public IReadOnlyList<string> AssembliesMissing { get; init; } = [];
+
+    public IReadOnlyList<string> Notes { get; init; } = [];
+
+    /// <summary>The project for .cs files no project file claims.</summary>
+    public bool IsFallback { get; init; }
+}
+
+/// <summary>A project file left out, and why in words.</summary>
+public sealed record SkippedProject(string Path, string Reason);
+
+/// <summary>How a build went, for progress, the SymbolsReady event and the report.</summary>
+public sealed record WorkspaceStats(int Files, int SkippedLargeFiles, int Projects, int PackagesFound, int PackagesMissing, TimeSpan ReadTime, TimeSpan Total);
+
+/// <summary>
+/// A Roslyn workspace for one side of a review, built from project files read as XML (docs/code-area.md, part 2): one
+/// project per <c>.csproj</c>, transitive project references, SDK implicit usings and <c>&lt;Using&gt;</c> items,
+/// framework reference packs for the target framework, and package assemblies from the NuGet cache. Nothing in the
+/// repository is run or written. Compilations are lazy: asking about one file binds that file only.
+/// </summary>
+public sealed class CodeWorkspace : IDisposable
+{
+    public const string FallbackProjectName = "(files outside any project)";
+
+    private static readonly ConcurrentDictionary<string, MetadataReference> MetadataCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly AdhocWorkspace _workspace;
+    private readonly Dictionary<string, List<DocumentId>> _documents;
+
+    private CodeWorkspace(AdhocWorkspace workspace, Dictionary<string, List<DocumentId>> documents, IReadOnlyList<WorkspaceProject> projects, IReadOnlyList<SkippedProject> skipped, WorkspaceStats stats)
+    {
+        _workspace = workspace;
+        _documents = documents;
+        Projects = projects;
+        Skipped = skipped;
+        Stats = stats;
+    }
+
+    public Solution Solution => _workspace.CurrentSolution;
+
+    public Workspace Workspace => _workspace;
+
+    public IReadOnlyList<WorkspaceProject> Projects { get; }
+
+    public IReadOnlyList<SkippedProject> Skipped { get; }
+
+    public WorkspaceStats Stats { get; }
+
+    /// <summary>Every C# path in the workspace (repository-relative).</summary>
+    public IEnumerable<string> Paths => _documents.Keys;
+
+    public bool Contains(string path) => _documents.ContainsKey(RepoPath.Normalize(path));
+
+    /// <summary>The document a path is read in: its own project's (the deepest project folder holding it) when it is in several.</summary>
+    public Document? DocumentFor(string path) =>
+        _documents.TryGetValue(RepoPath.Normalize(path), out var ids) ? Solution.GetDocument(ids[0]) : null;
+
+    public IReadOnlyList<Document> DocumentsFor(string path) =>
+        _documents.TryGetValue(RepoPath.Normalize(path), out var ids) ? [.. ids.Select(Solution.GetDocument).OfType<Document>()] : [];
+
+    public WorkspaceProject? ProjectOf(ProjectId id) => Projects.FirstOrDefault(p => p.Id == id);
+
+    public void Dispose() => _workspace.Dispose();
+
+    public static async Task<CodeWorkspace> BuildAsync(CodeFiles files, CodeWorkspaceOptions? options = null, IProgress<CodeWorkspaceProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        options ??= new CodeWorkspaceOptions();
+        var total = Stopwatch.StartNew();
+        var all = files.Paths.Select(RepoPath.Normalize).Distinct(StringComparer.Ordinal).ToList();
+        var allSet = new HashSet<string>(all, StringComparer.OrdinalIgnoreCase);
+        var projectPaths = all.Where(p => p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) && !RepoPath.IsIgnored(p)).Order(StringComparer.Ordinal).ToList();
+        var buildFiles = all.Where(p => !RepoPath.IsIgnored(p) && (p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".props", StringComparison.OrdinalIgnoreCase)
+            || p.EndsWith(".targets", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".projitems", StringComparison.OrdinalIgnoreCase)
+            || Path.GetFileName(p).Equals("packages.config", StringComparison.OrdinalIgnoreCase))).ToList();
+        var csharp = all.Where(p => p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !RepoPath.IsIgnored(p)).ToList();
+
+        progress?.Report(new CodeWorkspaceProgress("reading", csharp.Count, projectPaths.Count, 0, 0));
+        var read = Stopwatch.StartNew();
+        var buildTexts = await files.ReadAsync(buildFiles, cancellationToken).ConfigureAwait(false);
+        var sources = await files.ReadAsync(csharp, cancellationToken).ConfigureAwait(false);
+        var readTime = read.Elapsed;
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var buildByPath = new Dictionary<string, string>(buildTexts.Select(kv => KeyValuePair.Create(RepoPath.Normalize(kv.Key), kv.Value)), StringComparer.OrdinalIgnoreCase);
+        var skippedLarge = sources.Count(kv => kv.Value.Length > options.MaxFileChars);
+        var sourcePaths = sources.Where(kv => kv.Value.Length <= options.MaxFileChars).Select(kv => RepoPath.Normalize(kv.Key)).Order(StringComparer.Ordinal).ToList();
+        var sourceText = sources.ToDictionary(kv => RepoPath.Normalize(kv.Key), kv => kv.Value, StringComparer.OrdinalIgnoreCase);
+
+        // Project files, as XML.
+        var parsed = new List<ProjectFile>();
+        var skipped = new List<SkippedProject>();
+        foreach (var path in projectPaths)
+        {
+            var project = ProjectFileReader.Read(path, p => buildByPath.GetValueOrDefault(p), allSet.Contains);
+            if (project.Problem is { } problem)
+            {
+                skipped.Add(new SkippedProject(path, problem));
+            }
+            else
+            {
+                parsed.Add(project);
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var builder = new Builder(options, files.RootPath, parsed, sourcePaths, buildByPath);
+        var (solution, documents, projects) = builder.Build(sourceText, progress, cancellationToken);
+        var workspace = new AdhocWorkspace();
+        workspace.AddSolution(solution);
+        var stats = new WorkspaceStats(
+            documents.Count,
+            skippedLarge,
+            projects.Count,
+            projects.SelectMany(p => p.PackagesFound).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+            projects.SelectMany(p => p.PackagesMissing).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+            readTime,
+            total.Elapsed);
+        progress?.Report(new CodeWorkspaceProgress("ready", stats.Files, stats.Projects, stats.PackagesFound, stats.PackagesMissing));
+        return new CodeWorkspace(workspace, documents, projects, skipped, stats);
+    }
+
+    internal static MetadataReference Reference(string path) => MetadataCache.GetOrAdd(path, p =>
+    {
+        var xml = Path.ChangeExtension(p, ".xml");
+        return MetadataReference.CreateFromFile(p, documentation: File.Exists(xml) ? XmlDocumentationProvider.CreateFromFile(xml) : null);
+    });
+
+    /// <summary>Turns project files into a solution: references, options, documents and generated global usings.</summary>
+    private sealed class Builder(CodeWorkspaceOptions options, string rootPath, List<ProjectFile> projects, List<string> sources, Dictionary<string, string> buildFiles)
+    {
+        private readonly Dictionary<string, ProjectFile> _byPath = projects.ToDictionary(p => p.Path, StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, ProjectId> _ids = projects.ToDictionary(p => p.Path, _ => ProjectId.CreateNewId(), StringComparer.OrdinalIgnoreCase);
+        private readonly NuGetCache _nuget = new(options.References.NuGetRoot);
+
+        public (SolutionInfo Solution, Dictionary<string, List<DocumentId>> Documents, List<WorkspaceProject> Projects) Build(
+            Dictionary<string, string> texts,
+            IProgress<CodeWorkspaceProgress>? progress,
+            CancellationToken ct)
+        {
+            var owners = Owners();
+            var infos = new List<ProjectInfo>();
+            var documents = new Dictionary<string, List<DocumentId>>(StringComparer.OrdinalIgnoreCase);
+            var results = new List<WorkspaceProject>();
+            int found = 0, missing = 0;
+            foreach (var project in projects)
+            {
+                ct.ThrowIfCancellationRequested();
+                var (info, result) = ProjectInfoFor(project, owners.Where(o => o.Value.Contains(project.Path)).Select(o => o.Key), texts, documents);
+                infos.Add(info);
+                results.Add(result);
+                found += result.PackagesFound.Count;
+                missing += result.PackagesMissing.Count;
+                progress?.Report(new CodeWorkspaceProgress("projects", sources.Count, results.Count, found, missing));
+            }
+
+            // Files under no project folder go to the fallback project; a file a project's folder holds but the project
+            // leaves out (Compile Remove, an old-style project's unlisted file) isn't compiled, as with MSBuild.
+            var orphans = sources.Where(s => !owners.ContainsKey(s) && !projects.Any(p => RepoPath.IsUnder(s, p.Directory))).ToList();
+            if (orphans.Count > 0)
+            {
+                var (info, result) = FallbackProject(orphans, texts, documents);
+                infos.Add(info);
+                results.Add(result);
+            }
+
+            return (SolutionInfo.Create(SolutionId.CreateNewId(), VersionStamp.Create(), projects: infos), documents, results);
+        }
+
+        /// <summary>Which projects compile each source file; the first is the file's own project (the deepest folder).</summary>
+        private Dictionary<string, List<string>> Owners()
+        {
+            var owners = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            void Add(string source, string project)
+            {
+                if (!owners.TryGetValue(source, out var list))
+                {
+                    owners[source] = list = [];
+                }
+
+                if (!list.Contains(project, StringComparer.OrdinalIgnoreCase))
+                {
+                    list.Add(project);
+                }
+            }
+
+            var byDepth = projects.OrderByDescending(p => p.Directory.Length).ToList();
+            foreach (var project in projects)
+            {
+                var removes = project.CompileRemoves.Select(r => RepoPath.Glob("", r)).ToList();
+                bool Removed(string path) => removes.Any(r => r.IsMatch(path));
+                if (project.DefaultCompileItems)
+                {
+                    foreach (var source in sources.Where(s => RepoPath.IsUnder(s, project.Directory)))
+                    {
+                        // A file in a nested project's folder belongs to that project, not this one.
+                        var deepest = byDepth.First(p => p.Directory.Length == 0 || RepoPath.IsUnder(source, p.Directory));
+                        if (deepest.Path.Equals(project.Path, StringComparison.OrdinalIgnoreCase) && !Removed(source))
+                        {
+                            Add(source, project.Path);
+                        }
+                    }
+                }
+
+                foreach (var include in project.CompileIncludes)
+                {
+                    if (!include.Contains('*', StringComparison.Ordinal) && !include.Contains('?', StringComparison.Ordinal))
+                    {
+                        if (sources.BinarySearch(include, StringComparer.Ordinal) >= 0 || sources.Contains(include, StringComparer.OrdinalIgnoreCase))
+                        {
+                            var match = sources.First(s => s.Equals(include, StringComparison.OrdinalIgnoreCase));
+                            if (!Removed(match))
+                            {
+                                Add(match, project.Path);
+                            }
+                        }
+
+                        continue;
+                    }
+
+                    var glob = RepoPath.Glob("", include);
+                    foreach (var source in sources.Where(s => glob.IsMatch(s) && !Removed(s)))
+                    {
+                        Add(source, project.Path);
+                    }
+                }
+            }
+
+            // Order each file's projects so its own (deepest folder) comes first.
+            foreach (var (source, list) in owners)
+            {
+                list.Sort((a, b) =>
+                {
+                    var aOwn = RepoPath.IsUnder(source, _byPath[a].Directory) ? _byPath[a].Directory.Length : -1;
+                    var bOwn = RepoPath.IsUnder(source, _byPath[b].Directory) ? _byPath[b].Directory.Length : -1;
+                    return bOwn.CompareTo(aOwn);
+                });
+            }
+
+            return owners;
+        }
+
+        /// <summary>Projects referenced directly or through other projects (MSBuild's default), never the project itself.</summary>
+        private List<ProjectFile> Closure(ProjectFile project)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { project.Path };
+            var result = new List<ProjectFile>();
+            var stack = new Stack<string>(project.ProjectReferences.Reverse());
+            while (stack.Count > 0)
+            {
+                var path = stack.Pop();
+                if (!seen.Add(path) || !_byPath.TryGetValue(path, out var referenced))
+                {
+                    continue;
+                }
+
+                result.Add(referenced);
+                foreach (var next in referenced.ProjectReferences.Reverse())
+                {
+                    stack.Push(next);
+                }
+            }
+
+            return result;
+        }
+
+        private static IEnumerable<string> FrameworkNames(ProjectFile project)
+        {
+            if (project.Sdk is ProjectSdk.Web or ProjectSdk.Razor)
+            {
+                yield return "Microsoft.AspNetCore.App";
+            }
+
+            if (project.UseWpf || project.UseWindowsForms)
+            {
+                yield return "Microsoft.WindowsDesktop.App";
+            }
+
+            foreach (var name in project.FrameworkReferences)
+            {
+                yield return name;
+            }
+        }
+
+        private (ProjectInfo Info, WorkspaceProject Result) ProjectInfoFor(
+            ProjectFile project,
+            IEnumerable<string> ownedSources,
+            Dictionary<string, string> texts,
+            Dictionary<string, List<DocumentId>> documents)
+        {
+            var id = _ids[project.Path];
+            var closure = Closure(project);
+            var notes = new List<string>();
+            var framework = project.Framework;
+
+            // Framework references flow through project references, as packages do.
+            var frameworkNames = FrameworkNames(project).Concat(closure.SelectMany(FrameworkNames)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var frameworkAssemblies = options.References.Framework(framework, frameworkNames);
+            if (frameworkAssemblies.Note is { } note)
+            {
+                notes.Add(note);
+            }
+
+            var packageRequests = project.Packages.Concat(closure.SelectMany(p => p.Packages)).DistinctBy(p => p.Id, StringComparer.OrdinalIgnoreCase).ToList();
+            List<string> legacyAssemblies = [], legacyMissing = [];
+            if (project.Sdk == ProjectSdk.Legacy)
+            {
+                (legacyAssemblies, legacyMissing) = LegacyReferences(project, frameworkAssemblies, ref packageRequests);
+            }
+            var effectiveFramework = framework.IsKnown ? framework : options.References.Newest() ?? framework;
+            var packages = _nuget.Resolve(packageRequests, effectiveFramework, frameworkAssemblies.Names);
+
+            var metadata = frameworkAssemblies.Paths.Concat(packages.Assemblies).Concat(legacyAssemblies)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(Reference)
+                .ToList();
+
+            var docs = new List<DocumentInfo>();
+            foreach (var source in ownedSources.Order(StringComparer.Ordinal))
+            {
+                if (!texts.TryGetValue(source, out var text))
+                {
+                    continue;
+                }
+
+                var documentId = DocumentId.CreateNewId(id, source);
+                docs.Add(DocumentOf(documentId, source, text));
+                if (!documents.TryGetValue(source, out var list))
+                {
+                    documents[source] = list = [];
+                }
+
+                list.Add(documentId);
+            }
+
+            docs.Add(GlobalUsings(id, project, closure));
+
+            var symbols = framework.PreprocessorSymbols().Concat(project.DefineConstants).Distinct(StringComparer.Ordinal).ToList();
+            var parse = new CSharpParseOptions(LanguageVersion(project.LangVersion), DocumentationMode.Parse, SourceCodeKind.Regular, symbols);
+            var compilation = new CSharpCompilationOptions(
+                project.IsExecutable ? OutputKind.ConsoleApplication : OutputKind.DynamicallyLinkedLibrary,
+                nullableContextOptions: NullableOf(project.Nullable),
+                allowUnsafe: true,
+                assemblyIdentityComparer: DesktopAssemblyIdentityComparer.Default);
+
+            var projectReferences = closure.Where(p => _ids.ContainsKey(p.Path)).Select(p => new ProjectReference(_ids[p.Path])).ToList();
+            var info = ProjectInfo.Create(
+                id,
+                VersionStamp.Create(),
+                project.Name,
+                project.AssemblyName,
+                LanguageNames.CSharp,
+                filePath: project.Path,
+                compilationOptions: compilation,
+                parseOptions: parse,
+                documents: docs,
+                projectReferences: projectReferences,
+                metadataReferences: metadata);
+
+            var result = new WorkspaceProject
+            {
+                Id = id,
+                File = project,
+                Documents = docs.Count - 1,
+                ProjectReferences = projectReferences.Count,
+                PackagesFound = packages.Found,
+                PackagesMissing = packages.Missing,
+                PackagesOtherVersion = packages.OtherVersion,
+                AssembliesFound = metadata.Count,
+                AssembliesMissing = legacyMissing,
+                Notes = notes,
+            };
+            return (info, result);
+        }
+
+        /// <summary>
+        /// An old-style project's Reference items: framework assemblies by name, hint paths when the file is on disk, else
+        /// the package in the NuGet cache (a hint path under packages\Id.Version\, or packages.config).
+        /// </summary>
+        private (List<string> Assemblies, List<string> Missing) LegacyReferences(ProjectFile project, FrameworkAssemblies framework, ref List<PackageRequest> packages)
+        {
+            var found = new List<string>();
+            var missing = new List<string>();
+            var byName = framework.Paths.GroupBy(p => Path.GetFileNameWithoutExtension(p), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            var extra = new List<PackageRequest>();
+            foreach (var reference in project.References)
+            {
+                if (byName.ContainsKey(reference.Name))
+                {
+                    continue;
+                }
+
+                if (reference.HintPath is { } hint)
+                {
+                    var onDisk = rootPath.Length > 0 ? Path.Combine(rootPath, hint.Replace('/', Path.DirectorySeparatorChar)) : "";
+                    if (onDisk.Length > 0 && File.Exists(onDisk))
+                    {
+                        found.Add(onDisk);
+                        continue;
+                    }
+
+                    var match = Regex.Match(hint, @"(?:^|/)packages/([^/]+?)\.(\d+(?:\.\d+){1,3}(?:-[^/]+)?)/(.+)$", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
+                    if (match.Success)
+                    {
+                        var cached = Path.Combine(options.References.NuGetRoot, match.Groups[1].Value.ToLowerInvariant(), match.Groups[2].Value.ToLowerInvariant(), match.Groups[3].Value.Replace('/', Path.DirectorySeparatorChar));
+                        if (File.Exists(cached))
+                        {
+                            found.Add(cached);
+                            continue;
+                        }
+
+                        extra.Add(new PackageRequest(match.Groups[1].Value, "[" + match.Groups[2].Value + "]"));
+                        continue;
+                    }
+                }
+
+                missing.Add(reference.Name);
+            }
+
+            var config = RepoPath.Combine(project.Directory, "packages.config");
+            if (config is not null && buildFiles.TryGetValue(config, out var xml))
+            {
+                try
+                {
+                    foreach (var package in System.Xml.Linq.XDocument.Parse(xml).Descendants().Where(e => e.Name.LocalName == "package"))
+                    {
+                        if ((string?)package.Attribute("id") is { Length: > 0 } packageId)
+                        {
+                            extra.Add(new PackageRequest(packageId, "[" + ((string?)package.Attribute("version") ?? "") + "]"));
+                        }
+                    }
+                }
+                catch (System.Xml.XmlException)
+                {
+                }
+            }
+
+            packages = [.. packages.Concat(extra).DistinctBy(p => p.Id, StringComparer.OrdinalIgnoreCase)];
+            return (found, missing);
+        }
+
+        private (ProjectInfo Info, WorkspaceProject Result) FallbackProject(List<string> orphans, Dictionary<string, string> texts, Dictionary<string, List<DocumentId>> documents)
+        {
+            var id = ProjectId.CreateNewId();
+            var framework = options.References.Newest() ?? new TargetFramework(FrameworkFamily.NetCore, new Version(10, 0));
+            var file = new ProjectFile { Path = "", AssemblyName = "Fallback", Sdk = ProjectSdk.Web, Framework = framework, Frameworks = [framework], ImplicitUsings = true };
+            var assemblies = options.References.Framework(framework, ["Microsoft.AspNetCore.App"]);
+            var docs = new List<DocumentInfo>();
+            foreach (var source in orphans)
+            {
+                if (!texts.TryGetValue(source, out var text))
+                {
+                    continue;
+                }
+
+                var documentId = DocumentId.CreateNewId(id, source);
+                docs.Add(DocumentOf(documentId, source, text));
+                documents[source] = [documentId];
+            }
+
+            docs.Add(GlobalUsings(id, file, []));
+            var info = ProjectInfo.Create(
+                id,
+                VersionStamp.Create(),
+                FallbackProjectName,
+                "Fallback",
+                LanguageNames.CSharp,
+                compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: true, assemblyIdentityComparer: DesktopAssemblyIdentityComparer.Default),
+                parseOptions: new CSharpParseOptions(Microsoft.CodeAnalysis.CSharp.LanguageVersion.Preview, DocumentationMode.Parse, SourceCodeKind.Regular, framework.PreprocessorSymbols()),
+                documents: docs,
+                metadataReferences: assemblies.Paths.Select(Reference));
+            return (info, new WorkspaceProject
+            {
+                Id = id,
+                File = file,
+                Documents = docs.Count - 1,
+                AssembliesFound = assemblies.Paths.Count,
+                IsFallback = true,
+                Notes = ["these files are under no project file, so they are read against the newest .NET and ASP.NET Core"],
+            });
+        }
+
+        private static DocumentInfo DocumentOf(DocumentId id, string path, string text) =>
+            DocumentInfo.Create(
+                id,
+                Path.GetFileName(path),
+                folders: RepoPath.DirectoryOf(path).Split('/', StringSplitOptions.RemoveEmptyEntries),
+                loader: TextLoader.From(TextAndVersion.Create(SourceText.From(text, Encoding.UTF8), VersionStamp.Create(), path)),
+                filePath: path);
+
+        /// <summary>What the SDK would generate: implicit usings, &lt;Using&gt; items, InternalsVisibleTo attributes.</summary>
+        private static DocumentInfo GlobalUsings(ProjectId id, ProjectFile project, List<ProjectFile> closure)
+        {
+            var usings = new List<UsingItem>();
+            if (project.ImplicitUsings)
+            {
+                usings.AddRange(ImplicitUsings(project).Select(n => new UsingItem(n)));
+            }
+
+            usings.AddRange(project.Usings);
+            var removed = project.RemovedUsings.ToHashSet(StringComparer.Ordinal);
+            var text = new StringBuilder("// <auto-generated/> Global usings and attributes the SDK would generate.\n");
+            foreach (var item in usings.Where(u => !removed.Contains(u.Name)).Distinct())
+            {
+                text.Append(item.ToGlobalUsing()).Append('\n');
+            }
+
+            foreach (var friend in project.InternalsVisibleTo)
+            {
+                text.Append("[assembly: global::System.Runtime.CompilerServices.InternalsVisibleTo(\"").Append(friend.Replace("\"", "", StringComparison.Ordinal)).Append("\")]\n");
+            }
+
+            var path = (project.Directory.Length == 0 ? "" : project.Directory + "/") + "obj/" + project.Name + ".GlobalUsings.g.cs";
+            return DocumentInfo.Create(
+                DocumentId.CreateNewId(id, path),
+                Path.GetFileName(path),
+                loader: TextLoader.From(TextAndVersion.Create(SourceText.From(text.ToString(), Encoding.UTF8), VersionStamp.Create(), path)),
+                filePath: path,
+                isGenerated: true);
+        }
+
+        /// <summary>The implicit usings each SDK adds when ImplicitUsings is enabled.</summary>
+        public static IEnumerable<string> ImplicitUsings(ProjectFile project)
+        {
+            string[] plain = ["System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Threading", "System.Threading.Tasks"];
+            string[] hosting = ["Microsoft.Extensions.Configuration", "Microsoft.Extensions.DependencyInjection", "Microsoft.Extensions.Hosting", "Microsoft.Extensions.Logging"];
+            IEnumerable<string> result = plain;
+            result = project.Sdk switch
+            {
+                ProjectSdk.Web => result.Concat(["System.Net.Http.Json", "Microsoft.AspNetCore.Builder", "Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Http", "Microsoft.AspNetCore.Routing"]).Concat(hosting),
+                ProjectSdk.Worker => result.Concat(hosting),
+                ProjectSdk.BlazorWebAssembly => result.Concat(["System.Net.Http.Json", "Microsoft.AspNetCore.Components.WebAssembly.Hosting", "Microsoft.Extensions.Configuration", "Microsoft.Extensions.DependencyInjection", "Microsoft.Extensions.Logging"]),
+                _ => result,
+            };
+
+            if (project.UseWindowsForms)
+            {
+                result = result.Concat(["System.Drawing", "System.Windows.Forms"]);
+            }
+
+            return result.Distinct(StringComparer.Ordinal);
+        }
+
+        private static LanguageVersion LanguageVersion(string text) =>
+            text.Length > 0 && LanguageVersionFacts.TryParse(text, out var version) ? version : Microsoft.CodeAnalysis.CSharp.LanguageVersion.Preview;
+
+        private static NullableContextOptions NullableOf(string text) => text.ToLowerInvariant() switch
+        {
+            "enable" => NullableContextOptions.Enable,
+            "warnings" => NullableContextOptions.Warnings,
+            "annotations" => NullableContextOptions.Annotations,
+            _ => NullableContextOptions.Disable,
+        };
+    }
+}

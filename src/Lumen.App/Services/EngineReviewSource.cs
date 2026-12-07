@@ -193,6 +193,42 @@ public sealed class EngineReviewSource : IReviewSource
             .GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = pullRequest }, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
+    public async Task<FileSymbols> GetFileSymbolsAsync(FileSymbolsRequest request, CancellationToken cancellationToken) =>
+        await (await ClientAsync(cancellationToken).ConfigureAwait(false))
+            .GetFileSymbolsAsync(request, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
+    public async Task<SymbolDefinitions> GetDefinitionAsync(SymbolAtRequest request, CancellationToken cancellationToken) =>
+        await (await ClientAsync(cancellationToken).ConfigureAwait(false))
+            .GetDefinitionAsync(request, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
+    public async Task<SymbolHover> GetHoverAsync(SymbolAtRequest request, CancellationToken cancellationToken) =>
+        await (await ClientAsync(cancellationToken).ConfigureAwait(false))
+            .GetHoverAsync(request, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
+    public async IAsyncEnumerable<UsagesUpdate> FindUsagesAsync(FindUsagesRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        // Disposing the call (the caller stops reading or cancels) cancels the search in the engine.
+        var client = await ClientAsync(cancellationToken).ConfigureAwait(false);
+        using var call = client.FindUsages(request, cancellationToken: cancellationToken);
+        await foreach (var update in call.ResponseStream.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        {
+            yield return update;
+        }
+    }
+
+    public async Task<SymbolSearchResults> SearchSymbolsAsync(SearchSymbolsRequest request, CancellationToken cancellationToken) =>
+        await (await ClientAsync(cancellationToken).ConfigureAwait(false))
+            .SearchSymbolsAsync(request, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
+    public async Task<MemberLenses> GetMemberLensesAsync(MemberLensesRequest request, CancellationToken cancellationToken) =>
+        await (await ClientAsync(cancellationToken).ConfigureAwait(false))
+            .GetMemberLensesAsync(request, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
     private async Task<ReviewEngine.ReviewEngineClient> ClientAsync(CancellationToken cancellationToken)
     {
         await _connectGate.WaitAsync(cancellationToken).ConfigureAwait(false);

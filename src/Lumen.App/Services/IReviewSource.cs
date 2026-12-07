@@ -76,4 +76,38 @@ public interface IReviewSource : IAsyncDisposable
     /// <summary>The anonymized slicing report for the open review, leak-checked by the engine; nothing is written.</summary>
     Task<SlicingReportReply> GetSlicingReportAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) =>
         Task.FromException<SlicingReportReply>(new NotSupportedException("This source has no slicing report."));
+
+    // ---- code area: symbols (docs/code-area.md, "Contract") ----
+    // Each reply carries a SymbolStatus; anything but READY comes with a status_message in words. A source that can't
+    // answer (fixtures) says SYMBOL_STATUS_NOT_AVAILABLE rather than failing, so the editor degrades quietly.
+
+    /// <summary>The message every default below answers with.</summary>
+    const string NoSymbolsMessage = "This source has no symbols.";
+
+    /// <summary>Classification, navigable spans, outline and folds for one file.</summary>
+    Task<FileSymbols> GetFileSymbolsAsync(FileSymbolsRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(new FileSymbols { Status = SymbolStatus.NotAvailable, StatusMessage = NoSymbolsMessage, Path = request.Path, Side = request.Side });
+
+    /// <summary>Go to definition (F12, Ctrl+click): one or more declarations, or a metadata symbol's assembly.</summary>
+    Task<SymbolDefinitions> GetDefinitionAsync(SymbolAtRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(new SymbolDefinitions { Status = SymbolStatus.NotAvailable, StatusMessage = NoSymbolsMessage });
+
+    /// <summary>The hover card: signature, documentation, container.</summary>
+    Task<SymbolHover> GetHoverAsync(SymbolAtRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(new SymbolHover { Status = SymbolStatus.NotAvailable, StatusMessage = NoSymbolsMessage });
+
+    /// <summary>
+    /// References, implementations, callers or bases, streamed: a header, batches with progress, then a message with
+    /// done = true. Cancelling the token stops the search in the engine.
+    /// </summary>
+    IAsyncEnumerable<UsagesUpdate> FindUsagesAsync(FindUsagesRequest request, CancellationToken cancellationToken) =>
+        new[] { new UsagesUpdate { Status = SymbolStatus.NotAvailable, StatusMessage = NoSymbolsMessage, Done = true } }.ToAsyncEnumerable();
+
+    /// <summary>Go to symbol (Ctrl+T): types and members by name, best first.</summary>
+    Task<SymbolSearchResults> SearchSymbolsAsync(SearchSymbolsRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(new SymbolSearchResults { Status = SymbolStatus.NotAvailable, StatusMessage = NoSymbolsMessage });
+
+    /// <summary>"N references, M outside this change" for each changed member of a file.</summary>
+    Task<MemberLenses> GetMemberLensesAsync(MemberLensesRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(new MemberLenses { Status = SymbolStatus.NotAvailable, StatusMessage = NoSymbolsMessage });
 }
