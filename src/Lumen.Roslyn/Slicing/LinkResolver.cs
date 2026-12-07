@@ -34,14 +34,16 @@ public static partial class LinkResolver
             RazorLinks(index, resolver, view, pages, links);
         }
 
-        BuildLinks(index, links);
-        CollocatedLinks(index, links);
-        ScriptLinks(index, pages, links);
-        StyleLinks(index, links);
+        // WebForms first: a master page's scripts are site-wide, which the script links need to know.
         foreach (var form in index.WebForms.Values)
         {
             WebFormsLinks(index, form, links);
         }
+
+        BuildLinks(index, links);
+        CollocatedLinks(index, links);
+        ScriptLinks(index, pages, links);
+        StyleLinks(index, links);
 
         return new LinkGraph(index, links);
     }
@@ -535,6 +537,7 @@ public static partial class LinkResolver
 
         links.AddRange(imports);
         var importers = imports.ToLookup(l => l.To, l => l.From, StringComparer.Ordinal);
+        GlobalLinks(index, links, imports);
 
         foreach (var script in index.Scripts.Values.Where(s => !s.IsVendored))
         {
@@ -582,6 +585,94 @@ public static partial class LinkResolver
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Scripts tied by globals: a script using <c>Shop.OrderLines.render</c> or <c>$(x).bulkSelect(…)</c> needs the one
+    /// script that defines <c>Shop.OrderLines</c> or <c>$.fn.bulkSelect</c>. One definer makes membership, unless a
+    /// layout loads it (site-wide helpers such as <c>Shop.toast</c> never join a page slice); two or three definers are
+    /// possible links; more say nothing. One link per pair of scripts, however many names they share.
+    /// </summary>
+    private static void GlobalLinks(RepositoryIndex index, List<Link> links, List<Link> imports)
+    {
+        var definers = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var script in index.Scripts.Values.Where(s => !s.IsVendored))
+        {
+            foreach (var name in script.Defines.Select(d => d.Value).Distinct(StringComparer.Ordinal))
+            {
+                if (!definers.TryGetValue(name, out var list))
+                {
+                    definers[name] = list = [];
+                }
+
+                list.Add(script.Path);
+            }
+        }
+
+        if (definers.Count == 0)
+        {
+            return;
+        }
+
+        // Site-wide scripts: loaded by a layout, or imported (at any depth) by one that is.
+        var siteWide = links.Where(l => l.Kind == EdgeKind.SiteWide && index.Scripts.ContainsKey(l.To)).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
+        var imported = imports.ToLookup(l => l.From, l => l.To, StringComparer.Ordinal);
+        var queue = new Queue<string>(siteWide);
+        while (queue.Count > 0)
+        {
+            foreach (var next in imported[queue.Dequeue()].Where(siteWide.Add))
+            {
+                queue.Enqueue(next);
+            }
+        }
+
+        foreach (var script in index.Scripts.Values.Where(s => !s.IsVendored))
+        {
+            var name = Path.GetFileName(script.Path);
+            var linked = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var use in script.Uses)
+            {
+                if (DefinedPrefix(definers, use.Value) is not { } defined || definers[defined].Contains(script.Path))
+                {
+                    continue;
+                }
+
+                var found = definers[defined];
+                var what = defined.StartsWith("$.fn.", StringComparison.Ordinal) ? $"jQuery plugin `{defined[5..]}`" : $"`{defined}`";
+                if (found is [var only] && linked.Add(only))
+                {
+                    var siteWideDefiner = siteWide.Contains(only);
+                    links.Add(new Link(script.Path, only, siteWideDefiner ? EdgeKind.SiteWide : EdgeKind.UsesGlobal,
+                        $"`{name}` uses {what}, defined in {(siteWideDefiner ? "site-wide " : "")}`{Path.GetFileName(only)}`", use.Line));
+                }
+                else if (found.Count is > 1 and <= MaxPossibleIdViews)
+                {
+                    foreach (var definer in found.Where(linked.Add))
+                    {
+                        links.Add(new Link(script.Path, definer, EdgeKind.Possible, $"`{name}` uses {what}, defined in {found.Count} scripts: `{Path.GetFileName(definer)}` is one", use.Line));
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>The longest defined name a use starts with ("Shop.OrderLines.render" → "Shop.OrderLines"), two parts at least.</summary>
+    private static string? DefinedPrefix(Dictionary<string, List<string>> definers, string use)
+    {
+        if (use.StartsWith("$.fn.", StringComparison.Ordinal))
+        {
+            return definers.ContainsKey(use) ? use : null;
+        }
+
+        for (var name = use; name.Contains('.', StringComparison.Ordinal); name = name[..name.LastIndexOf('.')])
+        {
+            if (definers.ContainsKey(name))
+            {
+                return name;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

@@ -185,6 +185,51 @@ public sealed class ScriptAndStyleLinkTests
         Assert.Equal((EdgeKind.Possible, "`orders.js` selects `#orders-grid`, declared in page `Orders/Index`, which doesn't load it"), (link.Kind, link.Reason));
     }
 
+    // ---------------------------------------------------------------- globals and plugins
+
+    [Fact]
+    public void ANamespaceMemberOrPluginOneScriptDefinesLinksItsUsers()
+    {
+        var graph = Graph(
+            ("wwwroot/js/partials/order-lines.js", "window.Shop = window.Shop || {};\n(function ($, Shop) {\n    Shop.OrderLines = { render: render };\n})(jQuery, Shop);\n"),
+            ("wwwroot/js/plugins/bulk-select.js", "$.fn.bulkSelect = function (options) { return this; };\n"),
+            ("wwwroot/js/pages/orders-edit.js", "Shop.OrderLines.render(lines);\n$('#t').bulkSelect({});\nShop.OrderLines.recalculate();\n"));
+
+        var lines = Single(graph, "wwwroot/js/pages/orders-edit.js", "wwwroot/js/partials/order-lines.js");
+        Assert.Equal((EdgeKind.UsesGlobal, "`orders-edit.js` uses `Shop.OrderLines`, defined in `order-lines.js`", 1, true), (lines.Kind, lines.Reason, lines.Line, lines.MakesMembership));
+        Assert.Equal("`orders-edit.js` uses jQuery plugin `bulkSelect`, defined in `bulk-select.js`", Single(graph, "wwwroot/js/pages/orders-edit.js", "wwwroot/js/plugins/bulk-select.js").Reason);
+        Assert.DoesNotContain(graph.From("wwwroot/js/partials/order-lines.js"), l => l.Kind == EdgeKind.UsesGlobal);
+    }
+
+    [Fact]
+    public void AHelperALayoutLoadsIsSiteWideAndNeverMakesMembership()
+    {
+        var graph = Graph(
+            ("Pages/Shared/_Layout.cshtml", "<script src=\"~/js/site.js\"></script>\n<script type=\"module\" src=\"~/js/layout.js\"></script>\n"),
+            ("wwwroot/js/site.js", "window.Shop = window.Shop || {};\nShop.toast = function (m) { };\nShop.formatMoney = function (v) { };\n"),
+            ("wwwroot/js/layout.js", "import './features/dialogs.js';\n"),
+            ("wwwroot/js/features/dialogs.js", "window.App = window.App || {};\nApp.dialogs = { open: open };\n"),
+            ("wwwroot/js/pages/orders-edit.js", "Shop.toast('saved');\nShop.formatMoney(1);\nApp.dialogs.open();\n"));
+
+        var toast = Single(graph, "wwwroot/js/pages/orders-edit.js", "wwwroot/js/site.js");
+        Assert.Equal((EdgeKind.SiteWide, "`orders-edit.js` uses `Shop.toast`, defined in site-wide `site.js`", false), (toast.Kind, toast.Reason, toast.MakesMembership));
+        Assert.Equal(EdgeKind.SiteWide, Single(graph, "wwwroot/js/pages/orders-edit.js", "wwwroot/js/features/dialogs.js").Kind);
+    }
+
+    [Fact]
+    public void BuiltInsSharedNamesMembersAndComparisonsDoNotLink()
+    {
+        var graph = Graph(
+            ("wwwroot/js/a.js", "Grid.init = function () { };\nObject.assign = null;\nFoo.prototype.bar = function () { };\nif (Mode.current == 1) { }\n"),
+            ("wwwroot/js/b.js", "Grid.init = function () { };\n"),
+            ("wwwroot/js/c.js", "Grid.init();\nObject.assign({}, x);\nnew Foo().bar();\nthis.Shop.toast();\n// Report.run();\nMode.current = 2;\n"),
+            ("wwwroot/js/d.js", "Report.run = function () { };\nShop.toast = function () { };\n"));
+
+        // Grid.init has two definers: possible links only. Built-ins, prototypes, members and comments: nothing.
+        Assert.All(graph.From("wwwroot/js/c.js"), l => Assert.Equal(EdgeKind.Possible, l.Kind));
+        Assert.Equal(["wwwroot/js/a.js", "wwwroot/js/b.js"], graph.From("wwwroot/js/c.js").Select(l => l.To).Order(StringComparer.Ordinal));
+    }
+
     // ---------------------------------------------------------------- stylesheets
 
     [Fact]

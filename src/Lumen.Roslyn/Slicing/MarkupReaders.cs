@@ -71,6 +71,15 @@ public sealed record ScriptFile(string Path)
     /// </summary>
     public IReadOnlyList<MarkupRef> Imports { get; init; } = [];
 
+    /// <summary>
+    /// Globals the script defines: dotted names under a capitalised namespace (<c>Shop.OrderLines = …</c>,
+    /// <c>window.App.orders = …</c>) and jQuery plugins (<c>$.fn.bulkSelect = …</c>, kept as "$.fn.bulkSelect").
+    /// </summary>
+    public IReadOnlyList<MarkupRef> Defines { get; init; } = [];
+
+    /// <summary>Dotted names under a capitalised namespace it reads or calls, and method calls that could be plugins (".x(").</summary>
+    public IReadOnlyList<MarkupRef> Uses { get; init; } = [];
+
     public bool IsVendored => Path.Contains("/lib/", StringComparison.OrdinalIgnoreCase) || Path.EndsWith(".min.js", StringComparison.OrdinalIgnoreCase);
 }
 
@@ -169,7 +178,64 @@ public static partial class MarkupReaders
             LooseAjax = loose,
             IdSelectors = ScriptIds(lines),
             Imports = ModuleImports(lines),
+            Defines = GlobalDefinitions(lines),
+            Uses = GlobalUses(lines),
         };
+    }
+
+    private static readonly HashSet<string> BuiltInRoots = new(StringComparer.Ordinal)
+    {
+        "Object", "Math", "JSON", "Array", "String", "Number", "Boolean", "Date", "Promise", "Symbol", "Reflect", "Intl", "Element",
+        "Document", "HTMLElement", "Node", "Event", "Error", "RegExp", "Map", "Set", "URL", "Function", "Proxy", "Atomics", "BigInt",
+    };
+
+    private static List<MarkupRef> GlobalDefinitions(string[] lines)
+    {
+        var found = new List<MarkupRef>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var m = GlobalDefinition().Match(lines[i]);
+            if (m.Success && m.Groups["plugin"].Success)
+            {
+                found.Add(new MarkupRef("$.fn." + m.Groups["plugin"].Value, i + 1));
+            }
+            else if (m.Success && !BuiltInRoots.Contains(m.Groups["name"].Value.Split('.')[0]) && !m.Groups["name"].Value.Contains(".prototype", StringComparison.Ordinal))
+            {
+                found.Add(new MarkupRef(m.Groups["name"].Value, i + 1));
+            }
+        }
+
+        return found;
+    }
+
+    private static List<MarkupRef> GlobalUses(string[] lines)
+    {
+        var found = new List<MarkupRef>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var trimmed = line.TrimStart();
+            if (trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith('*'))
+            {
+                continue;
+            }
+
+            foreach (Match m in DottedName().Matches(line))
+            {
+                if (!BuiltInRoots.Contains(m.Groups["name"].Value.Split('.')[0]))
+                {
+                    found.Add(new MarkupRef(m.Groups["name"].Value, i + 1));
+                }
+            }
+
+            foreach (Match m in MethodCall().Matches(line))
+            {
+                found.Add(new MarkupRef("$.fn." + m.Groups["name"].Value, i + 1));
+            }
+        }
+
+        // The first use of each name is enough: links are per name, and a big script calls `.on(` hundreds of times.
+        return [.. found.DistinctBy(r => r.Value)];
     }
 
     /// <summary>
@@ -440,6 +506,18 @@ public static partial class MarkupReaders
 
     [GeneratedRegex(@"(?<call>\$\.(?:post|get|getJSON|ajax)|fetch)\s*\(")]
     private static partial Regex AjaxCall();
+
+    // `Shop.OrderLines = …`, `window.App.orders = …` (not `==`), or `$.fn.bulkSelect = …` / `jQuery.fn.x = …`.
+    [GeneratedRegex(@"^\s*(?:(?:\$|jQuery)\.fn\.(?<plugin>[A-Za-z_]\w*)|(?:window\.)?(?<name>[A-Z][\w$]*(?:\.[A-Za-z_$][\w$]*)+))\s*=(?!=)")]
+    private static partial Regex GlobalDefinition();
+
+    // A dotted name under a capitalised root, not itself a member (`x.Shop.y`) or part of a longer word.
+    [GeneratedRegex(@"(?<![\w$.])(?:window\.)?(?<name>[A-Z][\w$]*(?:\.[A-Za-z_$][\w$]*)+)")]
+    private static partial Regex DottedName();
+
+    // `.name(`: a method call that may be a jQuery plugin; matched against plugins some script defines.
+    [GeneratedRegex(@"\.(?<name>[A-Za-z_]\w*)\(")]
+    private static partial Regex MethodCall();
 
     [GeneratedRegex(@"getElementById\(\s*['""](?<id>[A-Za-z][\w\-]*)['""]\s*\)")]
     private static partial Regex GetElementById();

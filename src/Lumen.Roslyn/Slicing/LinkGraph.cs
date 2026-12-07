@@ -38,6 +38,9 @@ public enum EdgeKind
     /// <c>.scss</c> or <c>.less</c> beside it or named in <c>compilerconfig.json</c>.
     /// </summary>
     BuiltFrom,
+
+    /// <summary>A script uses a namespace member (<c>Shop.OrderLines.render</c>) or jQuery plugin only one other script defines.</summary>
+    UsesGlobal,
 }
 
 /// <summary>A link with its reason in words. <see cref="To"/> is empty for a possible link whose target is unknown.</summary>

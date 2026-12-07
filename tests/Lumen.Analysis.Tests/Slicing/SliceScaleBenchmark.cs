@@ -89,7 +89,7 @@ internal static class SyntheticRepository
         files[$"{web}/Pages/Shared/_Layout.cshtml"] = "<!DOCTYPE html>\n<html><body>@RenderBody()<script src=\"~/js/site.js\"></script></body></html>\n";
         files[$"{web}/Pages/Shared/_Grid.cshtml"] = "@model Acme.Web.Helpers.GridModel\n<table class=\"grid\"></table>\n";
         files[$"{web}/Helpers/GridModel.cs"] = "namespace Acme.Web.Helpers;\npublic class GridModel\n{\n    public int Total { get; set; }\n}\n";
-        files[$"{web}/wwwroot/js/site.js"] = "function grid(url) { return fetch(url); }\n$('#modal').hide();\n";
+        files[$"{web}/wwwroot/js/site.js"] = "function grid(url) { return fetch(url); }\n$('#modal').hide();\nAcme.notify = function (m) { };\n$.fn.acmeGrid = function () { return this; };\n";
         files[$"{web}/Pages/Shared/_Toolbar.cshtml"] = "<div id=\"toolbar\"></div>\n<script src=\"~/js/toolbar.js\"></script>\n";
         files[$"{web}/wwwroot/js/toolbar.js"] = "$('#grid').data('kendoGrid');\n$('#save').prop('disabled', false);\n$.ajax({ url: '?handler=Refresh' });\n$('#toolbar').show();\n";
 
@@ -135,6 +135,7 @@ internal static class SyntheticRepository
                 $"    [HttpGet]\n    public async Task<IActionResult> Get(int page) => Ok(await _service.ListAsync(page));\n}}\n";
             files[$"{web}/wwwroot/js/{a.ToLowerInvariant()}.js"] =
                 $"import {{ money, panel }} from './shared/format.js';\nvar p = document.getElementById('{a.ToLowerInvariant()}-panel');\n" +
+                $"Acme.{a} = {{ load: load }};\nAcme.{next}.load();\nAcme.notify('ok');\n$('#grid').acmeGrid();\n" +
                 $"$('#grid').kendoGrid({{ dataSource: {{ transport: {{ read: '/{a}/Index?handler=Items' }} }} }});\n$('#save').on('click', () => $.ajax({{ url: '?handler=Save', type: 'POST' }}));\n$('#modal').hide();\n";
             files[$"{web}/wwwroot/css/pages/{a.ToLowerInvariant()}.scss"] = $"@use '../abstracts/variables' as v;\n#grid .row {{ padding: v.$gap; }}\n#{a.ToLowerInvariant()}-panel,\n.{a.ToLowerInvariant()} {{ color: v.$brand; }}\n";
             files[$"{web}/wwwroot/css/pages/{a.ToLowerInvariant()}.css"] = $"#grid .row {{ padding: 8px; }}\n#{a.ToLowerInvariant()}-panel,\n.{a.ToLowerInvariant()} {{ color: #0d6efd; }}\n";
