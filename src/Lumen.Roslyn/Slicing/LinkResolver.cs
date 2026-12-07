@@ -415,6 +415,45 @@ public static partial class LinkResolver
         return [.. candidates.OrderByDescending(c => CommonPrefix(c, from)).Take(1)];
     }
 
+    /// <summary>
+    /// A module specifier from <paramref name="from"/>: "./x.js" and "../x" resolve against the importing file's
+    /// folder (as a browser resolves them against the module's URL), "/js/x.js" under wwwroot. Without an extension,
+    /// ".js", ".mjs" and "/index.js" are tried, as bundlers do. Nothing found means no link.
+    /// </summary>
+    private static string? ResolveImport(RepositoryIndex index, string from, string spec)
+    {
+        var clean = spec.Split('?', '#')[0];
+        string[] Candidates(string basePath) => Path.GetExtension(basePath).Length > 0 && !basePath.EndsWith('/')
+            ? [basePath, basePath + ".js"]
+            : [basePath + ".js", basePath + ".mjs", basePath.TrimEnd('/') + "/index.js"];
+
+        if (clean.StartsWith('/'))
+        {
+            return Candidates(clean.TrimStart('/')).Select(c => Lookups.For(index).UnderWwwroot(c).OrderByDescending(p => CommonPrefix(p, from)).FirstOrDefault()).FirstOrDefault(p => p is not null);
+        }
+
+        var parts = new List<string>(from.Split('/')[..^1]);
+        foreach (var part in clean.Split('/'))
+        {
+            if (part == "..")
+            {
+                if (parts.Count == 0)
+                {
+                    return null;
+                }
+
+                parts.RemoveAt(parts.Count - 1);
+            }
+            else if (part is not ("." or ""))
+            {
+                parts.Add(part);
+            }
+        }
+
+        var joined = string.Join('/', parts) + (clean.EndsWith('/') ? "/" : "");
+        return Candidates(joined).FirstOrDefault(index.AllPaths.Contains);
+    }
+
     private static PageRoute? ResolvePage(List<PageRoute> pages, string from, string page)
     {
         var area = AreaOf(from);
@@ -470,9 +509,25 @@ public static partial class LinkResolver
         var viewIds = index.Razor.Values.ToDictionary(v => v.Path, v => v.Ids.Select(i => i.Value).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
         var parents = links.Where(l => l.Kind is EdgeKind.Partial or EdgeKind.ViewComponent or EdgeKind.TagHelper).ToLookup(l => l.To, l => l.From, StringComparer.Ordinal);
 
+        // Module imports first: a module imported by a page's script is loaded by that page too.
+        var imports = new List<Link>();
         foreach (var script in index.Scripts.Values.Where(s => !s.IsVendored))
         {
-            var owners = PagesLoading(index, parents, loadedBy, script.Path);
+            foreach (var import in script.Imports)
+            {
+                if (ResolveImport(index, script.Path, import.Value) is { } target && target != script.Path)
+                {
+                    imports.Add(new Link(script.Path, target, EdgeKind.Imports, $"`{Path.GetFileName(script.Path)}` imports `{Path.GetFileName(target)}`", import.Line));
+                }
+            }
+        }
+
+        links.AddRange(imports);
+        var importers = imports.ToLookup(l => l.To, l => l.From, StringComparer.Ordinal);
+
+        foreach (var script in index.Scripts.Values.Where(s => !s.IsVendored))
+        {
+            var owners = PagesLoading(index, parents, loadedBy, importers, script.Path);
             foreach (var url in script.AjaxUrls)
             {
                 foreach (var owner in owners.DefaultIfEmpty(""))
@@ -518,17 +573,31 @@ public static partial class LinkResolver
         }
     }
 
-    /// <summary>Pages that load a script directly or through a partial, view component or tag helper.</summary>
-    private static List<string> PagesLoading(RepositoryIndex index, ILookup<string, string> parents, Dictionary<string, List<string>> loadedBy, string script)
+    /// <summary>
+    /// Pages that load a script directly, through a partial, view component or tag helper, or through the scripts that
+    /// import it.
+    /// </summary>
+    private static List<string> PagesLoading(RepositoryIndex index, ILookup<string, string> parents, Dictionary<string, List<string>> loadedBy, ILookup<string, string> importers, string script)
     {
         var pages = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var queue = new Queue<string>(loadedBy.GetValueOrDefault(script) ?? []);
+        var queue = new Queue<string>();
+        queue.Enqueue(script);
         while (queue.Count > 0)
         {
             var node = queue.Dequeue();
             if (!seen.Add(node))
             {
+                continue;
+            }
+
+            if (index.Scripts.ContainsKey(node))
+            {
+                foreach (var loader in (loadedBy.GetValueOrDefault(node) ?? []).Concat(importers[node]))
+                {
+                    queue.Enqueue(loader);
+                }
+
                 continue;
             }
 

@@ -26,6 +26,9 @@ public enum EdgeKind
 
     /// <summary>A script loaded by a layout: site-wide, never joins a page slice.</summary>
     SiteWide,
+
+    /// <summary>A script imports another by a relative path (<c>import … from './x.js'</c>, <c>import()</c>, <c>require</c>).</summary>
+    Imports,
 }
 
 /// <summary>A link with its reason in words. <see cref="To"/> is empty for a possible link whose target is unknown.</summary>
@@ -156,7 +159,7 @@ public sealed class RepositoryIndex
             return false;
         }
 
-        return Path.GetExtension(p).ToLowerInvariant() is ".cs" or ".cshtml" or ".js" or ".aspx" or ".ascx" or ".master";
+        return Path.GetExtension(p).ToLowerInvariant() is ".cs" or ".cshtml" or ".js" or ".mjs" or ".aspx" or ".ascx" or ".master";
     }
 
     /// <summary>Parses files; a file that can't be read is left out rather than failing the whole index.</summary>
@@ -229,7 +232,7 @@ public sealed class RepositoryIndex
     {
         ".cs" => CSharpReader.Read(path, text),
         ".cshtml" => MarkupReaders.ReadRazor(path, text),
-        ".js" => MarkupReaders.ReadScript(path, text),
+        ".js" or ".mjs" => MarkupReaders.ReadScript(path, text),
         ".aspx" or ".ascx" or ".master" => MarkupReaders.ReadWebForms(path, text),
         _ => null,
     };

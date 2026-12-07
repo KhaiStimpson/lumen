@@ -65,6 +65,12 @@ public sealed record ScriptFile(string Path)
 
     public IReadOnlyList<MarkupRef> IdSelectors { get; init; } = [];
 
+    /// <summary>
+    /// Relative or root-relative module specifiers: <c>import … from './x.js'</c>, <c>import './x.js'</c>,
+    /// <c>export … from</c>, <c>import('./x.js')</c> and <c>require('./x')</c>. Bare package names are left out.
+    /// </summary>
+    public IReadOnlyList<MarkupRef> Imports { get; init; } = [];
+
     public bool IsVendored => Path.Contains("/lib/", StringComparison.OrdinalIgnoreCase) || Path.EndsWith(".min.js", StringComparison.OrdinalIgnoreCase);
 }
 
@@ -132,7 +138,35 @@ public static partial class MarkupReaders
             AjaxUrls = literal,
             LooseAjax = loose,
             IdSelectors = Find(lines, IdSelector(), "id"),
+            Imports = ModuleImports(lines),
         };
+    }
+
+    /// <summary>Module specifiers that point at a file (start with ./, ../ or /), skipping comment lines.</summary>
+    private static List<MarkupRef> ModuleImports(string[] lines)
+    {
+        var found = new List<MarkupRef>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].TrimStart();
+            if (line.StartsWith("//", StringComparison.Ordinal) || line.StartsWith('*') || line.StartsWith("/*", StringComparison.Ordinal)
+                || !(line.Contains("import", StringComparison.Ordinal) || line.Contains("from", StringComparison.Ordinal) || line.Contains("require", StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            foreach (Match m in ModuleSpecifier().Matches(lines[i]))
+            {
+                var spec = m.Groups["spec"].Value;
+                if ((spec.StartsWith("./", StringComparison.Ordinal) || spec.StartsWith("../", StringComparison.Ordinal) || (spec.StartsWith('/') && !spec.StartsWith("//", StringComparison.Ordinal)))
+                    && !spec.Contains("${", StringComparison.Ordinal))
+                {
+                    found.Add(new MarkupRef(spec, i + 1));
+                }
+            }
+        }
+
+        return found;
     }
 
     public static WebFormsFile ReadWebForms(string path, string text)
@@ -241,6 +275,10 @@ public static partial class MarkupReaders
 
     [GeneratedRegex(@"\$\(\s*['""]#(?<id>[A-Za-z][\w\-]*)['""]\s*\)")]
     private static partial Regex IdSelector();
+
+    // import x from '…' / export { x } from '…' (also the closing line of a multi-line import), import '…', import('…'), require('…').
+    [GeneratedRegex(@"(?:\bfrom\s*|^\s*import\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)(?<q>['""`])(?<spec>[^'""`\s]+)\k<q>")]
+    private static partial Regex ModuleSpecifier();
 
     [GeneratedRegex(@"<%@\s*(?:Page|Control|Master)\b[^%]*%>", RegexOptions.IgnoreCase)]
     private static partial Regex WebFormsDirective();
