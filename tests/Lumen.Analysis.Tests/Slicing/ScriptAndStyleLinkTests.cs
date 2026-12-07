@@ -110,6 +110,50 @@ public sealed class ScriptAndStyleLinkTests
         Single(graph, "wwwroot/js/b.js", "wwwroot/js/a.js", EdgeKind.Imports);
     }
 
+    // ---------------------------------------------------------------- id selectors
+
+    [Fact]
+    public void IdsInVanillaDomCallsCompoundSelectorsTraversalsAndDelegatesAreRead()
+    {
+        var script = MarkupReaders.ReadScript("wwwroot/js/a.js", """
+            var editor = document.getElementById('editor');
+            document.querySelector('#composer [data-send]').focus();
+            $('#order-form input, #order-total').val();
+            $form.find('#line-qty').closest('#lines');
+            $(document).on('click', '#save-order', save);
+            jQuery("#add").show();
+            """);
+
+        Assert.Equal(
+            ["editor", "composer", "order-form", "order-total", "line-qty", "lines", "save-order", "add"],
+            script.IdSelectors.Select(i => i.Value));
+    }
+
+    [Fact]
+    public void HashesThatAreNotIdSelectorsAreNotRead()
+    {
+        var script = MarkupReaders.ReadScript("wwwroot/js/a.js", """
+            $('#' + id).show();
+            $('a[href="#top"]').on('click', go);
+            if (location.hash === '#tab-notes') { }
+            $el.css('color', '#ffcc00');
+            $.get('/orders#lines');
+            var t = $(`#${name}`);
+            """);
+
+        Assert.Empty(script.IdSelectors);
+    }
+
+    [Fact]
+    public void AGetElementByIdDeclaredInOneViewLinksTheScriptToIt()
+    {
+        var graph = Graph(
+            ("Pages/Contacts/Detail.cshtml", "@page\n<div id=\"editor\"></div>\n"),
+            ("wwwroot/js/features/composer.js", "export function init() { var e = document.getElementById('editor'); }\n"));
+
+        Assert.Equal(EdgeKind.IdSelector, Single(graph, "wwwroot/js/features/composer.js", "Pages/Contacts/Detail.cshtml").Kind);
+    }
+
     // ---------------------------------------------------------------- stylesheets
 
     [Fact]

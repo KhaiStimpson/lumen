@@ -167,9 +167,42 @@ public static partial class MarkupReaders
         {
             AjaxUrls = literal,
             LooseAjax = loose,
-            IdSelectors = Find(lines, IdSelector(), "id"),
+            IdSelectors = ScriptIds(lines),
             Imports = ModuleImports(lines),
         };
+    }
+
+    /// <summary>
+    /// Element ids a script selects: <c>getElementById('x')</c>, and every <c>#x</c> in a selector passed to jQuery,
+    /// <c>querySelector</c>, a traversal (<c>.find</c>, <c>.closest</c>…) or a delegated <c>.on(event, selector)</c>.
+    /// </summary>
+    private static List<MarkupRef> ScriptIds(string[] lines)
+    {
+        var found = new List<MarkupRef>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            if (!line.Contains('#', StringComparison.Ordinal) && !line.Contains("ById", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (Match m in GetElementById().Matches(line))
+            {
+                found.Add(new MarkupRef(m.Groups["id"].Value, i + 1));
+            }
+
+            foreach (Match m in SelectorArgument().Matches(line))
+            {
+                // Colours never reach these calls (.css('color', '#fff') isn't one), so every #name is an id.
+                foreach (Match id in SelectorIdToken().Matches(m.Groups["sel"].Value))
+                {
+                    found.Add(new MarkupRef(id.Groups["id"].Value, i + 1));
+                }
+            }
+        }
+
+        return found;
     }
 
     /// <summary>Module specifiers that point at a file (start with ./, ../ or /), skipping comment lines.</summary>
@@ -408,8 +441,16 @@ public static partial class MarkupReaders
     [GeneratedRegex(@"(?<call>\$\.(?:post|get|getJSON|ajax)|fetch)\s*\(")]
     private static partial Regex AjaxCall();
 
-    [GeneratedRegex(@"\$\(\s*['""]#(?<id>[A-Za-z][\w\-]*)['""]\s*\)")]
-    private static partial Regex IdSelector();
+    [GeneratedRegex(@"getElementById\(\s*['""](?<id>[A-Za-z][\w\-]*)['""]\s*\)")]
+    private static partial Regex GetElementById();
+
+    // A selector string given to jQuery, querySelector(All), a traversal or filter, or as the delegate of .on/.off/.one.
+    [GeneratedRegex(@"(?:(?<![\w.])\$|\bjQuery|\bquerySelector(?:All)?|\.(?:find|closest|children|parents|parentsUntil|siblings|next|nextAll|prev|prevAll|is|not|filter|has|add)|\.(?:on|off|one|delegate)\(\s*['""][^'""]*['""]\s*,)\s*\(?\s*(?<q>['""])(?<sel>[^'""]*#[^'""]*)\k<q>")]
+    private static partial Regex SelectorArgument();
+
+    // `#id` in a selector, not inside an attribute value ([href="#x"]) or a URL.
+    [GeneratedRegex(@"(?<![\w\-/=""'])#(?<id>[A-Za-z][\w\-]*)")]
+    private static partial Regex SelectorIdToken();
 
     // import x from '…' / export { x } from '…' (also the closing line of a multi-line import), import '…', import('…'), require('…').
     [GeneratedRegex(@"(?:\bfrom\s*|^\s*import\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)(?<q>['""`])(?<spec>[^'""`\s]+)\k<q>")]
