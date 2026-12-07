@@ -119,6 +119,48 @@ public sealed class RazorLinkTests
         Assert.DoesNotContain(graph.From("Admin/Pages/Index.cshtml"), l => l.To.EndsWith("_Shell.cshtml", StringComparison.Ordinal));
     }
 
+    // ---------------------------------------------------------------- partials along the search path
+
+    [Fact]
+    public void APartialResolvesAlongTheSearchPathNotToASiblingFolder()
+    {
+        var graph = Graph(
+            ("Pages/Orders/Edit.cshtml", "@page\n<partial name=\"_Row\" />\n<partial name=\"~/Pages/Customers/_Card.cshtml\" />\n<partial name=\"../Customers/_Card.cshtml\" />\n<partial name=\"Lines/_Total\" />\n"),
+
+            // Closer by path, but not where Razor looks from Pages/Orders.
+            ("Pages/Orders/Lines/_Row.cshtml", "<tr class=\"line\"></tr>"),
+            ("Pages/Shared/_Row.cshtml", "<tr></tr>"),
+            ("Pages/Customers/_Card.cshtml", "<div></div>"),
+            ("Pages/Orders/Lines/_Total.cshtml", "<td></td>"));
+
+        var partials = graph.From("Pages/Orders/Edit.cshtml").Where(l => l.Kind == EdgeKind.Partial).ToList();
+        Assert.Contains(partials, l => l.To == "Pages/Shared/_Row.cshtml" && l.Line == 2);
+        Assert.DoesNotContain(partials, l => l.To == "Pages/Orders/Lines/_Row.cshtml");
+        Assert.Equal(2, partials.Count(l => l.To == "Pages/Customers/_Card.cshtml"));
+        Assert.Contains(partials, l => l.To == "Pages/Orders/Lines/_Total.cshtml" && l.Line == 5);
+    }
+
+    [Fact]
+    public void APartialNameTwoProjectsShareResolvesInTheViewsOwnProjectOrNotAtAll()
+    {
+        var graph = Graph(
+            ("Shop/Pages/Index.cshtml", "@page\n<partial name=\"_Banner\" />\n"),
+            ("Shop/Pages/Shared/_Banner.cshtml", "<div></div>"),
+            ("Admin/Pages/Shared/_Banner.cshtml", "<div></div>"),
+            ("Tools/Pages/Index.cshtml", "@page\n<partial name=\"_Banner\" />\n"),
+            ("Lib/Pages/Shared/_Footer.cshtml", "<footer></footer>"),
+            ("Tools/Pages/About.cshtml", "@page\n<partial name=\"_Footer\" />\n"));
+
+        Assert.Equal(EdgeKind.Partial, Single(graph, "Shop/Pages/Index.cshtml", "Shop/Pages/Shared/_Banner.cshtml").Kind);
+        Assert.DoesNotContain(graph.From("Shop/Pages/Index.cshtml"), l => l.To == "Admin/Pages/Shared/_Banner.cshtml");
+
+        // Two candidates, neither on Tools' search path: no guess.
+        Assert.DoesNotContain(graph.From("Tools/Pages/Index.cshtml"), l => l.Kind == EdgeKind.Partial);
+
+        // One candidate in the whole repository (a Razor class library's partial): it is the one.
+        Assert.Equal(EdgeKind.Partial, Single(graph, "Tools/Pages/About.cshtml", "Lib/Pages/Shared/_Footer.cshtml").Kind);
+    }
+
     [Fact]
     public void ViewDataLayoutMemberAccessAndALayoutWordInTextAreNotAssignments()
     {

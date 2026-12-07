@@ -423,7 +423,8 @@ public static partial class LinkResolver
         var lookups = Lookups.For(index);
         var file = name.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) ? name : name + ".cshtml";
         var fromDir = Path.GetDirectoryName(from)?.Replace('\\', '/') ?? "";
-        if (file.Contains('/', StringComparison.Ordinal))
+        // "~/Pages/Shared/_X.cshtml" and "../Shared/_X.cshtml" are paths; "Orders/_Row" is a name searched like any other.
+        if (file.Contains('/', StringComparison.Ordinal) && (file.StartsWith('~') || file.StartsWith('/') || name.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase)))
         {
             if (file.StartsWith('~') || file.StartsWith('/'))
             {
@@ -499,19 +500,12 @@ public static partial class LinkResolver
         return AreaOf(rooted) is { } area ? $"{area}/{title}" : title;
     }
 
-    private static string? ResolvePartial(RepositoryIndex index, string from, string name)
-    {
-        var file = name.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) ? Path.GetFileName(name) : Path.GetFileName(name) + ".cshtml";
-        var candidates = Lookups.For(index).RazorNamed(file);
-        if (name.Contains('/', StringComparison.Ordinal))
-        {
-            var suffix = name.TrimStart('~', '/').Replace(".cshtml", "", StringComparison.OrdinalIgnoreCase) + ".cshtml";
-            candidates = [.. candidates.Where(c => c.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)).DefaultIfEmpty(candidates.FirstOrDefault()!).OfType<string>()];
-        }
-
-        // Razor looks in the page's folder, then up through Shared folders: the closest candidate wins.
-        return candidates.OrderByDescending(c => CommonPrefix(c, from)).FirstOrDefault();
-    }
+    /// <summary>
+    /// A partial is found the way Razor finds it (<see cref="ResolveView"/>): the page's folder, the folders above it and
+    /// their Shared folders. A same-named partial in a sibling folder is not on that path and is never picked over the
+    /// shared one.
+    /// </summary>
+    private static string? ResolvePartial(RepositoryIndex index, string from, string name) => ResolveView(index, from, name);
 
     private static List<string> ResolveViewComponent(RepositoryIndex index, string name) =>
         Lookups.For(index).ViewComponents.GetOrAdd(name, n => [.. FindViewComponent(index, n)]);
