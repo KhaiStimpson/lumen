@@ -28,6 +28,7 @@ public sealed class SliceScaleBenchmark(ITestOutputHelper output)
         var (index, graph, result, times) = Run(files, facts);
         output.WriteLine($"index {times.Index.TotalSeconds:0.0} s · links {times.Links.TotalSeconds:0.0} s · slices {times.Slice.TotalSeconds:0.0} s");
         output.WriteLine($"{result.Slices.Count} slices, fell back: {result.FellBack} {result.FallbackReason}");
+        output.WriteLine($"{graph.All.Count():N0} links: {string.Join(", ", graph.All.GroupBy(l => l.Kind).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count():N0}"))}");
         Assert.NotNull(index);
     }
 
@@ -92,6 +93,14 @@ internal static class SyntheticRepository
         files[$"{web}/Pages/Shared/_Toolbar.cshtml"] = "<div id=\"toolbar\"></div>\n<script src=\"~/js/toolbar.js\"></script>\n";
         files[$"{web}/wwwroot/js/toolbar.js"] = "$('#grid').data('kendoGrid');\n$('#save').prop('disabled', false);\n$.ajax({ url: '?handler=Refresh' });\n$('#toolbar').show();\n";
 
+        // Front end: a shared module every page script imports, Sass partials every page stylesheet uses, and a bundle
+        // whose glob matches every page stylesheet.
+        files[$"{web}/wwwroot/js/shared/format.js"] = "export function money(v) { return v.toFixed(2); }\nexport function panel(id) { return document.getElementById(id); }\n";
+        files[$"{web}/wwwroot/css/abstracts/_variables.scss"] = "$brand: #0d6efd;\n$gap: 8px;\n";
+        files[$"{web}/wwwroot/css/site.scss"] = "@use 'abstracts/variables' as v;\n#toolbar { color: v.$brand; }\n.grid { margin: v.$gap; }\n";
+        files[$"{web}/wwwroot/css/site.css"] = "#toolbar { color: #0d6efd; }\n.grid { margin: 8px; }\n";
+        files[$"{web}/bundleconfig.json"] = "[ { \"outputFileName\": \"wwwroot/css/pages.min.css\", \"inputFiles\": [ \"wwwroot/css/pages/*.css\" ] } ]";
+
         // Vendored, minified script outside wwwroot/lib (Scripts/kendo is common in older apps): one 3 MB line.
         var vendor = new StringBuilder();
         for (var v = 0; vendor.Length < 3_000_000; v++)
@@ -113,7 +122,7 @@ internal static class SyntheticRepository
                 $"public class {a}Service : ServiceBase, I{a}Service\n{{\n    public {a}Service(AppDbContext db) : base(db) {{ }}\n" +
                 $"    public async Task<IReadOnlyList<{a}Dto>> ListAsync(int page) =>\n        await Db.{a}Items.Skip(page * Constants.PageSize).Take(Constants.PageSize).Select(x => new {a}Dto(x.Id, Clean(x.Name))).ToListAsync();\n" +
                 $"    public async Task SaveAsync({a}Dto dto)\n    {{\n        var item = await Db.{a}Items.FindAsync(dto.Id) ?? new {a}Item();\n        item.Name = Helpers.Text.Trim(dto.Name);\n        await Db.SaveChangesAsync();\n    }}\n}}\n";
-            files[$"{web}/Pages/{a}/Index.cshtml"] = $"@page\n@model Acme.Web.Pages.{a}.IndexModel\n<h1>@Model.Title</h1>\n<partial name=\"_Grid\" model=\"Model.Grid\" />\n<partial name=\"_Toolbar\" />\n<div id=\"grid\"></div>\n<button id=\"save\">Save</button>\n<div id=\"modal\"></div>\n<form method=\"post\" asp-page-handler=\"Save\"></form>\n<script src=\"~/js/{a.ToLowerInvariant()}.js\"></script>\n";
+            files[$"{web}/Pages/{a}/Index.cshtml"] = $"@page\n@model Acme.Web.Pages.{a}.IndexModel\n<h1>@Model.Title</h1>\n<partial name=\"_Grid\" model=\"Model.Grid\" />\n<partial name=\"_Toolbar\" />\n<div id=\"grid\"></div>\n<button id=\"save\">Save</button>\n<div id=\"modal\"></div>\n<form method=\"post\" asp-page-handler=\"Save\"></form>\n<section id=\"{a.ToLowerInvariant()}-panel\"></section>\n<link rel=\"stylesheet\" href=\"~/css/pages/{a.ToLowerInvariant()}.css\" />\n<script src=\"~/js/{a.ToLowerInvariant()}.js\"></script>\n";
             files[$"{web}/Pages/{a}/Index.cshtml.cs"] =
                 $"using Acme.Web.Helpers;\nusing Acme.Web.Models;\nusing Acme.Web.Services;\nusing Microsoft.AspNetCore.Mvc;\nnamespace Acme.Web.Pages.{a};\n" +
                 $"public class IndexModel : AppPageModel\n{{\n    private readonly I{a}Service _service;\n    public IndexModel(I{a}Service service) => _service = service;\n" +
@@ -125,7 +134,10 @@ internal static class SyntheticRepository
                 $"public class {a}Controller : ControllerBase\n{{\n    private readonly I{a}Service _service;\n    public {a}Controller(I{a}Service service) => _service = service;\n" +
                 $"    [HttpGet]\n    public async Task<IActionResult> Get(int page) => Ok(await _service.ListAsync(page));\n}}\n";
             files[$"{web}/wwwroot/js/{a.ToLowerInvariant()}.js"] =
+                $"import {{ money, panel }} from './shared/format.js';\nvar p = document.getElementById('{a.ToLowerInvariant()}-panel');\n" +
                 $"$('#grid').kendoGrid({{ dataSource: {{ transport: {{ read: '/{a}/Index?handler=Items' }} }} }});\n$('#save').on('click', () => $.ajax({{ url: '?handler=Save', type: 'POST' }}));\n$('#modal').hide();\n";
+            files[$"{web}/wwwroot/css/pages/{a.ToLowerInvariant()}.scss"] = $"@use '../abstracts/variables' as v;\n#grid .row {{ padding: v.$gap; }}\n#{a.ToLowerInvariant()}-panel,\n.{a.ToLowerInvariant()} {{ color: v.$brand; }}\n";
+            files[$"{web}/wwwroot/css/pages/{a.ToLowerInvariant()}.css"] = $"#grid .row {{ padding: 8px; }}\n#{a.ToLowerInvariant()}-panel,\n.{a.ToLowerInvariant()} {{ color: #0d6efd; }}\n";
             files[$"tests/Acme.Web.Tests/{a}ServiceTests.cs"] =
                 $"using Acme.Web.Services;\nusing Xunit;\nnamespace Acme.Web.Tests;\npublic class {a}ServiceTests\n{{\n    [Fact]\n    public async Task Lists()\n    {{\n        var service = new {a}Service(TestDb.Create());\n        Assert.Empty(await service.ListAsync(0));\n    }}\n}}\n";
         }
@@ -137,6 +149,7 @@ internal static class SyntheticRepository
         {
             $"{web}/Data/AppDbContext.cs", $"{web}/Program.cs", $"{web}/Helpers/Grid.cs", $"{web}/Helpers/GridModel.cs",
             $"{web}/Pages/Shared/_Grid.cshtml", $"{web}/wwwroot/js/site.js", $"{web}/Services/ServiceBase.cs",
+            $"{web}/wwwroot/js/shared/format.js", $"{web}/wwwroot/css/abstracts/_variables.scss",
         };
         var step = Math.Max(1, areas / changedAreas);
         for (var n = 0; n < changedAreas; n++)
@@ -145,7 +158,7 @@ internal static class SyntheticRepository
             changed.AddRange(files.Keys.Where(p => p.Contains($"/{a}Item.cs", StringComparison.Ordinal) || p.Contains($"/{a}Dto.cs", StringComparison.Ordinal)
                 || p.Contains($"/I{a}Service.cs", StringComparison.Ordinal) || p.Contains($"/{a}Service.cs", StringComparison.Ordinal)
                 || p.Contains($"/{a}/", StringComparison.Ordinal) || p.Contains($"/{a}Controller.cs", StringComparison.Ordinal)
-                || p.EndsWith($"/{a.ToLowerInvariant()}.js", StringComparison.Ordinal) || p.Contains($"/{a}ServiceTests.cs", StringComparison.Ordinal)));
+                || p.EndsWith($"/{a.ToLowerInvariant()}.js", StringComparison.Ordinal) || p.Contains($"/pages/{a.ToLowerInvariant()}.", StringComparison.Ordinal) || p.Contains($"/{a}ServiceTests.cs", StringComparison.Ordinal)));
         }
 
         var facts = changed.Distinct().Select(p =>
