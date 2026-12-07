@@ -41,12 +41,14 @@ public sealed class SliceTestPlacementTests
     }
 
     [Fact]
-    public void AChangeWithNoEntryPointStillGivesEachTestClassItsSlice()
+    public void AChangeWithNoEntryPointKeepsTheTestBesideItsCodeAndListsNoFileTwice()
     {
         var result = Slice("Translators/AppHeaderTranslator.cs", "tests/Crm.Tests/AppHeaderTranslatorTests.cs");
 
-        var slice = Assert.Single(result.Slices, s => s.Seed == SeedKind.TestOnly);
-        Assert.Equal("Tests / AppHeaderTranslatorTests", slice.Title);
-        Assert.Contains(slice.Files, f => f.Path == "Translators/AppHeaderTranslator.cs");
+        // No slice per test class any more: the translator, and its test beside it.
+        var slice = Assert.Single(result.Slices);
+        Assert.Equal(SliceKind.UnlinkedUnused, slice.Kind);
+        Assert.Equal(["Translators/AppHeaderTranslator.cs", "tests/Crm.Tests/AppHeaderTranslatorTests.cs"], slice.Files.Select(f => f.Path));
+        Assert.DoesNotContain(result.Slices, s => s.Seed == SeedKind.TestOnly);
     }
 }

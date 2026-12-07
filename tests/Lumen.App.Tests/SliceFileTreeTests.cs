@@ -87,7 +87,7 @@ public sealed class SliceFileTreeTests
 
             pr.TestsInOneSlice = true;
 
-            Assert.Equal(["Pages", "Tests", "Across slices"], pr.SliceGroups.Select(g => g.Title));
+            Assert.Equal(["Pages", "Tests", "Shared code", "No changed entry point"], pr.SliceGroups.Select(g => g.Title));
             var tests = pr.Slices.Single(s => s.IsTestsSlice);
             Assert.Equal([UnlinkedTest, PageTest], tests.Files.Select(f => f.Path));
             Assert.All(pr.Slices.Where(s => !s.IsTestsSlice), s => Assert.DoesNotContain(s.Files, f => f.IsTest));
@@ -98,7 +98,7 @@ public sealed class SliceFileTreeTests
             Assert.Equal("Contacts / Enrich", pr.CurrentSlice!.Title);
 
             pr.TestsInOneSlice = false;
-            Assert.Equal(["Pages", "Across slices"], pr.SliceGroups.Select(g => g.Title));
+            Assert.Equal(["Pages", "Shared code", "No changed entry point"], pr.SliceGroups.Select(g => g.Title));
             Assert.Contains(pr.Slices.Single(s => s.Title == "Contacts / Enrich").Files, f => f.Path == PageTest);
         }
         finally

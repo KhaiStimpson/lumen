@@ -789,7 +789,7 @@ message SubmitReviewReply {
 enum SliceKind {
   // The code behind one entry point.
   SLICE_KIND_FEATURE = 0;
-  // Reached from three or more slices; reviewed once.
+  // Code two or more slices use, reviewed once: one slice per group of shared files that belong together.
   SLICE_KIND_SHARED = 1;
   // Changed code no seed reaches that unchanged code uses.
   SLICE_KIND_UNLINKED_USED = 2;
@@ -799,6 +799,10 @@ enum SliceKind {
   SLICE_KIND_MECHANICAL_ONLY = 4;
   // Every file the change deletes, wherever its links went: confirmed in one place.
   SLICE_KIND_DELETED = 5;
+  // Changed code that belongs together with no changed entry point above it, named after the file at its top.
+  SLICE_KIND_GROUP = 6;
+  // Not code the slicer links: site-wide files and startup, styles, docs, build and config, infrastructure, loose tests.
+  SLICE_KIND_SUPPORTING = 7;
 }
 
 // A link between two nodes (a file path, or "path::Type.Member"), always with its reason in words.
@@ -836,6 +840,10 @@ message Slice {
   repeated SliceEdge possible_links = 7;
   // Links to other pages (asp-page, RedirectToPage, Url.Page): shown, they never merge slices.
   repeated SliceEdge page_links = 8;
+  // One line under the title: who uses a shared group, what reaches a group, what a supporting group holds.
+  string caption = 9;
+  // Ids of the shared groups this slice uses: those files are read once, in that group.
+  repeated string uses = 10;
 }
 
 message SlicesReady {

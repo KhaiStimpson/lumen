@@ -127,6 +127,12 @@ public sealed partial class SliceViewModel : ObservableObject
 
     public bool IsUnlinked => Kind is SliceKind.UnlinkedUsed or SliceKind.UnlinkedUnused;
 
+    /// <summary>Changed code that belongs together with no changed entry point above it.</summary>
+    public bool IsGroup => Kind == SliceKind.Group;
+
+    /// <summary>Docs, build and config, infrastructure, styles, site-wide files, loose tests.</summary>
+    public bool IsSupporting => Kind == SliceKind.Supporting;
+
     public bool IsMechanicalOnly => Kind == SliceKind.MechanicalOnly;
 
     /// <summary>Every file the change deletes, in one place.</summary>
@@ -225,10 +231,20 @@ public sealed partial class SliceViewModel : ObservableObject
     /// <summary>"reviewed", "changed" or "open", for styling.</summary>
     public string StateKind => IsReviewed ? "reviewed" : ChangedSinceMark ? "changed" : "open";
 
-    /// <summary>For Unlinked: how its files fail to connect.</summary>
-    public string Caption => Kind switch
+    /// <summary>The shared groups this slice uses, by title: their files are read once, there.</summary>
+    public IReadOnlyList<string> UsesTitles { get; set; } = [];
+
+    public bool HasUses => UsesTitles.Count > 0;
+
+    /// <summary>" · also uses OrderService and 5 more, AjaxResults (shared, read once)" after the caption, or nothing.</summary>
+    public string UsesSuffix => HasUses ? $" · also uses {string.Join(", ", UsesTitles)} (shared, read once)" : "";
+
+    /// <summary>The line under the title: what the slicer says about the slice, else how its kind fails to connect.</summary>
+    public string Caption => Model.Caption.Length > 0 ? Model.Caption : Kind switch
     {
-        SliceKind.Shared => "used by three or more slices",
+        SliceKind.Shared => "used by two or more slices",
+        SliceKind.Group => "no changed page or endpoint reaches it",
+        SliceKind.Supporting => "not code the slicer links",
         SliceKind.UnlinkedUsed => "used only by code outside this change",
         SliceKind.UnlinkedUnused => "nothing in this change uses it",
         SliceKind.MechanicalOnly => "renames, moves, formatting, imports, generated",

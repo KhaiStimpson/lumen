@@ -25,13 +25,13 @@ public sealed class SliceDeletedFilesTests
     }
 
     [AvaloniaFact]
-    public async Task TheDeletedSliceHasItsOwnGroupAfterAcrossSlicesAndSaysWhatItIs()
+    public async Task TheDeletedSliceHasItsOwnGroupAfterTheOtherCodeAndSaysWhatItIs()
     {
         var (pr, _, path) = await LoadAsync();
         try
         {
-            Assert.Equal(["Pages", "Across slices", "Deleted"], pr.SliceGroups.Select(g => g.Title));
-            var deleted = Assert.Single(pr.SliceGroups[2].Slices);
+            Assert.Equal(["Pages", "Shared code", "No changed entry point", "Deleted"], pr.SliceGroups.Select(g => g.Title));
+            var deleted = Assert.Single(pr.SliceGroups[3].Slices);
             Assert.True(deleted.IsDeleted);
             Assert.False(deleted.IsUnlinked);
             Assert.True(deleted.ShowsCaption);

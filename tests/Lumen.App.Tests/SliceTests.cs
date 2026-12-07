@@ -30,6 +30,58 @@ public sealed class SliceTests
         return ready;
     }
 
+    [AvaloniaFact]
+    public async Task SharedGroupsCodeGroupsAndSupportingFilesEachHaveTheirHeadingAndSayWhatTheyAre()
+    {
+        var source = Fixture.CreateSource();
+        var pr = await Fixture.LoadAsync(source);
+        try
+        {
+            // What slicer/4 sends: a shared group named after its top file, a group no page reaches, a supporting group.
+            var ready = Slices(pr);
+            var files = pr.Files.Where(f => !f.IsMechanical && f.Model.Additions + f.Model.Deletions > 0).Select(f => f.Path).ToList();
+            var shared = ready.Slices.Single(s => s.Id == "s-shared");
+            shared.Title = "EnrichmentQueue and 1 more";
+            shared.Caption = "used by Contacts / Enrich and Contacts / Index";
+            ready.Slices.Single(s => s.Id == "s-page").Uses.Add("s-shared");
+            var unlinked = ready.Slices.Single(s => s.Id == "s-unlinked");
+            var group = new Slice { Id = "s-group", Title = "ImportWorker and 2 more", Kind = SliceKind.Group, Caption = "reached from page `Contacts/Import`, unchanged" };
+            group.Files.Add(new SliceFile { Path = files[5], Order = 2, Why = "reached from page `Contacts/Import`, unchanged" });
+            var docs = new Slice { Id = "s-docs", Title = "Docs", Kind = SliceKind.Supporting, Caption = "documentation" };
+            docs.Files.Add(new SliceFile { Path = files[6], Order = 7, Why = "documentation" });
+            ready.Slices.Remove(unlinked);
+            ready.Slices.AddRange([group, docs]);
+            ready.Units.Add(new UnitFingerprint { Unit = files[6], Path = files[6], Fingerprint = "fp-docs", OpenLines = 4 });
+            source.Publish(new PullRequestEvent { SlicesReady = ready });
+            await Fixture.WaitUntilAsync(() => pr.HasSlices && pr.SelectedFile is not null);
+
+            Assert.Equal(["Pages", "Shared code", "No changed entry point", "Supporting files"], pr.SliceGroups.Select(g => g.Title));
+
+            // The first page still opens first, and says which shared group it also uses.
+            Assert.Equal("Contacts / Enrich", pr.CurrentSlice!.Title);
+            Assert.Equal(" · also uses EnrichmentQueue and 1 more (shared, read once)", pr.CurrentSlice.UsesSuffix);
+            Assert.Equal("", pr.Slices.Single(s => s.Id == "s-other").UsesSuffix);
+
+            // Each says what it is in the slicer's own words.
+            var sharedSlice = pr.Slices.Single(s => s.IsShared);
+            Assert.Equal("used by Contacts / Enrich and Contacts / Index", sharedSlice.Caption);
+            Assert.True(sharedSlice.ShowsCaption);
+            var groupSlice = pr.Slices.Single(s => s.IsGroup);
+            Assert.Equal("reached from page `Contacts/Import`, unchanged", groupSlice.Caption);
+            Assert.False(groupSlice.IsUnlinked);
+            var docsSlice = pr.Slices.Single(s => s.IsSupporting);
+            Assert.Equal("documentation", docsSlice.Caption);
+
+            // Next slice follows the headings: pages, shared code, the group, supporting files.
+            Assert.Equal(["s-page", "s-other", "s-shared", "s-group", "s-docs"], pr.Slices.Select(s => s.Id));
+            Assert.Equal("5", pr.SliceCountLabel);
+        }
+        finally
+        {
+            await pr.DisposeAsync();
+        }
+    }
+
     private static async Task<(PullRequestViewModel Pr, Services.FixtureReviewSource Source)> LoadSlicedAsync()
     {
         var source = Fixture.CreateSource();
@@ -47,7 +99,7 @@ public sealed class SliceTests
         {
             Assert.True(pr.HasSlices);
             Assert.False(pr.ShowsFileTree);
-            Assert.Equal(["Pages", "Across slices"], pr.SliceGroups.Select(g => g.Title));
+            Assert.Equal(["Pages", "Shared code", "No changed entry point"], pr.SliceGroups.Select(g => g.Title));
             Assert.Equal("Contacts / Enrich", pr.CurrentSlice!.Title);
             Assert.Equal(pr.CurrentSlice.Files[0].Path, pr.SelectedFile!.Path);
             Assert.Equal("1", pr.CurrentSliceFile!.PositionLabel);

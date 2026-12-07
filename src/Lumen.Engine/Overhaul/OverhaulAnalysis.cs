@@ -230,7 +230,9 @@ public sealed partial class OverhaulAnalysis(
                 Title = s.Title,
                 Kind = (Contracts.SliceKind)s.Kind,
                 SeedPath = s.SeedPath,
+                Caption = s.Caption,
             };
+            slice.Uses.AddRange(s.Uses);
             slice.Sections.AddRange(s.Sections);
             slice.Files.AddRange(s.Files.Select(f =>
             {

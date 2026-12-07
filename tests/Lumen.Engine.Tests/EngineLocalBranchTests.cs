@@ -219,11 +219,10 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ARepositoryWithNoEntryPointsStaysOnTheFileList()
+    public async Task AChangeWithNoCodeStaysOnTheFileList()
     {
         _repo.Git("checkout", "-q", "-b", "docs-only", "main");
         _repo.Write("docs/notes.md", "# Notes\n");
-        _repo.Write("src/Shop.Web/Services/Notes.cs", "namespace Shop.Web.Services; public static class Notes { }");
         _repo.Git("add", "-A");
         _repo.Git("commit", "-q", "-m", "notes");
 
@@ -233,6 +232,28 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
         Assert.True(ready.FellBack);
         Assert.Contains("file list", ready.FallbackReason, StringComparison.Ordinal);
         Assert.Single(events, e => e.Complete is not null);
+    }
+
+    [Fact]
+    public async Task CodeWithNoChangedEntryPointIsStillSlicedAndItsGroupsArriveWithTheirCaptions()
+    {
+        _repo.Git("checkout", "-q", "-b", "no-entry-point", "main");
+        _repo.Write("docs/notes.md", "# Notes\n");
+        _repo.Write("src/Shop.Web/Services/Notes.cs", "namespace Shop.Web.Services; public sealed class Notes(NoteFormat format) { public string Text() => format.Apply(\"\"); }");
+        _repo.Write("src/Shop.Web/Services/NoteFormat.cs", "namespace Shop.Web.Services; public sealed class NoteFormat { public string Apply(string text) => text.Trim(); }");
+        _repo.Git("add", "-A");
+        _repo.Git("commit", "-q", "-m", "notes");
+
+        var events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = "no-entry-point" });
+
+        var ready = Assert.Single(events, e => e.SlicesReady is not null).SlicesReady;
+        Assert.False(ready.FellBack);
+        var group = Assert.Single(ready.Slices, s => s.Kind == Contracts.SliceKind.Group);
+        // The page models have a `Notes` property and a `Notes` label; neither is this class.
+        Assert.Equal(("Notes and 1 more", "nothing outside this change uses it"), (group.Title, group.Caption));
+        Assert.Equal(["src/Shop.Web/Services/NoteFormat.cs", "src/Shop.Web/Services/Notes.cs"], group.Files.Select(f => f.Path).Order(StringComparer.Ordinal));
+        var docs = Assert.Single(ready.Slices, s => s.Kind == Contracts.SliceKind.Supporting);
+        Assert.Equal(("Docs", "documentation"), (docs.Title, docs.Caption));
     }
 
     private async Task<List<PullRequestEvent>> WatchAsync(LocalBranchRef local, Action<PullRequestEvent>? onSnapshot = null)

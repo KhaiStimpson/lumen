@@ -121,6 +121,177 @@ public sealed class LinkResolverTests
     }
 
     [Fact]
+    public void ANameInABodyOnlyLinksToATypeTheFileCanSee()
+    {
+        // `Activity.Current` is System.Diagnostics.Activity: the repository's own Activity entity is in a namespace
+        // this file neither is in nor imports, so it is not what the name means.
+        var graph = Graph(
+            ("Pages/Error.cshtml.cs", "using System.Diagnostics; namespace Shop.Pages; public class ErrorModel : PageModel { public string? Id; public void OnGet() { Id = Activity.Current?.Id; } }"),
+            ("Pages/Audit.cshtml.cs", "using Shop.Data; namespace Shop.Pages; public class AuditModel : PageModel { public Activity? Last; }"),
+            ("Pages/Feed.cshtml.cs", "namespace Shop.Pages; public class FeedModel : PageModel { public Data.Activity? Last; public Shop.Data.Activity? First; }"),
+            ("Shop/Startup.cs", "namespace Shop; public class Startup { public object Seed() => new Data.Activity(); }"),
+            ("Data/Activity.cs", "namespace Shop.Data; public class Activity { }"));
+
+        Assert.DoesNotContain(graph.From("Pages/Error.cshtml.cs"), l => l.To == "Data/Activity.cs");
+        Assert.DoesNotContain(graph.From("Pages/Error.cshtml.cs::ErrorModel.OnGet"), l => l.To == "Data/Activity.cs");
+
+        // Imported, or written with its namespace (in part or in full): the same name is the entity.
+        Assert.Equal("`AuditModel` uses `Activity`", Single(graph, "Pages/Audit.cshtml.cs", "Data/Activity.cs").Reason);
+        Single(graph, "Pages/Feed.cshtml.cs", "Data/Activity.cs");
+        Single(graph, "Shop/Startup.cs", "Data/Activity.cs");
+    }
+
+    [Fact]
+    public void AMemberLocalOrLabelWithATypesNameIsNotThatType()
+    {
+        // `Notes` is a property here, a member of something else there, a local, an initializer label: never the class.
+        var graph = Graph(
+            ("Pages/Edit.cshtml.cs", """
+                using Shop.Services;
+                namespace Shop.Pages;
+                public class EditModel : PageModel
+                {
+                    public string Notes { get; set; } = "";
+                    public void OnGet(Customer customer)
+                    {
+                        Notes = customer.Notes.Trim();
+                        var Draft = new Customer { Notes = Notes, Draft = null };
+                        Send(Draft, notes: Notes);
+                    }
+                }
+                """),
+            ("Pages/Print.cshtml.cs", "using Shop.Services; namespace Shop.Pages; public class PrintModel : PageModel { public string Text => Notes.Default; public object Blank() => typeof(Draft); }"),
+            ("Services/Customer.cs", "namespace Shop.Services; public class Customer { public string Notes = \"\"; public object? Draft; }"),
+            ("Services/Notes.cs", "namespace Shop.Services; public static class Notes { public const string Default = \"\"; }"),
+            ("Services/Draft.cs", "namespace Shop.Services; public class Draft { }"));
+
+        Assert.Equal(["Services/Customer.cs"], graph.From("Pages/Edit.cshtml.cs").Select(l => l.To).Distinct());
+        Assert.DoesNotContain(graph.From("Pages/Edit.cshtml.cs::EditModel.OnGet"), l => l.To is "Services/Notes.cs" or "Services/Draft.cs");
+
+        // Started from, or written as a type: it is the class.
+        Assert.Equal(["Services/Draft.cs", "Services/Notes.cs"], graph.From("Pages/Print.cshtml.cs").Select(l => l.To).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void APartialClassIsOneTypeAndEveryFileOfItIsLinked()
+    {
+        var graph = Graph(
+            ("Pages/Detail.cshtml.cs", "using Shop.Services; namespace Shop.Pages; public class DetailModel(Composer composer, IRenderer renderer) : PageModel { }"),
+            ("Services/Composer.cs", "namespace Shop.Services; public partial class Composer { }"),
+            ("Services/Composer.Drafts.cs", "namespace Shop.Services; public partial class Composer { public void Draft() { } }"),
+            ("Services/IRenderer.cs", "namespace Shop.Services; public interface IRenderer { }"),
+            ("Services/Renderer.cs", "namespace Shop.Services; public partial class Renderer : IRenderer { }"),
+            ("Services/Renderer.Html.cs", "namespace Shop.Services; public partial class Renderer : IRenderer { }"),
+            ("tests/Shop.Tests/ComposerTests.cs", "using Shop.Services; namespace Shop.Tests; public class ComposerTests { public void Drafts() => new Composer().Draft(); }"));
+
+        Assert.Equal("`DetailModel` injects `Composer`", Single(graph, "Pages/Detail.cshtml.cs", "Services/Composer.cs", EdgeKind.Injects).Reason);
+        Single(graph, "Pages/Detail.cshtml.cs", "Services/Composer.Drafts.cs", EdgeKind.Injects);
+
+        // Two declarations of one implementation are one implementation, not an ambiguity.
+        Assert.Equal("`DetailModel` injects `IRenderer` → `Renderer`", Single(graph, "Pages/Detail.cshtml.cs", "Services/Renderer.cs", EdgeKind.Injects).Reason);
+        Single(graph, "Pages/Detail.cshtml.cs", "Services/Renderer.Html.cs", EdgeKind.Injects);
+        Assert.DoesNotContain(graph.From("Pages/Detail.cshtml.cs"), l => l.Kind == EdgeKind.Possible);
+
+        Assert.Equal("`ComposerTests` tests `Composer` (constructs it)", Single(graph, "tests/Shop.Tests/ComposerTests.cs", "Services/Composer.cs", EdgeKind.Tests).Reason);
+        Single(graph, "tests/Shop.Tests/ComposerTests.cs", "Services/Composer.Drafts.cs", EdgeKind.Tests);
+    }
+
+    [Fact]
+    public void AnAliasOrStaticUsingMakesItsTypeVisible()
+    {
+        var graph = Graph(
+            ("Pages/A.cshtml.cs", "using Money = Shop.Billing.Amount; namespace Shop.Pages; public class AModel : PageModel { public Amount? Total; }"),
+            ("Pages/B.cshtml.cs", "using static Shop.Billing.Rates; namespace Shop.Pages; public class BModel : PageModel { public decimal Tax => Rates.Standard; }"),
+            ("Billing/Amount.cs", "namespace Shop.Billing; public class Amount { }"),
+            ("Billing/Rates.cs", "namespace Shop.Billing; public static class Rates { public const decimal Standard = 0.1m; }"));
+
+        Single(graph, "Pages/A.cshtml.cs", "Billing/Amount.cs");
+        Single(graph, "Pages/B.cshtml.cs", "Billing/Rates.cs");
+    }
+
+    [Fact]
+    public void AHandlerLinksToTheServicesItCallsThroughFields()
+    {
+        var graph = Graph(
+            ("Pages/Orders/Edit.cshtml.cs", """
+                using Shop.Services;
+                namespace Shop.Pages.Orders;
+                public class EditModel : PageModel
+                {
+                    private readonly IOrderService _orders;
+                    private readonly PricingCalculator _pricing;
+                    public EditModel(IOrderService orders, PricingCalculator pricing) { _orders = orders; _pricing = pricing; }
+                    public void OnGet() { _orders.Load(); }
+                    public void OnPostSaveAsync() { _orders.Save(); _pricing.Total(); }
+                }
+                """),
+            ("Services/IOrderService.cs", OrderService),
+            ("Services/OrderService.cs", OrderServiceImpl),
+            ("Services/PricingCalculator.cs", "namespace Shop.Services; public sealed class PricingCalculator { }"));
+
+        var save = graph.From("Pages/Orders/Edit.cshtml.cs::EditModel.OnPostSaveAsync");
+        Assert.Contains(save, l => l.To == "Services/PricingCalculator.cs" && l.Reason == "`OnPostSaveAsync` calls `PricingCalculator` (through `_pricing`)");
+        Assert.Contains(save, l => l.To == "Services/IOrderService.cs");
+        Assert.Contains(save, l => l.To == "Services/OrderService.cs" && l.Reason == "`OnPostSaveAsync` calls `OrderService` (through `_orders`)");
+
+        // OnGet never touches the calculator.
+        Assert.DoesNotContain(graph.From("Pages/Orders/Edit.cshtml.cs::EditModel.OnGet"), l => l.To == "Services/PricingCalculator.cs");
+    }
+
+    [Fact]
+    public void AControllersPublicMethodsAreActionsAndItsPrivateOnesAreNot()
+    {
+        var graph = Graph(
+            ("Controllers/OrdersController.cs", """
+                using Shop.Services;
+                namespace Shop.Controllers;
+                public class OrdersController(PricingCalculator pricing) : ControllerBase
+                {
+                    public IActionResult Total() { pricing.Total(); return Ok(); }
+                    [NonAction] public void Reset() { }
+                    private void Helper() { pricing.Total(); }
+                }
+                """),
+            ("Services/PricingCalculator.cs", "namespace Shop.Services; public sealed class PricingCalculator { }"));
+
+        Assert.Equal("`Total` is an action of `OrdersController`", Single(graph, "Controllers/OrdersController.cs::OrdersController.Total", "Controllers/OrdersController.cs").Reason);
+        Assert.Equal("`Total` calls `PricingCalculator` (through `pricing`)", Single(graph, "Controllers/OrdersController.cs::OrdersController.Total", "Services/PricingCalculator.cs").Reason);
+        Assert.Empty(graph.From("Controllers/OrdersController.cs::OrdersController.Reset"));
+        Assert.Empty(graph.From("Controllers/OrdersController.cs::OrdersController.Helper"));
+    }
+
+    [Fact]
+    public void AnIntegrationTestTestsThePagesItRequests()
+    {
+        var graph = Graph(
+            ("Pages/Orders/Edit.cshtml", "@page \"{id:int}\"\n@model EditModel"),
+            ("Pages/Orders/Index.cshtml", "@page\n@model IndexModel"),
+            ("Pages/Index.cshtml", "@page"),
+            ("tests/Shop.Tests/OrdersTests.cs", """
+                namespace Shop.Tests;
+                public class OrdersTests
+                {
+                    public async Task Runs(HttpClient client, int id)
+                    {
+                        await client.GetAsync("/Orders/Edit/5?tab=lines");
+                        await client.PostAsync($"/Orders/Edit/{id}", null);
+                        await client.GetAsync("/Orders/Missing");
+                        await client.SendAsync(new HttpRequestMessage(HttpMethod.Get, "/Orders"));
+                        Assert.Equal("/Orders/Edit", "/Orders/Edit");
+                    }
+                }
+                """),
+            ("src/Shop/Client.cs", "namespace Shop; public class Client { public Task Load(HttpClient http) => http.GetAsync(\"/Orders\"); }"));
+
+        var links = graph.From("tests/Shop.Tests/OrdersTests.cs").Where(l => l.Kind == EdgeKind.Tests).ToList();
+        Assert.Equal(["Pages/Orders/Edit.cshtml", "Pages/Orders/Index.cshtml"], links.Select(l => l.To).Order(StringComparer.Ordinal));
+        Assert.Equal("`OrdersTests` tests page `Orders/Edit` (requests it)", links.Single(l => l.To == "Pages/Orders/Edit.cshtml").Reason);
+
+        // A word that isn't a value is never trimmed off ("/Orders/Missing" is not the Orders page), and only tests count.
+        Assert.Empty(graph.From("src/Shop/Client.cs"));
+    }
+
+    [Fact]
     public void AnAmbiguousNameLinksNowhere()
     {
         var graph = Graph(

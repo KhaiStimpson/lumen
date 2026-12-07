@@ -7,7 +7,13 @@ namespace Lumen.Roslyn.Slicing;
 /// <summary>A member declared in a type: its name and the 1-based head lines it spans.</summary>
 public sealed record MemberInfo(string Name, string Kind, int StartLine, int EndLine)
 {
-    /// <summary>Simple names this member's body and signature refer to (types, members, identifiers).</summary>
+    /// <summary>Declared <c>public</c>: a controller's public methods are its actions.</summary>
+    public bool IsPublic { get; init; }
+
+    /// <summary>
+    /// Simple names in this member that can name a type (see <see cref="TypeInfo.Names"/>), and the type's own fields,
+    /// properties and constructor parameters it uses (<c>_orders</c> in <c>_orders.Save()</c>).
+    /// </summary>
     public IReadOnlySet<string> Names { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
     /// <summary>Attribute names on the member, without the "Attribute" suffix.</summary>
@@ -52,14 +58,28 @@ public sealed record TypeInfo(string Name, string Namespace, string Path, string
     /// <summary>DbSet&lt;T&gt; properties: property name → entity type name.</summary>
     public IReadOnlyDictionary<string, string> DbSets { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
-    /// <summary>Every simple name used anywhere in the type (for "references").</summary>
+    /// <summary>
+    /// Simple names in the type that can name a type (for "references"): every name written where a type stands, and
+    /// names in expressions that start a member access or stand alone and are not one of the type's own members,
+    /// locals or parameters. <c>Activity</c> in <c>Activity.Current</c> counts; <c>Notes</c> in <c>customer.Notes</c>,
+    /// or a <c>Notes</c> property being assigned, does not.
+    /// </summary>
     public IReadOnlySet<string> Names { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
     public IReadOnlySet<string> Constructed { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
     public IReadOnlySet<string> Accessed { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The declared type of each field, property and constructor parameter, by name: how <c>_orders.Save()</c> in a
+    /// handler is traced to <c>IOrderService</c>.
+    /// </summary>
+    public IReadOnlyDictionary<string, TypeRef> MemberTypes { get; init; } = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+
     public bool IsInterface => Kind == "interface";
+
+    /// <summary>An MVC or API controller: its public methods are actions.</summary>
+    public bool IsController => DerivesFrom("Controller") || DerivesFrom("ControllerBase") || Attributes.Contains("ApiController");
 
     public bool DerivesFrom(string simpleName) => BaseTypes.Any(b => b.Name == simpleName);
 }
@@ -77,8 +97,14 @@ public sealed record CSharpFile(string Path, string Namespace, IReadOnlyList<str
     /// <summary>Simple names used in top-level statements (Program.cs).</summary>
     public IReadOnlySet<string> TopLevelNames { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
-    /// <summary><c>services.AddX&lt;TService, TImpl&gt;()</c>: service → implementation simple names.</summary>
-    public IReadOnlyList<(string Service, string Implementation)> Registrations { get; init; } = [];
+    /// <summary><c>services.AddX&lt;TService, TImpl&gt;()</c>: service → implementation simple names, with the line.</summary>
+    public IReadOnlyList<(string Service, string Implementation, int Line)> Registrations { get; init; } = [];
+
+    /// <summary>
+    /// String arguments of HTTP client calls (<c>client.GetAsync("/Orders/Edit/5")</c>): the pages an integration test
+    /// requests. An interpolated string gives its text up to the first hole.
+    /// </summary>
+    public IReadOnlyList<string> RequestPaths { get; init; } = [];
 
     /// <summary>Minimal-API routes: <c>app.MapGet("/x", …)</c> patterns with their line.</summary>
     public IReadOnlyList<(string Route, int Line)> MinimalApis { get; init; } = [];
@@ -99,8 +125,20 @@ public static class CSharpReader
         var usings = root.DescendantNodes().OfType<UsingDirectiveSyntax>()
             .Where(u => u.Alias is null && u.StaticKeyword.IsKind(SyntaxKind.None) && u.Name is not null)
             .Select(u => u.Name!.ToString())
-            .Distinct(StringComparer.Ordinal)
             .ToList();
+
+        // `using static A.B.C;` and `using X = A.B.C;` make namespace A.B's type visible too (and A.B.C, if it is a namespace).
+        foreach (var other in root.DescendantNodes().OfType<UsingDirectiveSyntax>().Where(u => u.Alias is not null || !u.StaticKeyword.IsKind(SyntaxKind.None)))
+        {
+            var target = other.NamespaceOrType.ToString();
+            usings.Add(target);
+            if (target.LastIndexOf('.') is > 0 and var dot)
+            {
+                usings.Add(target[..dot]);
+            }
+        }
+
+        usings = [.. usings.Distinct(StringComparer.Ordinal)];
         var globals = root.Usings.Where(u => u.GlobalKeyword.IsKind(SyntaxKind.GlobalKeyword) && u.Name is not null).Select(u => u.Name!.ToString()).ToList();
 
         var types = new List<TypeInfo>();
@@ -130,7 +168,8 @@ public static class CSharpReader
             GlobalUsings = globals,
             PathLiterals = literals,
             TopLevelNames = topNames,
-            Registrations = Registrations(root),
+            Registrations = Registrations(tree, root),
+            RequestPaths = RequestPaths(root),
             MinimalApis = MinimalApis(tree, root),
         };
     }
@@ -164,6 +203,7 @@ public static class CSharpReader
         var attributes = type.AttributeLists.SelectMany(l => l.Attributes).ToList();
 
         var injected = new List<TypeRef>();
+        var memberTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         var members = new List<MemberInfo>();
         var dbSets = new Dictionary<string, string>(StringComparer.Ordinal);
         if (type is TypeDeclarationSyntax typed)
@@ -173,6 +213,12 @@ public static class CSharpReader
             {
                 injected.AddRange((typed.ParameterList?.Parameters ?? default).Where(p => p.Type is not null).Select(p => Ref(p.Type!)));
             }
+
+            foreach (var parameter in (typed.ParameterList?.Parameters ?? default).Where(p => p.Type is not null))
+            {
+                memberTypes.TryAdd(parameter.Identifier.ValueText, Ref(parameter.Type!));
+            }
+
             foreach (var member in typed.Members)
             {
                 if (member is BaseTypeDeclarationSyntax)
@@ -185,16 +231,34 @@ public static class CSharpReader
                     injected.AddRange(ctor.ParameterList.Parameters.Where(p => p.Type is not null).Select(p => Ref(p.Type!)));
                 }
 
+                switch (member)
+                {
+                    case FieldDeclarationSyntax field:
+                        foreach (var variable in field.Declaration.Variables)
+                        {
+                            memberTypes.TryAdd(variable.Identifier.ValueText, Ref(field.Declaration.Type));
+                        }
+
+                        break;
+                    case PropertyDeclarationSyntax property:
+                        memberTypes.TryAdd(property.Identifier.ValueText, Ref(property.Type));
+                        break;
+                }
+
                 if (member is PropertyDeclarationSyntax { Type: GenericNameSyntax { Identifier.ValueText: "DbSet", TypeArgumentList.Arguments: [var entity] } } set)
                 {
                     dbSets[set.Identifier.ValueText] = Ref(entity).Name;
                 }
-
-                members.Add(ReadMember(tree, member));
             }
         }
 
-        var allNames = type.DescendantNodes().OfType<SimpleNameSyntax>().Select(n => n.Identifier.ValueText).ToHashSet(StringComparer.Ordinal);
+        var declared = Declared(type);
+        if (type is TypeDeclarationSyntax withMembers)
+        {
+            members.AddRange(withMembers.Members.Where(m => m is not BaseTypeDeclarationSyntax).Select(m => ReadMember(tree, m, declared, memberTypes)));
+        }
+
+        var allNames = TypeNames(type, declared, null);
         allNames.Remove(name);
         return new TypeInfo(outer.Count == 0 ? name : string.Join('.', outer) + "." + name, ns, tree.FilePath, kind, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1)
         {
@@ -202,6 +266,7 @@ public static class CSharpReader
             Attributes = [.. attributes.Select(a => TrimAttribute(a.Name.ToString()))],
             AttributeText = [.. attributes.Select(a => a.ToString())],
             Injected = injected,
+            MemberTypes = memberTypes,
             Members = members,
             DbSets = dbSets,
             Names = allNames,
@@ -210,7 +275,131 @@ public static class CSharpReader
         };
     }
 
-    private static MemberInfo ReadMember(SyntaxTree tree, MemberDeclarationSyntax member)
+    /// <summary>Names the type declares for something that is not a type: members, parameters, locals, range and pattern variables.</summary>
+    private static HashSet<string> Declared(SyntaxNode type)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var node in type.DescendantNodes())
+        {
+            var token = node switch
+            {
+                VariableDeclaratorSyntax v => v.Identifier,
+                ParameterSyntax p => p.Identifier,
+                SingleVariableDesignationSyntax d => d.Identifier,
+                ForEachStatementSyntax f => f.Identifier,
+                PropertyDeclarationSyntax p => p.Identifier,
+                MethodDeclarationSyntax m => m.Identifier,
+                LocalFunctionStatementSyntax l => l.Identifier,
+                EventDeclarationSyntax e => e.Identifier,
+                EnumMemberDeclarationSyntax e => e.Identifier,
+                CatchDeclarationSyntax c => c.Identifier,
+                FromClauseSyntax f => f.Identifier,
+                LetClauseSyntax l => l.Identifier,
+                JoinClauseSyntax j => j.Identifier,
+                QueryContinuationSyntax q => q.Identifier,
+                TypeParameterSyntax t => t.Identifier,
+                _ => default,
+            };
+            if (token.ValueText.Length > 0)
+            {
+                names.Add(token.ValueText);
+            }
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// The simple names in <paramref name="scope"/> that can name a type. With <paramref name="fields"/>, the type's
+    /// own fields, properties and constructor parameters used there are kept too, so a handler's calls can be traced.
+    /// </summary>
+    private static HashSet<string> TypeNames(SyntaxNode scope, HashSet<string> declared, Dictionary<string, TypeRef>? fields)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in scope.DescendantNodes().OfType<SimpleNameSyntax>())
+        {
+            var text = name.Identifier.ValueText;
+            if (InTypePosition(name))
+            {
+                names.Add(text);
+                continue;
+            }
+
+            // `x.Name` and `x?.Name` are members; `Name = …` in an initializer, `name:` and `Name =` in an anonymous
+            // object or attribute are labels; an attribute's own name is not a type name as written.
+            if ((name.Parent is MemberAccessExpressionSyntax access && access.Name == name)
+                || name.Parent is MemberBindingExpressionSyntax or NameColonSyntax or NameEqualsSyntax or AttributeSyntax
+                || (name.Parent is AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax } assigned && assigned.Left == name))
+            {
+                continue;
+            }
+
+            if (!declared.Contains(text) || (fields?.ContainsKey(text) ?? false))
+            {
+                names.Add(text);
+            }
+        }
+
+        return names;
+    }
+
+    /// <summary>Written where only a type can stand: a declaration's type, a type argument, a base, a cast, <c>typeof</c>, <c>is</c>/<c>as</c>, a pattern's type.</summary>
+    private static bool InTypePosition(SimpleNameSyntax name)
+    {
+        for (SyntaxNode node = name; node.Parent is { } parent; node = parent)
+        {
+            switch (parent)
+            {
+                case QualifiedNameSyntax or AliasQualifiedNameSyntax or NullableTypeSyntax or ArrayTypeSyntax or PointerTypeSyntax or RefTypeSyntax or TupleElementSyntax or TupleTypeSyntax:
+                    continue;
+                case TypeArgumentListSyntax or BaseTypeSyntax or TypeOfExpressionSyntax or DefaultExpressionSyntax or SizeOfExpressionSyntax or TypePatternSyntax
+                    or TypeConstraintSyntax or ExplicitInterfaceSpecifierSyntax or ArrayCreationExpressionSyntax or StackAllocArrayCreationExpressionSyntax:
+                    return true;
+                case VariableDeclarationSyntax v:
+                    return v.Type == node;
+                case ParameterSyntax p:
+                    return p.Type == node;
+                case ObjectCreationExpressionSyntax o:
+                    return o.Type == node;
+                case CastExpressionSyntax c:
+                    return c.Type == node;
+                case PropertyDeclarationSyntax p:
+                    return p.Type == node;
+                case MethodDeclarationSyntax m:
+                    return m.ReturnType == node;
+                case LocalFunctionStatementSyntax l:
+                    return l.ReturnType == node;
+                case IndexerDeclarationSyntax i:
+                    return i.Type == node;
+                case EventDeclarationSyntax e:
+                    return e.Type == node;
+                case DelegateDeclarationSyntax d:
+                    return d.ReturnType == node;
+                case OperatorDeclarationSyntax o:
+                    return o.ReturnType == node;
+                case ConversionOperatorDeclarationSyntax c:
+                    return c.Type == node;
+                case DeclarationPatternSyntax d:
+                    return d.Type == node;
+                case RecursivePatternSyntax r:
+                    return r.Type == node;
+                case DeclarationExpressionSyntax d:
+                    return d.Type == node;
+                case ForEachStatementSyntax f:
+                    return f.Type == node;
+                case CatchDeclarationSyntax c:
+                    return c.Type == node;
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.IsExpression) || b.IsKind(SyntaxKind.AsExpression):
+                    return b.Right == node;
+                default:
+                    return false;
+            }
+        }
+
+        return false;
+    }
+
+    private static MemberInfo ReadMember(SyntaxTree tree, MemberDeclarationSyntax member, HashSet<string> declared, Dictionary<string, TypeRef> fields)
     {
         var span = tree.GetLineSpan(member.Span);
         var name = member switch
@@ -242,7 +431,8 @@ public static class CSharpReader
             : [];
         return new MemberInfo(name, kind, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1)
         {
-            Names = member.DescendantNodes().OfType<SimpleNameSyntax>().Select(n => n.Identifier.ValueText).ToHashSet(StringComparer.Ordinal),
+            IsPublic = member.Modifiers.Any(m => m.IsKind(SyntaxKind.PublicKeyword)),
+            Names = TypeNames(member, declared, fields),
             Attributes = [.. member.AttributeLists.SelectMany(l => l.Attributes).Select(a => TrimAttribute(a.Name.ToString()))],
             FromServices = fromServices,
             Constructed = Constructed(member),
@@ -296,27 +486,74 @@ public static class CSharpReader
     }
 
     /// <summary><c>AddScoped&lt;IOrderService, OrderService&gt;()</c> and <c>AddScoped&lt;OrderService&gt;()</c>.</summary>
-    private static List<(string, string)> Registrations(CompilationUnitSyntax root)
+    private static List<(string, string, int)> Registrations(SyntaxTree tree, CompilationUnitSyntax root)
     {
-        var found = new List<(string, string)>();
+        var found = new List<(string, string, int)>();
         foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
             if (call.Expression is MemberAccessExpressionSyntax { Name: GenericNameSyntax g }
                 && g.Identifier.ValueText is "AddScoped" or "AddTransient" or "AddSingleton" or "TryAddScoped" or "TryAddTransient" or "TryAddSingleton")
             {
                 var args = g.TypeArgumentList.Arguments.Select(a => Ref(a).Name).ToList();
+                var line = tree.GetLineSpan(g.Span).StartLinePosition.Line + 1;
                 if (args.Count == 2)
                 {
-                    found.Add((args[0], args[1]));
+                    found.Add((args[0], args[1], line));
                 }
                 else if (args.Count == 1)
                 {
-                    found.Add((args[0], args[0]));
+                    found.Add((args[0], args[0], line));
                 }
             }
         }
 
         return found;
+    }
+
+    /// <summary>The first string argument of <c>GetAsync</c>, <c>PostAsync</c>… and of <c>new HttpRequestMessage(method, "…")</c>, when it is a rooted path.</summary>
+    private static List<string> RequestPaths(CompilationUnitSyntax root)
+    {
+        var found = new List<string>();
+        void Take(ArgumentListSyntax? arguments)
+        {
+            foreach (var argument in arguments?.Arguments ?? default)
+            {
+                var text = argument.Expression switch
+                {
+                    LiteralExpressionSyntax literal when literal.IsKind(SyntaxKind.StringLiteralExpression) => literal.Token.ValueText,
+                    InterpolatedStringExpressionSyntax { Contents: [InterpolatedStringTextSyntax first, ..] } => first.TextToken.ValueText + "{}",
+                    _ => null,
+                };
+                if (text is { Length: > 1 and < 300 } && text[0] == '/' && !text.StartsWith("//", StringComparison.Ordinal))
+                {
+                    found.Add(text);
+                }
+            }
+        }
+
+        foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            if (call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: var name }
+                && (name.StartsWith("Get", StringComparison.Ordinal) || name.StartsWith("Post", StringComparison.Ordinal) || name.StartsWith("Put", StringComparison.Ordinal)
+                    || name.StartsWith("Delete", StringComparison.Ordinal) || name.StartsWith("Patch", StringComparison.Ordinal) || name.StartsWith("Send", StringComparison.Ordinal))
+                && name.EndsWith("Async", StringComparison.Ordinal))
+            {
+                Take(call.ArgumentList);
+            }
+        }
+
+        foreach (var created in root.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
+        {
+            if (created is ImplicitObjectCreationExpressionSyntax || created is ObjectCreationExpressionSyntax { Type: var type } && Ref(type).Name == "HttpRequestMessage")
+            {
+                if (created.ArgumentList?.Arguments.Count == 2)
+                {
+                    Take(created.ArgumentList);
+                }
+            }
+        }
+
+        return [.. found.Distinct(StringComparer.Ordinal)];
     }
 
     private static List<(string, int)> MinimalApis(SyntaxTree tree, CompilationUnitSyntax root) =>

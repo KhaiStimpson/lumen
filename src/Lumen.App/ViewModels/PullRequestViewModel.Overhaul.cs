@@ -206,8 +206,16 @@ public sealed partial class PullRequestViewModel
                 vm.Units.AddRange(UnitsOf(file));
             }
 
+            vm.UsesTitles = [.. slice.Uses.Select(id => slices.Slices.FirstOrDefault(s => s.Id == id)?.Title).OfType<string>()];
             _slices.Add(vm);
         }
+
+        // Next and previous slice follow the list's headings, top to bottom.
+        var order = _slices
+            .OrderBy(s => s.IsFeature && !s.IsTestsSlice ? 0 : s.IsTestsSlice ? 1 : s.IsShared ? 2 : s.IsGroup || s.IsUnlinked ? 3 : s.IsSupporting ? 4 : s.IsDeleted ? 5 : 6)
+            .ToList();
+        _slices.Clear();
+        _slices.AddRange(order);
 
         HasSlices = _slices.Count > 0;
         SliceFallbackReason = null;
@@ -227,7 +235,7 @@ public sealed partial class PullRequestViewModel
         {
             ShowFileList = false;
             var kept = place is null ? null : _slices.FirstOrDefault(s => !s.IsMechanicalOnly && s.Files.Any(f => f.Path == place));
-            _ = SelectSliceAsync(kept ?? _slices.FirstOrDefault(s => s.IsFeature && !s.IsTestsSlice) ?? _slices[0]);
+            _ = SelectSliceAsync(kept ?? _slices.FirstOrDefault(s => s.IsFeature && !s.IsTestsSlice) ?? _slices.FirstOrDefault(s => !s.IsMechanicalOnly && !s.IsDeleted) ?? _slices[0]);
         }
     }
 
@@ -294,11 +302,14 @@ public sealed partial class PullRequestViewModel
     {
         SliceGroups.Clear();
         var visible = _slices.Where(s => _sinceLook is null || s.SinceLines > 0).ToList();
+        var shared = visible.Where(s => s.IsShared).ToList();
         var pages = visible.Where(s => s.IsFeature && !s.IsTestsSlice).ToList();
         var tests = visible.Where(s => s.IsTestsSlice).ToList();
-        var across = visible.Where(s => s.IsShared || s.IsUnlinked).ToList();
+        var other = visible.Where(s => s.IsGroup || s.IsUnlinked).ToList();
+        var supporting = visible.Where(s => s.IsSupporting).ToList();
         var deleted = visible.Where(s => s.IsDeleted).ToList();
         var nothing = visible.Where(s => s.IsMechanicalOnly).ToList();
+
         if (pages.Count > 0)
         {
             SliceGroups.Add(new SliceGroupViewModel("Pages", pages));
@@ -309,9 +320,20 @@ public sealed partial class PullRequestViewModel
             SliceGroups.Add(new SliceGroupViewModel("Tests", tests));
         }
 
-        if (across.Count > 0)
+        // What several slices use, read once: each page's header names the groups it uses.
+        if (shared.Count > 0)
         {
-            SliceGroups.Add(new SliceGroupViewModel("Across slices", across));
+            SliceGroups.Add(new SliceGroupViewModel("Shared code", shared));
+        }
+
+        if (other.Count > 0)
+        {
+            SliceGroups.Add(new SliceGroupViewModel("No changed entry point", other));
+        }
+
+        if (supporting.Count > 0)
+        {
+            SliceGroups.Add(new SliceGroupViewModel("Supporting files", supporting));
         }
 
         if (deleted.Count > 0)

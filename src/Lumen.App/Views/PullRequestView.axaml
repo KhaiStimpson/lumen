@@ -283,6 +283,7 @@
                 <TextBlock Classes="caption" TextTrimming="CharacterEllipsis">
                   <Run Text="{Binding CurrentSlice.Caption, FallbackValue='', Mode=OneWay}" FontFamily="{StaticResource CodeFont}" FontSize="11.5" />
                   <Run Text="{Binding CurrentSlice.SectionsSuffix, FallbackValue='', Mode=OneWay}" />
+                  <Run Text="{Binding CurrentSlice.UsesSuffix, FallbackValue='', Mode=OneWay}" />
                   <Run Text=" · " /><Run Text="{Binding CurrentSlice.LinesLabel, FallbackValue='', Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
                 </TextBlock>
               </StackPanel>

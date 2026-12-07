@@ -46,7 +46,7 @@ public sealed class SliceDeletedFilesTests
 
         // A deleted test is a deletion first: it stays out of Tests slices and every other slice.
         Assert.Contains(deleted.Files, f => f.Path == "tests/Crm.Tests/LegacyContactServiceTests.cs");
-        Assert.DoesNotContain(result.Slices, s => s.Seed == SeedKind.TestOnly);
+        Assert.DoesNotContain(result.Slices.Where(s => s.Kind != SliceKind.Deleted), s => s.Files.Any(f => TestPaths.IsTest(f.Path)));
     }
 
     [Fact]
@@ -86,11 +86,13 @@ public sealed class SliceDeletedFilesTests
     }
 
     [Fact]
-    public void ADeletedTestAloneDoesNotStopTheFallbackWhenNothingElseCanBeSliced()
+    public void AServiceWithNoChangedPageIsStillSlicedBesideTheDeletions()
     {
-        // Only a service changed and a test was deleted: no entry point and no changed test, so the file list stays.
+        // Only a service changed and a test was deleted: no entry point, but the service says which page reaches it.
         var result = Slice(["Services/ContactService.cs"], ["tests/Crm.Tests/LegacyContactServiceTests.cs"]);
 
-        Assert.True(result.FellBack);
+        Assert.False(result.FellBack);
+        Assert.Equal([SliceKind.UnlinkedUsed, SliceKind.Deleted], result.Slices.Select(s => s.Kind));
+        Assert.Equal("reached from page `Contact/Index`, unchanged", result.Slices[0].Files.Single().Why);
     }
 }

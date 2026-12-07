@@ -11,7 +11,7 @@ public enum SliceKind
     /// <summary>The code behind one entry point.</summary>
     Feature,
 
-    /// <summary>A file reached from three or more slices, reviewed once.</summary>
+    /// <summary>Code two or more slices use, reviewed once: one slice per group of shared files that belong together.</summary>
     Shared,
 
     /// <summary>Changed code no seed reaches, used by unchanged code.</summary>
@@ -25,6 +25,12 @@ public enum SliceKind
 
     /// <summary>Every file the change deletes, confirmed in one place.</summary>
     Deleted,
+
+    /// <summary>Changed code that belongs together with no changed entry point above it, named after the file at its top.</summary>
+    Group,
+
+    /// <summary>Files that are not code the slicer links: docs, build and config, infrastructure, styles, site-wide files, loose tests.</summary>
+    Supporting,
 }
 
 /// <summary>The kind of entry point a feature slice grows from.</summary>
@@ -69,6 +75,12 @@ public sealed record Slice(string Id, string Title, SliceKind Kind, string SeedP
     public IReadOnlyList<SliceEdge> PossibleLinks { get; init; } = [];
 
     public IReadOnlyList<SliceEdge> PageLinks { get; init; } = [];
+
+    /// <summary>One line under the title: who uses a shared group, what reaches a group, what a supporting group holds.</summary>
+    public string Caption { get; init; } = "";
+
+    /// <summary>Ids of the shared groups this slice uses: its files there are read once, in that group.</summary>
+    public IReadOnlyList<string> Uses { get; init; } = [];
 
     /// <summary>A slice's id is derived from what it is (its kind and seed), so marks and URLs survive a re-analysis.</summary>
     public static string IdFor(SliceKind kind, string seed) =>

@@ -23,12 +23,12 @@ public static partial class LinkResolver
     {
         var links = new List<Link>();
         var resolver = new Names(index);
+        var pages = PageRoutes(index);
         foreach (var file in index.CSharp.Values)
         {
-            CSharpLinks(index, resolver, file, links);
+            CSharpLinks(index, resolver, file, pages, links);
         }
 
-        var pages = PageRoutes(index);
         foreach (var view in index.Razor.Values)
         {
             RazorLinks(index, resolver, view, pages, links);
@@ -45,9 +45,20 @@ public static partial class LinkResolver
 
     // ---------------------------------------------------------------- C#
 
-    private static void CSharpLinks(RepositoryIndex index, Names names, CSharpFile file, List<Link> links)
+    private static void CSharpLinks(RepositoryIndex index, Names names, CSharpFile file, List<PageRoute> pages, List<Link> links)
     {
         var isTest = TestPaths.IsTest(file.Path);
+
+        // An integration test that requests a page tests that page: `client.GetAsync("/Orders/Edit/5")`.
+        if (isTest)
+        {
+            foreach (var page in file.RequestPaths.Select(r => RequestedPage(pages, r)).OfType<PageRoute>().DistinctBy(r => r.View))
+            {
+                var title = PageTitle(page.View);
+                links.Add(new Link(file.Path, page.View, EdgeKind.Tests, $"`{Path.GetFileNameWithoutExtension(file.Path)}` tests page `{title}` (requests it)"));
+            }
+        }
+
         foreach (var type in file.Types)
         {
             var from = file.Path;
@@ -67,7 +78,7 @@ public static partial class LinkResolver
             }
 
             // DbSet use: `_db.Orders` → Order. The DbContext itself is a dead end for growth (it lists every entity).
-            foreach (var context in type.Names.Select(n => names.ResolveSimple(n, file)).OfType<TypeInfo>().Where(IsDbContext).Distinct())
+            foreach (var context in type.Names.Select(n => names.ResolveSimple(n, file, type.Names)).OfType<TypeInfo>().Where(IsDbContext).Distinct())
             {
                 if (context.Path != from)
                 {
@@ -76,7 +87,7 @@ public static partial class LinkResolver
 
                 foreach (var (property, entity) in context.DbSets.Where(kv => type.Accessed.Contains(kv.Key)))
                 {
-                    if (names.ResolveSimple(entity, file) is { } entityType && entityType.Path != from)
+                    if (names.ResolveSimple(entity, index.CSharp[context.Path]) is { } entityType && entityType.Path != from)
                     {
                         links.Add(new Link(from, entityType.Path, EdgeKind.DbSet, $"`{type.SimpleName}` uses `{context.SimpleName}.{property}` → `{entityType.SimpleName}`"));
                     }
@@ -88,31 +99,63 @@ public static partial class LinkResolver
             var constructed = type.Constructed;
             foreach (var name in IsDbContext(type) ? (IEnumerable<string>)[] : type.Names)
             {
-                if (injected.Contains(name) || names.ResolveSimple(name, file) is not { } target || target.Path == from || IsDbContext(target))
+                if (injected.Contains(name) || names.ResolveSimple(name, file, type.Names) is not { } target || target.Path == from || IsDbContext(target))
                 {
                     continue;
                 }
 
-                if (isTest && !TestPaths.IsTest(target.Path))
+                // A partial class is every file that declares part of it.
+                foreach (var part in names.Parts(target).Where(p => p.Path != from))
                 {
-                    var kind = constructed.Contains(name) ? "constructs" : "uses";
-                    links.Add(new Link(from, target.Path, EdgeKind.Tests, $"`{type.SimpleName}` tests `{target.SimpleName}` ({kind} it)") { });
-                    continue;
+                    if (isTest && !TestPaths.IsTest(part.Path))
+                    {
+                        var kind = constructed.Contains(name) ? "constructs" : "uses";
+                        links.Add(new Link(from, part.Path, EdgeKind.Tests, $"`{type.SimpleName}` tests `{target.SimpleName}` ({kind} it)"));
+                    }
+                    else
+                    {
+                        links.Add(new Link(from, part.Path, EdgeKind.References, $"`{type.SimpleName}` uses `{target.SimpleName}`"));
+                    }
                 }
-
-                links.Add(new Link(from, target.Path, EdgeKind.References, $"`{type.SimpleName}` uses `{target.SimpleName}`"));
             }
 
-            // Member nodes: a handler links to what its body names (for handler sub-sections and AJAX targets).
-            foreach (var member in type.Members.Where(m => IsHandler(m.Name)))
+            // Member nodes: a handler or controller action links to what its body names, and to the services it calls
+            // through the type's fields (`_orders.Save()` → `IOrderService` → `OrderService`). For sub-sections and AJAX targets.
+            foreach (var member in type.Members.Where(m => IsEntryMember(type, m)))
             {
                 var node = $"{from}::{type.SimpleName}.{member.Name}";
-                links.Add(new Link(node, from, EdgeKind.References, $"`{member.Name}` is a handler of `{type.SimpleName}`"));
+                var what = IsHandler(member.Name) ? "a handler" : "an action";
+                links.Add(new Link(node, from, EdgeKind.References, $"`{member.Name}` is {what} of `{type.SimpleName}`"));
                 foreach (var name in member.Names)
                 {
-                    if (names.ResolveSimple(name, file) is { } target && target.Path != from && !IsDbContext(target))
+                    if (type.MemberTypes.TryGetValue(name, out var declared))
+                    {
+                        foreach (var service in Services(names, file, declared))
+                        {
+                            if (service.Path != from && !IsDbContext(service))
+                            {
+                                links.Add(new Link(node, service.Path, EdgeKind.References, $"`{member.Name}` calls `{service.SimpleName}` (through `{name}`)"));
+                            }
+                        }
+
+                        continue;
+                    }
+
+                    if (names.ResolveSimple(name, file, member.Names) is { } target && target.Path != from && !IsDbContext(target))
                     {
                         links.Add(new Link(node, target.Path, EdgeKind.References, $"`{member.Name}` uses `{target.SimpleName}`"));
+                    }
+                }
+
+                // What it reads from the database: `_db.Orders` in the handler → `Order`.
+                foreach (var context in type.MemberTypes.Where(kv => member.Names.Contains(kv.Key)).Select(kv => names.Resolve(kv.Value, file)).OfType<TypeInfo>().Where(IsDbContext).Distinct())
+                {
+                    foreach (var (property, entity) in context.DbSets.Where(kv => member.Accessed.Contains(kv.Key)))
+                    {
+                        if (names.ResolveSimple(entity, index.CSharp[context.Path]) is { } entityType && entityType.Path != from)
+                        {
+                            links.Add(new Link(node, entityType.Path, EdgeKind.DbSet, $"`{member.Name}` uses `{context.SimpleName}.{property}` → `{entityType.SimpleName}`"));
+                        }
                     }
                 }
             }
@@ -160,7 +203,11 @@ public static partial class LinkResolver
 
         if (!target.IsInterface)
         {
-            links.Add(new Link(file.Path, target.Path, EdgeKind.Injects, $"`{type.SimpleName}` {verb} `{target.SimpleName}`"));
+            foreach (var part in names.Parts(target).Where(p => p.Path != file.Path))
+            {
+                links.Add(new Link(file.Path, part.Path, EdgeKind.Injects, $"`{type.SimpleName}` {verb} `{target.SimpleName}`"));
+            }
+
             return;
         }
 
@@ -169,7 +216,10 @@ public static partial class LinkResolver
         if (implementations.Count == 1)
         {
             var impl = implementations[0];
-            links.Add(new Link(file.Path, impl.Path, EdgeKind.Injects, $"`{type.SimpleName}` {verb} `{target.SimpleName}` → `{impl.SimpleName}`"));
+            foreach (var part in names.Parts(impl).Where(p => p.Path != file.Path))
+            {
+                links.Add(new Link(file.Path, part.Path, EdgeKind.Injects, $"`{type.SimpleName}` {verb} `{target.SimpleName}` → `{impl.SimpleName}`"));
+            }
         }
         else
         {
@@ -182,6 +232,57 @@ public static partial class LinkResolver
     }
 
     private static List<TypeInfo> Implementations(Names names, TypeInfo contract) => names.Implementations(contract);
+
+    /// <summary>What a field of this type stands for: the type itself, and an interface's one implementation.</summary>
+    private static IEnumerable<TypeInfo> Services(Names names, CSharpFile file, TypeRef declared)
+    {
+        if (Wrappers.Contains(declared.Name) || names.Resolve(declared, file) is not { } target)
+        {
+            yield break;
+        }
+
+        yield return target;
+        if (target.IsInterface && Implementations(names, target) is [var only])
+        {
+            yield return only;
+        }
+    }
+
+    /// <summary>A member a request enters through: a Razor Pages handler, or a controller's public action.</summary>
+    public static bool IsEntryMember(TypeInfo type, MemberInfo member) =>
+        IsHandler(member.Name) || (type.IsController && member is { Kind: "method", IsPublic: true } && !member.Attributes.Contains("NonAction"));
+
+    /// <summary>
+    /// The page a requested path names: "/Orders/Edit/5" and "/Orders/Edit?x=1" are page `/Orders/Edit`. Trailing
+    /// segments are dropped only when they are values (digits, or an interpolated hole), never a word.
+    /// </summary>
+    private static PageRoute? RequestedPage(List<PageRoute> pages, string request)
+    {
+        var path = request.Split('?', '#')[0];
+        var byRoute = PageLookup.For(pages).ByRoute;
+        while (true)
+        {
+            var clean = path.TrimEnd('/');
+            if (clean.EndsWith("/Index", StringComparison.OrdinalIgnoreCase))
+            {
+                clean = clean[..^"/Index".Length];
+            }
+
+            if (byRoute.GetValueOrDefault(clean.Length == 0 ? "/" : clean) is { } page)
+            {
+                return page;
+            }
+
+            var cut = clean.LastIndexOf('/');
+            var last = cut < 0 ? "" : clean[(cut + 1)..];
+            if (cut <= 0 || !(last.Contains("{}", StringComparison.Ordinal) || last.Any(char.IsDigit)))
+            {
+                return null;
+            }
+
+            path = clean[..cut];
+        }
+    }
 
     public static bool IsDbContext(TypeInfo type) => type.DerivesFrom("DbContext") || type.DerivesFrom("IdentityDbContext") || type.DbSets.Count > 0;
 
@@ -638,7 +739,8 @@ public static partial class LinkResolver
     /// </summary>
     internal sealed class Names(RepositoryIndex index)
     {
-        private readonly Dictionary<(string, string), TypeInfo?> _cache = [];
+        private readonly Dictionary<(string, string, bool), TypeInfo?> _cache = [];
+        private readonly Dictionary<string, HashSet<string>> _visible = new(StringComparer.Ordinal);
         private readonly Dictionary<string, List<TypeInfo>> _implementations = new(StringComparer.Ordinal);
         private ILookup<string, TypeInfo>? _byBaseName;
         private List<RazorFile>? _viewImports;
@@ -680,6 +782,34 @@ public static partial class LinkResolver
 
         public RepositoryIndex Index { get; } = index;
 
+        /// <summary>
+        /// One entry per type: a partial class declared across several files is one type, not several candidates that
+        /// make its name ambiguous. The part in the file named after the type stands for it, else the first.
+        /// </summary>
+        private static IReadOnlyList<TypeInfo> Whole(IReadOnlyList<TypeInfo> declarations)
+        {
+            if (declarations.Count <= 1 || declarations.Select(d => d.QualifiedName).Distinct(StringComparer.Ordinal).Count() == declarations.Count)
+            {
+                return declarations;
+            }
+
+            return [.. declarations.GroupBy(d => d.QualifiedName, StringComparer.Ordinal)
+                .Select(g => g.FirstOrDefault(d => Path.GetFileName(d.Path).Split('.')[0] == d.SimpleName) ?? g.First())];
+        }
+
+        /// <summary>Every file that declares part of this type: the one resolved to, then the others.</summary>
+        public IEnumerable<TypeInfo> Parts(TypeInfo type)
+        {
+            yield return type;
+            foreach (var other in Index.Named(type.SimpleName))
+            {
+                if (other.QualifiedName == type.QualifiedName && other.Path != type.Path)
+                {
+                    yield return other;
+                }
+            }
+        }
+
         public TypeInfo? Resolve(TypeRef reference, CSharpFile file)
         {
             if (reference.Qualifier is { } qualifier)
@@ -707,21 +837,80 @@ public static partial class LinkResolver
                 .ToLookup(x => x.Name, x => x.Type, StringComparer.Ordinal);
             var found = _byBaseName[contract.SimpleName].Distinct()
                 .Where(t => t.BaseTypes.Any(b => b.Name == contract.SimpleName && Resolve(b, Index.CSharp[t.Path]) is { } resolved && resolved.QualifiedName == contract.QualifiedName))
+                .DistinctBy(t => t.QualifiedName)
                 .ToList();
             _implementations[contract.QualifiedName] = found;
             return found;
         }
 
-        public TypeInfo? ResolveSimple(string name, CSharpFile file)
+        /// <summary>A type written where only a type can stand (a constructor parameter, a base type, a DbSet's entity).</summary>
+        public TypeInfo? ResolveSimple(string name, CSharpFile file) => ResolveSimple(name, file, null);
+
+        /// <summary>
+        /// With <paramref name="written"/> (the names used around it), the name is any identifier in a body, so it only
+        /// resolves to a type the file can see: `Activity.Current` is not the repository's `Activity` entity unless its
+        /// namespace is the file's own, imported, or written out before it.
+        /// </summary>
+        public TypeInfo? ResolveSimple(string name, CSharpFile file, IReadOnlySet<string>? written)
         {
-            if (_cache.TryGetValue((file.Path, name), out var cached))
+            var strict = written is not null;
+            if (_cache.TryGetValue((file.Path, name, strict), out var cached))
             {
                 return cached;
             }
 
-            var resolved = Pick(Index.Named(name), file.Path, file.Namespace, file.Usings.Concat(Index.GlobalUsings));
-            _cache[(file.Path, name)] = resolved;
+            var candidates = Whole(Index.Named(name));
+            var resolved = Pick(candidates, file.Path, file.Namespace, file.Usings.Concat(Index.GlobalUsings));
+            if (resolved is not null && strict && candidates.Count == 1 && !Sees(file, resolved, written!))
+            {
+                resolved = null;
+            }
+
+            // The qualifier check reads the names around it, which differ per member: only what doesn't depend on them is cached.
+            if (resolved is not null || candidates.Count != 1)
+            {
+                _cache[(file.Path, name, strict)] = resolved;
+            }
+
             return resolved;
+        }
+
+        private bool Sees(CSharpFile file, TypeInfo type, IReadOnlySet<string> written)
+        {
+            if (type.Path == file.Path || type.Namespace.Length == 0)
+            {
+                return true;
+            }
+
+            if (!_visible.TryGetValue(file.Path, out var visible))
+            {
+                visible = file.Usings.Concat(Index.GlobalUsings).ToHashSet(StringComparer.Ordinal);
+                for (var parent = file.Namespace; parent.Length > 0; parent = parent.Contains('.', StringComparison.Ordinal) ? parent[..parent.LastIndexOf('.')] : "")
+                {
+                    visible.Add(parent);
+                }
+
+                _visible[file.Path] = visible;
+            }
+
+            if (visible.Contains(type.Namespace))
+            {
+                return true;
+            }
+
+            // Partly qualified: `Models.Order` from namespace `Shop.Web` names `Shop.Web.Models.Order`, and a fully
+            // written-out `Shop.Web.Models.Order` names it from anywhere.
+            var segments = type.Namespace.Split('.');
+            for (var keep = segments.Length - 1; keep >= 0; keep--)
+            {
+                var prefix = string.Join('.', segments[..keep]);
+                if ((keep == 0 || visible.Contains(prefix)) && segments[keep..].All(written.Contains))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public TypeInfo? ResolveRazorModel(string name, RazorFile view)
