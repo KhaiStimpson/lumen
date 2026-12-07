@@ -35,6 +35,8 @@ public static partial class LinkResolver
             LayoutLinks(index, view, links);
         }
 
+        HostHandlerLinks(index, pages, links);
+
         ScriptLinks(index, pages, links);
         foreach (var form in index.WebForms.Values)
         {
@@ -332,13 +334,14 @@ public static partial class LinkResolver
         }
 
         // Form and Url.Page handlers name the page's own handler methods.
+        // Only those posting to this page itself: no asp-page on the element, or one naming this page.
         if (index.CSharp.TryGetValue(codeBehind, out var pageModel))
         {
-            foreach (var handler in view.Handlers.DistinctBy(h => h.Value))
+            foreach (var handler in view.HandlerTargets.Where(h => h.Page is null || (!h.PageIsDynamic && ResolvePage(pages, path, h.Page)?.View == path)).DistinctBy(h => h.Handler))
             {
-                foreach (var member in HandlerMembers(pageModel, handler.Value, verb: null))
+                foreach (var member in HandlerMembers(pageModel, handler.Handler, verb: null))
                 {
-                    links.Add(new Link(path, member, EdgeKind.Ajax, $"`{name}` posts to handler `{handler.Value}` → `{member.Split('.')[^1]}`", handler.Line));
+                    links.Add(new Link(path, member, EdgeKind.Ajax, $"`{name}` posts to handler `{handler.Handler}` → `{member.Split('.')[^1]}`", handler.Line));
                 }
             }
         }
@@ -404,6 +407,91 @@ public static partial class LinkResolver
         if (view.Layout is null && !view.NoLayout && inherited is not null && ResolveView(index, path, inherited) is { } fromStart && fromStart != path)
         {
             links.Add(new Link(path, fromStart, EdgeKind.Layout, $"`{name}` uses layout `{Path.GetFileNameWithoutExtension(fromStart)}` (set in `{RelativeTo(path, setBy)}`)"));
+        }
+    }
+
+    /// <summary>How many pages may host one partial before its handler posts stop being tied to each.</summary>
+    private const int MaxHandlerHosts = 20;
+
+    /// <summary>
+    /// Handlers a partial, view component view or other non-page view posts to. The link runs from the handler to the
+    /// view ("`OnPostArchiveAsync` handles the form in `_Actions.cshtml`"), so the view joins that page's slice and the
+    /// handler's sub-section, while nothing of the page is pulled into another slice that renders the partial. The
+    /// page is the element's <c>asp-page</c> (or <c>Url.Page</c>'s) when literal; with none, each page that renders
+    /// the view (through partials and view components) and has that handler. A page chosen at run time is a possible
+    /// link to the hosts that have the handler. Layouts post to whatever page they wrap and are skipped.
+    /// </summary>
+    private static void HostHandlerLinks(RepositoryIndex index, List<PageRoute> pages, List<Link> links)
+    {
+        var renderedBy = links.Where(l => l.Kind is EdgeKind.Partial or EdgeKind.ViewComponent && index.Razor.ContainsKey(l.To))
+            .ToLookup(l => l.To, l => l.From, StringComparer.Ordinal);
+        var hosts = new Dictionary<string, List<PageRoute>>(StringComparer.Ordinal);
+        var byView = PageLookup.For(pages).ByView;
+        List<PageRoute> HostsOf(string view)
+        {
+            if (hosts.TryGetValue(view, out var known))
+            {
+                return known;
+            }
+
+            var found = new List<PageRoute>();
+            var seen = new HashSet<string>(StringComparer.Ordinal) { view };
+            var queue = new Queue<string>(renderedBy[view]);
+            while (queue.Count > 0 && found.Count <= MaxHandlerHosts)
+            {
+                var next = queue.Dequeue();
+                if (!seen.Add(next))
+                {
+                    continue;
+                }
+
+                if (byView.TryGetValue(next, out var page))
+                {
+                    found.Add(page);
+                    continue;
+                }
+
+                if (index.Razor.TryGetValue(next, out var parent) && !parent.IsLayout)
+                {
+                    foreach (var up in renderedBy[next])
+                    {
+                        queue.Enqueue(up);
+                    }
+                }
+            }
+
+            return hosts[view] = found;
+        }
+
+        foreach (var view in index.Razor.Values.Where(v => v.PageRoute is null && !v.IsLayout && !v.IsViewImports && v.HandlerTargets.Count > 0))
+        {
+            var name = Path.GetFileName(view.Path);
+            foreach (var handler in view.HandlerTargets.DistinctBy(h => (h.Handler, h.Page)))
+            {
+                var targets = handler.Page is null || handler.PageIsDynamic
+                    ? HostsOf(view.Path)
+                    : ResolvePage(pages, view.Path, handler.Page) is { } page ? [page] : [];
+                if (targets.Count > MaxHandlerHosts)
+                {
+                    continue;
+                }
+
+                foreach (var target in targets)
+                {
+                    if (target.PageModel is not { } modelPath || !index.CSharp.TryGetValue(modelPath, out var model))
+                    {
+                        continue;
+                    }
+
+                    foreach (var member in HandlerMembers(model, handler.Handler, verb: null))
+                    {
+                        var method = member.Split('.')[^1];
+                        links.Add(handler.PageIsDynamic
+                            ? new Link(view.Path, member, EdgeKind.Possible, $"`{name}` posts to handler `{handler.Handler}` on a page chosen at run time (`{handler.Page}`); `{PageTitle(target.View)}` renders it and has `{method}`", handler.Line)
+                            : new Link(member, view.Path, EdgeKind.Ajax, $"`{method}` handles {(handler.Page is null ? "a form in" : "the post from")} `{name}`{(handler.Page is null ? $", which `{PageTitle(target.View)}` renders" : "")}", handler.Line));
+                    }
+                }
+            }
         }
     }
 

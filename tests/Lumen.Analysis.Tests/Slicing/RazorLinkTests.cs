@@ -208,6 +208,76 @@ public sealed class RazorLinkTests
         Assert.Equal([("Archived", 4), ("Format", 4), ("Pending", 4), ("Flags", 6), ("Widget", 7), ("CartSummary", 8)], names);
     }
 
+    // ---------------------------------------------------------------- forms and the handlers they post to
+
+    private static readonly (string, string)[] Contacts =
+    [
+        ("Pages/Contacts/Detail.cshtml", "@page \"{id:int}\"\n<partial name=\"_Actions\" />\n<partial name=\"_Timeline\" />\n"),
+        ("Pages/Contacts/Detail.cshtml.cs", "namespace Crm.Pages.Contacts; public class DetailModel : PageModel { public void OnPostArchiveAsync() { } public void OnPostPinAsync() { } public void OnPostExtractAsync() { } }"),
+        ("Pages/Index.cshtml", "@page\n<partial name=\"_Timeline\" />\n<form method=\"post\" asp-page=\"/Contacts/Detail\" asp-page-handler=\"Archive\"></form>\n"),
+        ("Pages/Index.cshtml.cs", "namespace Crm.Pages; public class IndexModel : PageModel { public void OnPostArchiveAsync() { } public void OnPostPinAsync() { } }"),
+
+        // Posts back to whichever page renders it.
+        ("Pages/Contacts/_Actions.cshtml", "<form method=\"post\" asp-page-handler=\"Pin\"></form>\n"),
+
+        // Rendered by both pages, but always posts to Detail.
+        ("Pages/Shared/_Timeline.cshtml", "<form method=\"post\"\n      asp-page=\"/Contacts/Detail\" asp-route-id=\"@Model.Id\"\n      asp-page-handler=\"Extract\">\n</form>\n<form method=\"post\" asp-page=\"@Model.HandlerPage\" asp-page-handler=\"Pin\"></form>\n"),
+    ];
+
+    [Fact]
+    public void AFormPostingToAnotherPageNeverLinksToTheSameNamedHandlerOfItsOwnPage()
+    {
+        var graph = Graph(Contacts);
+
+        // Index has its own OnPostArchiveAsync, but this form posts to Detail's.
+        Assert.DoesNotContain(graph.From("Pages/Index.cshtml"), l => l.To == "Pages/Index.cshtml.cs::IndexModel.OnPostArchiveAsync");
+        Assert.DoesNotContain(graph.From("Pages/Index.cshtml"), l => l.Kind == EdgeKind.Ajax);
+
+        var targets = MarkupReaders.ReadRazor("Pages/Shared/_Timeline.cshtml", Contacts[5].Item2).HandlerTargets;
+        Assert.Equal([new HandlerRef("Extract", "/Contacts/Detail", 3), new HandlerRef("Pin", "@Model.HandlerPage", 5)], targets);
+    }
+
+    [Fact]
+    public void APartialsFormLinksFromTheHandlerItPostsToSoThePartialJoinsThatPage()
+    {
+        var graph = Graph(Contacts);
+
+        var literal = Single(graph, "Pages/Contacts/Detail.cshtml.cs::DetailModel.OnPostExtractAsync", "Pages/Shared/_Timeline.cshtml");
+        Assert.Equal((EdgeKind.Ajax, "`OnPostExtractAsync` handles the post from `_Timeline.cshtml`", 3), (literal.Kind, literal.Reason, literal.Line));
+
+        // No page named: the page rendering it. _Actions is rendered only by Detail.
+        var host = Single(graph, "Pages/Contacts/Detail.cshtml.cs::DetailModel.OnPostPinAsync", "Pages/Contacts/_Actions.cshtml");
+        Assert.Equal("`OnPostPinAsync` handles a form in `_Actions.cshtml`, which `Contacts/Detail` renders", host.Reason);
+        Assert.DoesNotContain(graph.To("Pages/Contacts/_Actions.cshtml"), l => l.From.StartsWith("Pages/Index.cshtml.cs", StringComparison.Ordinal));
+
+        // The partial never links to the page's code: nothing of Detail is pulled into Index's slice through _Timeline.
+        Assert.DoesNotContain(graph.From("Pages/Shared/_Timeline.cshtml"), l => l.MakesMembership && l.To.StartsWith("Pages/Contacts/Detail", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void APageChosenAtRunTimeGivesPossibleLinksToTheHostsWithThatHandler()
+    {
+        var graph = Graph(Contacts);
+
+        var possible = graph.From("Pages/Shared/_Timeline.cshtml").Where(l => l.Kind == EdgeKind.Possible).Select(l => l.To).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(["Pages/Contacts/Detail.cshtml.cs::DetailModel.OnPostPinAsync", "Pages/Index.cshtml.cs::IndexModel.OnPostPinAsync"], possible);
+        Assert.DoesNotContain(graph.All, l => l.Kind == EdgeKind.Ajax && l.To == "Pages/Shared/_Timeline.cshtml" && l.From.Contains("Pin", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AChangedPartialJoinsTheSliceOfThePageWhoseHandlerItPostsToAndOnlyThat()
+    {
+        var graph = Graph(Contacts);
+        ChangedFileFacts Changed(string path) => new(path, Lumen.Domain.FileChangeKind.Modified, new HashSet<int> { 1 }, 5, false, 5);
+
+        var result = Slicer.Slice(graph, [Changed("Pages/Contacts/Detail.cshtml.cs"), Changed("Pages/Index.cshtml"), Changed("Pages/Shared/_Timeline.cshtml")]);
+
+        var detail = Assert.Single(result.Slices, s => s.SeedPath == "Pages/Contacts/Detail.cshtml");
+        var index = Assert.Single(result.Slices, s => s.SeedPath == "Pages/Index.cshtml");
+        Assert.Contains(detail.Files, f => f.Path == "Pages/Shared/_Timeline.cshtml");
+        Assert.DoesNotContain(index.Files, f => f.Path == "Pages/Contacts/Detail.cshtml.cs");
+    }
+
     // ---------------------------------------------------------------- partials along the search path
 
     [Fact]

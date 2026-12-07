@@ -6,6 +6,16 @@ namespace Lumen.Roslyn.Slicing;
 public sealed record MarkupRef(string Value, int Line);
 
 /// <summary>
+/// A page handler a view posts to or builds a URL for. <see cref="Page"/> is the <c>asp-page</c> or <c>Url.Page</c> page
+/// ("/Contacts/Detail", "./Edit"); null means the page the view is rendered on; a value starting with <c>@</c> is chosen
+/// at run time.
+/// </summary>
+public sealed record HandlerRef(string Handler, string? Page, int Line)
+{
+    public bool PageIsDynamic => Page is not null && Page.StartsWith('@');
+}
+
+/// <summary>
 /// One Razor view or page (.cshtml): its directives, what it renders and loads, the pages it links to and the element
 /// ids it declares. Read with patterns, not a Razor compiler, so it works on any checkout.
 /// </summary>
@@ -44,6 +54,12 @@ public sealed record RazorFile(string Path)
 
     /// <summary>Handlers named by <c>asp-page-handler</c> or a literal <c>Url.Page(page, "Handler")</c>.</summary>
     public IReadOnlyList<MarkupRef> Handlers { get; init; } = [];
+
+    /// <summary>
+    /// The same handlers with the page they post to: the <c>asp-page</c> on the same element or <c>Url.Page</c>'s first
+    /// argument; none means the page the view is rendered on.
+    /// </summary>
+    public IReadOnlyList<HandlerRef> HandlerTargets { get; init; } = [];
 
     public IReadOnlyList<MarkupRef> Injected { get; init; } = [];
 
@@ -137,7 +153,68 @@ public static partial class MarkupReaders
             Ids = Find(lines, IdAttribute(), "id"),
             AjaxUrls = Find(lines, AjaxLiteral(), "url").Where(r => r.Value.Contains("handler=", StringComparison.OrdinalIgnoreCase)).ToList(),
             CodeNames = CodeNames(text),
+            HandlerTargets = HandlerTargets(text),
         };
+    }
+
+    /// <summary>
+    /// Each <c>asp-page-handler="X"</c> with the <c>asp-page</c> of the same element, and each
+    /// <c>Url.Page("page", "X")</c>. The element is the one whose <c>&lt;</c> opens before the attribute and whose
+    /// <c>&gt;</c> (outside quotes) closes after it.
+    /// </summary>
+    internal static List<HandlerRef> HandlerTargets(string text)
+    {
+        var found = new List<HandlerRef>();
+        foreach (Match m in AspPageHandler().Matches(text))
+        {
+            var start = text.LastIndexOf('<', m.Index);
+            var end = TagEnd(text, m.Index + m.Length);
+            string? page = null;
+            if (start >= 0 && AspPageAny().Match(text[start..end]) is { Success: true } p)
+            {
+                page = p.Groups["page"].Value;
+            }
+
+            found.Add(new HandlerRef(m.Groups["handler"].Value, page, LineOf(text, m.Index)));
+        }
+
+        foreach (Match m in UrlPageWithHandler().Matches(text))
+        {
+            found.Add(new HandlerRef(m.Groups["handler"].Value, m.Groups["page"].Value, LineOf(text, m.Index)));
+        }
+
+        return found;
+    }
+
+    /// <summary>The index just after the <c>&gt;</c> that ends the tag <paramref name="from"/> is in, skipping quoted values.</summary>
+    private static int TagEnd(string text, int from)
+    {
+        char? quote = null;
+        for (var k = from; k < text.Length; k++)
+        {
+            var c = text[k];
+            if (quote is { } q)
+            {
+                if (c == q)
+                {
+                    quote = null;
+                }
+            }
+            else if (c is '"' or '\'')
+            {
+                quote = c;
+            }
+            else if (c == '>')
+            {
+                return k + 1;
+            }
+            else if (c == '<')
+            {
+                return k;
+            }
+        }
+
+        return text.Length;
     }
 
     /// <summary>
@@ -464,6 +541,13 @@ public static partial class MarkupReaders
 
     [GeneratedRegex(@"Url\.Page\(\s*""[^""]*""\s*,\s*""(?<handler>[^""]+)""")]
     private static partial Regex UrlPageHandler();
+
+    [GeneratedRegex(@"Url\.Page\(\s*""(?<page>[^""]*)""\s*,\s*""(?<handler>[^""]+)""")]
+    private static partial Regex UrlPageWithHandler();
+
+    /// <summary><c>asp-page="…"</c>, literal or <c>@</c>-dynamic.</summary>
+    [GeneratedRegex(@"\basp-page\s*=\s*""(?<page>[^""]*)""")]
+    private static partial Regex AspPageAny();
 
     [GeneratedRegex(@"^\s*@inject\s+(?<type>[\w\.<>]+)\s+\w+", RegexOptions.Multiline)]
     private static partial Regex InjectDirective();
