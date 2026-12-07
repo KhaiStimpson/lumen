@@ -27,8 +27,17 @@ public enum EdgeKind
     /// <summary>A script loaded by a layout: site-wide, never joins a page slice.</summary>
     SiteWide,
 
-    /// <summary>A script imports another by a relative path (<c>import … from './x.js'</c>, <c>import()</c>, <c>require</c>).</summary>
+    /// <summary>
+    /// A script or stylesheet imports another by path: <c>import … from './x.js'</c>, <c>import()</c>, <c>require</c>,
+    /// <c>@use</c>, <c>@forward</c>, <c>@import</c>.
+    /// </summary>
     Imports,
+
+    /// <summary>
+    /// An output is built from a source: a bundle from its inputs (<c>bundleconfig.json</c>), a <c>.css</c> from the
+    /// <c>.scss</c> or <c>.less</c> beside it or named in <c>compilerconfig.json</c>.
+    /// </summary>
+    BuiltFrom,
 }
 
 /// <summary>A link with its reason in words. <see cref="To"/> is empty for a possible link whose target is unknown.</summary>
@@ -110,13 +119,17 @@ public sealed class RepositoryIndex
         IReadOnlyDictionary<string, RazorFile> razor,
         IReadOnlyDictionary<string, ScriptFile> scripts,
         IReadOnlyDictionary<string, WebFormsFile> webForms,
-        IReadOnlySet<string> allPaths)
+        IReadOnlySet<string> allPaths,
+        IReadOnlyDictionary<string, StyleFile>? styles = null,
+        IReadOnlyDictionary<string, BuildConfigFile>? buildConfigs = null)
     {
         CSharp = csharp;
         Razor = razor;
         Scripts = scripts;
         WebForms = webForms;
         AllPaths = allPaths;
+        Styles = styles ?? new Dictionary<string, StyleFile>();
+        BuildConfigs = buildConfigs ?? new Dictionary<string, BuildConfigFile>();
         foreach (var type in csharp.Values.SelectMany(f => f.Types))
         {
             if (!_bySimpleName.TryGetValue(type.SimpleName, out var list))
@@ -138,6 +151,12 @@ public sealed class RepositoryIndex
 
     public IReadOnlyDictionary<string, WebFormsFile> WebForms { get; }
 
+    /// <summary>Hand-written stylesheets (.css, .scss, .sass, .less); never minified or vendored ones.</summary>
+    public IReadOnlyDictionary<string, StyleFile> Styles { get; }
+
+    /// <summary>bundleconfig.json and compilerconfig.json: which sources build which outputs.</summary>
+    public IReadOnlyDictionary<string, BuildConfigFile> BuildConfigs { get; }
+
     public IReadOnlySet<string> AllPaths { get; }
 
     public IReadOnlyList<string> GlobalUsings { get; }
@@ -149,18 +168,23 @@ public sealed class RepositoryIndex
     /// <summary>Files larger than this (about 2 MB) are generated or bundled, not read for links.</summary>
     public const int MaxIndexedChars = 2_000_000;
 
-    /// <summary>The files worth reading for links: code, views, scripts and WebForms markup; never build output, vendored libraries or minified scripts.</summary>
+    /// <summary>
+    /// The files worth reading for links: code, views, scripts, stylesheets, WebForms markup and bundling configs; never
+    /// build output, vendored libraries or minified files.
+    /// </summary>
     public static bool IsIndexed(string path)
     {
         var p = path.Replace('\\', '/');
-        if (p.Split('/').Any(s => s is "bin" or "obj" or "node_modules" or ".git" or ".vs") || p.Contains("/wwwroot/lib/", StringComparison.OrdinalIgnoreCase)
-            || p.EndsWith(".min.js", StringComparison.OrdinalIgnoreCase))
+        if (p.Split('/').Any(s => s is "bin" or "obj" or "node_modules" or ".git" or ".vs") || ("/" + p).Contains("/wwwroot/lib/", StringComparison.OrdinalIgnoreCase)
+            || p.EndsWith(".min.js", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".min.css", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        return Path.GetExtension(p).ToLowerInvariant() is ".cs" or ".cshtml" or ".js" or ".mjs" or ".aspx" or ".ascx" or ".master";
+        return IsBuildConfig(p) || Path.GetExtension(p).ToLowerInvariant() is ".cs" or ".cshtml" or ".js" or ".mjs" or ".aspx" or ".ascx" or ".master" or ".css" or ".scss" or ".sass" or ".less";
     }
+
+    private static bool IsBuildConfig(string path) => Path.GetFileName(path).ToLowerInvariant() is "bundleconfig.json" or "compilerconfig.json";
 
     /// <summary>Parses files; a file that can't be read is left out rather than failing the whole index.</summary>
     public static RepositoryIndex Build(IEnumerable<KeyValuePair<string, string>> files) => Build(files, cache: null);
@@ -175,6 +199,8 @@ public sealed class RepositoryIndex
         var razor = new Dictionary<string, RazorFile>(StringComparer.Ordinal);
         var scripts = new Dictionary<string, ScriptFile>(StringComparer.Ordinal);
         var webForms = new Dictionary<string, WebFormsFile>(StringComparer.Ordinal);
+        var styles = new Dictionary<string, StyleFile>(StringComparer.Ordinal);
+        var buildConfigs = new Dictionary<string, BuildConfigFile>(StringComparer.Ordinal);
         var all = new HashSet<string>(StringComparer.Ordinal);
         var toParse = new List<(string Path, string Text)>();
         foreach (var (rawPath, text) in files)
@@ -222,18 +248,25 @@ public sealed class RepositoryIndex
                 case WebFormsFile form:
                     webForms[path] = form;
                     break;
+                case StyleFile style:
+                    styles[path] = style;
+                    break;
+                case BuildConfigFile config:
+                    buildConfigs[path] = config;
+                    break;
             }
         }
 
-        return new RepositoryIndex(csharp, razor, scripts, webForms, all);
+        return new RepositoryIndex(csharp, razor, scripts, webForms, all, styles, buildConfigs);
     }
 
-    private static object? Parse(string path, string text) => Path.GetExtension(path).ToLowerInvariant() switch
+    private static object? Parse(string path, string text) => IsBuildConfig(path) ? MarkupReaders.ReadBuildConfig(path, text) : Path.GetExtension(path).ToLowerInvariant() switch
     {
         ".cs" => CSharpReader.Read(path, text),
         ".cshtml" => MarkupReaders.ReadRazor(path, text),
         ".js" or ".mjs" => MarkupReaders.ReadScript(path, text),
         ".aspx" or ".ascx" or ".master" => MarkupReaders.ReadWebForms(path, text),
+        ".css" or ".scss" or ".sass" or ".less" => MarkupReaders.ReadStyle(path, text),
         _ => null,
     };
 }

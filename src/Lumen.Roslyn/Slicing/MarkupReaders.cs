@@ -74,6 +74,36 @@ public sealed record ScriptFile(string Path)
     public bool IsVendored => Path.Contains("/lib/", StringComparison.OrdinalIgnoreCase) || Path.EndsWith(".min.js", StringComparison.OrdinalIgnoreCase);
 }
 
+/// <summary>
+/// One stylesheet (.css, .scss, .sass, .less): what it imports and the element ids its selectors name. Read with
+/// patterns, not a Sass compiler.
+/// </summary>
+public sealed record StyleFile(string Path)
+{
+    /// <summary><c>@use</c>, <c>@forward</c> and <c>@import</c> targets as written ("variables", "../base/_mixins.scss").</summary>
+    public IReadOnlyList<MarkupRef> Imports { get; init; } = [];
+
+    /// <summary><c>#id</c> in selectors (never in declarations, so <c>color: #fff</c> is not one).</summary>
+    public IReadOnlyList<MarkupRef> IdSelectors { get; init; } = [];
+
+    /// <summary>A Sass partial (<c>_name.scss</c>): compiled only into the stylesheets that import it.</summary>
+    public bool IsPartial => System.IO.Path.GetFileName(Path).StartsWith('_') && IsSass;
+
+    public bool IsSass => System.IO.Path.GetExtension(Path).ToLowerInvariant() is ".scss" or ".sass";
+}
+
+/// <summary>
+/// A bundling or compile config that ties sources to outputs: <c>bundleconfig.json</c> (BundlerMinifier) and
+/// <c>compilerconfig.json</c> (WebCompiler). Paths are relative to the config's folder, as the tools read them.
+/// </summary>
+public sealed record BuildConfigFile(string Path)
+{
+    public IReadOnlyList<BuildOutput> Outputs { get; init; } = [];
+}
+
+/// <summary>One output file and the source paths or globs it is built from.</summary>
+public sealed record BuildOutput(string Output, IReadOnlyList<string> Inputs, int Line);
+
 /// <summary>A WebForms page, control or master page and what it registers and loads.</summary>
 public sealed record WebFormsFile(string Path)
 {
@@ -167,6 +197,111 @@ public static partial class MarkupReaders
         }
 
         return found;
+    }
+
+    public static StyleFile ReadStyle(string path, string text)
+    {
+        var lines = Lines(StripCssComments(text));
+        var imports = new List<MarkupRef>();
+        var ids = new List<MarkupRef>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var trimmed = line.TrimStart();
+            if (trimmed.StartsWith("//", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var at = StyleImport().Match(line);
+            if (at.Success)
+            {
+                // `@import 'a', 'b';` imports both; `url(...)` is the plain-CSS form.
+                foreach (Match target in StyleImportTarget().Matches(line[(at.Index + at.Length)..]))
+                {
+                    var value = target.Groups["q"].Success ? target.Groups["q"].Value : target.Groups["u"].Value;
+                    if (value.Length > 0 && !value.Contains("://", StringComparison.Ordinal) && !value.StartsWith("//", StringComparison.Ordinal) && !value.StartsWith("sass:", StringComparison.Ordinal))
+                    {
+                        imports.Add(new MarkupRef(value, i + 1));
+                    }
+                }
+
+                continue;
+            }
+
+            // One selector of a list split over lines: `#order-lines,` with no declaration on it.
+            if (trimmed.EndsWith(',') && !trimmed.Contains(';', StringComparison.Ordinal) && !trimmed.Contains('{', StringComparison.Ordinal) && !trimmed.StartsWith('@') && !trimmed.Contains("#{", StringComparison.Ordinal)
+                && !trimmed.Contains(": ", StringComparison.Ordinal))
+            {
+                ids.AddRange(SelectorIds(trimmed, i + 1));
+                continue;
+            }
+
+            // A selector is the text before a `{`, back to the previous `;`, `{` or `}`: declarations never reach it.
+            var start = 0;
+            for (var brace = line.IndexOf('{', StringComparison.Ordinal); brace >= 0; brace = line.IndexOf('{', brace + 1))
+            {
+                var from = Math.Max(start, line.LastIndexOfAny([';', '{', '}'], Math.Max(0, brace - 1)) + 1);
+                var selector = line[Math.Min(from, brace)..brace];
+                if (!selector.TrimStart().StartsWith('@') && !selector.Contains("#{", StringComparison.Ordinal))
+                {
+                    ids.AddRange(SelectorIds(selector, i + 1));
+                }
+
+                start = brace + 1;
+            }
+        }
+
+        return new StyleFile(path) { Imports = imports, IdSelectors = ids };
+    }
+
+    /// <summary>Ids in a selector; a name that could be a hex colour (<c>#fff</c>, <c>#facade</c>) is left out.</summary>
+    private static IEnumerable<MarkupRef> SelectorIds(string selector, int line) =>
+        SelectorId().Matches(selector).Select(m => m.Groups["id"].Value)
+            .Where(id => !(id.Length is 3 or 4 or 6 or 8 && id.All(char.IsAsciiHexDigit)))
+            .Select(id => new MarkupRef(id, line));
+
+    /// <summary>Block comments blanked out (line breaks kept, so line numbers hold).</summary>
+    private static string StripCssComments(string text) =>
+        BlockComment().Replace(text, m => new string(m.Value.Where(c => c == '\n').ToArray()));
+
+    /// <summary>bundleconfig.json / compilerconfig.json: an array of { outputFileName|outputFile, inputFiles|inputFile }.</summary>
+    public static BuildConfigFile ReadBuildConfig(string path, string text)
+    {
+        var outputs = new List<BuildOutput>();
+        using var json = System.Text.Json.JsonDocument.Parse(text, new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true });
+        if (json.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array)
+        {
+            return new BuildConfigFile(path);
+        }
+
+        var lines = Lines(text);
+        foreach (var entry in json.RootElement.EnumerateArray().Where(e => e.ValueKind == System.Text.Json.JsonValueKind.Object))
+        {
+            string? output = null;
+            var inputs = new List<string>();
+            foreach (var property in entry.EnumerateObject())
+            {
+                if (property.Name is "outputFileName" or "outputFile" && property.Value.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    output = property.Value.GetString();
+                }
+                else if (property.Name is "inputFiles" or "inputFile")
+                {
+                    inputs.AddRange(property.Value.ValueKind == System.Text.Json.JsonValueKind.Array
+                        ? property.Value.EnumerateArray().Where(v => v.ValueKind == System.Text.Json.JsonValueKind.String).Select(v => v.GetString()!)
+                        : property.Value.ValueKind == System.Text.Json.JsonValueKind.String ? [property.Value.GetString()!] : []);
+                }
+            }
+
+            if (output is { Length: > 0 } && inputs.Count > 0)
+            {
+                var line = Array.FindIndex(lines, l => l.Contains(output, StringComparison.Ordinal)) + 1;
+                outputs.Add(new BuildOutput(output.Replace('\\', '/'), [.. inputs.Select(i => i.Replace('\\', '/'))], line));
+            }
+        }
+
+        return new BuildConfigFile(path) { Outputs = outputs };
     }
 
     public static WebFormsFile ReadWebForms(string path, string text)
@@ -279,6 +414,19 @@ public static partial class MarkupReaders
     // import x from '…' / export { x } from '…' (also the closing line of a multi-line import), import '…', import('…'), require('…').
     [GeneratedRegex(@"(?:\bfrom\s*|^\s*import\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)(?<q>['""`])(?<spec>[^'""`\s]+)\k<q>")]
     private static partial Regex ModuleSpecifier();
+
+    [GeneratedRegex(@"^\s*@(?:use|forward|import)\b")]
+    private static partial Regex StyleImport();
+
+    [GeneratedRegex(@"['""](?<q>[^'""]+)['""]|url\(\s*['""]?(?<u>[^'""\)\s]+)")]
+    private static partial Regex StyleImportTarget();
+
+    // `#id` not followed by more name characters; `#{…}` (Sass interpolation) is skipped by the caller.
+    [GeneratedRegex(@"#(?<id>[A-Za-z][\w\-]*)")]
+    private static partial Regex SelectorId();
+
+    [GeneratedRegex(@"/\*.*?\*/", RegexOptions.Singleline)]
+    private static partial Regex BlockComment();
 
     [GeneratedRegex(@"<%@\s*(?:Page|Control|Master)\b[^%]*%>", RegexOptions.IgnoreCase)]
     private static partial Regex WebFormsDirective();

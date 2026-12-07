@@ -34,7 +34,10 @@ public static partial class LinkResolver
             RazorLinks(index, resolver, view, pages, links);
         }
 
+        BuildLinks(index, links);
+        CollocatedLinks(index, links);
         ScriptLinks(index, pages, links);
+        StyleLinks(index, links);
         foreach (var form in index.WebForms.Values)
         {
             WebFormsLinks(index, form, links);
@@ -412,7 +415,32 @@ public static partial class LinkResolver
         }
 
         var candidates = Lookups.For(index).UnderWwwroot(clean);
-        return [.. candidates.OrderByDescending(c => CommonPrefix(c, from)).Take(1)];
+        if (candidates.Count > 0)
+        {
+            return [.. candidates.OrderByDescending(c => CommonPrefix(c, from)).Take(1)];
+        }
+
+        // Not in the repository: build output. A bundle or compile config names its sources; failing that, the one Sass
+        // or Less entry stylesheet of the same name ("css/orders.css" from "Styles/orders.scss") is its source.
+        var built = BuildOutputs(index).Where(o => o.Output.EndsWith("wwwroot/" + clean, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(o => CommonPrefix(o.Output, from)).FirstOrDefault();
+        if (built.Output is not null)
+        {
+            return built.Inputs;
+        }
+
+        if (extension == ".css")
+        {
+            var stem = Path.GetFileNameWithoutExtension(clean);
+            var sources = index.Styles.Values.Where(s => !s.IsPartial && StyleSources.Contains(Path.GetExtension(s.Path).ToLowerInvariant())
+                && Path.GetFileNameWithoutExtension(s.Path).Equals(stem, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+            if (sources is [var only])
+            {
+                return [only.Path];
+            }
+        }
+
+        return [];
     }
 
     /// <summary>
@@ -432,26 +460,9 @@ public static partial class LinkResolver
             return Candidates(clean.TrimStart('/')).Select(c => Lookups.For(index).UnderWwwroot(c).OrderByDescending(p => CommonPrefix(p, from)).FirstOrDefault()).FirstOrDefault(p => p is not null);
         }
 
-        var parts = new List<string>(from.Split('/')[..^1]);
-        foreach (var part in clean.Split('/'))
-        {
-            if (part == "..")
-            {
-                if (parts.Count == 0)
-                {
-                    return null;
-                }
-
-                parts.RemoveAt(parts.Count - 1);
-            }
-            else if (part is not ("." or ""))
-            {
-                parts.Add(part);
-            }
-        }
-
-        var joined = string.Join('/', parts) + (clean.EndsWith('/') ? "/" : "");
-        return Candidates(joined).FirstOrDefault(index.AllPaths.Contains);
+        return Join(Path.GetDirectoryName(from)?.Replace('\\', '/') ?? "", clean) is { } joined
+            ? Candidates(joined + (clean.EndsWith('/') ? "/" : "")).FirstOrDefault(index.AllPaths.Contains)
+            : null;
     }
 
     private static PageRoute? ResolvePage(List<PageRoute> pages, string from, string page)
@@ -648,6 +659,203 @@ public static partial class LinkResolver
         foreach (var member in members)
         {
             links.Add(new Link(from, member, EdgeKind.Ajax, $"`{Path.GetFileName(from)}` calls `?handler={handler.Groups["h"].Value}` → `{member.Split('.')[^1]}`", url.Line));
+        }
+    }
+
+    // ---------------------------------------------------------------- styles and build outputs
+
+    private static readonly string[] StyleSources = [".scss", ".sass", ".less"];
+
+    private static readonly string[] SassExtensions = [".scss", ".sass", ".css"];
+
+    /// <summary>
+    /// Stylesheet imports (<c>@use</c>, <c>@forward</c>, <c>@import</c>) resolved as Sass resolves them; a <c>.css</c>
+    /// compiled from the <c>.scss</c> or <c>.less</c> of the same name beside it; and <c>#id</c> selectors, which
+    /// suggest the one view declaring the id but never pull a stylesheet into its slice (a stylesheet styles many pages).
+    /// </summary>
+    private static void StyleLinks(RepositoryIndex index, List<Link> links)
+    {
+        Dictionary<string, List<string>>? ids = null;
+        foreach (var style in index.Styles.Values)
+        {
+            var name = Path.GetFileName(style.Path);
+            foreach (var import in style.Imports)
+            {
+                if (ResolveStyleImport(index, style, import.Value) is { } target && target != style.Path)
+                {
+                    links.Add(new Link(style.Path, target, EdgeKind.Imports, $"`{name}` imports `{Path.GetFileName(target)}`", import.Line));
+                }
+            }
+
+            // site.css beside site.scss: the .css is that source's output.
+            var extension = Path.GetExtension(style.Path);
+            if (extension.Equals(".css", StringComparison.OrdinalIgnoreCase))
+            {
+                var stem = style.Path[..^extension.Length];
+                foreach (var source in StyleSources.Select(e => stem + e).Where(index.Styles.ContainsKey))
+                {
+                    links.Add(new Link(style.Path, source, EdgeKind.BuiltFrom, $"`{name}` is compiled from `{Path.GetFileName(source)}` beside it"));
+                }
+            }
+
+            if (style.IdSelectors.Count > 0)
+            {
+                ids ??= index.Razor.Values.SelectMany(v => v.Ids.Select(i => (i.Value, v.Path))).GroupBy(x => x.Value, StringComparer.Ordinal)
+                    .ToDictionary(g => g.Key, g => g.Select(x => x.Path).Distinct(StringComparer.Ordinal).Take(2).ToList(), StringComparer.Ordinal);
+                foreach (var selector in style.IdSelectors.DistinctBy(s => s.Value))
+                {
+                    if (ids.GetValueOrDefault(selector.Value) is [var view])
+                    {
+                        links.Add(new Link(style.Path, view, EdgeKind.Possible, $"`{name}` styles `#{selector.Value}`, declared only in `{Path.GetFileName(view)}`", selector.Line));
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A stylesheet import: relative to the importing file, then (for "/x" or "~/x") under wwwroot. Sass tries the
+    /// partial "_name", the extensions it knows and a folder's "_index"; Less and CSS try the name and ".less"/".css".
+    /// </summary>
+    private static string? ResolveStyleImport(RepositoryIndex index, StyleFile from, string spec)
+    {
+        var clean = spec.Split('?', '#')[0].Replace('\\', '/');
+        if (clean.StartsWith('~') && !clean.StartsWith("~/", StringComparison.Ordinal))
+        {
+            return null; // webpack's "~package": a node_modules import.
+        }
+
+        var rooted = clean.StartsWith('/') || clean.StartsWith("~/", StringComparison.Ordinal);
+        var basePath = rooted ? clean.TrimStart('~', '/') : Join(Path.GetDirectoryName(from.Path)?.Replace('\\', '/') ?? "", clean);
+        if (basePath is null)
+        {
+            return null;
+        }
+
+        var folder = basePath.Contains('/', StringComparison.Ordinal) ? basePath[..(basePath.LastIndexOf('/') + 1)] : "";
+        var file = basePath[folder.Length..];
+        var candidates = new List<string>();
+        var hasExtension = Path.GetExtension(file).ToLowerInvariant() is ".css" or ".scss" or ".sass" or ".less";
+        if (from.IsSass)
+        {
+            var stems = hasExtension ? [file] : SassExtensions.Select(e => file + e).ToArray();
+            foreach (var stem in stems)
+            {
+                candidates.Add(folder + "_" + stem);
+                candidates.Add(folder + stem);
+            }
+
+            if (!hasExtension)
+            {
+                candidates.AddRange([basePath + "/_index.scss", basePath + "/index.scss", basePath + "/_index.sass", basePath + "/index.sass"]);
+            }
+        }
+        else
+        {
+            candidates.Add(basePath);
+            if (!hasExtension)
+            {
+                candidates.Add(basePath + Path.GetExtension(from.Path));
+            }
+        }
+
+        return rooted
+            ? candidates.Select(c => Lookups.For(index).UnderWwwroot(c).OrderByDescending(p => CommonPrefix(p, from.Path)).FirstOrDefault()).FirstOrDefault(p => p is not null)
+            : candidates.FirstOrDefault(index.AllPaths.Contains);
+    }
+
+    /// <summary>"a/b" + "../c/d" → "a/c/d"; null if it climbs above the root.</summary>
+    private static string? Join(string folder, string relative)
+    {
+        var parts = new List<string>(folder.Length == 0 ? [] : folder.Split('/'));
+        foreach (var part in relative.Split('/'))
+        {
+            if (part == "..")
+            {
+                if (parts.Count == 0)
+                {
+                    return null;
+                }
+
+                parts.RemoveAt(parts.Count - 1);
+            }
+            else if (part is not ("." or ""))
+            {
+                parts.Add(part);
+            }
+        }
+
+        return string.Join('/', parts);
+    }
+
+    /// <summary>Each output of a bundleconfig.json or compilerconfig.json is built from its inputs (globs expanded).</summary>
+    private static void BuildLinks(RepositoryIndex index, List<Link> links)
+    {
+        foreach (var (output, inputs, config, line) in BuildOutputs(index))
+        {
+            foreach (var input in inputs.Where(i => i != output))
+            {
+                links.Add(new Link(output, input, EdgeKind.BuiltFrom, $"`{Path.GetFileName(output)}` is built from `{Path.GetFileName(input)}` (`{Path.GetFileName(config)}`)", line));
+            }
+        }
+    }
+
+    /// <summary>Every output named in a build config with its inputs as repository paths; outputs need not exist.</summary>
+    private static List<(string Output, List<string> Inputs, string Config, int Line)> BuildOutputs(RepositoryIndex index) => Lookups.For(index).BuildOutputs(() =>
+    {
+        var found = new List<(string, List<string>, string, int)>();
+        foreach (var config in index.BuildConfigs.Values)
+        {
+            var folder = Path.GetDirectoryName(config.Path)?.Replace('\\', '/') ?? "";
+            foreach (var output in config.Outputs)
+            {
+                if (Join(folder, output.Output) is not { } outputPath)
+                {
+                    continue;
+                }
+
+                var inputs = new List<string>();
+                foreach (var input in output.Inputs.Where(i => !i.StartsWith('!')))
+                {
+                    if (Join(folder, input) is not { } inputPath)
+                    {
+                        continue;
+                    }
+
+                    if (inputPath.Contains('*', StringComparison.Ordinal))
+                    {
+                        inputs.AddRange(index.AllPaths.Where(p => Analysis.PathPattern.Matches(inputPath, p)).Order(StringComparer.Ordinal));
+                    }
+                    else if (index.AllPaths.Contains(inputPath))
+                    {
+                        inputs.Add(inputPath);
+                    }
+                }
+
+                found.Add((outputPath, inputs.Distinct(StringComparer.Ordinal).ToList(), config.Path, output.Line));
+            }
+        }
+
+        return found;
+    });
+
+    /// <summary>
+    /// A view's collocated files: <c>Edit.cshtml.js</c> (JavaScript collocation) and <c>Edit.cshtml.css</c> (CSS
+    /// isolation, or its <c>.scss</c> source) belong to <c>Edit.cshtml</c> by name. A layout's are site-wide.
+    /// </summary>
+    private static void CollocatedLinks(RepositoryIndex index, List<Link> links)
+    {
+        foreach (var path in index.Scripts.Keys.Concat(index.Styles.Keys))
+        {
+            var extension = Path.GetExtension(path);
+            var view = path[..^extension.Length];
+            if (!view.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) || !index.Razor.TryGetValue(view, out var razor))
+            {
+                continue;
+            }
+
+            var what = index.Scripts.ContainsKey(path) ? "collocated script" : "scoped styles";
+            links.Add(new Link(view, path, razor.IsLayout ? EdgeKind.SiteWide : EdgeKind.Script, $"`{Path.GetFileName(view)}` has its {what} in `{Path.GetFileName(path)}`"));
         }
     }
 
@@ -873,6 +1081,16 @@ public static partial class LinkResolver
         public System.Collections.Concurrent.ConcurrentDictionary<string, TypeInfo?> TagHelpers { get; } = new(StringComparer.Ordinal);
 
         public System.Collections.Concurrent.ConcurrentDictionary<string, List<string>> Globs { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        private List<(string Output, List<string> Inputs, string Config, int Line)>? _buildOutputs;
+
+        public List<(string Output, List<string> Inputs, string Config, int Line)> BuildOutputs(Func<List<(string, List<string>, string, int)>> build)
+        {
+            lock (_gate)
+            {
+                return _buildOutputs ??= build();
+            }
+        }
 
         /// <summary>Razor views with this file name (case-insensitive), in the index's order.</summary>
         public List<string> RazorNamed(string fileName)

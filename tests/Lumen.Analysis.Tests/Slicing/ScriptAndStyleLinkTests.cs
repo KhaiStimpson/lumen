@@ -109,4 +109,185 @@ public sealed class ScriptAndStyleLinkTests
         Single(graph, "wwwroot/js/a.js", "wwwroot/js/b.js", EdgeKind.Imports);
         Single(graph, "wwwroot/js/b.js", "wwwroot/js/a.js", EdgeKind.Imports);
     }
+
+    // ---------------------------------------------------------------- stylesheets
+
+    [Fact]
+    public void SassUseForwardAndImportResolvePartialsIndexFilesAndPlainCss()
+    {
+        var graph = Graph(
+            ("Styles/site.scss", """
+                @use 'sass:math';
+                @use "abstracts/variables" as vars;
+                @forward 'abstracts/mixins';
+                @import 'components', 'vendor/reset.css';
+                @import url("https://fonts.example.com/inter.css");
+                @use 'bootstrap/scss/bootstrap';
+                // @use 'old';
+                /* @import 'older'; */
+                .a { color: vars.$brand; }
+                """),
+            ("Styles/abstracts/_variables.scss", "$brand: #0d6efd;"),
+            ("Styles/abstracts/_mixins.scss", "@mixin x {}"),
+            ("Styles/components/_index.scss", "@forward 'buttons';"),
+            ("Styles/components/_buttons.scss", ".btn {}"),
+            ("Styles/vendor/reset.css", "html {}"),
+            ("Styles/_old.scss", ""),
+            ("Styles/_older.scss", ""));
+
+        var imports = graph.From("Styles/site.scss").Where(l => l.Kind == EdgeKind.Imports).ToList();
+        Assert.Equal(
+            ["Styles/abstracts/_mixins.scss", "Styles/abstracts/_variables.scss", "Styles/components/_index.scss", "Styles/vendor/reset.css"],
+            imports.Select(l => l.To).Order(StringComparer.Ordinal));
+        Assert.Equal("`site.scss` imports `_variables.scss`", imports.Single(l => l.To.EndsWith("_variables.scss", StringComparison.Ordinal)).Reason);
+        Assert.All(imports, l => Assert.True(l.MakesMembership));
+        Single(graph, "Styles/components/_index.scss", "Styles/components/_buttons.scss", EdgeKind.Imports);
+    }
+
+    [Fact]
+    public void LessAndCssImportsResolveRelativeAndUnderWwwroot()
+    {
+        var graph = Graph(
+            ("Web/wwwroot/css/site.css", "@import url('base.css');\n@import \"/css/theme.css\";\n"),
+            ("Web/wwwroot/css/base.css", ""),
+            ("Web/wwwroot/css/theme.css", ""),
+            ("Web/Styles/site.less", "@import 'mixins';\n@import (reference) 'grid.less';\n"),
+            ("Web/Styles/mixins.less", ""),
+            ("Web/Styles/grid.less", ""));
+
+        Assert.Equal(["Web/wwwroot/css/base.css", "Web/wwwroot/css/theme.css"], graph.From("Web/wwwroot/css/site.css").Where(l => l.Kind == EdgeKind.Imports).Select(l => l.To).Order(StringComparer.Ordinal));
+        Assert.Equal(["Web/Styles/grid.less", "Web/Styles/mixins.less"], graph.From("Web/Styles/site.less").Where(l => l.Kind == EdgeKind.Imports).Select(l => l.To).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void ACssBesideItsScssIsCompiledFromIt()
+    {
+        var graph = Graph(
+            ("Pages/Orders/Edit.cshtml", "@page\n<link rel=\"stylesheet\" href=\"~/css/orders.css\" />\n"),
+            ("wwwroot/css/orders.css", ".x{}"),
+            ("wwwroot/css/orders.scss", "@use 'variables';\n.x {}"),
+            ("wwwroot/css/_variables.scss", "$a: 1;"),
+            ("wwwroot/css/other.css", ".y{}"));
+
+        Assert.Equal(EdgeKind.Script, Single(graph, "Pages/Orders/Edit.cshtml", "wwwroot/css/orders.css").Kind);
+        var built = Single(graph, "wwwroot/css/orders.css", "wwwroot/css/orders.scss");
+        Assert.Equal((EdgeKind.BuiltFrom, "`orders.css` is compiled from `orders.scss` beside it", true), (built.Kind, built.Reason, built.MakesMembership));
+        Single(graph, "wwwroot/css/orders.scss", "wwwroot/css/_variables.scss", EdgeKind.Imports);
+        Assert.Empty(graph.From("wwwroot/css/other.css"));
+    }
+
+    [Fact]
+    public void AStylesheetNotInTheRepositoryResolvesToTheOneSassEntryOfItsName()
+    {
+        var graph = Graph(
+            ("Pages/Orders/Edit.cshtml", "@page\n<link rel=\"stylesheet\" href=\"~/css/orders.css\" />\n<link rel=\"stylesheet\" href=\"~/css/common.css\" />\n<link rel=\"stylesheet\" href=\"~/css/buttons.css\" />\n"),
+            ("Styles/orders.scss", ".x {}"),
+            ("Styles/a/common.scss", ""),
+            ("Styles/b/common.scss", ""),
+            ("Styles/_buttons.scss", ""));
+
+        Assert.Equal(EdgeKind.Script, Single(graph, "Pages/Orders/Edit.cshtml", "Styles/orders.scss").Kind);
+
+        // Two entries named common.scss: unknown which; a partial is never compiled on its own.
+        Assert.DoesNotContain(graph.From("Pages/Orders/Edit.cshtml"), l => l.To.Contains("common", StringComparison.Ordinal) || l.To.Contains("buttons", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void BundleAndCompilerConfigsLinkOutputsToTheirSources()
+    {
+        var graph = Graph(
+            ("Web/bundleconfig.json", """
+                // Configure bundling and minification for the project.
+                [
+                  {
+                    "outputFileName": "wwwroot/js/orders.min.js",
+                    // inputs
+                    "inputFiles": [ "wwwroot/js/orders/*.js", "!wwwroot/js/orders/skip.js" ],
+                  },
+                  { "outputFileName": "wwwroot/css/site.min.css", "inputFiles": [ "wwwroot/css/site.css" ] }
+                ]
+                """),
+            ("Web/compilerconfig.json", """[ { "outputFile": "wwwroot/css/site.css", "inputFile": "Styles/site.scss" } ]"""),
+            ("Web/Pages/Orders/Edit.cshtml", "@page\n<script src=\"~/js/orders.min.js\"></script>\n"),
+            ("Web/wwwroot/js/orders/grid.js", "//"),
+            ("Web/wwwroot/js/orders/form.js", "//"),
+            ("Web/wwwroot/css/site.css", ""),
+            ("Web/Styles/site.scss", ""));
+
+        // orders.min.js isn't checked in: the page loads its sources.
+        Assert.Equal(
+            ["Web/wwwroot/js/orders/form.js", "Web/wwwroot/js/orders/grid.js"],
+            graph.From("Web/Pages/Orders/Edit.cshtml").Where(l => l.Kind == EdgeKind.Script).Select(l => l.To).Order(StringComparer.Ordinal));
+
+        var css = Single(graph, "Web/wwwroot/css/site.css", "Web/Styles/site.scss");
+        Assert.Equal((EdgeKind.BuiltFrom, "`site.css` is built from `site.scss` (`compilerconfig.json`)"), (css.Kind, css.Reason));
+        Single(graph, "Web/wwwroot/css/site.min.css", "Web/wwwroot/css/site.css", EdgeKind.BuiltFrom);
+        Assert.Contains(graph.From("Web/wwwroot/js/orders.min.js"), l => l.To == "Web/wwwroot/js/orders/grid.js");
+    }
+
+    [Fact]
+    public void AnUnreadableBuildConfigHasNoLinks()
+    {
+        var graph = Graph(("bundleconfig.json", "{ not json"), ("compilerconfig.json", "{ \"outputFile\": \"a.css\" }"));
+
+        Assert.Empty(graph.All);
+    }
+
+    [Fact]
+    public void CollocatedScriptsAndScopedStylesBelongToTheirView()
+    {
+        var graph = Graph(
+            ("Pages/Orders/Edit.cshtml", "@page\n<div id=\"x\"></div>\n"),
+            ("Pages/Orders/Edit.cshtml.js", "$.post('?handler=Save');"),
+            ("Pages/Orders/Edit.cshtml.cs", "namespace Shop.Pages.Orders; public class EditModel : PageModel { public void OnPostSave() { } }"),
+            ("Pages/Orders/Edit.cshtml.css", ".x {}"),
+            ("Pages/Shared/_Layout.cshtml", "<html></html>"),
+            ("Pages/Shared/_Layout.cshtml.css", ".nav {}"),
+            ("Pages/Orders/Details.cshtml.js", "// no Details.cshtml"));
+
+        var js = Single(graph, "Pages/Orders/Edit.cshtml", "Pages/Orders/Edit.cshtml.js");
+        Assert.Equal((EdgeKind.Script, "`Edit.cshtml` has its collocated script in `Edit.cshtml.js`"), (js.Kind, js.Reason));
+        Assert.Equal("`Edit.cshtml` has its scoped styles in `Edit.cshtml.css`", Single(graph, "Pages/Orders/Edit.cshtml", "Pages/Orders/Edit.cshtml.css").Reason);
+        Assert.Equal(EdgeKind.SiteWide, Single(graph, "Pages/Shared/_Layout.cshtml", "Pages/Shared/_Layout.cshtml.css").Kind);
+
+        // A collocated script's handler URLs resolve against its view's page.
+        Single(graph, "Pages/Orders/Edit.cshtml.js", "Pages/Orders/Edit.cshtml.cs::EditModel.OnPostSave", EdgeKind.Ajax);
+        Assert.Empty(graph.To("Pages/Orders/Details.cshtml.js"));
+    }
+
+    [Fact]
+    public void AStyledIdDeclaredInOneViewIsOnlyAPossibleLink()
+    {
+        var graph = Graph(
+            ("Pages/Orders/BulkEdit.cshtml", "@page\n<table id=\"bulk-edit-table\"></table><div id=\"grid\"></div>\n"),
+            ("Pages/Orders/Index.cshtml", "@page\n<div id=\"grid\"></div>\n"),
+            ("wwwroot/css/site.css", """
+                #bulk-edit-table tr.selected { background: #fff; }
+                #grid,
+                .other { border-color: #abcdef; }
+                .a { box-shadow: 0 0 1px #face,
+                    0 0 2px #cafe; }
+                """));
+
+        var link = Single(graph, "wwwroot/css/site.css", "Pages/Orders/BulkEdit.cshtml");
+        Assert.Equal((EdgeKind.Possible, "`site.css` styles `#bulk-edit-table`, declared only in `BulkEdit.cshtml`", 1, false), (link.Kind, link.Reason, link.Line, link.MakesMembership));
+
+        // `#grid` is declared in two views; colours are not ids.
+        Assert.Single(graph.From("wwwroot/css/site.css"));
+        Assert.Equal(["bulk-edit-table", "grid"], MarkupReaders.ReadStyle("a.css", "#bulk-edit-table tr { color: #fff; }\n#grid,\n.a { box-shadow: 0 0 1px #face,\n 0 0 2px #cafe; }").IdSelectors.Select(i => i.Value));
+    }
+
+    [Fact]
+    public void MinifiedAndVendoredStylesheetsAreKnownButNotRead()
+    {
+        var index = RepositoryIndex.Build(
+        [
+            new("wwwroot/lib/bootstrap/scss/bootstrap.scss", "@import 'variables';"),
+            new("wwwroot/css/site.min.css", "#a{}"),
+            new("wwwroot/css/site.css", "#a{}"),
+        ]);
+
+        Assert.Equal(["wwwroot/css/site.css"], index.Styles.Keys);
+        Assert.Contains("wwwroot/css/site.min.css", index.AllPaths);
+    }
 }
