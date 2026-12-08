@@ -102,6 +102,7 @@ internal sealed class FakeGitHub : IGitHubClient
             HeadSha = WorkerScenario.HeadSha,
             ViewerLogin = "reviewer",
             Timeline = [.. IssueComments],
+            Reviewers = [.. RequestedReviewers.Select(login => new PullRequestReviewer(login, false, true, null))],
             Commits = [new CommitInfo(WorkerScenario.HeadSha, "Add retry worker", "Add retry worker", "sarah-chen", DateTimeOffset.UtcNow)],
             Checks = [new CheckRunInfo("build", CheckState.Success, "SUCCESS", null, null, "https://ci", false)],
         });
@@ -140,7 +141,26 @@ internal sealed class FakeGitHub : IGitHubClient
         return Task.CompletedTask;
     }
 
-    public Task<string> StartPendingReviewAsync(PullRequestKey key, string commitSha, CancellationToken cancellationToken)
+    public List<string> RequestedReviewers { get; } = [];
+
+    public Exception? FailRequestReviewersWith { get; set; }
+
+    public Task RequestReviewersAsync(PullRequestKey key, IReadOnlyList<string> logins, CancellationToken cancellationToken)
+    {
+        if (FailRequestReviewersWith is not null)
+        {
+            return Task.FromException(FailRequestReviewersWith);
+        }
+
+        lock (_gate)
+        {
+            RequestedReviewers.AddRange(logins);
+        }
+
+        return Task.CompletedTask;
+    }
+
+        public Task<string> StartPendingReviewAsync(PullRequestKey key, string commitSha, CancellationToken cancellationToken)
     {
         lock (_gate)
         {

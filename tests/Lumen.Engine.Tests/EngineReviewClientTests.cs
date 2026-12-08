@@ -375,6 +375,109 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
         Assert.Single(_gitHub.Submitted);
     }
 
+    // ---------------------------------------------------------------- Feedback view
+
+    [Fact]
+    public async Task RequestingReviewersReturnsThemAsRequested()
+    {
+        await CollectUntilAsync(e => e.Complete is not null);
+
+        var reply = await Client.RequestReviewersAsync(new RequestReviewersRequest { PullRequest = Pr, Logins = { "mona", " @hubot " } });
+
+        Assert.Equal(["mona", "hubot"], _gitHub.RequestedReviewers);
+        Assert.Equal(["mona", "hubot"], reply.Reviewers.Select(r => r.Login));
+        Assert.All(reply.Reviewers, r => Assert.True(r.IsRequested));
+    }
+
+    [Fact]
+    public async Task ARefusedReviewerRequestBecomesPermissionDeniedOrFailedPrecondition()
+    {
+        await CollectUntilAsync(e => e.Complete is not null);
+
+        _gitHub.FailRequestReviewersWith = new GitHub.GitHubApiException(System.Net.HttpStatusCode.Forbidden, "403", "Must have push access.");
+        var forbidden = await Assert.ThrowsAsync<RpcException>(async () =>
+            await Client.RequestReviewersAsync(new RequestReviewersRequest { PullRequest = Pr, Logins = { "mona" } }));
+        Assert.Equal(StatusCode.PermissionDenied, forbidden.StatusCode);
+
+        _gitHub.FailRequestReviewersWith = new GitHub.GitHubApiException(System.Net.HttpStatusCode.NotFound, "404", "Not Found");
+        var hidden = await Assert.ThrowsAsync<RpcException>(async () =>
+            await Client.RequestReviewersAsync(new RequestReviewersRequest { PullRequest = Pr, Logins = { "mona" } }));
+        Assert.Equal(StatusCode.PermissionDenied, hidden.StatusCode);
+
+        _gitHub.FailRequestReviewersWith = new GitHub.GitHubApiException(
+            System.Net.HttpStatusCode.UnprocessableEntity, "422", "Reviews may only be requested from collaborators.");
+        var refused = await Assert.ThrowsAsync<RpcException>(async () =>
+            await Client.RequestReviewersAsync(new RequestReviewersRequest { PullRequest = Pr, Logins = { "stranger" } }));
+        Assert.Equal(StatusCode.FailedPrecondition, refused.StatusCode);
+        Assert.Equal("Reviews may only be requested from collaborators.", refused.Status.Detail);
+    }
+
+    [Fact]
+    public async Task SubmittingResolvesThreadsAndThenRequestsReviewers()
+    {
+        _gitHub.Threads.Add(new Domain.ReviewThread
+        {
+            Id = "T_x",
+            Path = WorkerScenario.NewWorkerPath,
+            Line = 5,
+            OriginalLine = 5,
+            CanResolve = true,
+            Comments = [new Domain.ThreadComment { Id = "C_x", Author = "sam", Body = "Why?", CreatedAt = DateTimeOffset.UtcNow }],
+        });
+        await CollectUntilAsync(e => e.Complete is not null);
+
+        var reply = await Client.SubmitReviewAsync(new SubmitReviewRequest
+        {
+            PullRequest = Pr,
+            Event = Contracts.ReviewEvent.Comment,
+            Body = "Addressed.",
+            ResolveThreadIds = { "T_x" },
+            RequestReviewers = { "sam" },
+        });
+
+        Assert.Equal("", reply.FollowUpError);
+        Assert.Single(_gitHub.Submitted);
+        Assert.True(_gitHub.Threads.Single().IsResolved);
+        Assert.Equal(["sam"], _gitHub.RequestedReviewers);
+        var details = await Client.GetPullRequestDetailsAsync(new GetPullRequestDetailsRequest { PullRequest = Pr });
+        Assert.True(details.Reviewers.Single(r => r.Login == "sam").IsRequested);
+    }
+
+    [Fact]
+    public async Task AFailedFollowUpComesBackWithTheReviewStillPosted()
+    {
+        _gitHub.Author = "reviewer";
+        await CollectUntilAsync(e => e.Complete is not null);
+        _gitHub.FailRequestReviewersWith = new GitHub.GitHubApiException(
+            System.Net.HttpStatusCode.UnprocessableEntity, "422", "Reviews may only be requested from collaborators.");
+
+        // The author answering feedback: a comment review on their own pull request is allowed.
+        var reply = await Client.SubmitReviewAsync(new SubmitReviewRequest
+        {
+            PullRequest = Pr,
+            Event = Contracts.ReviewEvent.Comment,
+            Body = "Fixed, have another look.",
+            ResolveThreadIds = { "T_gone" },
+            RequestReviewers = { "stranger" },
+        });
+
+        Assert.Single(_gitHub.Submitted);
+        Assert.NotEqual("", reply.Url);
+        Assert.Contains("Couldn't resolve a thread", reply.FollowUpError, StringComparison.Ordinal);
+        Assert.Contains("Reviews may only be requested from collaborators.", reply.FollowUpError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ThreadChangesAreEmptyWhenThereAreNoThreads()
+    {
+        await CollectUntilAsync(e => e.Complete is not null);
+
+        var changes = await Client.GetThreadChangesAsync(new GetThreadChangesRequest { PullRequest = Pr });
+
+        Assert.Equal(WorkerScenario.HeadSha, changes.HeadSha);
+        Assert.Empty(changes.Changes);
+    }
+
     private async Task<List<PullRequestEvent>> CollectUntilAsync(Func<PullRequestEvent, bool> stop, bool refresh = false)
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));

@@ -15,6 +15,12 @@ public enum ReviewActionError
     Invalid,
     NotFound,
     GitHub,
+
+    /// <summary>GitHub says the viewer may not do this (403/404).</summary>
+    Forbidden,
+
+    /// <summary>GitHub understood and refused it (422), e.g. a reviewer who isn't a collaborator.</summary>
+    Rejected,
 }
 
 /// <summary>
@@ -280,7 +286,13 @@ public sealed partial class ReviewActions(
 
     // ---------------------------------------------------------------- M5: submit
 
-    public async Task<(SubmittedReview Review, string HeadSha)> SubmitAsync(PullRequestSession session, ReviewEvent reviewEvent, string body, CancellationToken ct)
+    public async Task<(SubmittedReview Review, string HeadSha, string? FollowUpError)> SubmitAsync(
+        PullRequestSession session,
+        ReviewEvent reviewEvent,
+        string body,
+        CancellationToken ct,
+        IReadOnlyList<string>? resolveThreadIds = null,
+        IReadOnlyList<string>? requestReviewers = null)
     {
         var snapshot = session.Snapshot ?? throw new ReviewActionException(ReviewActionError.Loading, "Pull request is still loading.");
         if (reviewEvent != ReviewEvent.Comment && string.Equals(session.ViewerLogin, snapshot.Metadata.Author, StringComparison.OrdinalIgnoreCase))
@@ -317,9 +329,153 @@ public sealed partial class ReviewActions(
         }
 
         session.SetReviewState(new ReviewThreadsResult(session.Threads, null));
+        var followUpError = await FollowUpAsync(session, resolveThreadIds ?? [], requestReviewers ?? [], ct).ConfigureAwait(false);
         await sessions.RefreshReviewStateAsync(session, ct).ConfigureAwait(false);
         await sessions.RefreshDetailsAsync(session, ct).ConfigureAwait(false);
-        return (submitted, snapshot.HeadSha);
+        return (submitted, snapshot.HeadSha, followUpError);
+    }
+
+    /// <summary>
+    /// After a review posts: resolves the threads whose replies asked for it, then requests the reviewers. The review
+    /// stands whatever happens here, so failures come back as one message instead of an error.
+    /// </summary>
+    private async Task<string?> FollowUpAsync(
+        PullRequestSession session,
+        IReadOnlyList<string> resolveThreadIds,
+        IReadOnlyList<string> requestReviewers,
+        CancellationToken ct)
+    {
+        var problems = new List<string>();
+        foreach (var threadId in resolveThreadIds.Where(id => id.Length > 0).Distinct(StringComparer.Ordinal))
+        {
+            try
+            {
+                await SetResolvedAsync(session, threadId, true, ct).ConfigureAwait(false);
+            }
+            catch (ReviewActionException ex)
+            {
+                problems.Add($"Couldn't resolve a thread: {ex.Message}");
+            }
+        }
+
+        var logins = Logins(requestReviewers);
+        if (logins.Count > 0)
+        {
+            try
+            {
+                await RequestOnGitHubAsync(session, logins, ct).ConfigureAwait(false);
+            }
+            catch (ReviewActionException ex)
+            {
+                problems.Add($"Couldn't request reviewers: {ex.Message}");
+            }
+        }
+
+        return problems.Count == 0 ? null : string.Join(" ", problems);
+    }
+
+    // ---------------------------------------------------------------- Feedback view
+
+    /// <summary>Asks the named users to review (again) and returns the pull request's reviewers afterwards.</summary>
+    public async Task<IReadOnlyList<PullRequestReviewer>> RequestReviewersAsync(PullRequestSession session, IReadOnlyList<string> logins, CancellationToken ct)
+    {
+        var names = Logins(logins);
+        if (names.Count == 0)
+        {
+            throw new ReviewActionException(ReviewActionError.Invalid, "Name at least one reviewer.");
+        }
+
+        await RequestOnGitHubAsync(session, names, ct).ConfigureAwait(false);
+        await sessions.RefreshDetailsAsync(session, ct).ConfigureAwait(false);
+
+        // GitHub can take a moment to list a new request; show it requested either way.
+        var reviewers = (session.Details?.Reviewers ?? []).ToList();
+        foreach (var name in names)
+        {
+            var index = reviewers.FindIndex(r => r.Login.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (index < 0)
+            {
+                reviewers.Add(new PullRequestReviewer(name, false, true, null));
+            }
+            else if (!reviewers[index].IsRequested)
+            {
+                reviewers[index] = reviewers[index] with { IsRequested = true };
+            }
+        }
+
+        if (session.Details is { } details)
+        {
+            session.SetDetails(details with { Reviewers = reviewers });
+        }
+
+        return reviewers;
+    }
+
+    private async Task RequestOnGitHubAsync(PullRequestSession session, IReadOnlyList<string> logins, CancellationToken ct)
+    {
+        try
+        {
+            await gitHub.RequestReviewersAsync(session.Key, logins, ct).ConfigureAwait(false);
+        }
+        catch (GitHub.GitHubApiException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound)
+        {
+            throw new ReviewActionException(
+                ReviewActionError.Forbidden,
+                $"GitHub won't let you request reviewers on this pull request: {ex.GitHubMessage ?? ex.Message}");
+        }
+        catch (GitHub.GitHubApiException ex) when (ex.StatusCode is System.Net.HttpStatusCode.UnprocessableEntity)
+        {
+            throw new ReviewActionException(ReviewActionError.Rejected, ex.GitHubMessage ?? ex.Message);
+        }
+        catch (Exception ex) when (ex is GitHub.GitHubApiException or GitHub.GitHubAuthenticationException or HttpRequestException)
+        {
+            throw new ReviewActionException(ReviewActionError.GitHub, $"GitHub didn't accept it: {ex.Message}");
+        }
+    }
+
+    private static List<string> Logins(IEnumerable<string> logins) =>
+        [.. logins.Select(l => l.Trim().TrimStart('@')).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>
+    /// For each review thread, whether a later commit edited or removed its lines. Worked out from git per thread and
+    /// cached per head, so asking again (or after a new thread arrives) only does the new work.
+    /// </summary>
+    public async Task<(string HeadSha, IReadOnlyList<ThreadChange> Changes)> GetThreadChangesAsync(PullRequestSession session, CancellationToken ct)
+    {
+        if (!session.Target.CanPost)
+        {
+            return (session.Checkout?.HeadSha ?? "", []);
+        }
+
+        var checkout = Checkout(session);
+        var head = checkout.HeadSha;
+        var threads = session.Threads;
+        var changes = new ThreadChange[threads.Count];
+        await Parallel.ForEachAsync(
+            Enumerable.Range(0, threads.Count),
+            new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct },
+            async (i, token) =>
+            {
+                var thread = threads[i];
+                if (session.ThreadChanges.TryGetValue((head, thread.Id), out var cached))
+                {
+                    changes[i] = cached;
+                    return;
+                }
+
+                try
+                {
+                    changes[i] = session.ThreadChanges[(head, thread.Id)] =
+                        await ThreadChangeFinder.FindAsync(checkout, thread, head, token).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // Not cached: a git hiccup shouldn't stick for the rest of the session.
+                    LogThreadChangeFailed(logger, ex, session.Key, thread.Id);
+                    changes[i] = new ThreadChange(thread.Id, false, null, null, [], false);
+                }
+            }).ConfigureAwait(false);
+        return (head, changes);
     }
 
     // ---------------------------------------------------------------- Helpers
@@ -376,6 +532,9 @@ public sealed partial class ReviewActions(
     }
 
     private static string Short(string sha) => sha.Length > 7 ? sha[..7] : sha;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{PullRequest}: couldn't work out whether thread {ThreadId} changed")]
+    private static partial void LogThreadChangeFailed(ILogger logger, Exception exception, PullRequestKey pullRequest, string threadId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{PullRequest}: couldn't record the review")]
     private static partial void LogReviewNotRecorded(ILogger logger, Exception exception, PullRequestKey pullRequest);

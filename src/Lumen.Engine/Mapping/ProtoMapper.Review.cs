@@ -96,14 +96,7 @@ public static partial class ProtoMapper
             CreatedAt = Timestamp.FromDateTimeOffset(details.CreatedAt),
         };
         proto.Labels.AddRange(details.Labels.Select(l => new Contracts.Label { Name = l.Name, Color = l.Color }));
-        proto.Reviewers.AddRange(details.Reviewers.Select(r => new Contracts.Reviewer
-        {
-            Login = r.Login,
-            IsTeam = r.IsTeam,
-            IsRequested = r.IsRequested,
-            HasVerdict = r.Verdict is not null,
-            Verdict = r.Verdict is { } verdict ? ToProto(verdict) : Contracts.ReviewVerdict.Commented,
-        }));
+        proto.Reviewers.AddRange(details.Reviewers.Select(ToProto));
         proto.Timeline.AddRange(details.Timeline.Select(ToProto));
         proto.Commits.AddRange(details.Commits.Select(c => new Contracts.CommitInfo
         {
@@ -114,6 +107,41 @@ public static partial class ProtoMapper
             AuthoredAt = Timestamp.FromDateTimeOffset(c.AuthoredAt),
         }));
         proto.Checks.AddRange(details.Checks.Select(ToProto));
+        return proto;
+    }
+
+    public static Contracts.Reviewer ToProto(PullRequestReviewer reviewer) => new()
+    {
+        Login = reviewer.Login,
+        IsTeam = reviewer.IsTeam,
+        IsRequested = reviewer.IsRequested,
+        HasVerdict = reviewer.Verdict is not null,
+        Verdict = reviewer.Verdict is { } verdict ? ToProto(verdict) : Contracts.ReviewVerdict.Commented,
+    };
+
+    public static Contracts.ThreadChanges ToProto(string headSha, IEnumerable<Sessions.ThreadChange> changes)
+    {
+        var proto = new Contracts.ThreadChanges { HeadSha = headSha };
+        foreach (var change in changes)
+        {
+            var item = new Contracts.ThreadChange
+            {
+                ThreadId = change.ThreadId,
+                Changed = change.Changed,
+                CommitSha = change.CommitSha ?? "",
+                CommitHeadline = change.CommitHeadline ?? "",
+                HistoryRewritten = change.HistoryRewritten,
+            };
+            item.Lines.AddRange(change.Lines.Select(l => new Contracts.DiffLine
+            {
+                Kind = (Contracts.DiffLineKind)l.Kind,
+                OldNumber = l.OldNumber ?? 0,
+                NewNumber = l.NewNumber ?? 0,
+                Text = l.Text,
+            }));
+            proto.Changes.Add(item);
+        }
+
         return proto;
     }
 
