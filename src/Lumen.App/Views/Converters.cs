@@ -39,6 +39,9 @@ public static class Converters
     /// </summary>
     public static readonly IValueConverter EnumEquals = new EnumEqualsConverter();
 
+    /// <summary>A number equals the converter parameter (segmented choices such as tab width); back, the parameter.</summary>
+    public static readonly IValueConverter IntEquals = new IntEqualsConverter();
+
     /// <summary>" ✓" after "Mechanical · Proven"; nothing for boilerplate, which is not verified.</summary>
     public static readonly IValueConverter CheckIf =
         new FuncValueConverter<bool, string>(proven => proven ? " ✓" : "");
@@ -54,6 +57,17 @@ public static class Converters
         public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
             value is true && parameter?.ToString() is { } name && targetType.IsEnum
                 ? Enum.Parse(targetType, name)
+                : Avalonia.Data.BindingOperations.DoNothing;
+    }
+
+    private sealed class IntEqualsConverter : IValueConverter
+    {
+        public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+            value is int number && int.TryParse(parameter?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var expected) && number == expected;
+
+        public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+            value is true && int.TryParse(parameter?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+                ? number
                 : Avalonia.Data.BindingOperations.DoNothing;
     }
 

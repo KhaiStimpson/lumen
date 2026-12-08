@@ -658,7 +658,10 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     partial void OnFileSelected(FileEntryViewModel file);
 
-    partial void OnShowFullFileChanged(bool value) => _ = ApplyShowFullFileAsync();
+    partial void OnShowFullFileChanged(bool value) => FullFileLoad = ApplyShowFullFileAsync();
+
+    /// <summary>The last full-file toggle's load, so go to line can wait for the full file before revealing.</summary>
+    private Task FullFileLoad { get; set; } = Task.CompletedTask;
 
     private async Task ApplyShowFullFileAsync()
     {

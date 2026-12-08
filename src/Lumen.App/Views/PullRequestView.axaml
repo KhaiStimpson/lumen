@@ -416,6 +416,9 @@
                 <TextBlock Text="Split" FontSize="11.5" />
               </StackPanel>
             </ToggleButton>
+            <ToggleButton Name="WordWrap" Classes="ghost chip" IsChecked="{Binding WordWrap}" Padding="8,2" ToolTip.Tip="{Binding WordWrapTip}">
+              <TextBlock Text="Wrap" FontSize="11.5" />
+            </ToggleButton>
           </StackPanel>
         </Grid>
         </StackPanel>
@@ -446,20 +449,59 @@
 
           <!-- Find in file (Ctrl+F) -->
           <Border Name="FindBar" Classes="card" Padding="8,5" IsVisible="{Binding IsFindOpen}">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
               <Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Text.Tertiary}" Classes="stroke" Width="12" Height="12" VerticalAlignment="Center" Margin="4,0" />
               <TextBox Name="FindBox" Classes="find" Grid.Column="1" Text="{Binding FindQuery}" PlaceholderText="Find in this file" MinHeight="28"
                        VerticalContentAlignment="Center" BorderThickness="0" Background="Transparent" />
-              <TextBlock Name="FindStatus" Grid.Column="2" Classes="caption" Text="{Binding FindStatus}" VerticalAlignment="Center" />
-              <Button Grid.Column="3" Classes="ghost" Padding="6" Command="{Binding FindPreviousCommand}" ToolTip.Tip="Previous (Shift+Enter)">
+              <!-- Visual Studio's find options, with its keys; each says what it is in words, not only a glyph -->
+              <ToggleButton Name="FindMatchCase" Grid.Column="2" Classes="ghost chip" Padding="6,2" IsChecked="{Binding FindMatchCase}" ToolTip.Tip="Match case (Alt+C)">
+                <TextBlock Text="Aa" FontSize="11.5" FontFamily="{StaticResource CodeFont}" />
+              </ToggleButton>
+              <ToggleButton Name="FindWholeWord" Grid.Column="3" Classes="ghost chip" Padding="6,2" IsChecked="{Binding FindWholeWord}" ToolTip.Tip="Match whole word (Alt+W)">
+                <TextBlock Text="[ab]" FontSize="11.5" FontFamily="{StaticResource CodeFont}" />
+              </ToggleButton>
+              <ToggleButton Name="FindUseRegex" Grid.Column="4" Classes="ghost chip" Padding="6,2" IsChecked="{Binding FindUseRegex}" ToolTip.Tip="Use regular expressions (Alt+E)">
+                <TextBlock Text=".*" FontSize="11.5" FontFamily="{StaticResource CodeFont}" />
+              </ToggleButton>
+              <TextBlock Name="FindStatus" Grid.Column="5" Classes="caption" Text="{Binding FindStatus}" VerticalAlignment="Center" Margin="4,0,0,0" />
+              <Button Grid.Column="6" Classes="ghost" Padding="6" Command="{Binding FindPreviousCommand}" ToolTip.Tip="Previous (Shift+Enter, Shift+F3)">
                 <Path Data="{StaticResource Icon.ChevronLeft}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="10" Height="10" />
               </Button>
-              <Button Grid.Column="4" Classes="ghost" Padding="6" Command="{Binding FindNextCommand}" ToolTip.Tip="Next (Enter)">
+              <Button Grid.Column="7" Classes="ghost" Padding="6" Command="{Binding FindNextCommand}" ToolTip.Tip="Next (Enter, F3)">
                 <Path Data="{StaticResource Icon.ChevronRight}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="10" Height="10" />
               </Button>
-              <Button Grid.Column="5" Classes="ghost" Padding="6" Command="{Binding CloseFindCommand}" ToolTip.Tip="Close (Esc)">
+              <Button Grid.Column="8" Classes="ghost" Padding="6" Command="{Binding CloseFindCommand}" ToolTip.Tip="Close (Esc)">
                 <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="10" Height="10" />
               </Button>
+              <!-- An invalid regular expression says what is wrong; it never throws -->
+              <TextBlock Name="FindError" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="8" Classes="caption" TextWrapping="Wrap" Margin="4,2,0,2"
+                         Foreground="{DynamicResource Severity.High}" Text="{Binding FindError}" IsVisible="{Binding HasFindError}" />
+            </Grid>
+          </Border>
+
+          <!-- Go to line (Ctrl+G): head side by default; the Base toggle, or b120, targets the base side -->
+          <Border Name="GoToLineBar" Classes="card" Padding="8,5" IsVisible="{Binding IsGoToLineOpen}">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+              <TextBlock Classes="caption" Text="Go to line" VerticalAlignment="Center" Margin="4,0" FontWeight="SemiBold" />
+              <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <RadioButton Name="GoToLineHead" Classes="segment" GroupName="GoToSide" Content="Head" IsChecked="{Binding !GoToLineBase, Mode=OneWay}"
+                               ToolTip.Tip="Lines of the file as it is after the change" />
+                  <RadioButton Name="GoToLineBase" Classes="segment" GroupName="GoToSide" Content="Base" IsChecked="{Binding GoToLineBase}"
+                               ToolTip.Tip="Lines of the file as it was before the change (or type b120)" />
+                </StackPanel>
+              </Border>
+              <TextBox Name="GoToLineBox" Classes="find" Grid.Column="2" Text="{Binding GoToLineText}" PlaceholderText="{Binding GoToLineHint}" MinHeight="28"
+                       VerticalContentAlignment="Center" BorderThickness="0" Background="Transparent" />
+              <Button Grid.Column="3" Classes="ghost" Padding="8,4" Command="{Binding GoToLineCommand}" ToolTip.Tip="Go (Enter)">
+                <TextBlock Text="Go" FontSize="11.5" />
+              </Button>
+              <Button Grid.Column="4" Classes="ghost" Padding="6" Command="{Binding CloseGoToLineCommand}" ToolTip.Tip="Close (Esc)">
+                <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="10" Height="10" />
+              </Button>
+              <TextBlock Name="GoToLineError" Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Classes="caption" TextWrapping="Wrap" Margin="4,2,0,2"
+                         Foreground="{DynamicResource Severity.High}" Text="{Binding GoToLineError}"
+                         IsVisible="{Binding GoToLineError, Converter={x:Static ObjectConverters.IsNotNull}}" />
             </Grid>
           </Border>
         </StackPanel>
@@ -467,9 +509,15 @@
         <Border Grid.Row="3" Background="{DynamicResource Surface.Pane}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" ClipToBounds="True">
           <Panel>
             <diff:DiffEditor Name="Editor" Diff="{Binding CurrentDiff}" Markers="{Binding Markers}" FocusRange="{Binding FocusRange}"
-                             FindMatches="{Binding FindMatches}" CurrentFindMatch="{Binding CurrentFindMatch}" IsVisible="{Binding !IsSplitView}" />
+                             FindMatches="{Binding FindMatches}" CurrentFindMatch="{Binding CurrentFindMatch}" IsVisible="{Binding !IsSplitView}"
+                             WordWrap="{Binding IsWordWrapApplied}" />
             <diff:SplitDiffView Name="SplitEditor" Diff="{Binding CurrentDiff}" Markers="{Binding Markers}" FocusRange="{Binding FocusRange}"
                                 FindMatches="{Binding FindMatches}" CurrentFindMatch="{Binding CurrentFindMatch}" IsVisible="{Binding IsSplitView}" />
+            <!-- The zoom level, shown for a moment when it changes (Ctrl+wheel, Ctrl+plus / minus / 0) -->
+            <Border Name="ZoomBadge" Classes="card" Padding="10,4" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,30,14"
+                    IsVisible="False" IsHitTestVisible="False">
+              <TextBlock Name="ZoomBadgeText" FontSize="12" FontWeight="SemiBold" />
+            </Border>
             <!-- Mechanical file without a diff in the fixture, or still loading -->
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6"
                         IsVisible="{Binding CurrentDiff.IsEmpty, FallbackValue=True}">

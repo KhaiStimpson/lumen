@@ -100,6 +100,16 @@ internal sealed class DiffOverviewRuler : Control
             }
         }
 
+        // Other occurrences of the word at the caret: short ticks at the left edge, unlike find's full-width bars.
+        if (_owner.Occurrences is { Count: > 1 } occurrences)
+        {
+            var brush = _owner.Brush("Code.Occurrence.Mark");
+            foreach (var occurrence in occurrences)
+            {
+                context.FillRectangle(brush, new Rect(1, Top(occurrence.DocumentLine), 2, 3));
+            }
+        }
+
         // Threads and drafts sit on their card's line; review markers on the line they point at.
         for (var i = 0; i < diff.Rows.Count; i++)
         {

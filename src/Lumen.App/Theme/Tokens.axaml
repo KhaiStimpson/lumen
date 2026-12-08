@@ -100,6 +100,13 @@
       <SolidColorBrush x:Key="Diff.Focus.Edge" Color="#0A64C8" />
       <SolidColorBrush x:Key="Find.Match" Color="#55E9B44C" />
       <SolidColorBrush x:Key="Find.Current" Color="#AAE0A020" />
+      <!-- Word-level diff: the changed words of a replaced line; drawn with a sign-coloured underline too, so colour is not the only cue -->
+      <SolidColorBrush x:Key="Diff.Added.Word" Color="#C9E7D1" />
+      <SolidColorBrush x:Key="Diff.Removed.Word" Color="#F6D3CF" />
+      <!-- Other occurrences of the word at the caret: neutral and outlined, never the find colour -->
+      <SolidColorBrush x:Key="Code.Occurrence" Color="#1F6B6B6B" />
+      <SolidColorBrush x:Key="Code.Occurrence.Edge" Color="#996B6B6B" />
+      <SolidColorBrush x:Key="Code.Occurrence.Mark" Color="#6B6B6B" />
       <SolidColorBrush x:Key="Code.LineNumber" Color="#6B6B6B" />
       <SolidColorBrush x:Key="Ruler.Thumb" Color="#1C1B1B1B" />
       <SolidColorBrush x:Key="Ruler.ThumbEdge" Color="#521B1B1B" />
@@ -227,6 +234,11 @@
       <SolidColorBrush x:Key="Diff.Focus.Edge" Color="#7CC0FF" />
       <SolidColorBrush x:Key="Find.Match" Color="#44E9B44C" />
       <SolidColorBrush x:Key="Find.Current" Color="#99E9B44C" />
+      <SolidColorBrush x:Key="Diff.Added.Word" Color="#1F4D2B" />
+      <SolidColorBrush x:Key="Diff.Removed.Word" Color="#64221F" />
+      <SolidColorBrush x:Key="Code.Occurrence" Color="#26F2F2F2" />
+      <SolidColorBrush x:Key="Code.Occurrence.Edge" Color="#8CF2F2F2" />
+      <SolidColorBrush x:Key="Code.Occurrence.Mark" Color="#C4C4C4" />
       <SolidColorBrush x:Key="Code.LineNumber" Color="#9E9E9E" />
       <SolidColorBrush x:Key="Ruler.Thumb" Color="#1FF2F2F2" />
       <SolidColorBrush x:Key="Ruler.ThumbEdge" Color="#55F2F2F2" />
@@ -265,7 +277,9 @@
 
   <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI Variable, fonts:Inter#Inter, Segoe UI, sans-serif</FontFamily>
   <FontFamily x:Key="CodeFont">Cascadia Code, Cascadia Mono, JetBrains Mono, Consolas, Menlo, monospace</FontFamily>
+  <!-- Code sizes at 100% zoom; CodeAreaSettings overrides both at the application level when zoom changes -->
   <x:Double x:Key="CodeFontSize">12</x:Double>
+  <x:Double x:Key="CodeSnippetFontSize">11.5</x:Double>
   <CornerRadius x:Key="Radius.Card">4</CornerRadius>
   <CornerRadius x:Key="Radius.Control">3</CornerRadius>
   <CornerRadius x:Key="Radius.Pill">3</CornerRadius>

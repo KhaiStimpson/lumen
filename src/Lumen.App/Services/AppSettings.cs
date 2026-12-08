@@ -26,6 +26,15 @@ public sealed class AppSettings
     /// <summary>Changed tests in one Tests slice; false reads each with the code it tests.</summary>
     public bool TestsInOneSlice { get; set; }
 
+    /// <summary>Code zoom in percent (Ctrl+wheel, Ctrl+plus / minus / 0), 50–300.</summary>
+    public int CodeZoom { get; set; } = 100;
+
+    /// <summary>Columns per tab stop in code.</summary>
+    public int TabSize { get; set; } = 4;
+
+    /// <summary>Wrap long lines in the unified diff (Ctrl+E, W).</summary>
+    public bool WordWrap { get; set; }
+
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumen", "app.json");
 

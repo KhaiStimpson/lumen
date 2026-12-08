@@ -94,12 +94,24 @@ The overhaul's keys were checked against the bindings that already existed (`F`,
 | `S` | Split / unified diff |
 | `W` | Ignore whitespace |
 | `X` | Full file / diff only |
-| `Ctrl+F` | Find in diff (`Enter` / `Shift+Enter` next / previous) |
+| `Ctrl+F` | Find in diff, starting from the selected text (`Enter` / `Shift+Enter` or `F3` / `Shift+F3` next / previous) |
+| `Alt+C` / `Alt+W` / `Alt+E` | In find: match case / whole word / regular expressions |
+| `Ctrl+G` | Go to line (head side; `b120` or the Base toggle for the base side); opens the full file when needed |
+| `Ctrl+wheel`, `Ctrl+plus` / `Ctrl+minus` / `Ctrl+0` | Zoom the code (50%–300%, remembered; also in Settings) |
+| `Ctrl+E`, `W` | Wrap long lines (unified view) |
+| `Ctrl+Shift+Down` / `Ctrl+Shift+Up` | Next / previous occurrence of the word at the caret |
+| `Ctrl+M`, `M` / `Ctrl+M`, `L` / `Ctrl+M`, `O` | Full file: collapse or expand here / everything / to definitions |
 | `Ctrl+K`, `F` | Command palette: files, pull requests, actions |
 
 The diff's scrollbar is a map of the file: removed lines on the left, added lines on the right, flags, threads, drafts
 and find matches on top. Click a mark to jump to it; hover it to see its lines. A file that was only moved or renamed
 shows the path change ("Moved without changes") instead of a diff; a rename with edits shows just the edits.
+
+Inside a replaced line the words that changed are marked (a stronger background and an underline); a line rewritten
+end to end is left whole. Tabs are drawn to tab stops (width in Settings). Selecting a word, or resting the caret on
+one, outlines its other uses in the file and on the scrollbar map. In the full-file view the chevrons beside the line
+numbers collapse types, members, blocks, regions and comments (unrelated to the mechanical-change fold badges), and a
+sticky header names the type and member you are reading.
 
 Posting anything always requires an explicit click or key; nothing is sent to GitHub otherwise, and a review stays
 pending until you submit it.

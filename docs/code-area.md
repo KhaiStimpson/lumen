@@ -60,6 +60,33 @@ tab becomes one space, `DiffDocument.AppendCode`), keeping the column rule above
 (Ctrl+G). Find with match case, whole word and regex, pre-filled from the selection. Highlight other occurrences of
 the selected word. In full-file view: code folding and a sticky header naming the enclosing type and member.
 
+#### Part 1 as built
+
+| Feature | Key | Where |
+|---|---|---|
+| Zoom, 50%–300% on Visual Studio-like stops (50 60 70 80 90 100 110 125 150 175 200 250 300), remembered in `app.json` (`CodeZoom`), shown for a moment when it changes, settable and resettable in Settings › Appearance | `Ctrl+wheel`, `Ctrl+plus` / `Ctrl+minus` / `Ctrl+0` | `Diff/CodeAreaSettings.cs` publishes `CodeFontSize` and `CodeSnippetFontSize` as application resources; the diff, both split sides, the gutter, the ruler's map, the sticky header and `CodeSnippet` follow them. Cards keep the UI type size. |
+| Word-level diff: removed and added lines of a replaced run paired as `Split()` pairs them; changed words get a stronger background and a sign-coloured underline; a pair under 40% unchanged is left whole; whitespace marks only when it is the whole change | none needed (always on) | `Diff/WordDiff.cs`, `DiffDocument.WordChangesAt`, `Diff/WordDiffRenderer.cs`; tokens `Diff.Added.Word` / `Diff.Removed.Word` |
+| Tabs drawn to tab stops (width 2/4/8 in Settings, default 4); the document keeps the tab, so a tab is one column for find and positions | Settings | `DiffDocument.Build` no longer replaces tabs |
+| Word wrap | `Ctrl+E`, `W`; toolbar **Wrap** | Unified view only. **Split view keeps rows unwrapped** so each removed line stays beside its replacement and the cards' spacers line up; the toggle keeps its state and its tooltip says so. |
+| Go to line, head side by default; `b120` / `-120` or the Base toggle for the base side; a line outside the hunks opens the full file first; the line is lit and the caret put on it | `Ctrl+G` | `ViewModels/PullRequestViewModel.Reading.cs`, `DiffEditor.GoToDocumentLineAsync` |
+| Find: match case, whole word, regular expressions (invalid pattern written out under the box), pre-filled from the selection | `Ctrl+F`, `Alt+C` / `Alt+W` / `Alt+E`, `F3` / `Shift+F3` | `Diff/TextSearch.cs` |
+| Occurrences of the selected word, or of the word at the caret after 250 ms: outlined neutral boxes (not find's amber) and ticks on the ruler | `Ctrl+Shift+Down` / `Ctrl+Shift+Up` | `Diff/OccurrenceHighlighter.cs` |
+| Full file: outlining (chevrons, "⋯ N lines") and a sticky header naming the enclosing type and member, each name a button back to it | `Ctrl+M`, `M` / `L` / `O` | `Diff/Outline/` |
+
+Outlining is called *collapse / expand* in the UI and drawn as chevrons; the mechanical-change badges keep the word
+*fold* and stay review cards. Outlining only runs in the unified full-file view (split sides must stay paired); the
+sticky header also shows on the split view's head side.
+
+Structure comes through `ICodeStructureProvider` (`Diff/Outline/CodeStructure.cs`): fold ranges and enclosing scopes
+for a path, side and text. `BraceStructureProvider` reads braces (outside strings and comments), `#region`, comment
+runs, `using`/`import` runs and Razor markup by indentation for C#, JS/TS, CSS/SCSS and Razor. Part 2's outline plugs
+in by setting `DiffEditor.StructureProvider`. For part 3, `DiffEditor.DocumentPositionAt(point)`, `CaretPosition`,
+`ToFilePosition` and `ToDocumentPosition` map between the pointer, the editor and `(side, line, column)`.
+
+Screenshots: `docs/screenshots/code-area/`. The tab screenshot uses a synthetic tab-indented sample (`tabsample`
+capture step) because none of the fixtures is indented with tabs; the recorded fixture's full-file view shows blank
+lines outside the hunks because the recording only has the diff.
+
 ### 2. Symbol service (engine)
 
 A per-session code workspace in `Lumen.Roslyn` built as the feasibility test describes (Roslyn `AdhocWorkspace`,

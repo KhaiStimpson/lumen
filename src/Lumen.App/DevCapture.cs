@@ -28,6 +28,7 @@ internal static class DevCapture
         for (var i = 0; i < steps.Length; i++)
         {
             await ApplyAsync(viewModel, steps[i]).ConfigureAwait(true);
+            await DevCaptureCodeArea.ApplyAsync(window, viewModel, steps[i]).ConfigureAwait(true);
             await Task.Delay(900).ConfigureAwait(true);
 
             // "size:" and theme steps only set things up; everything else is a state worth a picture.
@@ -53,6 +54,7 @@ internal static class DevCapture
     /// the right pane), <c>unlinked</c>, <c>shared</c>, <c>group</c>, <c>supporting</c>, <c>mechanical</c>, <c>testsone</c> / <c>testswith</c> (where tests go). Review client: <c>inbox</c>,
     /// <c>open</c>, <c>local</c> (open the first local branch), <c>conversation</c>, <c>commits</c>, <c>checks</c>, <c>thread</c>, <c>draft</c>, <c>tray</c>,
     /// <c>split</c>, <c>find</c>, <c>palette</c>, <c>file:name</c>. Setup: <c>dark</c>, <c>light</c>, <c>size:WxH</c>.
+    /// Code area (reading comfort) steps are in <see cref="DevCaptureCodeArea"/>.
     /// </summary>
     private static async Task ApplyAsync(MainWindowViewModel viewModel, string step)
     {

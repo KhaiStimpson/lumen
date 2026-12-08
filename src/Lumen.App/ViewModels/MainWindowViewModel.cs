@@ -153,6 +153,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
             items.Add(Action(pr.ShowFullFile ? "Show only the changes" : "Show the full file", "X", () => Do(() => pr.ShowFullFile = !pr.ShowFullFile)));
             items.Add(Action("Find in file", "Ctrl+F", () => Do(pr.OpenFind)));
+            items.Add(Action("Go to line", "Ctrl+G", () => Do(pr.OpenGoToLine)));
+            items.Add(Action(pr.WordWrap ? "Stop wrapping long lines" : "Wrap long lines", "Ctrl+E, W", () => Do(pr.ToggleWordWrap)));
+            items.Add(Action("Zoom in", "Ctrl++", () => Do(Diff.CodeAreaSettings.Current.ZoomIn)));
+            items.Add(Action("Zoom out", "Ctrl+−", () => Do(Diff.CodeAreaSettings.Current.ZoomOut)));
+            items.Add(Action("Reset zoom to 100%", "Ctrl+0", () => Do(Diff.CodeAreaSettings.Current.ResetZoom)));
             items.Add(Action("Files", "", () => Do(() => pr.ShowTab(PullRequestTab.Files))));
             items.Add(Action("Conversation", "", () => Do(() => pr.ShowTab(PullRequestTab.Conversation))));
             items.Add(Action("Commits", "", () => Do(() => pr.ShowTab(PullRequestTab.Commits))));
@@ -235,6 +240,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Where tests go is one setting: the review starts with it, and the slice list's menu changes it for every review.</summary>
     private void FollowTestsSetting(PullRequestViewModel review)
     {
+        // Word wrap is remembered per user like the split view.
+        review.WordWrap = _settings.WordWrap;
+        review.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PullRequestViewModel.WordWrap) && _settings.WordWrap != review.WordWrap)
+            {
+                _settings.WordWrap = review.WordWrap;
+                _settings.Save(_settingsPath);
+            }
+        };
+
         review.TestsInOneSlice = Appearance.TestsInOneSlice;
         review.PropertyChanged += (_, e) =>
         {

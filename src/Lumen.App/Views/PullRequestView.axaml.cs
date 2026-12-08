@@ -29,9 +29,53 @@ public sealed partial class PullRequestView : UserControl, IDisposable
         SplitEditor.Right.CurrentChangeChanged += (_, index) => _viewModel?.SetCurrentChange(index);
     }
 
+    /// <summary>Shows the zoom level for a moment whenever it changes.</summary>
+    private async void OnCodeAreaSettingsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(CodeAreaSettings.Zoom) || this.FindControl<Border>("ZoomBadge") is not { } badge)
+        {
+            return;
+        }
+
+        this.FindControl<TextBlock>("ZoomBadgeText")!.Text = $"Zoom {CodeAreaSettings.Current.ZoomLabel}";
+        _zoomBadge?.Cancel();
+        _zoomBadge = new CancellationTokenSource();
+        var token = _zoomBadge.Token;
+        badge.IsVisible = true;
+        try
+        {
+            await App.Motion.RevealAsync(badge, Motion.MotionPreset.Reveal, token).ConfigureAwait(true);
+            await Task.Delay(1200, token).ConfigureAwait(true);
+            badge.IsVisible = false;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private CancellationTokenSource? _zoomBadge;
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        CodeAreaSettings.Current.PropertyChanged -= OnCodeAreaSettingsChanged;
+    }
+
+    /// <summary>Text selected in the code on screen (one line), for find's pre-fill.</summary>
+    public string? CodeSelection => _viewModel?.IsSplitView == true
+        ? SplitEditor.Right.SelectedText ?? SplitEditor.Left.SelectedText
+        : Editor.SelectedText;
+
+    /// <summary>The editor on screen that has (or last had) the caret: the base side when it has a selection or focus.</summary>
+    public DiffEditor CaretEditor => _viewModel?.IsSplitView == true && (SplitEditor.Left.IsKeyboardFocusWithin || SplitEditor.Left.SelectedText is not null)
+        ? SplitEditor.Left
+        : ActiveEditor;
+
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        CodeAreaSettings.Current.PropertyChanged -= OnCodeAreaSettingsChanged;
+        CodeAreaSettings.Current.PropertyChanged += OnCodeAreaSettingsChanged;
         if (this.FindAncestorOfType<Window>()?.DataContext is not MainWindowViewModel shell)
         {
             return;
@@ -115,6 +159,9 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             _viewModel.LineRevealRequested -= OnLineRevealRequested;
             _viewModel.FindMatchRequested -= OnFindMatchRequested;
             _viewModel.ChangeStepRequested -= OnChangeStepRequested;
+            _viewModel.GoToLineRequested -= OnGoToLineRequested;
+            _viewModel.GoToLineFocusRequested -= OnGoToLineFocusRequested;
+            _viewModel.FindFocusRequested -= OnFindFocusRequested;
         }
 
         _viewModel = DataContext as PullRequestViewModel;
@@ -126,6 +173,9 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             _viewModel.LineRevealRequested += OnLineRevealRequested;
             _viewModel.FindMatchRequested += OnFindMatchRequested;
             _viewModel.ChangeStepRequested += OnChangeStepRequested;
+            _viewModel.GoToLineRequested += OnGoToLineRequested;
+            _viewModel.GoToLineFocusRequested += OnGoToLineFocusRequested;
+            _viewModel.FindFocusRequested += OnFindFocusRequested;
             ApplyRightPane(_viewModel.IsRightPaneOpen);
         }
     }
@@ -227,6 +277,37 @@ public sealed partial class PullRequestView : UserControl, IDisposable
         }
     }
 
+    /// <summary>Go to line: the editor on screen puts the caret on it, lights it and springs it into view.</summary>
+    private async void OnGoToLineRequested(object? sender, GoToLineRequest request)
+    {
+        // Let a just-opened full file lay out first.
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        if (_viewModel?.IsSplitView == true)
+        {
+            await SplitEditor.GoToUnifiedLineAsync(request.DocumentLine, request.Side, App.Motion).ConfigureAwait(true);
+        }
+        else
+        {
+            Editor.TextEditor.TextArea.Focus();
+            await Editor.GoToDocumentLineAsync(request.DocumentLine, App.Motion).ConfigureAwait(true);
+        }
+    }
+
+    private async void OnGoToLineFocusRequested(object? sender, EventArgs e) => await FocusBoxAsync("GoToLineBox").ConfigureAwait(true);
+
+    private async void OnFindFocusRequested(object? sender, EventArgs e) => await FocusBoxAsync("FindBox").ConfigureAwait(true);
+
+    /// <summary>Focuses a bar's box once it is visible, with its text selected so typing replaces it.</summary>
+    private async Task FocusBoxAsync(string name)
+    {
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
+        if (this.FindControl<TextBox>(name) is { } box)
+        {
+            box.Focus();
+            box.SelectAll();
+        }
+    }
+
     private async void OnFindMatchRequested(object? sender, Diff.FindMatch match)
     {
         if (_viewModel?.IsSplitView == true)
@@ -314,5 +395,6 @@ public sealed partial class PullRequestView : UserControl, IDisposable
     {
         _navigation?.Dispose();
         _toast?.Dispose();
+        _zoomBadge?.Dispose();
     }
 }

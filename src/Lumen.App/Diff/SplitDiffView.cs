@@ -28,8 +28,10 @@ public sealed class SplitDiffView : UserControl
     public static readonly StyledProperty<FindMatch?> CurrentFindMatchProperty =
         AvaloniaProperty.Register<SplitDiffView, FindMatch?>(nameof(CurrentFindMatch));
 
-    private readonly DiffEditor _left = new() { NumberSide = LineSide.Left, Name = "SplitLeft", ShowRuler = false };
-    private readonly DiffEditor _right = new() { NumberSide = LineSide.Right, Name = "SplitRight" };
+    // Rows must stay paired across the two sides, so neither side folds or wraps (docs/code-area.md, part 1: word wrap
+    // applies to the unified view). The sticky scope header names the head side's scopes only.
+    private readonly DiffEditor _left = new() { NumberSide = LineSide.Left, Name = "SplitLeft", ShowRuler = false, AllowOutlining = false, ShowStickyScope = false };
+    private readonly DiffEditor _right = new() { NumberSide = LineSide.Right, Name = "SplitRight", AllowOutlining = false };
     private readonly Dictionary<string, double> _heights = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Border> _spacers = new(StringComparer.Ordinal);
     private SplitDocument? _split;
@@ -138,6 +140,22 @@ public sealed class SplitDiffView : UserControl
         return _split.RightLines[unifiedLine] is > 0 and var right
             ? _right.RevealDocumentLineAsync(right, motion)
             : _split.LeftLines[unifiedLine] is > 0 and var left ? _left.RevealDocumentLineAsync(left, motion) : Task.CompletedTask;
+    }
+
+    /// <summary>Go to line: a unified document line on the side that shows it (base lines on the left).</summary>
+    public Task GoToUnifiedLineAsync(int unifiedLine, LineSide side, IMotionService? motion)
+    {
+        if (_split is null || unifiedLine >= _split.RightLines.Count)
+        {
+            return Task.CompletedTask;
+        }
+
+        var right = _split.RightLines[unifiedLine];
+        var left = _split.LeftLines[unifiedLine];
+        return side == LineSide.Left && left > 0 ? _left.GoToDocumentLineAsync(left, motion)
+            : right > 0 ? _right.GoToDocumentLineAsync(right, motion)
+            : left > 0 ? _left.GoToDocumentLineAsync(left, motion)
+            : Task.CompletedTask;
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)

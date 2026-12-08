@@ -23,7 +23,7 @@ public sealed record LineCommentRequest(LineSide Side, int Line, int? StartLine)
 /// Read-only unified diff built on AvaloniaEdit (TDD §27): virtualised, syntax highlighted, selectable, with a
 /// custom gutter, diff backgrounds, a focus range and inline review cards hosted on placeholder lines.
 /// </summary>
-public sealed class DiffEditor : UserControl
+public sealed partial class DiffEditor : UserControl
 {
     public static readonly StyledProperty<DiffDocument?> DiffProperty =
         AvaloniaProperty.Register<DiffEditor, DiffDocument?>(nameof(Diff));
@@ -101,7 +101,9 @@ public sealed class DiffEditor : UserControl
         _syntax = SyntaxThemes.Install(_editor, null);
         _ruler = new DiffOverviewRuler(this);
         var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        layout.Children.Add(_editor);
+        var codeHost = new Panel();
+        codeHost.Children.Add(_editor);
+        layout.Children.Add(codeHost);
         Grid.SetColumn(_ruler, 1);
         layout.Children.Add(_ruler);
         Content = layout;
@@ -120,6 +122,7 @@ public sealed class DiffEditor : UserControl
             ApplyPendingReveal();
         };
         ActualThemeVariantChanged += (_, _) => view.Redraw();
+        InitialiseReading(codeHost);
     }
 
     public event EventHandler<string>? MarkerClicked;
@@ -239,6 +242,7 @@ public sealed class DiffEditor : UserControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        OnReadingPropertyChanged(change);
         if (change.Property == DiffProperty)
         {
             var diff = Diff;
@@ -248,7 +252,9 @@ public sealed class DiffEditor : UserControl
 
             // Re-rendering the same file (cards, full-file toggle) keeps the runs, so the reader stays on their change.
             SetCurrentChange(samePath && CurrentChange < (diff?.Changes.Count ?? 0) ? CurrentChange : -1);
+            OnDocumentReplacing();
             _editor.Document = new TextDocument(diff?.Text ?? "");
+            OnDocumentReplaced();
             SyntaxThemes.SetLanguage(_syntax, diff?.Path);
             SetVerticalOffset(0);
             if (anchor is null)
@@ -427,17 +433,26 @@ public sealed class DiffEditor : UserControl
             Avalonia.Threading.DispatcherPriority.Background);
     }
 
-    public async Task RevealDocumentLineAsync(int documentLine, IMotionService? motion, CancellationToken cancellationToken = default)
+    public Task RevealDocumentLineAsync(int documentLine, IMotionService? motion, CancellationToken cancellationToken = default) =>
+        RevealDocumentLineAsync(documentLine, motion, alignTop: false, cancellationToken);
+
+    /// <summary>Scrolls so <paramref name="documentLine"/> is the first line in view (the sticky header's names).</summary>
+    public Task RevealDocumentLineAtTopAsync(int documentLine, IMotionService? motion) =>
+        RevealDocumentLineAsync(documentLine, motion, alignTop: true, CancellationToken.None);
+
+    private async Task RevealDocumentLineAsync(int documentLine, IMotionService? motion, bool alignTop, CancellationToken cancellationToken)
     {
         _scroll?.Cancel();
         _scroll = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var token = _scroll.Token;
 
+        // A line inside a folded range opens it first.
+        _outlining.Unfold(documentLine);
         TextView.EnsureVisualLines();
         var top = TextView.GetVisualTopByDocumentLine(Math.Clamp(documentLine, 1, Math.Max(1, _editor.Document.LineCount)));
         var viewport = TextView.Bounds.Height > 0 ? TextView.Bounds.Height : Bounds.Height;
         var max = Math.Max(0, TextView.DocumentHeight - viewport);
-        var target = Math.Clamp(top - (viewport * 0.22), 0, max);
+        var target = Math.Clamp(alignTop ? top : top - (viewport * 0.22), 0, max);
 
         if (motion is null)
         {
@@ -524,6 +539,8 @@ public sealed class DiffEditor : UserControl
                     drawingContext.FillRectangle(brush, rect);
                 }
             }
+
+            owner.DrawFlash(textView, drawingContext);
         }
     }
 
