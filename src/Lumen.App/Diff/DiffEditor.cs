@@ -123,6 +123,7 @@ public sealed partial class DiffEditor : UserControl
         };
         ActualThemeVariantChanged += (_, _) => view.Redraw();
         InitialiseReading(codeHost);
+        InitialiseSymbols();
     }
 
     public event EventHandler<string>? MarkerClicked;
@@ -243,12 +244,15 @@ public sealed partial class DiffEditor : UserControl
     {
         base.OnPropertyChanged(change);
         OnReadingPropertyChanged(change);
+        OnSymbolsPropertyChanged(change);
         if (change.Property == DiffProperty)
         {
             var diff = Diff;
             var samePath = change.OldValue is DiffDocument old && old.Path == diff?.Path;
             var anchor = samePath ? TopAnchor() : null;
             _cards.Reset();
+            EndHover();
+            SetLink(null);
 
             // Re-rendering the same file (cards, full-file toggle) keeps the runs, so the reader stays on their change.
             SetCurrentChange(samePath && CurrentChange < (diff?.Changes.Count ?? 0) ? CurrentChange : -1);
