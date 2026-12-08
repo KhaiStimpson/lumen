@@ -1,0 +1,14 @@
+{
+ "52c8e19a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d21": [
+  "src/Ledger.Sync/Export/BatchOptions.cs",
+  "src/Ledger.Sync/Export/BatchResult.cs",
+  "src/Ledger.Sync/Export/ExportJob.cs",
+  "src/Ledger.Sync/Export/TenantBatcher.cs"
+ ],
+ "e40b7f3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f72": [
+  "src/Ledger.Sync/Export/TenantBatcher.cs"
+ ],
+ "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a03": [
+  "src/Ledger.Sync/Export/TenantBatcher.cs"
+ ]
+}

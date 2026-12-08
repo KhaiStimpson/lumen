@@ -1,0 +1,198 @@
+{
+ "pullRequest": {
+  "owner": "contoso",
+  "name": "ledger-sync",
+  "number": 412
+ },
+ "title": "Retry transient ledger failures",
+ "author": "lee-m",
+ "body": "Retries ledger posts that fail with a 5xx or a network error, per tenant, with exponential backoff.\n\n- `RetryPolicy` wraps each post\n- failures are logged with what was sent",
+ "state": "open",
+ "baseRef": "main",
+ "headRef": "feature/retry-ledger",
+ "headSha": "7c1e9a2f3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d84",
+ "mergeability": "MERGEABILITY_MERGEABLE",
+ "mergeState": "BLOCKED",
+ "labels": [
+  {
+   "name": "reliability",
+   "color": "0e8a16"
+  }
+ ],
+ "reviewers": [
+  {
+   "login": "priya-n",
+   "verdict": "REVIEW_VERDICT_CHANGES_REQUESTED",
+   "hasVerdict": true
+  },
+  {
+   "login": "dmitri-k",
+   "verdict": "REVIEW_VERDICT_APPROVED",
+   "hasVerdict": true
+  },
+  {
+   "login": "contoso-lint[bot]",
+   "verdict": "REVIEW_VERDICT_COMMENTED",
+   "hasVerdict": true
+  }
+ ],
+ "timeline": [
+  {
+   "id": "PRR_412_priya_first",
+   "kind": "TIMELINE_ITEM_KIND_REVIEW",
+   "author": "priya-n",
+   "body": "",
+   "createdAt": "2026-12-07T12:30:00Z",
+   "url": "https://github.com/contoso/ledger-sync/pull/412#pullrequestreview-PRR_412_priya_first",
+   "verdict": "REVIEW_VERDICT_COMMENTED",
+   "reviewCommentCount": 1,
+   "commitSha": "a91d3e4c2b7f6e5d4c3b2a1908f7e6d5c4b3a291"
+  },
+  {
+   "id": "PRR_412_lint",
+   "kind": "TIMELINE_ITEM_KIND_REVIEW",
+   "author": "contoso-lint[bot]",
+   "body": "2 findings.",
+   "createdAt": "2026-12-08T01:40:00Z",
+   "url": "https://github.com/contoso/ledger-sync/pull/412#pullrequestreview-PRR_412_lint",
+   "verdict": "REVIEW_VERDICT_COMMENTED",
+   "reviewCommentCount": 2,
+   "commitSha": "3f2a1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a41"
+  },
+  {
+   "id": "PRR_412_dmitri",
+   "kind": "TIMELINE_ITEM_KIND_REVIEW",
+   "author": "dmitri-k",
+   "body": "LGTM. One nit, take it or leave it.",
+   "createdAt": "2026-12-08T01:52:00Z",
+   "url": "https://github.com/contoso/ledger-sync/pull/412#pullrequestreview-PRR_412_dmitri",
+   "verdict": "REVIEW_VERDICT_APPROVED",
+   "reviewCommentCount": 2,
+   "commitSha": "3f2a1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a41"
+  },
+  {
+   "id": "PRR_412_priya",
+   "kind": "TIMELINE_ITEM_KIND_REVIEW",
+   "author": "priya-n",
+   "body": "The retry wrapper is the right shape and the policy reads well. Two things block it for me: retrying the POST without an idempotency key can double-post, and the log line writes card tokens. The rest are questions.",
+   "createdAt": "2026-12-08T05:03:00Z",
+   "url": "https://github.com/contoso/ledger-sync/pull/412#pullrequestreview-PRR_412_priya",
+   "verdict": "REVIEW_VERDICT_CHANGES_REQUESTED",
+   "reviewCommentCount": 5,
+   "commitSha": "3f2a1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a41"
+  },
+  {
+   "id": "IC_412_1",
+   "kind": "TIMELINE_ITEM_KIND_COMMENT",
+   "author": "lee-m",
+   "body": "Pushed the rate limit and the idempotency key. The log line is next.",
+   "createdAt": "2026-12-08T06:45:00Z",
+   "url": "https://github.com/contoso/ledger-sync/pull/412#issuecomment-1"
+  }
+ ],
+ "commits": [
+  {
+   "sha": "a91d3e4c2b7f6e5d4c3b2a1908f7e6d5c4b3a291",
+   "headline": "Retry transient ledger failures",
+   "message": "Retry transient ledger failures",
+   "author": "lee-m",
+   "authoredAt": "2026-12-07T10:10:00Z"
+  },
+  {
+   "sha": "3f2a1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a41",
+   "headline": "Wrap the export in the retry policy and log failures",
+   "message": "Wrap the export in the retry policy and log failures",
+   "author": "lee-m",
+   "authoredAt": "2026-12-07T17:20:00Z"
+  },
+  {
+   "sha": "9b04d11e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b72",
+   "headline": "Match the ledger's per-tenant rate limit",
+   "message": "Match the ledger's per-tenant rate limit",
+   "author": "lee-m",
+   "authoredAt": "2026-12-08T05:05:00Z"
+  },
+  {
+   "sha": "4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e33",
+   "headline": "Tidy the payload builder",
+   "message": "Tidy the payload builder",
+   "author": "lee-m",
+   "authoredAt": "2026-12-08T05:40:00Z"
+  },
+  {
+   "sha": "7c1e9a2f3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d84",
+   "headline": "Send an idempotency key with ledger posts",
+   "message": "Send an idempotency key with ledger posts",
+   "author": "lee-m",
+   "authoredAt": "2026-12-08T06:40:00Z"
+  }
+ ],
+ "checks": [
+  {
+   "name": "build",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-08T06:50:00Z",
+   "completedAt": "2026-12-08T06:50:00Z"
+  },
+  {
+   "name": "test (ubuntu)",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-08T06:50:00Z",
+   "completedAt": "2026-12-08T06:50:00Z"
+  },
+  {
+   "name": "test (windows)",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-08T06:50:00Z",
+   "completedAt": "2026-12-08T06:50:00Z"
+  },
+  {
+   "name": "lint",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-08T06:50:00Z",
+   "completedAt": "2026-12-08T06:50:00Z"
+  },
+  {
+   "name": "analyzers",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-08T06:50:00Z",
+   "completedAt": "2026-12-08T06:50:00Z"
+  },
+  {
+   "name": "format",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-08T06:50:00Z",
+   "completedAt": "2026-12-08T06:50:00Z"
+  },
+  {
+   "name": "integration",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-08T06:50:00Z",
+   "completedAt": "2026-12-08T06:50:00Z"
+  },
+  {
+   "name": "docs",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-08T06:50:00Z",
+   "completedAt": "2026-12-08T06:50:00Z"
+  },
+  {
+   "name": "license",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-08T06:50:00Z",
+   "completedAt": "2026-12-08T06:50:00Z"
+  }
+ ],
+ "viewerLogin": "lee-m",
+ "url": "https://github.com/contoso/ledger-sync/pull/412",
+ "createdAt": "2026-12-07T10:10:00Z"
+}

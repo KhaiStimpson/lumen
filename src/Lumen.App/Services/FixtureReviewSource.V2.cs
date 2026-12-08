@@ -481,14 +481,31 @@ public sealed partial class FixtureReviewSource
                 _ => ReviewVerdict.Commented,
             },
             ReviewCommentCount = _pending.Comments.Count,
+            CommitSha = _details.HeadSha,
         });
         _details.LastReviewedSha = _details.HeadSha;
         _details.LastReviewedIsOpen = false;
         _pending = new PendingReview();
+
+        // After the review posts, like the engine: resolve the threads asked for, then request the reviewers. A failure
+        // there doesn't undo the review; it comes back as follow_up_error.
+        foreach (var thread in _threads.Where(t => request.ResolveThreadIds.Contains(t.Id)))
+        {
+            thread.IsResolved = true;
+            thread.CanResolve = false;
+            thread.CanUnresolve = true;
+        }
+
+        var followUp = FollowUpFailure ?? "";
+        if (followUp.Length == 0 && request.RequestReviewers.Count > 0)
+        {
+            MarkRequested(request.RequestReviewers);
+        }
+
         Broadcast(new PullRequestEvent { PendingReviewUpdated = _pending.Clone() });
         Broadcast(new PullRequestEvent { ThreadsUpdated = ThreadsEvent() });
         Broadcast(new PullRequestEvent { TimelineUpdated = new TimelineUpdated { Timeline = { _details.Timeline } } });
-        return Task.FromResult(new SubmitReviewReply { Url = "https://example.invalid/fixture-review", HeadSha = _details.HeadSha });
+        return Task.FromResult(new SubmitReviewReply { Url = "https://example.invalid/fixture-review", HeadSha = _details.HeadSha, FollowUpError = followUp });
     }
 
     // ---------------------------------------------------------------- Overhaul: local branches and tracking

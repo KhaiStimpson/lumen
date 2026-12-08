@@ -181,6 +181,11 @@ internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbo
 
     public Task<SlicingReportReply> GetSlicingReportAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) => inner.GetSlicingReportAsync(pullRequest, cancellationToken);
 
+    public Task<ThreadChanges> GetThreadChangesAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) => inner.GetThreadChangesAsync(pullRequest, cancellationToken);
+
+    public Task<RequestReviewersReply> RequestReviewersAsync(PullRequestRef pullRequest, IReadOnlyList<string> logins, CancellationToken cancellationToken) =>
+        inner.RequestReviewersAsync(pullRequest, logins, cancellationToken);
+
     public async ValueTask DisposeAsync()
     {
         symbols.Dispose();

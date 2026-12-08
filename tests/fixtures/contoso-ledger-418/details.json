@@ -1,0 +1,148 @@
+{
+ "pullRequest": {
+  "owner": "contoso",
+  "name": "ledger-sync",
+  "number": 418
+ },
+ "title": "Batch invoice exports per tenant",
+ "author": "dmitri-k",
+ "body": "Sends invoices to the ledger's bulk endpoint in batches, one tenant at a time.",
+ "state": "open",
+ "baseRef": "main",
+ "headRef": "feature/tenant-batches",
+ "headSha": "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a03",
+ "mergeability": "MERGEABILITY_MERGEABLE",
+ "mergeState": "BLOCKED",
+ "labels": [],
+ "reviewers": [
+  {
+   "login": "priya-n",
+   "verdict": "REVIEW_VERDICT_CHANGES_REQUESTED",
+   "hasVerdict": true
+  },
+  {
+   "login": "alex-r",
+   "verdict": "REVIEW_VERDICT_APPROVED",
+   "hasVerdict": true
+  },
+  {
+   "login": "lee-m",
+   "isRequested": true
+  }
+ ],
+ "timeline": [
+  {
+   "id": "PRR_418_alex",
+   "kind": "TIMELINE_ITEM_KIND_REVIEW",
+   "author": "alex-r",
+   "body": "Looks good to me. One naming nit.",
+   "createdAt": "2026-12-07T11:43:00Z",
+   "url": "https://github.com/contoso/ledger-sync/pull/418#pullrequestreview-PRR_418_alex",
+   "verdict": "REVIEW_VERDICT_APPROVED",
+   "reviewCommentCount": 2,
+   "commitSha": "52c8e19a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d21"
+  },
+  {
+   "id": "PRR_418_priya",
+   "kind": "TIMELINE_ITEM_KIND_REVIEW",
+   "author": "priya-n",
+   "body": "A failed batch loses invoices; that has to be fixed before this ships. Two questions on the limits.",
+   "createdAt": "2026-12-07T12:10:00Z",
+   "url": "https://github.com/contoso/ledger-sync/pull/418#pullrequestreview-PRR_418_priya",
+   "verdict": "REVIEW_VERDICT_CHANGES_REQUESTED",
+   "reviewCommentCount": 4,
+   "commitSha": "52c8e19a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d21"
+  }
+ ],
+ "commits": [
+  {
+   "sha": "52c8e19a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d21",
+   "headline": "Batch invoice exports per tenant",
+   "message": "Batch invoice exports per tenant",
+   "author": "dmitri-k",
+   "authoredAt": "2026-12-06T11:00:00Z"
+  },
+  {
+   "sha": "e40b7f3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f72",
+   "headline": "Split failed batches and retry the halves",
+   "message": "Split failed batches and retry the halves",
+   "author": "dmitri-k",
+   "authoredAt": "2026-12-07T13:30:00Z"
+  },
+  {
+   "sha": "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a03",
+   "headline": "Name the drain loop",
+   "message": "Name the drain loop",
+   "author": "dmitri-k",
+   "authoredAt": "2026-12-07T14:10:00Z"
+  }
+ ],
+ "checks": [
+  {
+   "name": "build",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-07T14:20:00Z",
+   "completedAt": "2026-12-07T14:20:00Z"
+  },
+  {
+   "name": "test (ubuntu)",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-07T14:20:00Z",
+   "completedAt": "2026-12-07T14:20:00Z"
+  },
+  {
+   "name": "test (windows)",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-07T14:20:00Z",
+   "completedAt": "2026-12-07T14:20:00Z"
+  },
+  {
+   "name": "lint",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-07T14:20:00Z",
+   "completedAt": "2026-12-07T14:20:00Z"
+  },
+  {
+   "name": "analyzers",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-07T14:20:00Z",
+   "completedAt": "2026-12-07T14:20:00Z"
+  },
+  {
+   "name": "format",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-07T14:20:00Z",
+   "completedAt": "2026-12-07T14:20:00Z"
+  },
+  {
+   "name": "integration",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-07T14:20:00Z",
+   "completedAt": "2026-12-07T14:20:00Z"
+  },
+  {
+   "name": "docs",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-07T14:20:00Z",
+   "completedAt": "2026-12-07T14:20:00Z"
+  },
+  {
+   "name": "license",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-12-07T14:20:00Z",
+   "completedAt": "2026-12-07T14:20:00Z"
+  }
+ ],
+ "viewerLogin": "lee-m",
+ "url": "https://github.com/contoso/ledger-sync/pull/418",
+ "createdAt": "2026-12-06T11:00:00Z"
+}

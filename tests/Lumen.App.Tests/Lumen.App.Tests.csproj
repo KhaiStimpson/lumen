@@ -41,6 +41,8 @@
     <None Include="..\fixtures\inbox\**" LinkBase="fixtures/inbox" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\fixtures\razor-pages-app-pr\**" LinkBase="fixtures/razor-pages-app-pr" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\fixtures\razor-pages-app-local\**" LinkBase="fixtures/razor-pages-app-local" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\fixtures\contoso-ledger-412\**" LinkBase="fixtures/contoso-ledger-412" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\fixtures\contoso-ledger-418\**" LinkBase="fixtures/contoso-ledger-418" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

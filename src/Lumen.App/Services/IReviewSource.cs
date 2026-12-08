@@ -63,6 +63,17 @@ public interface IReviewSource : IAsyncDisposable
 
     Task<SubmitReviewReply> SubmitReviewAsync(SubmitReviewRequest request, CancellationToken cancellationToken);
 
+    // ---- Feedback view ----
+
+    /// <summary>
+    /// For each review thread: whether a later commit changed its lines, which one, and the lines then and now.
+    /// Worked out from git, so it can arrive after the threads; ask again when the threads or the head change.
+    /// </summary>
+    Task<ThreadChanges> GetThreadChangesAsync(PullRequestRef pullRequest, CancellationToken cancellationToken);
+
+    /// <summary>Asks people to review (again). Fails with PermissionDenied when the viewer may not request reviewers.</summary>
+    Task<RequestReviewersReply> RequestReviewersAsync(PullRequestRef pullRequest, IReadOnlyList<string> logins, CancellationToken cancellationToken);
+
     // ---- overhaul ----
 
     /// <summary>Opens (or re-attaches to) a pull request or a local branch, as the request says.</summary>
