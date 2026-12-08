@@ -349,6 +349,72 @@ public sealed class GitRepositoryWorkspaceTests : IAsyncLifetime
             workspace.CheckoutAsync(key, remote.BaseSha, remote.HeadSha, null, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task CleanupKeepsRecentlyUsedWorktrees()
+    {
+        var workspace = new GitRepositoryWorkspace(remote.Options());
+        var checkout = await ReadyAsync(workspace, remote.HeadSha);
+
+        var result = await workspace.RemoveUnusedWorktreesAsync(TimeSpan.FromDays(14), DateTimeOffset.UtcNow.AddDays(13), CancellationToken.None);
+
+        Assert.Equal(new WorktreeCleanupResult(0, 0, 0), result);
+        Assert.True(File.Exists(Path.Combine(checkout.RootPath, "src", "Added.cs")));
+    }
+
+    [Fact]
+    public async Task CleanupRemovesUnusedWorktreesAndTheyCanBeCheckedOutAgain()
+    {
+        var workspace = new GitRepositoryWorkspace(remote.Options());
+        var oldHead = remote.HeadSha;
+        var old = await ReadyAsync(workspace, oldHead);
+        var newHead = await remote.AddFeatureCommitAsync("src/Later.cs", "class Later { }\n");
+        var current = await ReadyAsync(workspace, newHead);
+        Directory.SetLastWriteTimeUtc(old.RootPath, DateTime.UtcNow.AddDays(-20));
+
+        var result = await workspace.RemoveUnusedWorktreesAsync(TimeSpan.FromDays(14), DateTimeOffset.UtcNow, CancellationToken.None);
+
+        Assert.Equal(1, result.Removed);
+        Assert.True(result.BytesFreed > 0);
+        Assert.False(Directory.Exists(old.RootPath));
+        Assert.True(Directory.Exists(current.RootPath));
+        var listed = await TestRemote.RunInAsync(Path.Combine(remote.CacheRoot, "repos", "octo", "widgets.git"), "worktree", "list");
+        Assert.DoesNotContain(oldHead[..12], listed.StandardOutput, StringComparison.OrdinalIgnoreCase);
+
+        var again = await ReadyAsync(workspace, oldHead);
+        Assert.Equal("class Added { }\n", await again.ReadHeadFileAsync("src/Added.cs", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ReopeningAPullRequestMarksItsWorktreeUsed()
+    {
+        var workspace = new GitRepositoryWorkspace(remote.Options());
+        var first = await ReadyAsync(workspace, remote.HeadSha);
+        Directory.SetLastWriteTimeUtc(first.RootPath, DateTime.UtcNow.AddDays(-20));
+
+        await ReadyAsync(workspace, remote.HeadSha);
+        var result = await workspace.RemoveUnusedWorktreesAsync(TimeSpan.FromDays(14), DateTimeOffset.UtcNow, CancellationToken.None);
+
+        Assert.Equal(0, result.Removed);
+        Assert.True(Directory.Exists(first.RootPath));
+    }
+
+    [Fact]
+    public async Task CleanupWithNothingCachedDoesNothing()
+    {
+        var workspace = new GitRepositoryWorkspace(remote.Options());
+
+        var result = await workspace.RemoveUnusedWorktreesAsync(TimeSpan.Zero, DateTimeOffset.UtcNow, CancellationToken.None);
+
+        Assert.Equal(new WorktreeCleanupResult(0, 0, 0), result);
+    }
+
+    private async Task<IPullRequestCheckout> ReadyAsync(GitRepositoryWorkspace workspace, string headSha)
+    {
+        var checkout = await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, headSha, null, CancellationToken.None);
+        await checkout.WhenWorkingTreeReadyAsync(CancellationToken.None);
+        return checkout;
+    }
+
     private async Task<IPullRequestCheckout> CheckoutAsync()
     {
         var checkout = await new GitRepositoryWorkspace(remote.Options())

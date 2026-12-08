@@ -66,6 +66,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
                 try
                 {
                     await EnsureWorktreeAsync(gitDir, worktree, headSha, progress, cancellationToken).ConfigureAwait(false);
+                    MarkUsed(worktree);
                 }
                 finally
                 {
@@ -122,6 +123,132 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         finally
         {
             gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Deletes the head worktrees no pull request has opened since <paramref name="now"/> minus
+    /// <paramref name="unusedFor"/>, then lets git forget them. The blobless clones stay: they are small and make the
+    /// next open fast. A worktree's last use is its folder's write time, which every checkout sets once the worktree is ready.
+    /// </summary>
+    public async Task<WorktreeCleanupResult> RemoveUnusedWorktreesAsync(TimeSpan unusedFor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var worktreesRoot = Path.Combine(options.CacheRoot, "worktrees");
+        if (!Directory.Exists(worktreesRoot))
+        {
+            return new WorktreeCleanupResult(0, 0, 0);
+        }
+
+        var cutoff = (now - unusedFor).UtcDateTime;
+        var repos = ListRepositories();
+        int removed = 0, failed = 0;
+        long bytes = 0;
+
+        foreach (var group in Directory.EnumerateDirectories(worktreesRoot))
+        {
+            var unused = Directory.EnumerateDirectories(group).Where(d => IsUnused(d, cutoff)).ToList();
+            foreach (var worktree in unused)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // The checkout writes and stamps a worktree under this lock, so one being opened right now is never lost.
+                var gate = worktreeLocks.GetOrAdd(Path.GetFullPath(worktree), _ => new SemaphoreSlim(1, 1));
+                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    if (!Directory.Exists(worktree) || !IsUnused(worktree, cutoff))
+                    {
+                        continue;
+                    }
+
+                    var size = MeasureDirectory(worktree);
+                    DeleteDirectory(worktree);
+                    removed++;
+                    bytes += size;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Something holds a file open; the next clean-up tries again.
+                    failed++;
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            }
+
+            if (unused.Count == 0)
+            {
+                continue;
+            }
+
+            if (repos.TryGetValue(Path.GetFileName(group), out var gitDir))
+            {
+                await git.RunAsync(gitDir, ["worktree", "prune"], cancellationToken, throwOnError: false).ConfigureAwait(false);
+            }
+
+            try
+            {
+                if (!Directory.EnumerateFileSystemEntries(group).Any())
+                {
+                    Directory.Delete(group);
+                }
+            }
+            catch (IOException)
+            {
+                // A pull request of this repository is being checked out into it right now.
+            }
+        }
+
+        return new WorktreeCleanupResult(removed, bytes, failed);
+    }
+
+    /// <summary>The bare clones by worktree group folder name (<c>owner-name</c>).</summary>
+    private Dictionary<string, string> ListRepositories()
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var reposRoot = Path.Combine(options.CacheRoot, "repos");
+        if (!Directory.Exists(reposRoot))
+        {
+            return result;
+        }
+
+        foreach (var ownerDir in Directory.EnumerateDirectories(reposRoot))
+        {
+            var owner = Path.GetFileName(ownerDir);
+            foreach (var gitDir in Directory.EnumerateDirectories(ownerDir, "*.git"))
+            {
+                var name = Path.GetFileNameWithoutExtension(gitDir);
+                result.TryAdd($"{owner}-{name}", gitDir);
+            }
+        }
+
+        return result;
+    }
+
+    private static bool IsUnused(string worktree, DateTime cutoffUtc) => Directory.GetLastWriteTimeUtc(worktree) < cutoffUtc;
+
+    private static void MarkUsed(string worktree)
+    {
+        try
+        {
+            Directory.SetLastWriteTimeUtc(worktree, DateTime.UtcNow);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Only the clean-up reads this; at worst the worktree is removed and checked out again later.
+        }
+    }
+
+    private static long MeasureDirectory(string path)
+    {
+        try
+        {
+            return Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return 0;
         }
     }
 

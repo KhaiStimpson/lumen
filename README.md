@@ -58,7 +58,8 @@ against the default branch), `C:\work\shop@feature/x` or `C:\work\shop@feature/x
 
 The app starts the review engine (`engine/Lumen.Engine.exe` next to it) as a separate process and talks to it
 over a per-user named pipe with gRPC. The engine keeps a blobless clone and a worktree per PR head under
-`%LOCALAPPDATA%\Lumen` and exits when the app does. Engine logs: `%LOCALAPPDATA%\Lumen\logs\engine.log`.
+`%LOCALAPPDATA%\Lumen` and exits when the app does. Shortly after starting it deletes, in the background, any PR
+worktree that hasn't been opened for 14 days. Engine logs: `%LOCALAPPDATA%\Lumen\logs\engine.log`.
 
 ### Useful flags
 

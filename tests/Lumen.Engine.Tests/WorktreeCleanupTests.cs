@@ -1,0 +1,61 @@
+using Lumen.Engine.Hosting;
+using Lumen.Repository;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Lumen.Engine.Tests;
+
+public sealed class WorktreeCleanupTests : IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "lumen-cleanup-tests", Guid.NewGuid().ToString("N")[..12]);
+
+    public void Dispose()
+    {
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task StartingTheEngineDoesNotWaitForTheCleanup()
+    {
+        var old = OldWorktree();
+        using var cleanup = Cleanup(TimeSpan.FromHours(1));
+
+        var start = cleanup.StartAsync(CancellationToken.None);
+
+        Assert.True(start.IsCompletedSuccessfully);
+        Assert.False(cleanup.ExecuteTask!.IsCompleted);
+        await cleanup.StopAsync(CancellationToken.None);
+        Assert.True(cleanup.ExecuteTask.IsCompleted);
+        Assert.False(cleanup.ExecuteTask.IsFaulted);
+        Assert.True(Directory.Exists(old));
+    }
+
+    [Fact]
+    public async Task UnusedWorktreesAreRemovedInTheBackground()
+    {
+        var old = OldWorktree();
+        using var cleanup = Cleanup(TimeSpan.Zero);
+
+        await cleanup.StartAsync(CancellationToken.None);
+        await cleanup.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.False(Directory.Exists(old));
+    }
+
+    private string OldWorktree()
+    {
+        var worktree = Path.Combine(root, "worktrees", "octo-widgets", "0123456789ab");
+        Directory.CreateDirectory(worktree);
+        File.WriteAllText(Path.Combine(worktree, "README.md"), "# Widgets\n");
+        Directory.SetLastWriteTimeUtc(worktree, DateTime.UtcNow.AddDays(-30));
+        return worktree;
+    }
+
+    private WorktreeCleanup Cleanup(TimeSpan delay) => new(
+        new GitRepositoryWorkspace(new RepositoryWorkspaceOptions { CacheRoot = root }),
+        new EngineOptions { DataDirectory = root, WorktreeCleanupDelay = delay },
+        TimeProvider.System,
+        NullLogger<WorktreeCleanup>.Instance);
+}
