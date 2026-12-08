@@ -44,6 +44,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         Title = Local is null ? $"{Ref.Owner}/{Ref.Name} #{Ref.Number}" : LocalName(Local);
         Status = "Connecting…";
         History.Changed += OnHistoryChanged;
+        InitialiseReferences();
     }
 
     private static string LocalName(LocalBranchRef? local) =>
@@ -790,10 +791,9 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         }
 
         var path = SelectedFile.Path;
-        var anchors = (ScopeEndsAtHead ? CardAnchors(path) : CommitCardAnchors(path)).Concat(PeekAnchors(path));
-
         // The full file is the head's; a range that ends earlier shows its hunks only.
         var head = ShowFullFile && ScopeEndsAtHead ? _headCache.GetValueOrDefault(path) : null;
+        var anchors = (ScopeEndsAtHead ? CardAnchors(path) : CommitCardAnchors(path)).Concat(PeekAnchors(path)).Concat(LensAnchors(path, diff, head));
 
         // Triage spans are lines of the whole pull request's diff, so folds apply only when no range is chosen.
         var folds = Scope is null ? DiffFolds.For(Triage, path, _expandedFolds) : null;

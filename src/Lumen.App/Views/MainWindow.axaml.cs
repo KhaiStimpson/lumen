@@ -126,6 +126,13 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // Part 4's keys (MainWindow.References.cs): Ctrl+T, Ctrl+K Ctrl+T, the outline box, Shift+F12, Ctrl+F12, F8…
+        if (await OnStructureKeyAsync(vm, focused, e).ConfigureAwait(true))
+        {
+            e.Handled = true;
+            return;
+        }
+
         // The palette's box: arrows pick, Enter runs, Escape leaves.
         // Ctrl+K, Ctrl+I (Visual Studio's quick info): the palette opened by Ctrl+K gives way to the hover card at the caret.
         if (focused?.Name == "GoToFile" && e.Key == Key.I && e.KeyModifiers.HasFlag(KeyModifiers.Control) && _paletteChord is { } opened

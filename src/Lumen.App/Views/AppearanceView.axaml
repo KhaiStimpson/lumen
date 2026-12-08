@@ -82,6 +82,22 @@
 
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
       <StackPanel Spacing="2" VerticalAlignment="Center">
+        <TextBlock Classes="body" Text="Member lenses" />
+        <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="A quiet line above each changed type or member: how many references it has and how many are outside this change. Click one (or Alt+2) to list them." />
+      </StackPanel>
+      <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <!-- One way plus a command: a negated two-way binding on the pair fights itself when the setting changes elsewhere (the palette) -->
+          <RadioButton Name="LensesOn" Classes="segment" GroupName="MemberLenses" Content="On" IsChecked="{Binding MemberLenses, Mode=OneWay}"
+                       Command="{Binding SetMemberLensesCommand}" CommandParameter="True" />
+          <RadioButton Name="LensesOff" Classes="segment" GroupName="MemberLenses" Content="Off" IsChecked="{Binding !MemberLenses, Mode=OneWay}"
+                       Command="{Binding SetMemberLensesCommand}" CommandParameter="False" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="2" VerticalAlignment="Center">
         <TextBlock Classes="body" Text="Tests in slices" />
         <TextBlock Classes="caption tertiary" TextWrapping="Wrap"
                    Text="With their code reads each test last in the slice of the code it tests. One slice gathers every changed test into a Tests slice. Switching regroups the open review at once." />

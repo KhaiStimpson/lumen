@@ -404,8 +404,17 @@
               <Path Data="{StaticResource Icon.ChevronRight}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="12" Height="12" />
             </Button>
           </StackPanel>
+          <!-- The file outline, Visual Studio's navigation bar: names the member the reader is in; opens the outline (Ctrl+F2) -->
+          <Grid Grid.Row="3" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <Button Name="OutlineButton" Margin="0,6,0,0" Classes="subtle" Padding="8,3" HorizontalAlignment="Left" VerticalAlignment="Center" MaxWidth="300"
+                  Command="{Binding ToggleOutlineCommand}" ToolTip.Tip="File outline: types and members, changed ones marked (Ctrl+F2)">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="{Binding CurrentMemberLabel}" FontFamily="{StaticResource CodeFont}" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <Path Data="{StaticResource Icon.ChevronDown}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="9" Height="9" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
           <!-- Scope and view options -->
-          <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" Margin="0,6,2,0">
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" Margin="0,6,2,0">
             <!-- Step through this file's changes ([ and ]); the ruler beside the diff shows where they are -->
             <StackPanel Name="ChangeNav" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0" VerticalAlignment="Center" IsVisible="{Binding HasChanges}">
               <Button Classes="ghost" Padding="5" Command="{Binding PreviousChangeCommand}" ToolTip.Tip="Previous change ([)">
@@ -435,15 +444,23 @@
               <TextBlock Text="Wrap" FontSize="11.5" />
             </ToggleButton>
           </StackPanel>
+          </Grid>
         </Grid>
 
         <!-- A file outside the change (go to definition landed there): read-only, at head, nothing to comment on -->
         <Grid Name="SourceHeader" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" Margin="22,12,22,8" IsVisible="{Binding IsSourceView}">
           <StackPanel Orientation="Horizontal" Spacing="10" ClipToBounds="True">
             <TextBlock Classes="h2" Text="{Binding Source.Name, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
-            <Border Classes="pill" VerticalAlignment="Center"><TextBlock Text="Not part of this change" /></Border>
+            <Border Name="SourcePill" Classes="pill" VerticalAlignment="Center"><TextBlock Text="{Binding SourcePill}" /></Border>
           </StackPanel>
           <TextBlock Grid.Row="1" Classes="caption tertiary" Margin="0,3,0,0" Text="{Binding Source.Directory, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
+          <Button Name="SourceOutlineButton" Grid.Row="1" Grid.Column="1" Margin="16,3,0,0" Classes="subtle" Padding="8,3" HorizontalAlignment="Right" VerticalAlignment="Center" MaxWidth="300"
+                  Command="{Binding ToggleOutlineCommand}" ToolTip.Tip="File outline: types and members, changed ones marked (Ctrl+F2)">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="{Binding CurrentMemberLabel}" FontFamily="{StaticResource CodeFont}" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <Path Data="{StaticResource Icon.ChevronDown}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="9" Height="9" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="16,0,0,0">
             <!-- Back / forward through jumps (Alt+Left / Alt+Right, the mouse's back and forward buttons) -->
             <StackPanel Orientation="Horizontal" Spacing="0" Margin="0,0,6,0">
@@ -556,44 +573,52 @@
           </Border>
         </StackPanel>
 
-        <Border Grid.Row="3" Background="{DynamicResource Surface.Pane}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" ClipToBounds="True">
-          <Panel>
-            <diff:DiffEditor Name="Editor" Diff="{Binding CurrentDiff}" Markers="{Binding Markers}" FocusRange="{Binding FocusRange}"
-                             FindMatches="{Binding FindMatches}" CurrentFindMatch="{Binding CurrentFindMatch}" IsVisible="{Binding !ShowsSplit}"
-                             WordWrap="{Binding IsWordWrapApplied}" Symbols="{Binding CurrentSymbols}" AllowComments="{Binding AllowsComments}"
-                             NumberSide="{Binding UnifiedNumberSide}" />
-            <diff:SplitDiffView Name="SplitEditor" Diff="{Binding CurrentDiff}" Markers="{Binding Markers}" FocusRange="{Binding FocusRange}"
-                                FindMatches="{Binding FindMatches}" CurrentFindMatch="{Binding CurrentFindMatch}" IsVisible="{Binding ShowsSplit}"
-                                Symbols="{Binding CurrentSymbols}" />
-            <!-- Hover card, code menu and definition picker stand by the code they are about (not popups: they stay in the window) -->
-            <Canvas Name="CodeOverlay" ClipToBounds="True">
-              <views:HoverCardView Name="HoverHost" IsHitTestVisible="False" DataContext="{Binding Hover}" IsVisible="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).IsHoverOpen, FallbackValue=False}" />
-              <views:CodeListView Name="CodeMenuHost" DataContext="{Binding CodeMenu}" IsVisible="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).CodeMenu, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
-              <views:CodeListView Name="DefinitionPickerHost" DataContext="{Binding DefinitionPicker}" IsVisible="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).DefinitionPicker, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
-            </Canvas>
-            <!-- The zoom level, shown for a moment when it changes (Ctrl+wheel, Ctrl+plus / minus / 0) -->
-            <Border Name="ZoomBadge" Classes="card" Padding="10,4" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,30,14"
-                    IsVisible="False" IsHitTestVisible="False">
-              <TextBlock Name="ZoomBadgeText" FontSize="12" FontWeight="SemiBold" />
-            </Border>
-            <!-- Mechanical file without a diff in the fixture, or still loading -->
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6"
-                        IsVisible="{Binding CurrentDiff.IsEmpty, FallbackValue=True}">
-              <StackPanel Spacing="6" IsVisible="{Binding !SelectedFile.IsPureRename, FallbackValue=True}">
-                <TextBlock Classes="h3" HorizontalAlignment="Center"
-                           Text="{Binding SelectedFile.MechanicalReason, FallbackValue='Loading…', TargetNullValue='No textual changes'}" />
-                <TextBlock Classes="caption" HorizontalAlignment="Center" Text="Nothing to review line by line." />
+        <!-- The code, and under it the results panel (Shift+F12), resizable by its splitter and closed by Esc -->
+        <Grid Grid.Row="3" Name="CodeAndResults" RowDefinitions="*,Auto,0">
+          <Border Background="{DynamicResource Surface.Pane}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" ClipToBounds="True">
+            <Panel>
+              <diff:DiffEditor Name="Editor" Diff="{Binding CurrentDiff}" Markers="{Binding Markers}" FocusRange="{Binding FocusRange}"
+                               FindMatches="{Binding FindMatches}" CurrentFindMatch="{Binding CurrentFindMatch}" IsVisible="{Binding !ShowsSplit}"
+                               WordWrap="{Binding IsWordWrapApplied}" Symbols="{Binding CurrentSymbols}" AllowComments="{Binding AllowsComments}"
+                               NumberSide="{Binding UnifiedNumberSide}" />
+              <diff:SplitDiffView Name="SplitEditor" Diff="{Binding CurrentDiff}" Markers="{Binding Markers}" FocusRange="{Binding FocusRange}"
+                                  FindMatches="{Binding FindMatches}" CurrentFindMatch="{Binding CurrentFindMatch}" IsVisible="{Binding ShowsSplit}"
+                                  Symbols="{Binding CurrentSymbols}" />
+              <!-- Hover card, code menu and definition picker stand by the code they are about (not popups: they stay in the window) -->
+              <Canvas Name="CodeOverlay" ClipToBounds="True">
+                <views:HoverCardView Name="HoverHost" IsHitTestVisible="False" DataContext="{Binding Hover}" IsVisible="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).IsHoverOpen, FallbackValue=False}" />
+                <views:CodeListView Name="CodeMenuHost" DataContext="{Binding CodeMenu}" IsVisible="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).CodeMenu, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+                <views:OutlineView Name="OutlineHost" DataContext="{Binding Outline}" IsVisible="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).IsOutlineOpen, FallbackValue=False}" />
+                <views:CodeListView Name="DefinitionPickerHost" DataContext="{Binding DefinitionPicker}" IsVisible="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).DefinitionPicker, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+              </Canvas>
+              <!-- The zoom level, shown for a moment when it changes (Ctrl+wheel, Ctrl+plus / minus / 0) -->
+              <Border Name="ZoomBadge" Classes="card" Padding="10,4" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,30,14"
+                      IsVisible="False" IsHitTestVisible="False">
+                <TextBlock Name="ZoomBadgeText" FontSize="12" FontWeight="SemiBold" />
+              </Border>
+              <!-- Mechanical file without a diff in the fixture, or still loading -->
+              <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6"
+                          IsVisible="{Binding CurrentDiff.IsEmpty, FallbackValue=True}">
+                <StackPanel Spacing="6" IsVisible="{Binding !SelectedFile.IsPureRename, FallbackValue=True}">
+                  <TextBlock Classes="h3" HorizontalAlignment="Center"
+                             Text="{Binding SelectedFile.MechanicalReason, FallbackValue='Loading…', TargetNullValue='No textual changes'}" />
+                  <TextBlock Classes="caption" HorizontalAlignment="Center" Text="Nothing to review line by line." />
+                </StackPanel>
+                <!-- Renamed or moved with the content untouched -->
+                <StackPanel Name="MovedNotice" Spacing="6" IsVisible="{Binding SelectedFile.IsPureRename, FallbackValue=False}">
+                  <TextBlock Classes="h3" HorizontalAlignment="Center" Text="Moved without changes" />
+                  <TextBlock Classes="caption" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="480"
+                             Text="{Binding SelectedFile.Model.OldPath, StringFormat='Same content as {0}.', FallbackValue=''}" />
+                  <Button Classes="link" HorizontalAlignment="Center" Content="Show file" Command="{Binding ShowWholeFileCommand}" />
+                </StackPanel>
               </StackPanel>
-              <!-- Renamed or moved with the content untouched -->
-              <StackPanel Name="MovedNotice" Spacing="6" IsVisible="{Binding SelectedFile.IsPureRename, FallbackValue=False}">
-                <TextBlock Classes="h3" HorizontalAlignment="Center" Text="Moved without changes" />
-                <TextBlock Classes="caption" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="480"
-                           Text="{Binding SelectedFile.Model.OldPath, StringFormat='Same content as {0}.', FallbackValue=''}" />
-                <Button Classes="link" HorizontalAlignment="Center" Content="Show file" Command="{Binding ShowWholeFileCommand}" />
-              </StackPanel>
-            </StackPanel>
-          </Panel>
-        </Border>
+            </Panel>
+          </Border>
+          <GridSplitter Grid.Row="1" Name="ReferencesSplitter" Height="5" Background="{DynamicResource Border.Subtle}" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                        Cursor="SizeNorthSouth" IsVisible="{Binding IsReferencesOpen}" />
+          <views:ReferencesView Grid.Row="2" Name="ReferencesHost" DataContext="{Binding References}"
+                                IsVisible="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).IsReferencesOpen, FallbackValue=False}" />
+        </Grid>
 
           <!-- Error banner -->
         <Border Grid.Row="1" Margin="32" VerticalAlignment="Top" Classes="card" Padding="16,12"

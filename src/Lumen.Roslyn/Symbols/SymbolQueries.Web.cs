@@ -1,5 +1,6 @@
 using Lumen.Roslyn.Symbols.Web;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Classification;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.FindSymbols;
 using Microsoft.CodeAnalysis.Text;
@@ -274,11 +275,15 @@ public sealed partial class SymbolQueries
             {
                 var signature = Signature(symbol) + (link.Targets.Count > 1 ? $" (+{link.Targets.Count - 1} other{(link.Targets.Count > 2 ? "s" : "")})" : "");
                 return (new HoverResult(signature, KindOf(symbol), KindLabel(symbol), DocComments.For(symbol, ct), symbol.ContainingType?.ToDisplayString(ContainerFormat) ?? "",
-                    symbol.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : "", "", false, places), link.IsSymbol ? null : new LinkHover(link.Reason, preview));
+                    symbol.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : "", "", false, places) { SignatureParts = SignatureParts(symbol, signature) },
+                    link.IsSymbol ? null : new LinkHover(link.Reason, preview));
             }
 
             var label = link.IsSymbol ? KindWord(link.Kind) : "link";
-            return (new HoverResult(link.IsSymbol ? $"{KindWord(link.Kind)} {link.Name}" : first.Name, link.IsSymbol ? link.Kind : first.Kind, label, DocComment.Empty, "", "", "", false, places),
+            return (new HoverResult(link.IsSymbol ? $"{KindWord(link.Kind)} {link.Name}" : first.Name, link.IsSymbol ? link.Kind : first.Kind, label, DocComment.Empty, "", "", "", false, places)
+                {
+                    SignatureParts = link.IsSymbol ? WordParts(KindWord(link.Kind), link.Name, link.Kind) : [new SignaturePiece(first.Name, NameClassification(first.Kind))],
+                },
                 new LinkHover(link.IsSymbol ? "" : link.Reason, preview));
         }
 
@@ -286,12 +291,56 @@ public sealed partial class SymbolQueries
         {
             var place = PlaceOf(web, new PlaceTarget(declaration.Key, path, declaration.Line, declaration.Column, declaration.Length, declaration.Name, declaration.Kind));
             var uses = web.LinksTo(declaration.Key).Count;
-            return (new HoverResult(declaration.Detail, declaration.Kind, KindWord(declaration.Kind), DocComment.Empty, "", "", "", false, [place]),
+            return (new HoverResult(declaration.Detail, declaration.Kind, KindWord(declaration.Kind), DocComment.Empty, "", "", "", false, [place])
+                {
+                    SignatureParts = DeclarationParts(declaration),
+                },
                 new LinkHover(uses == 0 ? "" : $"{uses} use{(uses == 1 ? "" : "s")} in markup and scripts", web.Preview(path, declaration.Line, 3)));
         }
 
         return null;
     }
+
+    /// <summary>"function render" or "(parameter) lines": the name coloured as its kind, the rest plain; empty when the detail doesn't hold the name.</summary>
+    private static List<SignaturePiece> DeclarationParts(WebDeclaration declaration)
+    {
+        var at = declaration.Detail.IndexOf(declaration.Name, StringComparison.Ordinal);
+        if (at < 0 || declaration.Name.Length == 0)
+        {
+            return [];
+        }
+
+        var pieces = new List<SignaturePiece>();
+        if (at > 0)
+        {
+            var before = declaration.Detail[..at];
+            pieces.Add(new SignaturePiece(before, before.TrimEnd().All(char.IsLetter) ? ClassificationTypeNames.Keyword : ""));
+        }
+
+        pieces.Add(new SignaturePiece(declaration.Name, NameClassification(declaration.Kind)));
+        if (at + declaration.Name.Length < declaration.Detail.Length)
+        {
+            pieces.Add(new SignaturePiece(declaration.Detail[(at + declaration.Name.Length)..], ""));
+        }
+
+        return pieces;
+    }
+
+    /// <summary>"function render": the kind word as a keyword and the name in its kind's colour.</summary>
+    private static IReadOnlyList<SignaturePiece> WordParts(string word, string name, CodeSymbolKind kind) =>
+        [new SignaturePiece(word, ClassificationTypeNames.Keyword), new SignaturePiece(" ", ""), new SignaturePiece(name, NameClassification(kind))];
+
+    /// <summary>The colour a script, markup or stylesheet name takes in a signature.</summary>
+    private static string NameClassification(CodeSymbolKind kind) => kind switch
+    {
+        CodeSymbolKind.Method => ClassificationTypeNames.MethodName,
+        CodeSymbolKind.Class => ClassificationTypeNames.ClassName,
+        CodeSymbolKind.Parameter => ClassificationTypeNames.ParameterName,
+        CodeSymbolKind.Local => ClassificationTypeNames.LocalName,
+        CodeSymbolKind.Property => ClassificationTypeNames.PropertyName,
+        CodeSymbolKind.Field => ClassificationTypeNames.FieldName,
+        _ => ClassificationTypeNames.Identifier,
+    };
 
     private static string KindWord(CodeSymbolKind kind) => kind switch
     {

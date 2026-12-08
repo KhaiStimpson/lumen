@@ -329,8 +329,11 @@ public sealed class NavigationTests
         session.Window.MouseUp(point, MouseButton.Right);
         await Fixture.PumpAsync();
         var menu = pr.CodeMenu!;
-        Assert.Equal(["Go to definition", "Peek definition", "Quick info", "Copy", "Go to line…", "Find all references"], menu.Items.Select(i => i.Title));
-        Assert.True(menu.Items[^1].SeparatorBefore);
+        Assert.Equal(
+            ["Go to definition", "Peek definition", "Quick info", "Copy", "Go to line…", "Find all references", "Go to implementation", "Find callers", "Go to base", "Find all references"],
+            menu.Items.Select(i => i.Title));
+        Assert.True(menu.Items[5].SeparatorBefore);
+        Assert.Equal("Shift+F12", menu.Items[5].Shortcut);
         Assert.Equal("F12", menu.Items[0].Shortcut);
         Assert.True(Avalonia.Controls.ControlExtensions.FindControl<CodeListView>(session.View, "CodeMenuHost")!.IsEffectivelyVisible);
         session.Capture("98-context-menu.png");

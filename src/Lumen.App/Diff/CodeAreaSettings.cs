@@ -38,6 +38,10 @@ public sealed partial class CodeAreaSettings : ObservableObject
     [ObservableProperty]
     public partial int TabSize { get; set; } = DefaultTabSize;
 
+    /// <summary>Member lenses above changed types and members ("3 references, 1 outside this change"); on by default.</summary>
+    [ObservableProperty]
+    public partial bool MemberLenses { get; set; } = true;
+
     public double FontSize => Math.Round(BaseFontSize * Zoom / 100.0, 2);
 
     public double SnippetFontSize => Math.Round(BaseSnippetFontSize * Zoom / 100.0, 2);

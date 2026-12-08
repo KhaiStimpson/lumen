@@ -1221,6 +1221,16 @@ message SymbolHover {
   string link_reason = 16;
   // The first lines of the link's target (or of a script or stylesheet declaration), for a preview. Empty for a C# symbol.
   string preview = 17;
+  // `signature` in classified runs (Roslyn's display parts): concatenated they spell it. Empty when the engine can't
+  // split it (the app then colours the signature by its words).
+  repeated SignaturePart signature_parts = 18;
+}
+
+// A run of a hover signature: its text and a Roslyn ClassificationTypeNames value ("class name", "keyword",
+// "parameter name"…), as in ClassifiedSpan; empty for spaces and plain text.
+message SignaturePart {
+  string text = 1;
+  string classification = 2;
 }
 
 message HoverParameter {

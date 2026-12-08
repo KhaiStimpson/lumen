@@ -87,8 +87,11 @@ internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbo
     public Task<SymbolHover> GetHoverAsync(SymbolAtRequest request, CancellationToken cancellationToken) =>
         SymbolRequests.GetHoverAsync(symbols, request, cancellationToken);
 
+    /// <summary>A test's own FindUsages stream (to hold a search open, say), in place of the engine's.</summary>
+    public Func<FindUsagesRequest, CancellationToken, IAsyncEnumerable<UsagesUpdate>>? UsagesOverride { get; set; }
+
     public IAsyncEnumerable<UsagesUpdate> FindUsagesAsync(FindUsagesRequest request, CancellationToken cancellationToken) =>
-        SymbolRequests.FindUsagesAsync(symbols, request, cancellationToken);
+        UsagesOverride?.Invoke(request, cancellationToken) ?? SymbolRequests.FindUsagesAsync(symbols, request, cancellationToken);
 
     public Task<SymbolSearchResults> SearchSymbolsAsync(SearchSymbolsRequest request, CancellationToken cancellationToken) =>
         SymbolRequests.SearchSymbolsAsync(symbols, request, cancellationToken);

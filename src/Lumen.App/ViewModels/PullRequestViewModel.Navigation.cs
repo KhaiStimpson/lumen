@@ -64,7 +64,7 @@ public sealed partial class PullRequestViewModel
 
     /// <summary>A file outside the change shown read-only in the centre, or null when a changed file is shown.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsSourceView), nameof(ShowsSplit), nameof(ShowsDiffHeader), nameof(AllowsComments), nameof(IsWordWrapApplied), nameof(SourceBanner), nameof(UnifiedNumberSide))]
+    [NotifyPropertyChangedFor(nameof(IsSourceView), nameof(ShowsSplit), nameof(ShowsDiffHeader), nameof(AllowsComments), nameof(IsWordWrapApplied), nameof(SourceBanner), nameof(SourcePill), nameof(UnifiedNumberSide))]
     public partial SourceView? Source { get; private set; }
 
     public bool IsSourceView => Source is not null;
@@ -80,7 +80,10 @@ public sealed partial class PullRequestViewModel
     /// <summary>The gutter's "+" and comment keys: only on a changed file's diff.</summary>
     public bool AllowsComments => !IsSourceView;
 
-    public string SourceBanner => Source is { Side: LineSide.Left } ? "Not part of this change · read-only, as it was at the base" : "Not part of this change · read-only, at the head";
+    /// <summary>The source view's pill: which side it is, in words.</summary>
+    public string SourcePill => Source is { Side: LineSide.Left } ? "Base · not part of this change" : "Not part of this change";
+
+    public string SourceBanner => Source is { Side: LineSide.Left } ? "The base side · read-only, as the file was at the merge-base, before this change" : "Not part of this change · read-only, at the head";
 
     /// <summary>Opens a file at head (or base) as a read-only source view. False, with a toast, when it can't be read.</summary>
     public async Task<bool> OpenSourceAsync(string path, LineSide side = LineSide.Right)
@@ -158,7 +161,8 @@ public sealed partial class PullRequestViewModel
     /// Goes to a location (the entry point for every jump; see the note at the top of this file). A file in the change
     /// opens as a diff, anything else as a read-only source view; a metadata location says where it lives instead.
     /// </summary>
-    public async Task<bool> NavigateToAsync(SymbolLocation location, string? note = null)
+    /// <param name="recordHistory">False when the reader is stepping onto the place they are already at (a result opened again).</param>
+    public async Task<bool> NavigateToAsync(SymbolLocation location, string? note = null, bool recordHistory = true)
     {
         HideHover();
         CloseCodeLists();
@@ -168,7 +172,11 @@ public sealed partial class PullRequestViewModel
             return false;
         }
 
-        RecordJump();
+        if (recordHistory)
+        {
+            RecordJump();
+        }
+
         var side = location.Side == CodeSide.Base ? LineSide.Left : LineSide.Right;
         _replaying = true;
         try
@@ -669,7 +677,7 @@ public sealed partial class PullRequestViewModel
         DefinitionPicker = null;
     }
 
-    /// <summary>Esc: closes the topmost navigation surface (menu or picker, hover, peek, then a source view's way back). True when it closed something.</summary>
+    /// <summary>Esc: closes the topmost navigation surface (menu or picker, hover, peek, the outline, then the results panel). True when it closed something.</summary>
     public bool CloseNavigationSurface()
     {
         if (IsCodeListOpen)
@@ -690,6 +698,19 @@ public sealed partial class PullRequestViewModel
             return true;
         }
 
+        if (IsOutlineOpen)
+        {
+            CloseOutline();
+            return true;
+        }
+
+        // The find and go-to-line bars close before the panel under them.
+        if (References is not null && !IsFindOpen && !IsGoToLineOpen)
+        {
+            CloseReferencesPanel();
+            return true;
+        }
+
         return false;
     }
 
@@ -701,5 +722,8 @@ public sealed partial class PullRequestViewModel
         Source = null;
         DefinitionNote = null;
         History.Clear();
+        ResetReferences();
+        ResetOutline();
+        ResetLenses();
     }
 }

@@ -1,0 +1,105 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lumen.App.ViewModels"
+             x:Class="Lumen.App.Views.ReferencesView"
+             x:DataType="vm:ReferencesViewModel"
+             FontFamily="{StaticResource UiFont}">
+  <!-- The results panel (docs/code-area.md, part 4): docked under the code like Visual Studio's Find All References
+       window, so it never fights the right pane or the review tray. Arrows and Enter in the list, F8 / Shift+F8 from
+       anywhere, Esc closes. -->
+  <Border Name="ReferencesPanel" Background="{DynamicResource Surface.Window}" Focusable="True">
+    <Grid RowDefinitions="Auto,Auto,*">
+      <!-- What was searched for and how many: the verdict first -->
+      <Grid Margin="14,6,8,6" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+        <TextBlock Classes="section" Text="{Binding Heading}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Name="ReferencesSymbol" FontFamily="{StaticResource CodeFont}" FontSize="12" Foreground="{DynamicResource Text.Primary}"
+                   Text="{Binding Symbol}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <Button Grid.Column="2" Name="ReferencesClose" Classes="ghost" Padding="6" Command="{Binding CloseCommand}" ToolTip.Tip="Close (Esc)" VerticalAlignment="Center">
+          <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="10" Height="10" />
+        </Button>
+        <Grid Grid.Row="1" Grid.ColumnSpan="3" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12">
+          <TextBlock Name="ReferencesSummary" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="{Binding Summary}" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding IsSearching}">
+            <ProgressBar IsIndeterminate="True" Width="48" Height="3" MinWidth="0" VerticalAlignment="Center" />
+            <TextBlock Name="ReferencesProgress" Classes="caption" Text="{Binding ProgressLabel}" VerticalAlignment="Center" />
+            <Button Name="ReferencesCancel" Classes="subtle" Padding="8,2" Content="Cancel" Command="{Binding CancelCommand}" ToolTip.Tip="Stop searching; keep what was found" />
+          </StackPanel>
+          <!-- All / in this change / outside: each says its count in words -->
+          <Border Grid.Column="3" Classes="segmented" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <RadioButton Name="FilterAll" Classes="segment" GroupName="ReferencesFilter" Content="{Binding AllLabel}" IsChecked="{Binding IsAll}" />
+              <RadioButton Name="FilterInChange" Classes="segment" GroupName="ReferencesFilter" Content="{Binding InChangeLabel}" IsChecked="{Binding IsInChangeOnly}" />
+              <RadioButton Name="FilterOutside" Classes="segment" GroupName="ReferencesFilter" Content="{Binding OutsideLabel}" IsChecked="{Binding IsOutsideOnly}" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Grid>
+
+      <!-- Streamed results are provisional: the final list replaces them -->
+      <TextBlock Grid.Row="1" Name="ReferencesStreaming" Classes="caption tertiary" Margin="14,0,14,4" TextWrapping="Wrap"
+                 Text="Found so far; the complete list replaces these when the search ends." IsVisible="{Binding IsStreamed}" />
+      <TextBlock Grid.Row="1" Name="ReferencesMessage" Classes="caption" Margin="14,0,14,4" TextWrapping="Wrap" Text="{Binding Message}"
+                 IsVisible="{Binding HasMessage}" />
+
+      <Panel Grid.Row="2">
+        <ScrollViewer Name="ReferencesScroll" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl Name="ReferenceGroups" ItemsSource="{Binding Groups}" Margin="6,0,6,8">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ReferenceGroupViewModel">
+                <StackPanel Spacing="0" Margin="0,4,0,2">
+                  <!-- The file: changed files first; in or outside this change written out, not only coloured -->
+                  <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" Margin="8,3,8,3">
+                    <TextBlock FontWeight="SemiBold" FontSize="12.5" Text="{Binding FileName}" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" Classes="pill" Classes.inchange="{Binding InChange}" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding ChangeLabel}" />
+                    </Border>
+                    <TextBlock Grid.Column="2" Classes="caption tertiary" Text="{Binding Directory}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Classes="caption" Text="{Binding CountLabel}" VerticalAlignment="Center" />
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding Rows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:ReferenceRowViewModel">
+                        <Button Classes="row refrow" Classes.current="{Binding IsSelected}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                Padding="8,3" Focusable="False" ToolTip.Tip="{Binding Description}"
+                                Command="{Binding $parent[UserControl].((vm:ReferencesViewModel)DataContext).OpenCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                          <Grid ColumnDefinitions="44,*,Auto" ColumnSpacing="10">
+                            <TextBlock Classes="caption" FontFamily="{StaticResource CodeFont}" FontSize="11.5" TextAlignment="Right" Text="{Binding LineLabel}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" FontFamily="{StaticResource CodeFont}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource Text.Body}">
+                              <Run Text="{Binding Before, Mode=OneWay}" /><Run Text="{Binding Name, Mode=OneWay}" FontWeight="Bold" Foreground="{DynamicResource Text.Primary}"
+                                Background="{DynamicResource Gauge.AccentDim}" /><Run Text="{Binding After, Mode=OneWay}" />
+                            </TextBlock>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                              <TextBlock Classes="caption tertiary" Text="{Binding Enclosing}" MaxWidth="320" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasEnclosing}" />
+                              <TextBlock Classes="caption kind" Text="{Binding KindLabel}" MinWidth="64" />
+                            </StackPanel>
+                          </Grid>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <TextBlock Name="ReferencesEmpty" Classes="caption" Margin="20,10" Text="{Binding EmptyLabel}" IsVisible="{Binding ShowsEmpty}" />
+      </Panel>
+    </Grid>
+  </Border>
+  <UserControl.Styles>
+    <Style Selector="Border.pill.inchange">
+      <Setter Property="Background" Value="{DynamicResource Accent.Soft}" />
+    </Style>
+    <Style Selector="Border.pill.inchange > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.kind">
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="Border#ReferencesPanel:focus-within Button.refrow.current">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+  </UserControl.Styles>
+</UserControl>

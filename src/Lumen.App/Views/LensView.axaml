@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lumen.App.ViewModels"
+             x:Class="Lumen.App.Views.LensView"
+             x:DataType="vm:MemberLensViewModel"
+             Classes="inline-line"
+             FontFamily="{StaticResource UiFont}">
+  <!-- A member lens (docs/code-area.md, part 4): one quiet line above a changed type or member, lined up with its
+       code. Clicking it (or Alt+2 with the caret in the member) lists the references. -->
+  <StackPanel Name="LensLine" Orientation="Horizontal" Height="12" ClipToBounds="False">
+    <Button Name="LensButton" Classes="lens" Padding="2,0" Margin="0,-4,0,-4" VerticalAlignment="Center" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tip}">
+      <TextBlock FontSize="11" VerticalAlignment="Center">
+        <Run Text="{Binding MemberLabel, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="{Binding Text, Mode=OneWay}" />
+      </TextBlock>
+    </Button>
+  </StackPanel>
+  <UserControl.Styles>
+    <Style Selector="Button.lens">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Tertiary}" />
+    </Style>
+    <Style Selector="Button.lens TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Text.Tertiary}" />
+    </Style>
+    <Style Selector="Button.lens:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.lens:pointerover TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="TextDecorations" Value="Underline" />
+    </Style>
+  </UserControl.Styles>
+</UserControl>

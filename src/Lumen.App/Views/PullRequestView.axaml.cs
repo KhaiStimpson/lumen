@@ -28,6 +28,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
         Editor.CurrentChangeChanged += (_, index) => _viewModel?.SetCurrentChange(index);
         SplitEditor.Right.CurrentChangeChanged += (_, index) => _viewModel?.SetCurrentChange(index);
         InitialiseNavigation();
+        InitialiseReferences();
     }
 
     /// <summary>Shows the zoom level for a moment whenever it changes.</summary>
@@ -164,6 +165,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             _viewModel.GoToLineFocusRequested -= OnGoToLineFocusRequested;
             _viewModel.FindFocusRequested -= OnFindFocusRequested;
             DetachNavigation(_viewModel);
+            DetachReferences(_viewModel);
         }
 
         _viewModel = DataContext as PullRequestViewModel;
@@ -179,6 +181,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             _viewModel.GoToLineFocusRequested += OnGoToLineFocusRequested;
             _viewModel.FindFocusRequested += OnFindFocusRequested;
             AttachNavigation(_viewModel);
+            AttachReferences(_viewModel);
             ApplyRightPane(_viewModel.IsRightPaneOpen);
         }
     }
@@ -189,6 +192,11 @@ public sealed partial class PullRequestView : UserControl, IDisposable
         if (cardId == PeekViewModel.CardId)
         {
             return _viewModel?.Peek is { } peek ? new PeekCardView { DataContext = peek } : null;
+        }
+
+        if (cardId.StartsWith(MemberLensViewModel.CardPrefix, StringComparison.Ordinal))
+        {
+            return _viewModel?.ResolveLens(cardId) is { } lens ? new LensView { DataContext = lens } : null;
         }
 
         if (cardId.StartsWith(Diff.DiffFold.CardPrefix, StringComparison.Ordinal))
