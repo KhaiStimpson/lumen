@@ -98,6 +98,35 @@ public sealed class EngineTrackingTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ProgressCarriesTheFoldSplitSlicesFlagsAndPathsForTheInboxInspector()
+    {
+        var events = await WatchAsync(refresh: false);
+        var slices = events.Single(e => e.SlicesReady is not null).SlicesReady;
+        var flags = events.Single(e => e.FlagsReady is not null).FlagsReady.Flags;
+        var pr = events.First(e => e.Snapshot is not null).Snapshot.PullRequest;
+
+        var progress = await LocalProgressAsync();
+
+        Assert.True(progress.Analysed);
+        Assert.Equal(progress.ChangedLines, progress.ToReadLines + progress.MechanicalLines + progress.BoilerplateLines);
+        var expected = slices.Slices.Where(s => s.Kind != Contracts.SliceKind.MechanicalOnly).ToList();
+        Assert.Equal(expected.Select(s => (s.Id, s.Title, s.Files.Count)), progress.Slices.Select(s => (s.Id, s.Title, s.Files)));
+        Assert.Equal(progress.SlicesTotal, progress.Slices.Count);
+        Assert.Equal(flags.Count, progress.Flags.Count);
+        Assert.Contains(progress.Flags, f => f.Kind == Contracts.FlagKind.QuerySafety && f.Path == Dashboard && f.Line > 0);
+        Assert.Contains(EditPage, progress.Paths);
+        Assert.DoesNotContain(progress.Slices, s => s.Reviewed);
+
+        // Marking one slice flips only that slice's reviewed figure.
+        var edit = expected.Single(s => s.SeedPath == EditPage);
+        var units = slices.Units.Where(u => edit.Files.Any(f => f.Path == u.Path)).Select(u => u.Unit);
+        await Client.SetMarkedAsync(new SetMarkedRequest { PullRequest = pr, Marked = true, Units = { units } });
+        var after = await LocalProgressAsync();
+        Assert.Equal([edit.Id], after.Slices.Where(s => s.Reviewed).Select(s => s.Id));
+        Assert.Equal(edit.Files.Count, after.Slices.Single(s => s.Id == edit.Id).Files);
+    }
+
+    [Fact]
     public async Task MarkingSomethingOutsideTheChangeIsRefused()
     {
         var events = await WatchAsync(refresh: false);

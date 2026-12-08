@@ -286,7 +286,21 @@ public sealed partial class OverhaulAnalysis(
             var sliceUnits = session.Slices?.Slices.Where(s => s.Kind != Domain.SliceKind.MechanicalOnly)
                 .Select(s => (IReadOnlyList<string>)[.. s.Files.SelectMany(f => session.Units.Values.Where(u => u.Path == f.Path).Select(u => u.Unit))])
                 .ToList() ?? [];
-            var summary = new AnalysisSummary(snapshot.HeadSha, changed, open, sliceUnits, session.Units.ToDictionary(kv => kv.Key, kv => kv.Value.Fingerprint, StringComparer.Ordinal));
+            var hunks = triage?.Hunks ?? [];
+            var slices = session.Slices?.Slices.Where(s => s.Kind != Domain.SliceKind.MechanicalOnly).Select(s =>
+            {
+                var paths = s.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+                var units = session.Units.Values.Where(u => paths.Contains(u.Path)).ToList();
+                return new SummarySlice(s.Id, s.Title, s.Kind, units.Sum(u => u.OpenLines), s.Files.Count, [.. units.Select(u => u.Unit)]);
+            }).ToList() ?? [];
+            var summary = new AnalysisSummary(snapshot.HeadSha, changed, open, sliceUnits, session.Units.ToDictionary(kv => kv.Key, kv => kv.Value.Fingerprint, StringComparer.Ordinal))
+            {
+                MechanicalLines = triage is null ? snapshot.Files.Where(f => f.Mechanical.IsMechanical).Sum(f => f.Additions + f.Deletions) : hunks.Where(h => h.Fold == Domain.FoldKind.Mechanical).Sum(h => h.ChangedLines),
+                BoilerplateLines = hunks.Where(h => h.Fold == Domain.FoldKind.Boilerplate).Sum(h => h.ChangedLines),
+                Slices = slices,
+                Flags = [.. session.Flags.OrderBy(f => f.Path, StringComparer.Ordinal).ThenBy(f => f.Line).Select(f => new SummaryFlag(f.Kind, f.Message, f.Path, f.Line))],
+                Paths = [.. snapshot.Files.Select(f => f.Path)],
+            };
             await progress.SaveAsync(session.Target, summary, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

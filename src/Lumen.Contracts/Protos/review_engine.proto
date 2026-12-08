@@ -521,6 +521,35 @@ message ReviewProgress {
   int32 slices_total = 5;
   int32 slices_reviewed = 6;
   string analysed_head = 7;
+  // The rest of the analysed changed lines: folded as proven mechanical, and summarised as boilerplate. With
+  // to_read_lines they add up to the changed lines the analysis saw. Zero until analysed.
+  int32 mechanical_lines = 8;
+  int32 boilerplate_lines = 9;
+  // The slices in reading order (mechanical-only slices left out), for the inbox inspector and "open at slice".
+  repeated ProgressSlice slices = 10;
+  // The red flags the analysis found, in file order.
+  repeated ProgressFlag flags = 11;
+  // Every changed path the analysis saw, for the inbox's touches: filter.
+  repeated string paths = 12;
+}
+
+message ProgressSlice {
+  // The slice id the review uses (Slice.id), so the inbox can open the review at it.
+  string id = 1;
+  string title = 2;
+  SliceKind kind = 3;
+  // Lines left to read in the slice's files after folding.
+  int32 open_lines = 4;
+  int32 files = 5;
+  // Every unit in the slice is marked reviewed and still matches its fingerprint.
+  bool reviewed = 6;
+}
+
+message ProgressFlag {
+  FlagKind kind = 1;
+  string message = 2;
+  string path = 3;
+  int32 line = 4;
 }
 
 message InboxSection {
@@ -546,6 +575,15 @@ message GetInboxSettingsRequest {}
 message InboxSettings {
   // "owner/name"
   repeated string watched_repositories = 1;
+  // Inbox filters saved by name, shown in the inbox's left rail. Order is the user's.
+  repeated SavedInboxView saved_views = 2;
+}
+
+message SavedInboxView {
+  // Unique, case-insensitively.
+  string name = 1;
+  // The inbox filter query, e.g. "repo:acme/crm checks:failing,pending contact".
+  string query = 2;
 }
 
 // ---- Pull request context (M2) ----

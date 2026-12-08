@@ -10,7 +10,12 @@ public sealed record InboxPreferences
     public IReadOnlyList<string> WatchedRepositories { get; init; } = [];
 
     public double PollSeconds { get; init; } = 120;
+
+    /// <summary>Inbox filters saved by name, in the user's order.</summary>
+    public IReadOnlyList<SavedInboxViewPreference> SavedViews { get; init; } = [];
 }
+
+public sealed record SavedInboxViewPreference(string Name, string Query);
 
 /// <summary>
 /// <c>{dataDir}/settings.json</c>, read at engine start. Holds preferences only — never credentials.
@@ -29,7 +34,7 @@ public sealed record EngineSettings
     /// <summary>The keys this version understands, per section. Anything else (the removed AI sections) is dropped.</summary>
     private static readonly Dictionary<string, string[]> KnownKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["inbox"] = ["watchedRepositories", "pollSeconds"],
+        ["inbox"] = ["watchedRepositories", "pollSeconds", "savedViews"],
         ["review"] = ["mechanicalPaths", "skippedPaths"],
     };
 
@@ -107,9 +112,16 @@ public sealed record EngineSettings
     private EngineSettings Normalised()
     {
         var review = Review ?? new ReviewSettings();
+        var inbox = Inbox ?? new InboxPreferences();
         return this with
         {
-            Inbox = Inbox ?? new InboxPreferences(),
+            Inbox = inbox with
+            {
+                WatchedRepositories = inbox.WatchedRepositories ?? [],
+                SavedViews = [.. (inbox.SavedViews ?? []).Where(v => v is not null && !string.IsNullOrWhiteSpace(v.Name))
+                    .Select(v => new SavedInboxViewPreference(v.Name.Trim(), v.Query?.Trim() ?? ""))
+                    .DistinctBy(v => v.Name, StringComparer.OrdinalIgnoreCase)],
+            },
             Review = review with
             {
                 MechanicalPaths = Clean(review.MechanicalPaths),

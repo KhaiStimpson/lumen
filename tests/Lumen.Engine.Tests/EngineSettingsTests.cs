@@ -35,6 +35,18 @@ public sealed class EngineSettingsTests : IDisposable
     }
 
     [Fact]
+    public void SavedInboxViewsSurviveASaveAndHandEditedNullsAndDuplicatesAreDropped()
+    {
+        var settings = Load("""
+            {"inbox":{"watchedRepositories":["acme/shop"],"savedViews":[null,{"name":" Mine red ","query":"is:mine checks:failing"},{"name":"mine red","query":"x"},{"name":"","query":"y"},{"name":"No query"}]}}
+            """);
+
+        Assert.Equal([new SavedInboxViewPreference("Mine red", "is:mine checks:failing"), new SavedInboxViewPreference("No query", "")], settings.Inbox.SavedViews);
+        settings.Save(_directory);
+        Assert.Equal(settings.Inbox.SavedViews, EngineSettings.Load(_directory).Inbox.SavedViews);
+    }
+
+    [Fact]
     public void InvalidJsonKeepsTheSafeFallback()
     {
         var settings = Load("{");

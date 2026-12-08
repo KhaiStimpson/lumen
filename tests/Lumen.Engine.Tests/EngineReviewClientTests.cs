@@ -136,6 +136,33 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task InboxSettingsKeepSavedViewsInOrderAndRefuseNamelessOrDuplicateOnes()
+    {
+        var saved = await Client.UpdateInboxSettingsAsync(new InboxSettings
+        {
+            WatchedRepositories = { "acme/billing" },
+            SavedViews =
+            {
+                new SavedInboxView { Name = " Contacts in trouble ", Query = "repo:acme/billing checks:failing,pending contact " },
+                new SavedInboxView { Name = "Small and green", Query = "toread:<100 checks:passing" },
+            },
+        });
+
+        Assert.Equal(["Contacts in trouble", "Small and green"], saved.SavedViews.Select(v => v.Name));
+        Assert.Equal("repo:acme/billing checks:failing,pending contact", saved.SavedViews[0].Query);
+        var read = await Client.GetInboxSettingsAsync(new GetInboxSettingsRequest());
+        Assert.Equal(saved, read);
+
+        var nameless = await Assert.ThrowsAsync<RpcException>(async () =>
+            await Client.UpdateInboxSettingsAsync(new InboxSettings { SavedViews = { new SavedInboxView { Name = " ", Query = "x" } } }));
+        Assert.Equal(StatusCode.InvalidArgument, nameless.StatusCode);
+        var twice = await Assert.ThrowsAsync<RpcException>(async () =>
+            await Client.UpdateInboxSettingsAsync(new InboxSettings { SavedViews = { new SavedInboxView { Name = "A" }, new SavedInboxView { Name = "a" } } }));
+        Assert.Equal(StatusCode.InvalidArgument, twice.StatusCode);
+        Assert.Equal(2, (await Client.GetInboxSettingsAsync(new GetInboxSettingsRequest())).SavedViews.Count);
+    }
+
+    [Fact]
     public async Task InboxRejectsBadRepositoriesAndReportsGitHubFailures()
     {
         var bad = await Assert.ThrowsAsync<RpcException>(async () =>

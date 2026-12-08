@@ -103,10 +103,12 @@ public sealed partial class InboxService(
     {
         var reply = new InboxSettings();
         reply.WatchedRepositories.AddRange(settings.Current.Inbox.WatchedRepositories);
+        reply.SavedViews.AddRange(settings.Current.Inbox.SavedViews.Select(v => new SavedInboxView { Name = v.Name, Query = v.Query }));
         return reply;
     }
 
-    /// <exception cref="ArgumentException">An entry isn't "owner/name".</exception>
+    /// <summary>Replaces the watched repositories and the saved views; callers send both.</summary>
+    /// <exception cref="ArgumentException">An entry isn't "owner/name", or a saved view has no name or a duplicate one.</exception>
     public InboxSettings UpdateSettings(InboxSettings changes)
     {
         ArgumentNullException.ThrowIfNull(changes);
@@ -116,10 +118,27 @@ public sealed partial class InboxService(
             throw new ArgumentException($"'{bad}' isn't a repository; use owner/name.", nameof(changes));
         }
 
+        var views = changes.SavedViews.Select(v => new SavedInboxViewPreference(v.Name.Trim(), v.Query.Trim())).ToList();
+        if (views.Any(v => v.Name.Length == 0))
+        {
+            throw new ArgumentException("A saved view needs a name.", nameof(changes));
+        }
+
+        if (views.GroupBy(v => v.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        {
+            throw new ArgumentException($"There is already a saved view called '{twice.Key}'.", nameof(changes));
+        }
+
+        var watchedChanged = !repos.Distinct(StringComparer.OrdinalIgnoreCase).SequenceEqual(settings.Current.Inbox.WatchedRepositories, StringComparer.OrdinalIgnoreCase);
         settings.Update(current => current with
         {
-            Inbox = current.Inbox with { WatchedRepositories = [.. repos.Distinct(StringComparer.OrdinalIgnoreCase)] },
+            Inbox = current.Inbox with { WatchedRepositories = [.. repos.Distinct(StringComparer.OrdinalIgnoreCase)], SavedViews = views },
         });
+
+        if (!watchedChanged)
+        {
+            return GetSettings();
+        }
 
         // The watched section changes at once for anyone looking.
         _ = Task.Run(() => FetchAsync(_lifetime.Token), CancellationToken.None);
