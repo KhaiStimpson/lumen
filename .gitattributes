@@ -1,2 +1,5 @@
 # Test sources hold raw string literals that the tests compare line by line: keep them LF on every platform.
 tests/**/*.cs text eol=lf
+
+# Shell scripts run under bash on every platform.
+*.sh text eol=lf
