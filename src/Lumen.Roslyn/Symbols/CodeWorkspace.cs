@@ -10,13 +10,20 @@ namespace Lumen.Roslyn.Symbols;
 
 /// <summary>
 /// The files a workspace is built from: every path at one side of the review, and a way to read several at once.
-/// <see cref="RootPath"/> is only used to find assemblies an old-style project names by hint path; it may be empty.
+/// <see cref="RootPath"/> is only used to find assemblies an old-style project names by hint path, in a clone on this
+/// machine; it is empty for a pull request, whose files are not on disk.
 /// </summary>
 public sealed record CodeFiles(
     string RootPath,
     IReadOnlyList<string> Paths,
     Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyDictionary<string, string>>> ReadAsync)
 {
+    /// <summary>
+    /// Reads files of the side as bytes: the assemblies an old-style project names by hint path, when the repository
+    /// holds them. Without it those are only found on disk under <see cref="RootPath"/>, or in the NuGet cache.
+    /// </summary>
+    public Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyDictionary<string, byte[]>>>? ReadBytesAsync { get; init; }
+
     /// <summary>Every file under a directory except .git (for tests and tools; the engine reads through the checkout).</summary>
     public static CodeFiles FromDirectory(string root)
     {
@@ -288,7 +295,8 @@ public sealed class CodeWorkspace : IDisposable
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var builder = new Builder(options, files.RootPath, parsed, sourcePaths, buildByPath);
+        var committed = await CommittedAssembliesAsync(files, parsed, allSet, cancellationToken).ConfigureAwait(false);
+        var builder = new Builder(options, files.RootPath, parsed, sourcePaths, buildByPath, committed);
         var (solution, documents, projects) = builder.Build(sourceText, progress, cancellationToken);
         var workspace = new AdhocWorkspace();
         workspace.AddSolution(solution);
@@ -309,6 +317,47 @@ public sealed class CodeWorkspace : IDisposable
         };
     }
 
+    /// <summary>
+    /// The assemblies old-style projects name by hint path that the repository itself holds (a <c>lib</c> folder), read
+    /// from the side's files rather than from disk, with the documentation file beside each when there is one.
+    /// </summary>
+    private static async Task<Dictionary<string, MetadataReference>> CommittedAssembliesAsync(CodeFiles files, List<ProjectFile> projects, HashSet<string> all, CancellationToken ct)
+    {
+        var references = new Dictionary<string, MetadataReference>(StringComparer.OrdinalIgnoreCase);
+        if (files.ReadBytesAsync is not { } read)
+        {
+            return references;
+        }
+
+        // The path as the repository spells it, by the hint path as the project spells it.
+        var assemblies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var hint in projects.Where(p => p.Sdk == ProjectSdk.Legacy).SelectMany(p => p.References).Select(r => r.HintPath).OfType<string>())
+        {
+            if (all.TryGetValue(hint, out var path))
+            {
+                assemblies[hint] = path;
+            }
+        }
+
+        if (assemblies.Count == 0)
+        {
+            return references;
+        }
+
+        var documentation = assemblies.Values.Select(a => all.TryGetValue(Path.ChangeExtension(a, ".xml"), out var xml) ? xml : null).OfType<string>();
+        var bytes = await read([.. assemblies.Values.Concat(documentation).Distinct(StringComparer.Ordinal)], ct).ConfigureAwait(false);
+        foreach (var (hint, path) in assemblies)
+        {
+            if (bytes.TryGetValue(path, out var image) && image.Length > 0)
+            {
+                var xml = all.TryGetValue(Path.ChangeExtension(path, ".xml"), out var beside) && bytes.TryGetValue(beside, out var text) ? text : null;
+                references[hint] = MetadataReference.CreateFromImage(image, documentation: xml is null ? null : XmlDocumentationProvider.CreateFromBytes(xml), filePath: path);
+            }
+        }
+
+        return references;
+    }
+
     internal static MetadataReference Reference(string path) => MetadataCache.GetOrAdd(path, p =>
     {
         var xml = Path.ChangeExtension(p, ".xml");
@@ -316,7 +365,7 @@ public sealed class CodeWorkspace : IDisposable
     });
 
     /// <summary>Turns project files into a solution: references, options, documents and generated global usings.</summary>
-    private sealed class Builder(CodeWorkspaceOptions options, string rootPath, List<ProjectFile> projects, List<string> sources, Dictionary<string, string> buildFiles)
+    private sealed class Builder(CodeWorkspaceOptions options, string rootPath, List<ProjectFile> projects, List<string> sources, Dictionary<string, string> buildFiles, Dictionary<string, MetadataReference> committed)
     {
         private readonly Dictionary<string, ProjectFile> _byPath = projects.ToDictionary(p => p.Path, StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, ProjectId> _ids = projects.ToDictionary(p => p.Path, _ => ProjectId.CreateNewId(), StringComparer.OrdinalIgnoreCase);
@@ -492,9 +541,10 @@ public sealed class CodeWorkspace : IDisposable
 
             var packageRequests = project.Packages.Concat(closure.SelectMany(p => p.Packages)).DistinctBy(p => p.Id, StringComparer.OrdinalIgnoreCase).ToList();
             List<string> legacyAssemblies = [], legacyMissing = [];
+            List<MetadataReference> legacyCommitted = [];
             if (project.Sdk == ProjectSdk.Legacy)
             {
-                (legacyAssemblies, legacyMissing) = LegacyReferences(project, frameworkAssemblies, ref packageRequests);
+                (legacyAssemblies, legacyCommitted, legacyMissing) = LegacyReferences(project, frameworkAssemblies, ref packageRequests);
             }
             var effectiveFramework = framework.IsKnown ? framework : options.References.Newest() ?? framework;
             var packages = _nuget.Resolve(packageRequests, effectiveFramework, frameworkAssemblies.Names);
@@ -502,6 +552,7 @@ public sealed class CodeWorkspace : IDisposable
             var metadata = frameworkAssemblies.Paths.Concat(packages.Assemblies).Concat(legacyAssemblies)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Select(Reference)
+                .Concat(legacyCommitted)
                 .ToList();
 
             var docs = new List<DocumentInfo>();
@@ -563,12 +614,14 @@ public sealed class CodeWorkspace : IDisposable
         }
 
         /// <summary>
-        /// An old-style project's Reference items: framework assemblies by name, hint paths when the file is on disk, else
-        /// the package in the NuGet cache (a hint path under packages\Id.Version\, or packages.config).
+        /// An old-style project's Reference items: framework assemblies by name, hint paths when the file is on disk (a
+        /// clone on this machine) or in the repository, else the package in the NuGet cache (a hint path under
+        /// packages\Id.Version\, or packages.config).
         /// </summary>
-        private (List<string> Assemblies, List<string> Missing) LegacyReferences(ProjectFile project, FrameworkAssemblies framework, ref List<PackageRequest> packages)
+        private (List<string> Assemblies, List<MetadataReference> Committed, List<string> Missing) LegacyReferences(ProjectFile project, FrameworkAssemblies framework, ref List<PackageRequest> packages)
         {
             var found = new List<string>();
+            var inRepository = new List<MetadataReference>();
             var missing = new List<string>();
             var byName = framework.Paths.GroupBy(p => Path.GetFileNameWithoutExtension(p), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
             var extra = new List<PackageRequest>();
@@ -588,8 +641,14 @@ public sealed class CodeWorkspace : IDisposable
                         continue;
                     }
 
+                    if (committed.TryGetValue(hint, out var held))
+                    {
+                        inRepository.Add(held);
+                        continue;
+                    }
+
                     var match = Regex.Match(hint, @"(?:^|/)packages/([^/]+?)\.(\d+(?:\.\d+){1,3}(?:-[^/]+)?)/(.+)$", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
-                    if (match.Success)
+                    if (match.Success && NuGetCache.IsPackageId(match.Groups[1].Value))
                     {
                         var cached = Path.Combine(options.References.NuGetRoot, match.Groups[1].Value.ToLowerInvariant(), match.Groups[2].Value.ToLowerInvariant(), match.Groups[3].Value.Replace('/', Path.DirectorySeparatorChar));
                         if (File.Exists(cached))
@@ -625,7 +684,7 @@ public sealed class CodeWorkspace : IDisposable
             }
 
             packages = [.. packages.Concat(extra).DistinctBy(p => p.Id, StringComparer.OrdinalIgnoreCase)];
-            return (found, missing);
+            return (found, inRepository, missing);
         }
 
         private (ProjectInfo Info, WorkspaceProject Result) FallbackProject(List<string> orphans, Dictionary<string, string> texts, Dictionary<string, List<DocumentId>> documents)

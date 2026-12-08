@@ -15,28 +15,27 @@ public sealed class GitRepositoryWorkspaceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CheckoutReturnsShasMergeBaseAndHeadWorktree()
+    public async Task CheckoutReturnsShasAndMergeBaseAndWritesNoWorkingTree()
     {
         var progress = new RecordingProgress();
         var workspace = new GitRepositoryWorkspace(remote.Options());
 
         var checkout = await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, remote.HeadSha, progress, CancellationToken.None);
-        await checkout.WhenWorkingTreeReadyAsync(CancellationToken.None);
 
         Assert.Equal(remote.BaseSha, checkout.BaseSha);
         Assert.Equal(remote.HeadSha, checkout.HeadSha);
         Assert.Equal(remote.ForkPointSha, checkout.MergeBaseSha);
         Assert.NotEqual(checkout.BaseSha, checkout.MergeBaseSha);
 
-        var expectedRoot = Path.Combine(remote.CacheRoot, "worktrees", "octo-widgets", remote.HeadSha[..12]);
-        Assert.Equal(Path.GetFullPath(expectedRoot), checkout.RootPath);
-        Assert.True(File.Exists(Path.Combine(checkout.RootPath, "src", "Added.cs")));
-        Assert.False(File.Exists(Path.Combine(checkout.RootPath, "src", "Old.cs")));
-        Assert.Equal("# Widgets\n", await File.ReadAllTextAsync(Path.Combine(checkout.RootPath, "README.md")));
+        // The pull request is read from the clone: none of its files are written anywhere.
+        Assert.Equal("", checkout.RootPath);
+        await checkout.ReadHeadFilesAsync(await checkout.ListHeadFilesAsync(CancellationToken.None), CancellationToken.None);
+        Assert.Equal(["repos"], Directory.GetDirectories(remote.CacheRoot).Select(Path.GetFileName));
+        Assert.Empty(Directory.EnumerateFiles(remote.CacheRoot, "Added.cs", SearchOption.AllDirectories));
         var config = await File.ReadAllTextAsync(Path.Combine(remote.CacheRoot, "repos", "octo", "widgets.git", "config"));
         Assert.Contains("partialclonefilter = blob:none", config, StringComparison.Ordinal);
 
-        Assert.Equal(["Cloning octo/widgets…", "Fetching pull request…", "Checking out head…"], progress.Messages);
+        Assert.Equal(["Cloning octo/widgets…", "Fetching pull request…"], progress.Messages);
     }
 
     [Fact]
@@ -91,7 +90,7 @@ public sealed class GitRepositoryWorkspaceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ReadHeadFileReadsWorktreeAndRejectsTraversal()
+    public async Task ReadHeadFileReadsTheHeadCommitAndRejectsTraversal()
     {
         var checkout = await CheckoutAsync();
 
@@ -110,25 +109,21 @@ public sealed class GitRepositoryWorkspaceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SecondCheckoutReusesCloneAndWorktree()
+    public async Task SecondCheckoutReusesTheClone()
     {
         var first = await CheckoutAsync();
-        var marker = Path.Combine(first.RootPath, "marker.tmp");
-        await File.WriteAllTextAsync(marker, "still here");
 
         var progress = new RecordingProgress();
         var workspace = new GitRepositoryWorkspace(remote.Options());
         var second = await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, remote.HeadSha, progress, CancellationToken.None);
-        await second.WhenWorkingTreeReadyAsync(CancellationToken.None);
 
         Assert.Empty(progress.Messages);
-        Assert.Equal(first.RootPath, second.RootPath);
         Assert.Equal(first.MergeBaseSha, second.MergeBaseSha);
-        Assert.True(File.Exists(marker));
+        Assert.Equal(await first.GetDiffAsync(CancellationToken.None), await second.GetDiffAsync(CancellationToken.None));
     }
 
     [Fact]
-    public async Task NewHeadIsFetchedIntoNewWorktree()
+    public async Task ANewHeadIsFetchedIntoTheClone()
     {
         var workspace = new GitRepositoryWorkspace(remote.Options());
         var first = await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, remote.HeadSha, null, CancellationToken.None);
@@ -136,48 +131,96 @@ public sealed class GitRepositoryWorkspaceTests : IAsyncLifetime
 
         var progress = new RecordingProgress();
         var second = await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, newHead, progress, CancellationToken.None);
-        await second.WhenWorkingTreeReadyAsync(CancellationToken.None);
 
-        Assert.Equal(["Fetching pull request…", "Checking out head…"], progress.Messages);
-        Assert.NotEqual(first.RootPath, second.RootPath);
+        Assert.Equal(["Fetching pull request…"], progress.Messages);
         Assert.Equal("class Later { }\n", await second.ReadHeadFileAsync("src/Later.cs", CancellationToken.None));
         Assert.Null(await first.ReadHeadFileAsync("src/Later.cs", CancellationToken.None));
         Assert.Contains("+++ b/src/Later.cs", await second.GetDiffAsync(CancellationToken.None), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task BrokenWorktreeDirectoryIsRecreated()
+    public async Task WorktreesWrittenByEarlierVersionsAreRemovedAndTheClonesKept()
     {
-        var first = await CheckoutAsync();
-        GitRepositoryWorkspace.DeleteDirectory(first.RootPath);
-        Directory.CreateDirectory(first.RootPath);
-        await File.WriteAllTextAsync(Path.Combine(first.RootPath, "junk.txt"), "junk");
+        var workspace = new GitRepositoryWorkspace(remote.Options());
+        var checkout = await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, remote.HeadSha, null, CancellationToken.None);
+        var gitDir = Path.Combine(remote.CacheRoot, "repos", "octo", "widgets.git");
 
-        var second = await CheckoutAsync();
+        // What an earlier version left behind: a real worktree of the clone, with a read-only file in it.
+        var left = Path.Combine(remote.CacheRoot, "worktrees", "octo-widgets", remote.HeadSha[..12]);
+        Directory.CreateDirectory(Path.GetDirectoryName(left)!);
+        await TestRemote.RunInAsync(gitDir, "worktree", "add", "--detach", "--", left, remote.HeadSha);
+        File.SetAttributes(Path.Combine(left, "src", "Added.cs"), FileAttributes.ReadOnly);
 
-        Assert.False(File.Exists(Path.Combine(second.RootPath, "junk.txt")));
-        Assert.True(File.Exists(Path.Combine(second.RootPath, "src", "Added.cs")));
+        var result = await workspace.RemoveLeftoverWorktreesAsync(CancellationToken.None);
+
+        Assert.Equal(1, result.Removed);
+        Assert.Equal(0, result.Failed);
+        Assert.True(result.BytesFreed > 0);
+        Assert.False(Directory.Exists(Path.Combine(remote.CacheRoot, "worktrees")));
+        var listed = await TestRemote.RunInAsync(gitDir, "worktree", "list");
+        Assert.DoesNotContain(remote.HeadSha[..12], listed.StandardOutput, StringComparison.OrdinalIgnoreCase);
+
+        // The clone is untouched: the pull request still reads, without asking the remote again.
+        var progress = new RecordingProgress();
+        var again = await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, remote.HeadSha, progress, CancellationToken.None);
+        Assert.Empty(progress.Messages);
+        Assert.Equal("class Added { }\n", await again.ReadHeadFileAsync("src/Added.cs", CancellationToken.None));
+        Assert.Equal(await checkout.GetDiffAsync(CancellationToken.None), await again.GetDiffAsync(CancellationToken.None));
     }
 
     [Fact]
-    public async Task TheDiffAndHeadFilesDoNotWaitForTheWorkingTree()
+    public async Task CleanupWithNothingLeftOverDoesNothing()
     {
-        // A file where the worktree should go makes "git worktree add" fail: only the working tree is lost.
-        var worktree = Path.Combine(remote.CacheRoot, "worktrees", "octo-widgets", remote.HeadSha[..12]);
-        Directory.CreateDirectory(Path.GetDirectoryName(worktree)!);
-        await File.WriteAllTextAsync(worktree, "in the way");
+        var workspace = new GitRepositoryWorkspace(remote.Options());
 
-        var checkout = await new GitRepositoryWorkspace(remote.Options())
-            .CheckoutAsync(TestRemote.Key, remote.BaseSha, remote.HeadSha, null, CancellationToken.None);
+        Assert.Equal(new WorktreeCleanupResult(0, 0, 0), await workspace.RemoveLeftoverWorktreesAsync(CancellationToken.None));
 
-        Assert.Contains("+++ b/src/Added.cs", await checkout.GetDiffAsync(CancellationToken.None), StringComparison.Ordinal);
-        Assert.Equal("class Widget\n{\n    int Size => 2;\n}\n", await checkout.ReadHeadFileAsync("src/Widget.cs", CancellationToken.None));
-        Assert.Equal(TestRemote.BigFileHead, await checkout.ReadHeadFileAsync("data/big.txt", CancellationToken.None));
-        Assert.Null(await checkout.ReadHeadFileAsync("src/Old.cs", CancellationToken.None));
-        Assert.Null(await checkout.ReadHeadFileAsync("src", CancellationToken.None));
-        await Assert.ThrowsAsync<ArgumentException>(() => checkout.ReadHeadFileAsync("../x", CancellationToken.None));
-        await Assert.ThrowsAsync<ArgumentException>(() => checkout.ReadHeadFileAsync(".git", CancellationToken.None));
-        await Assert.ThrowsAnyAsync<Exception>(() => checkout.WhenWorkingTreeReadyAsync(CancellationToken.None));
+        await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, remote.HeadSha, null, CancellationToken.None);
+        Assert.Equal(new WorktreeCleanupResult(0, 0, 0), await workspace.RemoveLeftoverWorktreesAsync(CancellationToken.None));
+        Assert.True(Directory.Exists(Path.Combine(remote.CacheRoot, "repos", "octo", "widgets.git")));
+    }
+
+    [Fact]
+    public async Task DeletingAFolderNeverReachesThroughALinkInIt()
+    {
+        var outside = Path.Combine(remote.Root, "outside");
+        Directory.CreateDirectory(outside);
+        var kept = Path.Combine(outside, "kept.txt");
+        await File.WriteAllTextAsync(kept, "not ours");
+        File.SetAttributes(kept, FileAttributes.ReadOnly);
+
+        var folder = Path.Combine(remote.Root, "doomed");
+        Directory.CreateDirectory(Path.Combine(folder, "sub"));
+        await File.WriteAllTextAsync(Path.Combine(folder, "sub", "ours.txt"), "ours");
+        await LinkDirectoryAsync(Path.Combine(folder, "sub", "link"), outside);
+
+        GitRepositoryWorkspace.DeleteDirectory(folder);
+
+        Assert.False(Directory.Exists(folder));
+        Assert.Equal("not ours", await File.ReadAllTextAsync(kept));
+        Assert.True(File.GetAttributes(kept).HasFlag(FileAttributes.ReadOnly));
+        File.SetAttributes(kept, FileAttributes.Normal);
+    }
+
+    /// <summary>A link to a folder: a junction on Windows (a symbolic link needs a privilege there), a symbolic link elsewhere.</summary>
+    private static async Task LinkDirectoryAsync(string link, string target)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateSymbolicLink(link, target);
+            return;
+        }
+
+        var info = new System.Diagnostics.ProcessStartInfo("cmd.exe") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var arg in new[] { "/c", "mklink", "/J", link, target })
+        {
+            info.ArgumentList.Add(arg);
+        }
+
+        using var process = System.Diagnostics.Process.Start(info)!;
+        await process.WaitForExitAsync();
+        Assert.Equal(0, process.ExitCode);
+        Assert.True(new DirectoryInfo(link).Attributes.HasFlag(FileAttributes.ReparsePoint));
     }
 
     [Fact]
@@ -186,32 +229,15 @@ public sealed class GitRepositoryWorkspaceTests : IAsyncLifetime
         var workspace = new GitRepositoryWorkspace(remote.Options());
         await workspace.PrefetchAsync(TestRemote.Key, remote.BaseSha, remote.HeadSha, CancellationToken.None);
 
-        // Nothing written to disk for it, and the diff's files are in the clone without asking the remote.
-        Assert.False(Directory.Exists(Path.Combine(remote.CacheRoot, "worktrees", "octo-widgets", remote.HeadSha[..12])));
+        // The diff's files are in the clone without asking the remote.
         var gitDir = Path.Combine(remote.CacheRoot, "repos", "octo", "widgets.git");
         var blob = await RunGitAsync(gitDir, "rev-parse", $"{remote.HeadSha}:src/Widget.cs");
         await RunGitAsync(gitDir, "cat-file", "-e", blob.Trim(), noLazyFetch: true);
 
         var progress = new RecordingProgress();
         var checkout = await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, remote.HeadSha, progress, CancellationToken.None);
-        await checkout.WhenWorkingTreeReadyAsync(CancellationToken.None);
-        Assert.Equal(["Checking out head…"], progress.Messages);
+        Assert.Empty(progress.Messages);
         Assert.Contains("+++ b/src/Added.cs", await checkout.GetDiffAsync(CancellationToken.None), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task AnotherPullRequestOfTheRepositoryIsNotHeldUpByAWorkingTreeBeingWritten()
-    {
-        var workspace = new GitRepositoryWorkspace(remote.Options());
-        var first = await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, remote.HeadSha, null, CancellationToken.None);
-        var newHead = await remote.AddFeatureCommitAsync("src/Later.cs", "class Later { }\n");
-
-        var second = await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, newHead, null, CancellationToken.None);
-        await Task.WhenAll(first.WhenWorkingTreeReadyAsync(CancellationToken.None), second.WhenWorkingTreeReadyAsync(CancellationToken.None));
-
-        Assert.Equal("class Later { }\n", await second.ReadHeadFileAsync("src/Later.cs", CancellationToken.None));
-        Assert.True(File.Exists(Path.Combine(first.RootPath, "src", "Added.cs")));
-        Assert.False(File.Exists(Path.Combine(first.RootPath, "src", "Later.cs")));
     }
 
     private static async Task<string> RunGitAsync(string gitDir, string command, string argument, bool noLazyFetch = false) =>
@@ -243,43 +269,84 @@ public sealed class GitRepositoryWorkspaceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task TheWholeHeadIsListedAndReadWithoutAWorkingTree()
+    public async Task TheWholeHeadIsListedAndReadFetchingWhatTheCloneLacks()
     {
-        // A file where the worktree should go makes "git worktree add" fail.
-        var worktree = Path.Combine(remote.CacheRoot, "worktrees", "octo-widgets", remote.HeadSha[..12]);
-        Directory.CreateDirectory(Path.GetDirectoryName(worktree)!);
-        await File.WriteAllTextAsync(worktree, "in the way");
-        var checkout = await new GitRepositoryWorkspace(remote.Options())
-            .CheckoutAsync(TestRemote.Key, remote.BaseSha, remote.HeadSha, null, CancellationToken.None);
+        var checkout = await CheckoutAsync();
 
         var listed = await checkout.ListHeadFilesAsync(CancellationToken.None);
         Assert.Equal(["README.md", "data/big.txt", "src/Added.cs", "src/Widget.cs"], listed.Order(StringComparer.Ordinal));
 
-        // The unchanged README's contents were never fetched: with no working tree to bring them, git fetches them.
-        var texts = await checkout.ReadHeadFilesAsync(listed, CancellationToken.None);
+        // The clone is blobless and nothing has asked for a file yet: it holds none of their contents.
+        var gitDir = Path.Combine(remote.CacheRoot, "repos", "octo", "widgets.git");
+        var readme = (await RunGitAsync(gitDir, "rev-parse", $"{remote.HeadSha}:README.md")).Trim();
+        await Assert.ThrowsAnyAsync<Exception>(() => RunGitAsync(gitDir, "cat-file", "-e", readme, noLazyFetch: true));
+
+        // A path the head doesn't have is left out, and doesn't stop the rest.
+        var texts = await checkout.ReadHeadFilesAsync([.. listed, "src/Old.cs", "nope/missing.txt"], CancellationToken.None);
+        Assert.Equal(listed.Order(StringComparer.Ordinal), texts.Keys.Order(StringComparer.Ordinal));
         Assert.Equal("# Widgets\n", texts["README.md"]);
         Assert.Equal("class Added { }\n", texts["src/Added.cs"]);
         Assert.Equal(TestRemote.BigFileHead, texts["data/big.txt"]);
+
+        // They were fetched into the clone, so the next reader asks nobody.
+        await RunGitAsync(gitDir, "cat-file", "-e", readme, noLazyFetch: true);
+        Assert.Equal(texts, await checkout.ReadHeadFilesAsync(listed, CancellationToken.None));
     }
 
     [Fact]
-    public async Task AFileReadsTheSameFromGitAsFromTheWorkingTreeWhateverItsEncoding()
+    public async Task AFileNameWithALineBreakIsNotReadAndDoesNotShiftTheOthers()
+    {
+        // Git allows a line break in a file name. One request to git is one line, so such a name would be read as two
+        // requests and every later file would get the answer meant for the one before it.
+        const string Odd = "src/Odd\nREADME.md";
+        var head = await remote.AddFeatureEntryAsync(Odd, copyOf: "src/Added.cs");
+        var checkout = await new GitRepositoryWorkspace(remote.Options()).CheckoutAsync(TestRemote.Key, remote.BaseSha, head, null, CancellationToken.None);
+
+        var listed = await checkout.ListHeadFilesAsync(CancellationToken.None);
+        Assert.Contains(Odd, listed);
+
+        var texts = await checkout.ReadHeadFilesAsync([Odd, "src/Widget.cs", "README.md", "src/Added.cs"], CancellationToken.None);
+        Assert.Equal(["README.md", "src/Added.cs", "src/Widget.cs"], texts.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal("class Widget\n{\n    int Size => 2;\n}\n", texts["src/Widget.cs"]);
+        Assert.Equal("# Widgets\n", texts["README.md"]);
+        Assert.Equal("class Added { }\n", texts["src/Added.cs"]);
+        Assert.Null(await checkout.ReadHeadFileAsync(Odd, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task FilesAreReadAsBytesForWhatIsNotText()
+    {
+        byte[] assembly = [0x4D, 0x5A, 0x90, 0x00, 0xFF, 0xFE, 0x00, 0x0A, 0x0D, 0x80];
+        var head = await remote.AddFeatureCommitAsync("lib/Vendor.dll", assembly);
+        var checkout = await new GitRepositoryWorkspace(remote.Options()).CheckoutAsync(TestRemote.Key, remote.BaseSha, head, null, CancellationToken.None);
+
+        var atHead = await checkout.ReadBinaryFilesAsync(["lib/Vendor.dll", "lib/Missing.dll", "../x.dll"], fromBase: false, CancellationToken.None);
+        Assert.Equal(["lib/Vendor.dll"], atHead.Keys);
+        Assert.Equal(assembly, atHead["lib/Vendor.dll"]);
+        Assert.Empty(await checkout.ReadBinaryFilesAsync(["lib/Vendor.dll"], fromBase: true, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task AFileReadsFromGitAsItWouldFromDiskWhateverItsEncoding()
     {
         var utf16 = System.Text.Encoding.Unicode.GetPreamble().Concat(System.Text.Encoding.Unicode.GetBytes("class Wide { } // ünïcode\n")).ToArray();
         var utf8Bom = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes("class Marked { }\n")).ToArray();
         await remote.AddFeatureCommitAsync("src/Wide.cs", utf16);
         var head = await remote.AddFeatureCommitAsync("src/Marked.cs", utf8Bom);
         var checkout = await new GitRepositoryWorkspace(remote.Options()).CheckoutAsync(TestRemote.Key, remote.BaseSha, head, null, CancellationToken.None);
-        await checkout.WhenWorkingTreeReadyAsync(CancellationToken.None);
 
-        string[] paths = ["src/Wide.cs", "src/Marked.cs", "src/Widget.cs"];
-        var fromGit = await checkout.ReadHeadFilesAsync(paths, CancellationToken.None);
-        foreach (var path in paths)
-        {
-            Assert.Equal(await File.ReadAllTextAsync(Path.Combine(checkout.RootPath, path)), fromGit[path]);
-        }
+        var fromGit = await checkout.ReadHeadFilesAsync(["src/Wide.cs", "src/Marked.cs", "src/Widget.cs"], CancellationToken.None);
+
+        // The same bytes in a file on disk, read the way a file is read.
+        var onDisk = Path.Combine(remote.Root, "on-disk.cs");
+        await File.WriteAllBytesAsync(onDisk, utf16);
+        Assert.Equal(await File.ReadAllTextAsync(onDisk), fromGit["src/Wide.cs"]);
+        await File.WriteAllBytesAsync(onDisk, utf8Bom);
+        Assert.Equal(await File.ReadAllTextAsync(onDisk), fromGit["src/Marked.cs"]);
 
         Assert.Equal("class Wide { } // ünïcode\n", fromGit["src/Wide.cs"]);
+        Assert.Equal("class Marked { }\n", fromGit["src/Marked.cs"]);
+        Assert.Equal(fromGit["src/Wide.cs"], await checkout.ReadHeadFileAsync("src/Wide.cs", CancellationToken.None));
     }
 
     [Fact]
@@ -290,8 +357,11 @@ public sealed class GitRepositoryWorkspaceTests : IAsyncLifetime
         var checkouts = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
             workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, remote.HeadSha, null, CancellationToken.None)));
 
-        await Task.WhenAll(checkouts.Select(c => c.WhenWorkingTreeReadyAsync(CancellationToken.None)));
-        Assert.All(checkouts, c => Assert.Equal(checkouts[0].RootPath, c.RootPath));
+        // All of them fetch the files the clone lacks at once.
+        var listed = await checkouts[0].ListHeadFilesAsync(CancellationToken.None);
+        var read = await Task.WhenAll(checkouts.Select(c => c.ReadHeadFilesAsync(listed, CancellationToken.None)));
+        Assert.All(read, texts => Assert.Equal(read[0], texts));
+        Assert.Equal(4, read[0].Count);
         Assert.Equal("class Added { }\n", await checkouts[3].ReadHeadFileAsync("src/Added.cs", CancellationToken.None));
     }
 
@@ -306,7 +376,6 @@ public sealed class GitRepositoryWorkspaceTests : IAsyncLifetime
         }));
 
         var checkout = await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, remote.HeadSha, null, CancellationToken.None);
-        await checkout.WhenWorkingTreeReadyAsync(CancellationToken.None);
 
         Assert.True(calls > 0);
         var config = await File.ReadAllTextAsync(Path.Combine(remote.CacheRoot, "repos", "octo", "widgets.git", "config"));
@@ -349,79 +418,8 @@ public sealed class GitRepositoryWorkspaceTests : IAsyncLifetime
             workspace.CheckoutAsync(key, remote.BaseSha, remote.HeadSha, null, CancellationToken.None));
     }
 
-    [Fact]
-    public async Task CleanupKeepsRecentlyUsedWorktrees()
-    {
-        var workspace = new GitRepositoryWorkspace(remote.Options());
-        var checkout = await ReadyAsync(workspace, remote.HeadSha);
-
-        var result = await workspace.RemoveUnusedWorktreesAsync(TimeSpan.FromDays(14), DateTimeOffset.UtcNow.AddDays(13), CancellationToken.None);
-
-        Assert.Equal(new WorktreeCleanupResult(0, 0, 0), result);
-        Assert.True(File.Exists(Path.Combine(checkout.RootPath, "src", "Added.cs")));
-    }
-
-    [Fact]
-    public async Task CleanupRemovesUnusedWorktreesAndTheyCanBeCheckedOutAgain()
-    {
-        var workspace = new GitRepositoryWorkspace(remote.Options());
-        var oldHead = remote.HeadSha;
-        var old = await ReadyAsync(workspace, oldHead);
-        var newHead = await remote.AddFeatureCommitAsync("src/Later.cs", "class Later { }\n");
-        var current = await ReadyAsync(workspace, newHead);
-        Directory.SetLastWriteTimeUtc(old.RootPath, DateTime.UtcNow.AddDays(-20));
-
-        var result = await workspace.RemoveUnusedWorktreesAsync(TimeSpan.FromDays(14), DateTimeOffset.UtcNow, CancellationToken.None);
-
-        Assert.Equal(1, result.Removed);
-        Assert.True(result.BytesFreed > 0);
-        Assert.False(Directory.Exists(old.RootPath));
-        Assert.True(Directory.Exists(current.RootPath));
-        var listed = await TestRemote.RunInAsync(Path.Combine(remote.CacheRoot, "repos", "octo", "widgets.git"), "worktree", "list");
-        Assert.DoesNotContain(oldHead[..12], listed.StandardOutput, StringComparison.OrdinalIgnoreCase);
-
-        var again = await ReadyAsync(workspace, oldHead);
-        Assert.Equal("class Added { }\n", await again.ReadHeadFileAsync("src/Added.cs", CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task ReopeningAPullRequestMarksItsWorktreeUsed()
-    {
-        var workspace = new GitRepositoryWorkspace(remote.Options());
-        var first = await ReadyAsync(workspace, remote.HeadSha);
-        Directory.SetLastWriteTimeUtc(first.RootPath, DateTime.UtcNow.AddDays(-20));
-
-        await ReadyAsync(workspace, remote.HeadSha);
-        var result = await workspace.RemoveUnusedWorktreesAsync(TimeSpan.FromDays(14), DateTimeOffset.UtcNow, CancellationToken.None);
-
-        Assert.Equal(0, result.Removed);
-        Assert.True(Directory.Exists(first.RootPath));
-    }
-
-    [Fact]
-    public async Task CleanupWithNothingCachedDoesNothing()
-    {
-        var workspace = new GitRepositoryWorkspace(remote.Options());
-
-        var result = await workspace.RemoveUnusedWorktreesAsync(TimeSpan.Zero, DateTimeOffset.UtcNow, CancellationToken.None);
-
-        Assert.Equal(new WorktreeCleanupResult(0, 0, 0), result);
-    }
-
-    private async Task<IPullRequestCheckout> ReadyAsync(GitRepositoryWorkspace workspace, string headSha)
-    {
-        var checkout = await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, headSha, null, CancellationToken.None);
-        await checkout.WhenWorkingTreeReadyAsync(CancellationToken.None);
-        return checkout;
-    }
-
-    private async Task<IPullRequestCheckout> CheckoutAsync()
-    {
-        var checkout = await new GitRepositoryWorkspace(remote.Options())
-            .CheckoutAsync(TestRemote.Key, remote.BaseSha, remote.HeadSha, null, CancellationToken.None);
-        await checkout.WhenWorkingTreeReadyAsync(CancellationToken.None);
-        return checkout;
-    }
+    private Task<IPullRequestCheckout> CheckoutAsync() =>
+        new GitRepositoryWorkspace(remote.Options()).CheckoutAsync(TestRemote.Key, remote.BaseSha, remote.HeadSha, null, CancellationToken.None);
 
     private sealed class RecordingProgress : IProgress<string>
     {

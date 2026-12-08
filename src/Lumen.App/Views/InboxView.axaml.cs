@@ -234,7 +234,7 @@ public sealed partial class InboxView : UserControl
 
     private async void OnOpenOnGitHub(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel?.Inspector is { HasUrl: true } inspector && Uri.TryCreate(inspector.Url, UriKind.Absolute, out var uri)
+        if (ViewModel?.Inspector is { HasUrl: true } inspector && Services.WebLink.TryParse(inspector.Url, out var uri)
             && TopLevel.GetTopLevel(this)?.Launcher is { } launcher)
         {
             await launcher.LaunchUriAsync(uri).ConfigureAwait(true);

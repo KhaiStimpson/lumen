@@ -120,6 +120,12 @@ public sealed class ReferenceLocator
     /// <summary>The ref folder of a pack for this framework: the exact version, else the nearest newer, else the newest.</summary>
     private (string? Folder, TargetFramework? Used) PackFolder(string pack, TargetFramework framework)
     {
+        // A FrameworkReference's name comes from the project file under review: only a plain name is a folder here.
+        if (!NuGetCache.IsPackageId(pack))
+        {
+            return (null, null);
+        }
+
         var root = Path.Combine(DotnetRoot, "packs", pack);
         if (!Directory.Exists(root))
         {

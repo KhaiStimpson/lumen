@@ -43,6 +43,23 @@ public sealed class GitRunnerTests
     }
 
     [Fact]
+    public async Task StandardInputReachesGit()
+    {
+        var result = await git.RunAsync(Path.GetTempPath(), ["hash-object", "--stdin"], CancellationToken.None, standardInput: "hello\n");
+
+        Assert.Equal("ce013625030ba8dba906f756967f9e9ca394464a", result.StandardOutput.Trim());
+    }
+
+    [Fact]
+    public async Task GitLfsIsToldNotToDownloadAnything()
+    {
+        // An alias that starts with "!" runs in git's shell, with the environment git itself was given.
+        var result = await git.RunAsync(Path.GetTempPath(), ["-c", "alias.lfs-setting=!echo $GIT_LFS_SKIP_SMUDGE", "lfs-setting"], CancellationToken.None);
+
+        Assert.Equal("1", result.StandardOutput.Trim());
+    }
+
+    [Fact]
     public async Task LargeOutputDoesNotDeadlock()
     {
         using var remote = await TestRemote.CreateAsync();

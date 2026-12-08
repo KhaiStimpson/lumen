@@ -19,7 +19,6 @@ public sealed class RangeDiffTests : IAsyncLifetime
         var reviewed = remote.HeadSha;
         var head = await remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n    int Size => 3;\n}\n");
         var checkout = await new GitRepositoryWorkspace(remote.Options()).CheckoutAsync(TestRemote.Key, remote.BaseSha, head, null, CancellationToken.None);
-        await checkout.WhenWorkingTreeReadyAsync(CancellationToken.None);
 
         var diff = await checkout.GetRangeDiffAsync(reviewed, head, false, null, CancellationToken.None);
 
@@ -38,7 +37,6 @@ public sealed class RangeDiffTests : IAsyncLifetime
         var reviewed = remote.HeadSha;
         var head = await remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n        int Size => 2;\n}\n");
         var checkout = await new GitRepositoryWorkspace(remote.Options()).CheckoutAsync(TestRemote.Key, remote.BaseSha, head, null, CancellationToken.None);
-        await checkout.WhenWorkingTreeReadyAsync(CancellationToken.None);
 
         Assert.Contains("Size", await checkout.GetRangeDiffAsync(reviewed, head, false, null, CancellationToken.None), StringComparison.Ordinal);
         Assert.Equal("", (await checkout.GetRangeDiffAsync(reviewed, head, true, null, CancellationToken.None)).Trim());
@@ -59,7 +57,6 @@ public sealed class RangeDiffTests : IAsyncLifetime
 
         var workspace = new GitRepositoryWorkspace(remote.Options());
         var checkout = await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, rewritten, null, CancellationToken.None);
-        await checkout.WhenWorkingTreeReadyAsync(CancellationToken.None);
 
         Assert.True(await checkout.EnsureCommitAsync(reviewed, CancellationToken.None));
         Assert.False(await checkout.IsAncestorAsync(reviewed, rewritten, CancellationToken.None));
@@ -83,7 +80,6 @@ public sealed class RangeDiffTests : IAsyncLifetime
         await remote.RunAsync("update-ref", $"refs/pull/{TestRemote.PullNumber}/head", head);
         await remote.RunAsync("checkout", "-q", "main");
         var checkout = await new GitRepositoryWorkspace(remote.Options()).CheckoutAsync(TestRemote.Key, remote.BaseSha, head, null, CancellationToken.None);
-        await checkout.WhenWorkingTreeReadyAsync(CancellationToken.None);
 
         // Limited to the new path git can't see where the file came from, so the whole file looks added.
         var newPathOnly = await checkout.GetRangeDiffAsync(reviewed, head, true, ["src/Parts/Widget.cs"], CancellationToken.None);
@@ -103,7 +99,6 @@ public sealed class RangeDiffTests : IAsyncLifetime
         var second = await remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n    int Size => 3;\n}\n");
         var head = await remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n    int Size => 4;\n}\n");
         var checkout = await new GitRepositoryWorkspace(remote.Options()).CheckoutAsync(TestRemote.Key, remote.BaseSha, head, null, CancellationToken.None);
-        await checkout.WhenWorkingTreeReadyAsync(CancellationToken.None);
 
         var commits = await checkout.ListCommitsAsync(reviewed, head, CancellationToken.None);
 

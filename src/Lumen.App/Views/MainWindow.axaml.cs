@@ -42,7 +42,7 @@ public sealed partial class MainWindow : Window
                 vm.ReportSaver = new WindowReportSaver(this);
                 vm.OpenUrlRequested += async (_, url) =>
                 {
-                    if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                    if (Services.WebLink.TryParse(url, out var uri))
                     {
                         await Launcher.LaunchUriAsync(uri).ConfigureAwait(true);
                     }

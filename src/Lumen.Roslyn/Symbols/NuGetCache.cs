@@ -247,8 +247,23 @@ public sealed class NuGetCache(string root)
         return newest.Folder is null ? (null, null, false) : (newest.Folder, newest.Version, false);
     }
 
+    /// <summary>
+    /// True for what can be a package id (or a framework pack's name): letters, digits, '.', '_' and '-', at most 100 of
+    /// them, and not only dots. Ids come from the project files under review and become folder names, so anything else
+    /// (a separator, a drive, a network share, "..") is not looked up at all.
+    /// </summary>
+    public static bool IsPackageId(string? id) =>
+        id is { Length: > 0 and <= 100 }
+        && id.All(c => char.IsLetterOrDigit(c) || c is '.' or '_' or '-')
+        && id.Any(c => c != '.');
+
     private string[] Installed(string id)
     {
+        if (!IsPackageId(id))
+        {
+            return [];
+        }
+
         var folder = Path.Combine(Root, id.ToLowerInvariant());
         if (!Directory.Exists(folder))
         {

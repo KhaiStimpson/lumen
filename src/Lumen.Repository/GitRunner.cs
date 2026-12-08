@@ -28,7 +28,8 @@ internal sealed class GitRunner
         CancellationToken cancellationToken,
         IReadOnlyDictionary<string, string>? environment = null,
         TimeSpan? timeout = null,
-        bool throwOnError = true)
+        bool throwOnError = true,
+        string? standardInput = null)
     {
         var args = new List<string> { "-c", "core.quotepath=false" };
         args.AddRange(arguments);
@@ -51,6 +52,10 @@ internal sealed class GitRunner
 
         startInfo.Environment["GIT_TERMINAL_PROMPT"] = "0";
         startInfo.Environment["GCM_INTERACTIVE"] = "never";
+
+        // Nothing here writes a working tree, so Git LFS has no file to fill in. Should a checkout ever come back, the
+        // repository under review still doesn't get to choose what LFS downloads, or from where.
+        startInfo.Environment["GIT_LFS_SKIP_SMUDGE"] = "1";
         if (environment is not null)
         {
             foreach (var (key, value) in environment)
@@ -64,7 +69,7 @@ internal sealed class GitRunner
         using var process = new Process { StartInfo = startInfo };
 
         process.Start();
-        process.StandardInput.Close();
+        var stdin = WriteInputAsync(process, standardInput);
 
         var stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
         var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
@@ -76,11 +81,12 @@ internal sealed class GitRunner
         catch (OperationCanceledException)
         {
             Kill(process);
-            await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+            await Task.WhenAll(stdout, stderr, stdin).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             throw new TimeoutException($"'{Describe(args)}' timed out after {timeout ?? DefaultTimeout}.");
         }
 
+        await stdin.ConfigureAwait(false);
         var result = new GitResult(
             process.ExitCode,
             await stdout.ConfigureAwait(false),
@@ -92,6 +98,23 @@ internal sealed class GitRunner
         }
 
         return result;
+    }
+
+    /// <summary>Writes the command's input, if it has any, and closes it; a command that exits early just stops reading.</summary>
+    private static async Task WriteInputAsync(Process process, string? input)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(input))
+            {
+                await process.StandardInput.WriteAsync(input).ConfigureAwait(false);
+            }
+
+            process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+        }
     }
 
     private string Describe(IEnumerable<string> args) =>
