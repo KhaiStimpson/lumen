@@ -38,6 +38,12 @@ public sealed class AppSettings
     /// <summary>Wrap long lines in the unified diff (Ctrl+E, W).</summary>
     public bool WordWrap { get; set; }
 
+    /// <summary>Check GitHub releases for a new version at start (docs/updates.md).</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
+    /// <summary>Also offer prereleases (v0.4.0-beta.1) as updates.</summary>
+    public bool IncludePrereleases { get; set; }
+
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumen", "app.json");
 

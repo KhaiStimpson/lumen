@@ -2,8 +2,10 @@
 #
 #   git tag v0.1.0 && git push origin v0.1.0
 #
-# The app and its engine are published self-contained for Windows x64 (no .NET install needed) and
-# attached as a zip to a GitHub release named after the tag. A tag with a suffix (v0.2.0-beta.1) makes a prerelease.
+# The app and its engine are published self-contained for Windows x64 (no .NET install needed), packed with Velopack
+# (an installer, a portable zip, full and delta update packages and the releases.win.json feed) and attached to a
+# GitHub release named after the tag. Installed and portable copies update themselves from these releases
+# (docs/updates.md). A tag with a suffix (v0.2.0-beta.1) makes a prerelease, offered only to copies that opted in.
 # A tag on a commit that is not on main fails before anything is built.
 name: Release
 
@@ -81,9 +83,44 @@ jobs:
           if (-not (Test-Path (Join-Path $app 'Lumen.exe'))) { throw 'Lumen.exe missing from the publish output' }
           if (-not (Test-Path (Join-Path $app 'engine/Lumen.Engine.exe'))) { throw 'engine/Lumen.Engine.exe missing from the publish output' }
 
-          $zip = Join-Path $out "SagaroReview-$env:VERSION-win-x64-portable.zip"
-          Compress-Archive -Path $app -DestinationPath $zip -CompressionLevel Optimal
-          "ZIP=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "APP_DIR=$app" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Pack with Velopack
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Keep in step with the Velopack package version in src/Lumen.App/Lumen.App.csproj.
+          dotnet tool install -g vpk --version 1.2.161
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+          $releases = Join-Path $env:RUNNER_TEMP 'releases'
+          $repo = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
+
+          # The newest earlier release's full package lets vpk build a small delta. The first Velopack release has none;
+          # vpk then only warns, and the release carries full packages alone.
+          $pre = if ($env:PRERELEASE -eq 'true') { @('--pre') } else { @() }
+          vpk download github --repoUrl $repo --token $env:GH_TOKEN --outputDir $releases @pre
+          if ($LASTEXITCODE) { Write-Warning "No earlier release to build a delta from (vpk exit $LASTEXITCODE)."; $global:LASTEXITCODE = 0 }
+
+          vpk pack --packId SagaroReview --packVersion $env:VERSION --packDir $env:APP_DIR --mainExe Lumen.exe `
+            --runtime win-x64 --packTitle 'Sagaro Review' `
+            --icon src/Lumen.App/Assets/sagaro-review.ico --outputDir $releases
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+          # Upload what this version added (assets.win.json lists it) plus the feed the app reads. The earlier full
+          # package vpk downloaded stays out: it already belongs to its own release.
+          $assets = Get-Content (Join-Path $releases 'assets.win.json') -Raw | ConvertFrom-Json
+          $files = @($assets | ForEach-Object { Join-Path $releases $_.RelativeFileName }) + (Join-Path $releases 'releases.win.json')
+          foreach ($file in $files) { if (-not (Test-Path $file)) { throw "$file missing from the vpk output" } }
+          if (-not ($files | Where-Object { $_ -like '*-Setup.exe' })) { throw 'No installer in the vpk output' }
+          if (-not ($files | Where-Object { $_ -like '*-Portable.zip' })) { throw 'No portable zip in the vpk output' }
+          # One path per line, LF and no BOM, for the bash step below.
+          [IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP 'release-files.txt'), ($files -join "`n"))
+          $files | ForEach-Object { Write-Host "  $_" }
 
       - name: Create the release
         shell: bash
@@ -92,4 +129,5 @@ jobs:
         run: |
           flags=(--title "Sagaro Review $GITHUB_REF_NAME" --generate-notes --verify-tag)
           if [[ "${{ steps.version.outputs.prerelease }}" == "true" ]]; then flags+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" "$ZIP" "${flags[@]}"
+          mapfile -t files < "$RUNNER_TEMP/release-files.txt"
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" "${flags[@]}"

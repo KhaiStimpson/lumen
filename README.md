@@ -231,7 +231,15 @@ git push origin v0.1.0
 ```
 
 [.github/workflows/release.yml](.github/workflows/release.yml) publishes the app and its engine
-self-contained for Windows x64 (no .NET install needed), and attaches the portable `SagaroReview-<version>-win-x64-portable.zip` to a
-GitHub release named after the tag, with notes generated from the merged pull requests. A tag with a suffix
-(`v0.2.0-beta.1`) makes a prerelease; a tag on a commit that is not on `main` fails before anything is built. Unzip
-it anywhere and run `Lumen.exe`; Git and a signed-in GitHub CLI are still needed, as above.
+self-contained for Windows x64 (no .NET install needed). It packs them with [Velopack](https://velopack.io) and
+attaches the result to a GitHub release named after the tag, with notes generated from the merged pull requests. A
+tag with a suffix (`v0.2.0-beta.1`) makes a prerelease. A tag on a commit that is not on `main` fails before anything
+is built.
+
+Each release has two ways in, and both update themselves from later releases:
+
+- **`SagaroReview-win-Setup.exe`** installs per user, with no admin rights, and adds shortcuts.
+- **`SagaroReview-win-Portable.zip`** can be unzipped anywhere. Run `Sagaro Review.exe`.
+
+New versions download in the background and install when you choose **Restart to update** (see
+[docs/updates.md](docs/updates.md)). Git and a signed-in GitHub CLI are still needed, as above.
