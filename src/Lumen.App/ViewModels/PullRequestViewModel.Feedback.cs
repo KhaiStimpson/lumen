@@ -929,14 +929,19 @@ public sealed partial class PullRequestViewModel
 
     public ObservableCollection<FeedbackReviewerViewModel> ReadinessReviewers { get; } = [];
 
-    private List<FeedbackReviewerViewModel> PeopleWithVerdict(ReviewVerdict verdict) =>
-        [.. ReadinessReviewers.Where(r => !r.IsBot && (verdict == ReviewVerdict.ChangesRequested ? r.IsChangesRequested : r.IsApproved))];
+    // People decide the verdict; a bot's only counts while no person has reviewed (else "No reviews yet" would sit next
+    // to the bot's "Changes requested").
+    private List<FeedbackReviewerViewModel> PeopleWithVerdict(ReviewVerdict verdict)
+    {
+        var anyPerson = ReadinessReviewers.Any(r => !r.IsBot);
+        return [.. ReadinessReviewers.Where(r => (!anyPerson || !r.IsBot) && (verdict == ReviewVerdict.ChangesRequested ? r.IsChangesRequested : r.IsApproved))];
+    }
 
     /// <summary>The plain verdict, first: "Blocked:", "Approved", "Waiting for review", "No reviews yet".</summary>
     public string ReadinessVerdict => PeopleWithVerdict(ReviewVerdict.ChangesRequested).Count > 0 ? "Blocked:"
         : PeopleWithVerdict(ReviewVerdict.Approved).Count > 0 ? "Approved"
         : _reviewerModels.Any(r => r.IsRequested) ? "Waiting for review"
-        : ReadinessReviewers.Any(r => !r.IsBot) ? "Reviewed"
+        : ReadinessReviewers.Count > 0 ? "Reviewed"
         : "No reviews yet";
 
     public string ReadinessDetail
@@ -956,7 +961,7 @@ public sealed partial class PullRequestViewModel
             }
 
             var requested = _reviewerModels.Where(r => r.IsRequested).Select(r => r.Login).ToList();
-            return requested.Count > 0 ? $"from {Names(requested)}" : ReadinessReviewers.Any(r => !r.IsBot) ? "comments, no verdict yet" : "";
+            return requested.Count > 0 ? $"from {Names(requested)}" : ReadinessReviewers.Count > 0 ? "comments, no verdict yet" : "";
         }
     }
 
@@ -1116,9 +1121,10 @@ public sealed partial class PullRequestViewModel
     public IReadOnlyList<(string Login, string Sha)> SinceBases()
     {
         var bases = new List<(string, string)>();
-        var reviews = Timeline.Select(t => t.Model).Where(t => t.Kind == TimelineItemKind.Review && !FeedbackRules.IsBot(t.Author) && !FeedbackRules.SameLogin(t.Author, Author))
+        var reviews = Timeline.Select(t => t.Model).Where(t => t.Kind == TimelineItemKind.Review && !FeedbackRules.SameLogin(t.Author, Author))
             .OrderBy(t => t.CreatedAt?.ToDateTimeOffset() ?? DateTimeOffset.MinValue).ToList();
-        foreach (var login in reviews.Select(r => r.Author).Distinct(StringComparer.OrdinalIgnoreCase).Reverse())
+        // People first, newest review first; bots after them.
+        foreach (var login in reviews.Select(r => r.Author).Distinct(StringComparer.OrdinalIgnoreCase).Reverse().OrderBy(FeedbackRules.IsBot))
         {
             var sha = reviews.Last(r => FeedbackRules.SameLogin(r.Author, login)).CommitSha;
             if (sha.Length == 0)
@@ -1264,7 +1270,10 @@ public sealed partial class PullRequestViewModel
     private static string RepliedLabel(FeedbackItemViewModel item) =>
         item.Model.Comments.LastOrDefault(c => !c.IsPending)?.CreatedAt is { } at ? "replied " + InboxItemViewModel.Age(at.ToDateTimeOffset(), Now) : "replied";
 
-    public string ChecklistTitle => SinceBase is null ? "" : SinceBase.Login == "" ? "Your comments" : $"Before you re-request {SinceBase.Login}";
+    public string ChecklistTitle => SinceBase is null ? ""
+        : SinceBase.Login == "" ? "Your comments"
+        : ViewerIsAuthor ? $"Before you re-request {SinceBase.Login}"
+        : $"Where {SinceBase.Login}'s comments stand";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSinceMustFixWarning))]

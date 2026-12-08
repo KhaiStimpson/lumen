@@ -180,7 +180,7 @@
         <StackPanel Spacing="6">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Classes="section" Text="Summary" />
-            <TextBlock Grid.Column="1" Classes="caption tertiary" Text="optional for Approve" />
+            <TextBlock Grid.Column="1" Classes="caption tertiary" Text="optional for Approve" IsVisible="{Binding !ViewerIsAuthor}" />
           </Grid>
           <TextBox Name="ReviewSummary" Classes="composer summary" Text="{Binding ReviewSummary}" AcceptsReturn="True" TextWrapping="Wrap"
                    MinHeight="72" MaxHeight="220" FontSize="12.5" PlaceholderText="Say what matters most. The comments above post as line comments." />

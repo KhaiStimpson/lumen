@@ -99,11 +99,11 @@
                      IsVisible="{Binding Thread.Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
         </WrapPanel>
         <!-- The same as Shift+F with the caret on the thread: Feedback, with this comment selected -->
-        <Button Grid.Column="1" Name="OpenInFeedback" Classes="link" VerticalAlignment="Top" Command="{Binding PullRequest.OpenFeedbackAtCommand}"
+        <Button Grid.Column="1" Name="OpenInFeedback" Classes="link" VerticalAlignment="Center" Command="{Binding PullRequest.OpenFeedbackAtCommand}"
                 CommandParameter="{Binding Thread}" IsVisible="{Binding Thread.HasFeedbackState}" ToolTip.Tip="This comment in Feedback, with the rest of the review">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <TextBlock Text="Open in Feedback" VerticalAlignment="Center" />
-            <Border Classes="kbd"><TextBlock Text="Shift+F" /></Border>
+            <Border Classes="kbd" VerticalAlignment="Center"><TextBlock Text="Shift+F" /></Border>
           </StackPanel>
         </Button>
         </Grid>
