@@ -91,6 +91,9 @@ public sealed class PullRequestSession : IDisposable
 
     internal ConcurrentDictionary<string, ChangedFile> WhitespaceDiffs { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Whether each review thread's lines changed since it was written, by head and thread id.</summary>
+    internal ConcurrentDictionary<(string Head, string ThreadId), ThreadChange> ThreadChanges { get; } = new();
+
     public int SubscriberCount
     {
         get

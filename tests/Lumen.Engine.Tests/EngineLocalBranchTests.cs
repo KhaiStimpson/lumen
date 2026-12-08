@@ -105,6 +105,12 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
         Assert.Equal(StatusCode.FailedPrecondition, post.StatusCode);
         Assert.Equal(StatusCode.FailedPrecondition, viewed.StatusCode);
         Assert.Empty(_gitHub.Posted);
+
+        // No threads on a local branch, so no thread changes; nobody to ask for a review either.
+        Assert.Empty((await Client.GetThreadChangesAsync(new GetThreadChangesRequest { PullRequest = snapshot.PullRequest })).Changes);
+        var request = await Assert.ThrowsAsync<RpcException>(async () =>
+            await Client.RequestReviewersAsync(new RequestReviewersRequest { PullRequest = snapshot.PullRequest, Logins = { "mona" } }));
+        Assert.Equal(StatusCode.FailedPrecondition, request.StatusCode);
     }
 
     [Fact]

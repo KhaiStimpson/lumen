@@ -1,0 +1,190 @@
+{
+ "headSha": "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a03",
+ "changes": [
+  {
+   "threadId": "PRRT_21",
+   "changed": true,
+   "commitSha": "e40b7f3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f72",
+   "commitHeadline": "Split failed batches and retry the halves",
+   "lines": [
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 23,
+     "newNumber": 23,
+     "text": "            try { await _client.SendBatchAsync(batch, ct); }"
+    },
+    {
+     "kind": "DIFF_LINE_KIND_REMOVED",
+     "oldNumber": 24,
+     "text": "            catch (LedgerException) { _log.BatchFailed(batch.Tenant); }"
+    },
+    {
+     "kind": "DIFF_LINE_KIND_ADDED",
+     "newNumber": 24,
+     "text": "            catch (LedgerException) { await SplitAndRetry(batch, ct); }"
+    },
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 25,
+     "newNumber": 25,
+     "text": "            _log.BatchSent(batch.Tenant, batch.Count);"
+    }
+   ]
+  },
+  {
+   "threadId": "PRRT_22",
+   "lines": [
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 11,
+     "newNumber": 11,
+     "text": "    /// <summary>Invoices per request.</summary>"
+    },
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 12,
+     "newNumber": 12,
+     "text": "    public int BatchSize { get; init; } = 250;"
+    },
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 13,
+     "newNumber": 13
+    }
+   ]
+  },
+  {
+   "threadId": "PRRT_23",
+   "lines": [
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 17,
+     "newNumber": 17,
+     "text": "    /// <summary>Drains the queue for one tenant (the scheduler's \"flush\").</summary>"
+    },
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 18,
+     "newNumber": 18,
+     "text": "    public async Task<BatchResult> DrainAsync(string tenantId, IReadOnlyList<Invoice> invoices, CancellationToken ct)"
+    },
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 19,
+     "newNumber": 19,
+     "text": "    {"
+    }
+   ]
+  },
+  {
+   "threadId": "PRRT_24",
+   "lines": [
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 20,
+     "newNumber": 20
+    },
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 21,
+     "newNumber": 21,
+     "text": "    // Runs one tenant at a time: the scheduler never overlaps runs, so the queue needs no lock."
+    },
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 22,
+     "newNumber": 22,
+     "text": "    public static TimeSpan Interval => TimeSpan.FromMinutes(1);"
+    }
+   ]
+  },
+  {
+   "threadId": "PRRT_25",
+   "lines": [
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 4,
+     "newNumber": 4,
+     "text": "{"
+    },
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 5,
+     "newNumber": 5,
+     "text": "    public int Posted { get; set; }"
+    },
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 6,
+     "newNumber": 6
+    }
+   ]
+  },
+  {
+   "threadId": "PRRT_26",
+   "lines": [
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 13,
+     "newNumber": 13
+    },
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 14,
+     "newNumber": 14,
+     "text": "    public bool Enabled { get; init; } = true;"
+    },
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 15,
+     "newNumber": 15,
+     "text": "}"
+    }
+   ]
+  },
+  {
+   "threadId": "PRRT_27",
+   "lines": [
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 21,
+     "newNumber": 21,
+     "text": "    // Runs one tenant at a time: the scheduler never overlaps runs, so the queue needs no lock."
+    },
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 22,
+     "newNumber": 22,
+     "text": "    public static TimeSpan Interval => TimeSpan.FromMinutes(1);"
+    },
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 23,
+     "newNumber": 23
+    }
+   ]
+  },
+  {
+   "threadId": "PRRT_28",
+   "lines": [
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 30,
+     "newNumber": 30
+    },
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 31,
+     "newNumber": 31,
+     "text": "    private static IEnumerable<InvoiceBatch> Split(IReadOnlyList<Invoice> invoices, int size)"
+    },
+    {
+     "kind": "DIFF_LINE_KIND_CONTEXT",
+     "oldNumber": 32,
+     "newNumber": 32,
+     "text": "    {"
+    }
+   ]
+  }
+ ]
+}

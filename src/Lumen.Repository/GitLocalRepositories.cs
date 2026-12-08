@@ -198,6 +198,17 @@ internal sealed class GitLocalCheckout(GitRunner git, string root, string baseSh
         return result.Succeeded && result.StandardOutput.Trim() is { Length: > 0 } sha ? sha : null;
     }
 
+    public async Task<IReadOnlyList<CommitHeadline>> ListCommitsAsync(string fromSha, string toSha, CancellationToken cancellationToken)
+    {
+        var result = await git.RunAsync(
+            RootPath,
+            ["log", "--first-parent", "--reverse", "--format=%H%x1f%s", $"{Sha(fromSha)}..{Sha(toSha)}", "--"],
+            cancellationToken).ConfigureAwait(false);
+        return GitPullRequestCheckout.ParseCommitHeadlines(result.StandardOutput);
+    }
+
+    public Task<string?> ReadFileAtAsync(string sha, string path, CancellationToken cancellationToken) => ReadAtAsync(Sha(sha), path, cancellationToken);
+
     /// <summary>A local clone never fetches: a commit is there or it isn't.</summary>
     public async Task<bool> EnsureCommitAsync(string sha, CancellationToken cancellationToken) =>
         (await git.RunAsync(RootPath, ["cat-file", "-e", Sha(sha) + "^{commit}"], cancellationToken, throwOnError: false).ConfigureAwait(false)).Succeeded;

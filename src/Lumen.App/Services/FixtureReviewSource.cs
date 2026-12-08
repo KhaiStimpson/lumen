@@ -33,6 +33,7 @@ public sealed partial class FixtureReviewSource : IReviewSource
         }
 
         LoadV2(directory, parser, viewerLogin);
+        LoadFeedback(directory, parser);
     }
 
     public TimeSpan EventDelay { get; }
@@ -87,7 +88,13 @@ public sealed partial class FixtureReviewSource : IReviewSource
             DiffRequests.Add(request.Clone());
         }
 
-        // The recording has whole-PR diffs only; a range or whitespace-insensitive request gets the same hunks.
+        // A recording with range-diffs.jsonl has each file's diff since the latest review, for a request with a range;
+        // otherwise a range or whitespace-insensitive request gets the whole pull request's hunks.
+        if (request.Range is { ToSha.Length: > 0 } && _rangeDiffs.TryGetValue(request.Path, out var since))
+        {
+            return Task.FromResult(since);
+        }
+
         return Task.FromResult(_diffs.TryGetValue(request.Path, out var diff) ? diff : new FileDiff { Path = request.Path });
     }
 

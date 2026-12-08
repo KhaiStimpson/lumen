@@ -185,6 +185,13 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // Feedback has its own keys (J / K, R, E, Enter, Esc, Shift+F); Review's never act under it.
+        if (pr.IsFeedbackMode)
+        {
+            e.Handled = await OnFeedbackKeyAsync(pr, focused, e).ConfigureAwait(true);
+            return;
+        }
+
         if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
         {
             // Visual Studio pre-fills find with the selected text.
@@ -235,6 +242,10 @@ public sealed partial class MainWindow : Window
                     break;
                 case Key.OemQuestion:
                     pr.ToggleKeys();
+                    break;
+                case Key.F when pr.HasFeedbackMode:
+                    // Shift+F: Feedback, on the thread at the caret if there is one (Ctrl+Shift+F stays Visual Studio's find in files).
+                    await pr.ToggleFeedbackAsync().ConfigureAwait(true);
                     break;
                 default:
                     e.Handled = false;
@@ -375,6 +386,98 @@ public sealed partial class MainWindow : Window
             default:
                 e.Handled = false;
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Feedback's keys: J / K move through the comments, R replies, E resolves, Enter opens the comment's line in
+    /// Review, Esc clears the filter, Ctrl+F filters, F the palette, Shift+F back to Review where the reader left it.
+    /// In the reply box Ctrl+Enter sends (queues and resolves on your own pull request); Esc leaves the box.
+    /// </summary>
+    private async Task<bool> OnFeedbackKeyAsync(ViewModels.PullRequestViewModel pr, TextBox? focused, KeyEventArgs e)
+    {
+        var plain = e.KeyModifiers == KeyModifiers.None;
+        if (focused is not null)
+        {
+            switch (focused.Name)
+            {
+                case "FeedbackReply" when e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Control:
+                    await pr.SendFeedbackReplyAsync().ConfigureAwait(true);
+                    Focus();
+                    return true;
+                case "FeedbackFilter" when e.Key == Key.Escape:
+                    pr.ClearFeedbackFilter();
+                    Focus();
+                    return true;
+                case "FeedbackFilter" when plain && e.Key is Key.Enter or Key.Down:
+                    Focus();
+                    return true;
+                case "IssueComment":
+                    return await OnTypingKeyAsync(pr, focused, e).ConfigureAwait(true);
+            }
+
+            if (e.Key == Key.Escape)
+            {
+                Focus();
+                return true;
+            }
+
+            return false;
+        }
+
+        if (pr.IsKeysOpen && plain && e.Key is Key.Escape or Key.F1)
+        {
+            pr.IsKeysOpen = false;
+            return true;
+        }
+
+        switch (e.Key)
+        {
+            case Key.F when e.KeyModifiers == KeyModifiers.Shift:
+                await pr.ToggleFeedbackAsync().ConfigureAwait(true);
+                return true;
+            case Key.F when e.KeyModifiers == KeyModifiers.Control:
+                pr.FeedbackPage = ViewModels.FeedbackPage.Comments;
+                pr.FocusFeedbackFilter();
+                return true;
+            case Key.OemQuestion when e.KeyModifiers == KeyModifiers.Shift:
+                pr.ToggleKeys();
+                return true;
+        }
+
+        if (!plain)
+        {
+            return false;
+        }
+
+        switch (e.Key)
+        {
+            case Key.F:
+                OpenPalette();
+                return true;
+            case Key.F1:
+                pr.ToggleKeys();
+                return true;
+            case Key.J when pr.IsFeedbackComments:
+                pr.MoveFeedback(+1);
+                return true;
+            case Key.K when pr.IsFeedbackComments:
+                pr.MoveFeedback(-1);
+                return true;
+            case Key.R when pr.IsFeedbackComments:
+                pr.FocusFeedbackReply();
+                return true;
+            case Key.E when pr.IsFeedbackComments:
+                await pr.ResolveFeedbackAsync().ConfigureAwait(true);
+                return true;
+            case Key.Enter when pr.IsFeedbackComments && pr.HasSelectedFeedback:
+                await pr.OpenFeedbackInReviewAsync(null).ConfigureAwait(true);
+                return true;
+            case Key.Escape when pr.HasFeedbackFilter:
+                pr.ClearFeedbackFilter();
+                return true;
+            default:
+                return false;
         }
     }
 

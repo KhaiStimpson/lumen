@@ -109,6 +109,7 @@ public sealed partial class PullRequestViewModel
     {
         var order = SliceOrder();
         var groups = PendingComments
+            .Where(c => !(ViewerIsAuthor && c.Model.IsReply))
             .Select(c =>
             {
                 var index = order.FindIndex(s => s.Files.Any(f => f.Path == c.Path));

@@ -161,6 +161,11 @@ the last filter.
 | `Ctrl+F2` | File outline under the header's outline button (type to filter; `Enter` goes) |
 | `Alt+2` | References of the changed member at the caret (its lens) |
 | `Ctrl+K`, `F` | Command palette: files, pull requests, actions (`>` actions, `#` pull requests, `@` symbols) |
+| `Shift+F` | Feedback, on the review thread at the caret (or the first comment waiting); again, back to Review where you left it |
+| In Feedback: `J` / `K` | Next / previous comment |
+| In Feedback: `R`, `E` | Reply (`Ctrl+Enter` sends; on your own pull request it queues the reply and resolves the thread when the replies post) / resolve |
+| In Feedback: `Enter` | The comment's line in Review |
+| In Feedback: `Ctrl+F`, `Esc` | Filter the comments (`reviewer:`, `label:`, `file:` and words) / clear the filter |
 
 C# is coloured by the engine's symbols (types, methods, parameters, locals… as Visual Studio colours them) once they
 load; until then, and for other files, TextMate colours it. A definition outside the change opens read-only in the
@@ -215,6 +220,29 @@ checks no comment answers), every pending comment grouped by slice in reading or
 the summary. `Ctrl+Enter` opens the submit dialog: the open checks again, your summary (with "Insert list of
 comments"), the review exactly as it will post, and the verdict. The verdict starts on a suggestion (Request changes
 when a comment is marked Must fix, otherwise Comment) and is always yours to choose; `Esc` goes back with nothing lost.
+
+### Feedback: reading what reviewers said
+
+Every pull request has a **Review | Feedback** switch at the top of the left rail (`Shift+F`). Feedback collects the
+review comments into a queue: on your own pull request grouped as *Needs you* (a reviewer has the last word),
+*Waiting on reviewer* (you replied, or have a reply queued) and *Resolved*; on someone else's as *Waiting on the
+author*, *Waiting on reviewer* and *Resolved*. Group them by reviewer instead to read each review as a whole (the
+verdict and summary they wrote, then their comments in the order they wrote them), or by file. Each comment shows its
+label (`Must fix`, `Question`, `Nit`, or `Bot`), and whether a later commit changed its line: "Looks addressed" is a hint
+from git, never a verdict; whether the change satisfies the reviewer is up to them. The bar above says where the pull
+request stands first ("Blocked: priya-n requested changes"), then who reviewed and the checks.
+
+On your own pull request replies are queued in your pending review: a reply to a comment whose line changed starts
+with "Fixed in abc1234. " for you to finish, and "Queue reply and resolve" resolves the thread once the replies post.
+**Since review** shows what changed since a reviewer's review with their comments pinned where their lines are now,
+checks what's ready to go back to them, and posts every queued reply at once, re-requesting their review if you like.
+On someone else's pull request a reply posts straight away, or joins your review if you have one in progress.
+
+A pull request opens on Feedback when it's yours, when you reviewed it and it changed since, or when others reviewed
+it; on Review when your review is requested or nobody has reviewed. Switching by hand is remembered for that pull
+request. Thread cards in the diff say where they stand and link to Feedback; the Review tab shows "Already reviewed by
+N people" until you've opened Feedback, and on your own pull request it is **Replies**: your queued replies and who to
+re-request.
 
 ### How a change is grouped
 

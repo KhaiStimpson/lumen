@@ -379,8 +379,33 @@ public sealed partial class ReviewEngineService(
             Contracts.ReviewEvent.RequestChanges => Domain.ReviewEvent.RequestChanges,
             _ => Domain.ReviewEvent.Comment,
         };
-        var (review, head) = await Run(() => actions.SubmitAsync(session, reviewEvent, request.Body, context.CancellationToken)).ConfigureAwait(false);
-        return new SubmitReviewReply { Url = review.Url, HeadSha = head };
+        var (review, head, followUpError) = await Run(() => actions.SubmitAsync(
+            session,
+            reviewEvent,
+            request.Body,
+            context.CancellationToken,
+            [.. request.ResolveThreadIds],
+            [.. request.RequestReviewers])).ConfigureAwait(false);
+        return new SubmitReviewReply { Url = review.Url, HeadSha = head, FollowUpError = followUpError ?? "" };
+    }
+
+    // ---------------------------------------------------------------- Feedback view
+
+    /// <summary>A local branch has no review threads, so it has no changes to report.</summary>
+    public override async Task<ThreadChanges> GetThreadChanges(GetThreadChangesRequest request, ServerCallContext context)
+    {
+        var session = RequireSession(request.PullRequest);
+        var (head, changes) = await Run(() => actions.GetThreadChangesAsync(session, context.CancellationToken)).ConfigureAwait(false);
+        return ProtoMapper.ToProto(head, changes);
+    }
+
+    public override async Task<RequestReviewersReply> RequestReviewers(RequestReviewersRequest request, ServerCallContext context)
+    {
+        var session = RequirePostableSession(request.PullRequest);
+        var reviewers = await Run(() => actions.RequestReviewersAsync(session, [.. request.Logins], context.CancellationToken)).ConfigureAwait(false);
+        var reply = new RequestReviewersReply();
+        reply.Reviewers.AddRange(reviewers.Select(ProtoMapper.ToProto));
+        return reply;
     }
 
     private static NewReviewComment NewComment(
@@ -419,6 +444,8 @@ public sealed partial class ReviewEngineService(
                     ReviewActionError.Loading => StatusCode.FailedPrecondition,
                     ReviewActionError.Invalid => StatusCode.InvalidArgument,
                     ReviewActionError.NotFound => StatusCode.NotFound,
+                    ReviewActionError.Forbidden => StatusCode.PermissionDenied,
+                    ReviewActionError.Rejected => StatusCode.FailedPrecondition,
                     _ => StatusCode.Unavailable,
                 },
                 ex.Message));

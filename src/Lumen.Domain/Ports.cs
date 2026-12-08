@@ -57,6 +57,10 @@ public interface IGitHubClient
 
     Task SetThreadResolvedAsync(string threadId, bool resolved, CancellationToken cancellationToken);
 
+    /// <summary>Asks users to review (again): adds them to the pull request's requested reviewers.</summary>
+    Task RequestReviewersAsync(PullRequestKey key, IReadOnlyList<string> logins, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This GitHub client can't request reviewers.");
+
     /// <summary>Starts a pending review at <paramref name="commitSha"/> and returns its id.</summary>
     Task<string> StartPendingReviewAsync(PullRequestKey key, string commitSha, CancellationToken cancellationToken);
 
@@ -201,7 +205,20 @@ public interface IPullRequestCheckout
 
     /// <summary>Makes sure a commit is available locally (fetching it by SHA if needed); false if GitHub no longer has it.</summary>
     Task<bool> EnsureCommitAsync(string sha, CancellationToken cancellationToken) => Task.FromResult(true);
+
+    /// <summary>
+    /// The commits after <paramref name="fromSha"/> up to and including <paramref name="toSha"/>, oldest first, along
+    /// first parents (a merge from the base branch is one step). Empty when this checkout can't list them.
+    /// </summary>
+    Task<IReadOnlyList<CommitHeadline>> ListCommitsAsync(string fromSha, string toSha, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<CommitHeadline>>([]);
+
+    /// <summary>Reads a file at any commit the clone has; null when it did not exist there (or this checkout can't read it).</summary>
+    Task<string?> ReadFileAtAsync(string sha, string path, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
 }
+
+/// <summary>A commit and the first line of its message.</summary>
+public sealed record CommitHeadline(string Sha, string Headline);
 
 public interface IRepositoryWorkspace
 {

@@ -178,6 +178,16 @@ public sealed class EngineReviewSource : IReviewSource
             .SubmitReviewAsync(request, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
+    public async Task<ThreadChanges> GetThreadChangesAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) =>
+        await (await ClientAsync(cancellationToken).ConfigureAwait(false))
+            .GetThreadChangesAsync(new GetThreadChangesRequest { PullRequest = pullRequest }, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
+    public async Task<RequestReviewersReply> RequestReviewersAsync(PullRequestRef pullRequest, IReadOnlyList<string> logins, CancellationToken cancellationToken) =>
+        await (await ClientAsync(cancellationToken).ConfigureAwait(false))
+            .RequestReviewersAsync(new RequestReviewersRequest { PullRequest = pullRequest, Logins = { logins } }, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
     public async Task<LocalBranches> ListLocalBranchesAsync(CancellationToken cancellationToken) =>
         await (await ClientAsync(cancellationToken).ConfigureAwait(false))
             .ListLocalBranchesAsync(new ListLocalBranchesRequest(), cancellationToken: cancellationToken)

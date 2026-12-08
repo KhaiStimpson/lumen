@@ -81,6 +81,15 @@ service ReviewEngine {
 
   rpc SubmitReview (SubmitReviewRequest) returns (SubmitReviewReply);
 
+  // ---- Feedback view ----
+
+  // For each review thread: whether the lines it was written on changed after its commit, which commit changed them,
+  // and the lines then and now. Computed from git, so it can take a moment after the threads arrive.
+  rpc GetThreadChanges (GetThreadChangesRequest) returns (ThreadChanges);
+
+  // Asks the named users to review (again). Fails with PermissionDenied when the viewer may not request reviewers.
+  rpc RequestReviewers (RequestReviewersRequest) returns (RequestReviewersReply);
+
   // ---- overhaul: local branches and tracking ----
 
   // Local targets opened before, newest first (the inbox's Local branches section).
@@ -644,6 +653,8 @@ message TimelineItem {
   // Reviews only.
   ReviewVerdict verdict = 7;
   int32 review_comment_count = 8;
+  // Reviews only: the commit the review was submitted on (GitHub's review commit), empty when unknown.
+  string commit_sha = 9;
 }
 
 message CommitInfo {
@@ -756,6 +767,8 @@ message ThreadComment {
   string url = 6;
   // Part of the viewer's pending review (not yet visible to others).
   bool is_pending = 7;
+  // The review this comment was submitted with (GraphQL id, matches TimelineItem.id for reviews); empty when unknown.
+  string review_id = 8;
 }
 
 message ReviewThread {
@@ -855,12 +868,53 @@ message SubmitReviewRequest {
   PullRequestRef pull_request = 1;
   ReviewEvent event = 2;
   string body = 3;
+  // After the review posts: threads to resolve (replies queued with "and resolve"), then reviewers to request.
+  // A failure here doesn't undo the review; it comes back in SubmitReviewReply.follow_up_error.
+  repeated string resolve_thread_ids = 4;
+  repeated string request_reviewers = 5;
 }
 
 message SubmitReviewReply {
   string url = 1;
   // The head the review was submitted at (feeds "since last review").
   string head_sha = 2;
+  // Set when the review posted but resolving a thread or requesting a reviewer then failed.
+  string follow_up_error = 3;
+}
+
+message GetThreadChangesRequest {
+  PullRequestRef pull_request = 1;
+}
+
+message ThreadChange {
+  string thread_id = 1;
+  // The thread's lines (original_start_line..original_line at original_commit_sha) were edited or removed by a
+  // later commit of the pull request.
+  bool changed = 2;
+  // The first commit after original_commit_sha that touched those lines; empty when unchanged or not known.
+  string commit_sha = 3;
+  string commit_headline = 4;
+  // The thread's lines as written on, and what stands in their place at the head, as a short diff (context lines
+  // for an unchanged thread). Empty when the original commit can't be read.
+  repeated DiffLine lines = 5;
+  // original_commit_sha is no longer reachable (history rewritten): changed compares file contents, commit_sha empty.
+  bool history_rewritten = 6;
+}
+
+message ThreadChanges {
+  // The head the changes were worked out against.
+  string head_sha = 1;
+  repeated ThreadChange changes = 2;
+}
+
+message RequestReviewersRequest {
+  PullRequestRef pull_request = 1;
+  repeated string logins = 2;
+}
+
+message RequestReviewersReply {
+  // The pull request's reviewers after the request.
+  repeated Reviewer reviewers = 1;
 }
 
 // ================================== overhaul ==================================

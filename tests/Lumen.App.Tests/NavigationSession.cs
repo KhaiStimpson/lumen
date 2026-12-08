@@ -51,7 +51,10 @@ internal sealed class NavigationSession : IAsyncDisposable
     {
         var settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
         var source = await SymbolReviewSource.CreateForFixtureAsync(FixtureDirectory, withBase, headDirectory);
-        var viewModel = new MainWindowViewModel(source, new AppSettings(), settingsPath);
+        // The fixture's viewer is its author, who would land on Feedback: these tests read the change.
+        var settings = new AppSettings();
+        settings.PullRequestModes["contoso/shop#42"] = nameof(ReviewMode.Review);
+        var viewModel = new MainWindowViewModel(source, settings, settingsPath);
         var window = new MainWindow { DataContext = viewModel, Width = width, Height = 900 };
         window.Show();
         await viewModel.OpenAsync("contoso/shop#42");

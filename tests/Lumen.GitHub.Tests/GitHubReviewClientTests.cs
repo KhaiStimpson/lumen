@@ -243,6 +243,18 @@ public sealed class GitHubReviewClientTests : IDisposable
     }
 
     [Fact]
+    public async Task ABotAuthorGetsTheBotSuffixGitHubShowsElsewhere()
+    {
+        _handler.Respond(HttpStatusCode.OK, """
+            {"data":{"addPullRequestReviewThreadReply":{"comment":{"id":"C_r","databaseId":7,"author":{"__typename":"Bot","login":"coderabbitai"},"body":"Yes","createdAt":"2026-10-05T00:00:00Z","url":"u","pullRequestReview":{"id":"PRR_1","state":"COMMENTED"}}}}}
+            """);
+
+        var reply = await _client.ReplyToThreadAsync("T_1", "Yes", null, CancellationToken.None);
+
+        Assert.Equal("coderabbitai[bot]", reply.Author);
+    }
+
+    [Fact]
     public async Task ResolveAndUnresolveUseTheirMutations()
     {
         _handler
@@ -268,6 +280,29 @@ public sealed class GitHubReviewClientTests : IDisposable
         Assert.Equal("https://api.github.com/repos/octo/widgets/issues/42/comments", _handler.Requests[0].Uri.ToString());
         Assert.Equal("""{"body":"Thanks"}""", _handler.Requests[0].Body);
         Assert.Equal(("IC_11", "mona", TimelineItemKind.Comment), (item.Id, item.Author, item.Kind));
+    }
+
+    [Fact]
+    public async Task RequestingReviewersPostsTheirLoginsToTheRequestedReviewersEndpoint()
+    {
+        _handler.Respond(HttpStatusCode.Created, """{"number":42,"requested_reviewers":[{"login":"mona"}]}""");
+
+        await _client.RequestReviewersAsync(Key, ["mona", "hubot"], CancellationToken.None);
+
+        Assert.Equal(HttpMethod.Post, _handler.Requests[0].Method);
+        Assert.Equal("https://api.github.com/repos/octo/widgets/pulls/42/requested_reviewers", _handler.Requests[0].Uri.ToString());
+        Assert.Equal("""{"reviewers":["mona","hubot"]}""", _handler.Requests[0].Body);
+    }
+
+    [Fact]
+    public async Task ARefusedReviewerRequestKeepsGitHubsStatusAndMessage()
+    {
+        _handler.Respond(HttpStatusCode.UnprocessableEntity, """{"message":"Reviews may only be requested from collaborators."}""");
+
+        var ex = await Assert.ThrowsAsync<GitHubApiException>(() => _client.RequestReviewersAsync(Key, ["stranger"], CancellationToken.None));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, ex.StatusCode);
+        Assert.Equal("Reviews may only be requested from collaborators.", ex.GitHubMessage);
     }
 
     [Fact]

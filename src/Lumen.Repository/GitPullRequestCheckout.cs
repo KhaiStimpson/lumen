@@ -130,6 +130,34 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
         return await HasCommitAsync(sha, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<CommitHeadline>> ListCommitsAsync(string fromSha, string toSha, CancellationToken cancellationToken)
+    {
+        ValidateSha(fromSha);
+        ValidateSha(toSha);
+        var result = await git.RunAsync(
+            gitDir,
+            ["log", "--first-parent", "--reverse", "--format=%H%x1f%s", $"{fromSha}..{toSha}", "--"],
+            cancellationToken).ConfigureAwait(false);
+        return ParseCommitHeadlines(result.StandardOutput);
+    }
+
+    internal static IReadOnlyList<CommitHeadline> ParseCommitHeadlines(string log) =>
+    [
+        .. log.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.TrimEnd('\r').Split('\x1f', 2))
+            .Where(parts => parts.Length == 2)
+            .Select(parts => new CommitHeadline(parts[0], parts[1])),
+    ];
+
+    public async Task<string?> ReadFileAtAsync(string sha, string path, CancellationToken cancellationToken)
+    {
+        ValidateSha(sha);
+        var relative = NormalizeRelative(path);
+        var env = await environment(cancellationToken).ConfigureAwait(false);
+        var texts = await GitObjectReader.ReadAsync(gitDir, sha, [relative], p => p, env, cancellationToken).ConfigureAwait(false);
+        return texts.GetValueOrDefault(relative);
+    }
+
     private async Task<bool> HasCommitAsync(string sha, CancellationToken cancellationToken)
     {
         var result = await git.RunAsync(
