@@ -268,11 +268,13 @@ public sealed class CodeAreaKeysTests
     }
 
     [AvaloniaFact]
-    public async Task TheKeysAreListedInTheRightPane()
+    public async Task TheKeysAreListedUnderTheQuestionMark()
     {
         await using var session = await OpenOnServiceAsync();
-        session.PullRequest.IsRightPaneOpen = true;
+        await session.PressAsync(PhysicalKey.Slash, RawInputModifiers.Shift);
+        Assert.True(session.PullRequest.IsKeysOpen);
         await Fixture.PumpAsync(5);
+        Assert.True(session.Find<StackPanel>("CodeKeysSection").IsEffectivelyVisible);
         var keys = session.Find<StackPanel>("CodeKeysSection").GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
         Assert.Contains("Ctrl+G", keys);
         Assert.Contains("Ctrl+E, W", keys);

@@ -45,6 +45,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         Status = "Connecting…";
         History.Changed += OnHistoryChanged;
         InitialiseReferences();
+        InitialiseDossier();
     }
 
     private static string LocalName(LocalBranchRef? local) =>
@@ -55,7 +56,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>Set when reviewing a local branch: posting controls are hidden and nothing goes to GitHub.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsLocal), nameof(CanPost), nameof(NumberLabel), nameof(RepositoryLabel), nameof(LocalLabel))]
+    [NotifyPropertyChangedFor(nameof(IsLocal), nameof(CanPost), nameof(NumberLabel), nameof(RepositoryLabel), nameof(LocalLabel), nameof(IsDossierTab), nameof(IsReviewTab))]
     public partial LocalBranchRef? Local { get; private set; }
 
     public bool IsLocal => Local is not null;

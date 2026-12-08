@@ -602,6 +602,7 @@ public sealed partial class PullRequestViewModel
         ApplyFlagChanges();
         RecountSlices();
         RebuildCurrentDiff();
+        RefreshReviewPane();
     }
 
     /// <summary>Flags in reading order: the slice order, then each file's order, then the line.</summary>
@@ -721,6 +722,7 @@ public sealed partial class PullRequestViewModel
             : string.Create(CultureInfo.InvariantCulture, $"{ReviewedSliceCount} of {counted.Count} slices reviewed · {left:N0} lines left")
               + (changed > 0 ? string.Create(CultureInfo.InvariantCulture, $" · {changed} changed since you marked {(changed == 1 ? "it" : "them")}") : "");
         UpdateMarkReviewed();
+        RefreshReviewPane();
     }
 
     private string Fingerprint(string unit) => _units.TryGetValue(unit, out var fp) ? fp.Fingerprint : "";

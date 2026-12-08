@@ -158,6 +158,8 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             _viewModel.LineFocusRequested -= OnLineFocusRequested;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel.DraftOpened -= OnDraftOpened;
+            _viewModel.DossierComposerOpened -= OnDossierComposerOpened;
+            _viewModel.SubmitOpened -= OnSubmitOpened;
             _viewModel.LineRevealRequested -= OnLineRevealRequested;
             _viewModel.FindMatchRequested -= OnFindMatchRequested;
             _viewModel.ChangeStepRequested -= OnChangeStepRequested;
@@ -174,6 +176,8 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             _viewModel.LineFocusRequested += OnLineFocusRequested;
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
             _viewModel.DraftOpened += OnDraftOpened;
+            _viewModel.DossierComposerOpened += OnDossierComposerOpened;
+            _viewModel.SubmitOpened += OnSubmitOpened;
             _viewModel.LineRevealRequested += OnLineRevealRequested;
             _viewModel.FindMatchRequested += OnFindMatchRequested;
             _viewModel.ChangeStepRequested += OnChangeStepRequested;
@@ -223,6 +227,31 @@ public sealed partial class PullRequestView : UserControl, IDisposable
     }
 
     /// <summary>Focuses a new comment draft's composer once its card is on screen.</summary>
+    /// <summary>The Dossier's composer opened: the keyboard goes to it, after the card has laid out.</summary>
+    private void OnDossierComposerOpened(object? sender, EventArgs e) => FocusWhenShown("DossierComposer", caretToEnd: true);
+
+    /// <summary>The submit dialog opened: the keyboard goes to the summary, so Enter types and Ctrl+Enter submits.</summary>
+    private void OnSubmitOpened(object? sender, EventArgs e) => FocusWhenShown("SubmitSummary", caretToEnd: true);
+
+    /// <summary>Focuses a text box once it is laid out and visible (it may only just have been shown), with the caret at the end.</summary>
+    private async void FocusWhenShown(string name, bool caretToEnd)
+    {
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            if (this.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.Name == name && t.IsEffectivelyVisible) is { } box && box.Focus())
+            {
+                if (caretToEnd)
+                {
+                    box.CaretIndex = box.Text?.Length ?? 0;
+                }
+
+                return;
+            }
+        }
+    }
+
     private async void OnDraftOpened(object? sender, CommentDraftViewModel draft)
     {
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);

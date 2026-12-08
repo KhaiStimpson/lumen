@@ -64,7 +64,7 @@ internal static class DevCapture
     /// <c>files</c> (the file tree), <c>fold</c> (open the current file's folds), <c>slicefolds</c>, <c>flag</c> (the
     /// next flag), <c>mark</c> (press Mark reviewed), <c>since</c> (since my last look), <c>all</c>, <c>pane</c> (toggle
     /// the right pane), <c>unlinked</c>, <c>shared</c>, <c>group</c>, <c>supporting</c>, <c>mechanical</c>, <c>testsone</c> / <c>testswith</c> (where tests go). Review client: <c>inbox</c>,
-    /// <c>open</c>, <c>local</c> (open the first local branch), <c>conversation</c>, <c>commits</c>, <c>checks</c>, <c>thread</c>, <c>draft</c>, <c>tray</c>,
+    /// <c>open</c>, <c>local</c> (open the first local branch), <c>conversation</c>, <c>commits</c>, <c>checks</c>, <c>thread</c>, <c>draft</c>, <c>tray</c> / <c>review</c> (the Review tab), <c>dossier</c> (wait for its callers), <c>dossiercomment</c>, <c>label:MustFix</c>, <c>addcomment</c>, <c>summary:text</c>, <c>submit</c>, <c>keys</c>,
     /// <c>split</c>, <c>find</c>, <c>palette</c>, <c>file:name</c>. Setup: <c>dark</c>, <c>light</c>, <c>size:WxH</c>.
     /// <c>shot:name</c> saves the window as <c>name.png</c>; a script with any shot step saves only at those.
     /// Code area steps are in <see cref="DevCaptureCodeArea"/> (reading comfort) and <see cref="DevCaptureNavigation"/>.
@@ -186,8 +186,36 @@ internal static class DevCapture
             case "draft" when pr?.CurrentDiff?.Rows.FirstOrDefault(r => r.Kind == Diff.DiffRowKind.Added) is { } row:
                 pr.StartLineComment(Diff.LineSide.Right, row.NewNumber)?.Body = "A comment written in the gutter composer.";
                 break;
-            case "tray" when pr is not null:
+            case "tray" or "review" when pr is not null:
                 pr.IsTrayOpen = !pr.IsTrayOpen;
+                break;
+
+            // The Dossier and submitting.
+            case "dossier" when pr is not null:
+                pr.ShowDossier();
+                for (var waited = 0; waited < 60 && (pr.DossierCallersStatus == "Looking for callers…" || pr.CurrentSymbols.Path != pr.ShownPath); waited++)
+                {
+                    await Task.Delay(500).ConfigureAwait(true);
+                }
+
+                break;
+            case "dossiercomment" when pr is not null:
+                pr.StartDossierComment();
+                break;
+            case var s when s.StartsWith("label:", StringComparison.Ordinal) && pr?.DossierComposer is { } composer:
+                composer.SetLabel(s["label:".Length..]);
+                break;
+            case "addcomment" when pr is not null:
+                await pr.AddDossierCommentAsync().ConfigureAwait(true);
+                break;
+            case var s when s.StartsWith("summary:", StringComparison.Ordinal) && pr is not null:
+                pr.ReviewSummary = s["summary:".Length..];
+                break;
+            case "submit" when pr is not null:
+                pr.OpenSubmit();
+                break;
+            case "keys" when pr is not null:
+                pr.ToggleKeys();
                 break;
             case "split" when pr is not null:
                 pr.ToggleSplitView();

@@ -129,7 +129,7 @@ public sealed partial class ThreadViewModel : ObservableObject
 
     private static string Excerpt(string body)
     {
-        var text = string.Join(' ', MarkdownParser.Parse(body).Select(b => b switch
+        var text = MarkdownText.Plain(string.Join(' ', MarkdownParser.Parse(body).Select(b => b switch
         {
             ParagraphBlock p => p.Text,
             HeadingBlock h => h.Text,
@@ -137,7 +137,7 @@ public sealed partial class ThreadViewModel : ObservableObject
             QuoteBlock q => q.Text,
             CodeBlock { Language: "suggestion" } => "(suggested change)",
             _ => "",
-        }).Where(t => t.Length > 0));
+        }).Where(t => t.Length > 0)));
         return text.Length > 140 ? text[..140] + "…" : text;
     }
 }
