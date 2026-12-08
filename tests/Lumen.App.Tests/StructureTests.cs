@@ -9,7 +9,7 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
-/// <summary>Go to symbol, the file outline and member lenses in the real window (docs/code-area.md, part 4).</summary>
+/// <summary>Go to symbol, the file outline and member lenses in the real window.</summary>
 public sealed class StructureTests
 {
     [AvaloniaFact]

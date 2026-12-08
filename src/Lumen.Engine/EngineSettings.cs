@@ -13,7 +13,7 @@ public sealed record InboxPreferences
 }
 
 /// <summary>
-/// <c>{dataDir}/settings.json</c>, read at engine start. Holds preferences only — never credentials (TDD §39A).
+/// <c>{dataDir}/settings.json</c>, read at engine start. Holds preferences only — never credentials.
 /// </summary>
 public sealed record EngineSettings
 {

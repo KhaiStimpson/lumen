@@ -4,7 +4,7 @@ using Lumen.Domain;
 
 namespace Lumen.GitHub.Tests;
 
-/// <summary>The review client's GraphQL and REST calls against recorded payloads (plan v2 M1–M5).</summary>
+/// <summary>The review client's GraphQL and REST calls against recorded payloads.</summary>
 public sealed class GitHubReviewClientTests : IDisposable
 {
     private static readonly PullRequestKey Key = new(new RepositoryRef("octo", "widgets"), 42);

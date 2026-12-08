@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Lumen.Engine.Tests;
 
-/// <summary>The review client over the real pipe (plan v2 M1–M5), with GitHub and git faked.</summary>
+/// <summary>The review client over the real pipe, with GitHub and git faked.</summary>
 public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
 {
     private static readonly PullRequestRef Pr = new() { Owner = "acme", Name = "billing", Number = 42 };

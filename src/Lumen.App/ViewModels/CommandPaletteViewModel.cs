@@ -20,7 +20,7 @@ public sealed partial class PaletteItemViewModel(PaletteItemKind kind, string ti
 
     public string Detail { get; } = detail;
 
-    /// <summary>The key that does the same thing without the palette (TDD §30), e.g. "J" or "Ctrl+F".</summary>
+    /// <summary>The key that does the same thing without the palette, e.g. "J" or "Ctrl+F".</summary>
     public string Shortcut { get; } = shortcut;
 
     public bool HasShortcut => Shortcut.Length > 0;
@@ -48,8 +48,8 @@ public sealed partial class PaletteItemViewModel(PaletteItemKind kind, string ti
 }
 
 /// <summary>
-/// Ctrl+K (TDD §30, plan v2 M6): go to file, go to pull request, and every action with its shortcut. Type to filter;
-/// "&gt;" lists actions only, "#" pull requests only and "@" symbols (Ctrl+T, docs/code-area.md part 4: the engine's
+/// Ctrl+K: go to file, go to pull request, and every action with its shortcut. Type to filter;
+/// "&gt;" lists actions only, "#" pull requests only and "@" symbols (Ctrl+T: the engine's
 /// symbol search, debounced and cancelled as the query changes).
 /// </summary>
 public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposable

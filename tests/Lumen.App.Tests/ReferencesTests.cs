@@ -10,7 +10,7 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
-/// <summary>Find all references, go to implementation, callers, bases and F8 in the real window (docs/code-area.md, part 4).</summary>
+/// <summary>Find all references, go to implementation, callers, bases and F8 in the real window.</summary>
 public sealed class ReferencesTests
 {
     private const string Checkout = "src/Shop.Web/Pages/Orders/Checkout.cshtml.cs";

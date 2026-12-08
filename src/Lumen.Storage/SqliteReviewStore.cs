@@ -7,7 +7,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Lumen.Storage;
 
-/// <summary>SQLite-backed stores (TDD §32–§33). Opens a pooled connection per operation. Never holds credentials.</summary>
+/// <summary>SQLite-backed stores. Opens a pooled connection per operation. Never holds credentials.</summary>
 public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequestVisitStore, IReviewMarkStore, IAsyncDisposable
 {
     private const int BusyTimeoutMilliseconds = 5000;

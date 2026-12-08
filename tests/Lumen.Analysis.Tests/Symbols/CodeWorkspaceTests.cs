@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Lumen.Analysis.Tests.Symbols;
 
 /// <summary>
-/// The code workspace built from project XML alone (docs/code-area.md, part 2) on a synthetic repository: project
+/// The code workspace built from project XML alone on a synthetic repository: project
 /// references (transitive), &lt;Using&gt; items from Directory.Build.props, SDK implicit usings, Compile Remove, an
 /// old-style project, a broken project file, loose files, and a package that isn't in the NuGet cache.
 /// </summary>

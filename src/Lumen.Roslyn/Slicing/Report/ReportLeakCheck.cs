@@ -7,7 +7,7 @@ namespace Lumen.Roslyn.Slicing.Report;
 public sealed record ReportLeak(string Field, string Token, string Problem);
 
 /// <summary>
-/// The check every export runs before anything is written (docs/overhaul.md, "Anonymized slicing report"). Two layers:
+/// The check every export runs before anything is written. Two layers:
 /// <list type="number">
 /// <item>No name from the repository or the change (type, member, file, folder, namespace, id, route, script, the
 /// repository and branch names, the clone path) may appear, unless it is on the allowlist or is a report word.</item>

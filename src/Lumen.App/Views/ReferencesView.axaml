@@ -4,7 +4,7 @@
              x:Class="Lumen.App.Views.ReferencesView"
              x:DataType="vm:ReferencesViewModel"
              FontFamily="{StaticResource UiFont}">
-  <!-- The results panel (docs/code-area.md, part 4): docked under the code like Visual Studio's Find All References
+  <!-- The results panel: docked under the code like Visual Studio's Find All References
        window, so it never fights the right pane or the review tray. Arrows and Enter in the list, F8 / Shift+F8 from
        anywhere, Esc closes. -->
   <Border Name="ReferencesPanel" Background="{DynamicResource Surface.Window}" Focusable="True">

@@ -9,8 +9,8 @@ namespace Lumen.Analysis.Tests.Slicing;
 
 /// <summary>
 /// Phase 5's yardstick: every fold on the fixture against the answer key. No must-not-fold region may fold (the
-/// worst bug), and the listed boilerplate regions should. Prints every boilerplate fold with its lines for the
-/// hand-read sweep recorded in docs/overhaul.md.
+/// worst bug), and the listed boilerplate regions should. Prints every boilerplate fold with its lines for a
+/// hand-read sweep.
 /// </summary>
 public sealed class FoldEvaluationTests(ITestOutputHelper output)
 {

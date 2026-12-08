@@ -8,7 +8,7 @@ using Lumen.Engine.Sessions;
 namespace Lumen.Engine.Overhaul;
 
 /// <summary>
-/// Reviewed marks, GitHub "Viewed" sync and since-my-last-look (docs/overhaul.md, Tracking).
+/// Reviewed marks, GitHub "Viewed" sync and since-my-last-look.
 /// <list type="bullet">
 /// <item>A mark stores the unit's fingerprint when marked; a slice is reviewed when every unit in it is marked at its
 /// current fingerprint, so a push that changes one file clears only that file's marks.</item>

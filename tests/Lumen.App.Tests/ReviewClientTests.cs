@@ -11,7 +11,7 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
-/// <summary>Comment anywhere, threads and submitting a review (plan v2 M3–M5) in the real window.</summary>
+/// <summary>Comment anywhere, threads and submitting a review in the real window.</summary>
 public sealed class ReviewClientTests
 {
     private const string ProgramPath = "src/AndrewCrm.Web/Program.cs";

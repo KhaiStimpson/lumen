@@ -361,7 +361,7 @@ public sealed class DiffDocument
     }
 
     /// <summary>
-    /// Side by side (plan v2 M6): base on the left, head on the right, each removed run paired with the added run that
+    /// Side by side: base on the left, head on the right, each removed run paired with the added run that
     /// replaced it. A card stays on the side its line is on; the other side gets a spacer (<c>spacer:{id}</c>) of the
     /// same height so the rows stay aligned. <see cref="SplitDocument.LeftLines"/> and
     /// <see cref="SplitDocument.RightLines"/> map each unified document line to its split line (0 when absent).

@@ -5,7 +5,7 @@
              x:Class="Lumen.App.Views.FoldBadgeView"
              x:DataType="vm:FoldBadgeViewModel"
              FontFamily="{StaticResource UiFont}">
-  <!-- A folded hunk behind one line (docs/overhaul.md, Collapsing). Two kinds, labelled differently: "Mechanical · Proven ✓"
+  <!-- A folded hunk behind one line. Two kinds, labelled differently: "Mechanical · Proven ✓"
        with a solid edge, and "Boilerplate · Not verified" with a dashed edge. Opening it always shows every line. -->
   <Border Background="{DynamicResource Surface.Sunken}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
           CornerRadius="{StaticResource Radius.Card}" Padding="0,0,6,0" HorizontalAlignment="Stretch">

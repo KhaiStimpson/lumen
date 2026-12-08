@@ -33,8 +33,8 @@ public sealed record ProjectResolution(
     TimeSpan BindTime);
 
 /// <summary>
-/// Symbol resolution figures for a workspace (docs/code-area.md, part 2: "resolution rates are added to the anonymized
-/// slicing report"). Every identifier in every file is bound; "repository-named" are those whose name matches a type
+/// Symbol resolution figures for a workspace, added to the anonymized
+/// slicing report. Every identifier in every file is bound; "repository-named" are those whose name matches a type
 /// or member the repository declares, the figure the feasibility test measured. Stops at a time budget and says so.
 /// <see cref="TopUnresolved"/> names things: it is for local diagnosis only and never goes into a report.
 /// </summary>
@@ -47,7 +47,7 @@ public sealed record ResolutionSurvey(
     IReadOnlyList<double> FileBindMilliseconds,
     IReadOnlyDictionary<string, int> TopUnresolved)
 {
-    /// <summary>Markup links and views' C# (docs/code-area.md, part 5); null when the web side isn't built.</summary>
+    /// <summary>Markup links and views' C#; null when the web side isn't built.</summary>
     public MarkupResolution? Markup { get; init; }
 
     public ResolutionCounts All => Projects.Aggregate(ResolutionCounts.Zero, (sum, p) => sum.Plus(p.All));

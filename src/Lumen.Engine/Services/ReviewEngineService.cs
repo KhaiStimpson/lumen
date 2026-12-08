@@ -440,7 +440,7 @@ public sealed partial class ReviewEngineService(
     public override Task<SlicingReportReply> GetSlicingReport(GetSlicingReportRequest request, ServerCallContext context) =>
         Run(() => Overhaul.SlicingReports.ExportAsync(RequireSession(request.PullRequest), context.CancellationToken));
 
-    // ---------------------------------------------------------------- code area: symbols (docs/code-area.md, "Contract")
+    // ---------------------------------------------------------------- code area: symbols
 
     public override Task<FileSymbols> GetFileSymbols(FileSymbolsRequest request, ServerCallContext context) =>
         Symbols.SymbolRequests.GetFileSymbolsAsync(SymbolsOf(request.PullRequest), request, context.CancellationToken);

@@ -32,7 +32,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         InboxSettings.Saved += async (_, _) => await Home.RefreshAsync().ConfigureAwait(true);
         Palette = new CommandPaletteViewModel(PaletteSources)
         {
-            // Ctrl+T: the open review's symbols (docs/code-area.md, part 4).
+            // Ctrl+T: the open review's symbols.
             SymbolSearch = (text, ct) => PullRequest is { } review
                 ? review.SearchSymbolsAsync(text, ct)
                 : Task.FromResult<(IReadOnlyList<PaletteItemViewModel>, string?)>(([], "Open a review to search its symbols.")),
@@ -63,7 +63,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public bool IsHome => Current == Home;
 
-    /// <summary>The window came back to the foreground: refresh what's on screen (plan v2 M1: polled, and on focus).</summary>
+    /// <summary>The window came back to the foreground: refresh what's on screen (polled, and on focus).</summary>
     public Task OnActivatedAsync() => IsHome ? Home.RefreshAsync() : Task.CompletedTask;
 
     public ReviewSettingsViewModel Review { get; }
@@ -79,7 +79,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _settings.Save(_settingsPath);
     }
 
-    /// <summary>The Settings overlay (docs/design/settings-overlay.md): modal, closed by Escape or a click outside.</summary>
+    /// <summary>The Settings overlay: modal, closed by Escape or a click outside.</summary>
     [ObservableProperty]
     public partial bool IsSettingsOpen { get; set; }
 
@@ -109,7 +109,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public bool IsPullRequestOpen => PullRequest is not null;
 
-    /// <summary>Ctrl+K (plan v2 M6). Its input is the title bar's search box.</summary>
+    /// <summary>Ctrl+K. Its input is the title bar's search box.</summary>
     public CommandPaletteViewModel Palette { get; }
 
     /// <summary>Asks the view to open a link (e.g. "Open on GitHub").</summary>

@@ -1,8 +1,8 @@
 # razor-pages-app fixture
 
 A synthetic .NET 10 Razor Pages + jQuery app ("Contoso Shop", an internal order desk) and one large AI-style
-change on top of it. It is the Phase 0 fixture for the slicing, folding and red-flag work in
-`docs/overhaul.md`, and `answer-key.json` is its ground truth.
+change on top of it. It is the fixture for the slicing, folding and red-flag
+work, and `answer-key.json` is its ground truth.
 
 ## How base and head relate
 
@@ -14,7 +14,7 @@ change on top of it. It is the Phase 0 fixture for the slicing, folding and red-
 - To make a PR-shaped or local-branch fixture, commit `base/` as the first commit and `head/` as the second
   (or check `head/` out as the working tree).
 
-`answer-key.json` was written by hand from what was planted, applying the rules in `docs/overhaul.md`
+`answer-key.json` was written by hand from what was planted, applying the slicer's rules
 ("Feature slices", "Collapsing", "Red flags"). Every changed file appears exactly once across slice `files`,
 `shared`, `unlinked.usedOutside`, `unlinked.nothingUses` and `mechanicalOnly`, except for files reached by
 exactly two slices, which are listed in both. Line numbers are head-side for added lines and base-side for

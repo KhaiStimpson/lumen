@@ -161,7 +161,7 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
         var snapshot = events.First(e => e.Snapshot is not null).Snapshot;
         Assert.All(snapshot.Files, f => Assert.Contains(ready.Units, u => u.Path == f.Path));
 
-        // Files first, slices within the budget (measured: see docs/overhaul.md, Phase 4 results).
+        // Files first, slices within the budget.
         var kinds = events.Select(e => e.EventCase).ToList();
         Assert.True(kinds.IndexOf(PullRequestEvent.EventOneofCase.Snapshot) < kinds.IndexOf(PullRequestEvent.EventOneofCase.SlicesReady));
 
@@ -181,7 +181,7 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
 
     /// <summary>
     /// Opt-in, local git only: LUMEN_SLICE_REPLAY=&lt;clone&gt;|&lt;base&gt;|&lt;head&gt; opens that branch through the engine and
-    /// prints its slices, flags and timings (used for andrew-crm#58 in docs/overhaul.md).
+    /// prints its slices, flags and timings.
     /// </summary>
     [Fact]
     public async Task ReplaysALocalBranchAndPrintsItsSlices()

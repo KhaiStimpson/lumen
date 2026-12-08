@@ -4,7 +4,7 @@
              xmlns:views="using:Lumen.App.Views"
              x:Class="Lumen.App.Views.SliceListView"
              x:DataType="vm:PullRequestViewModel">
-  <!-- The left pane (docs/overhaul.md, UI): slices with what's left to read, flags and reviewed marks. One slice at a time
+  <!-- The left pane: slices with what's left to read, flags and reviewed marks. One slice at a time
        opens in the centre; the file tree is one toggle away (T). -->
   <UserControl.Styles>
     <Style Selector="TextBlock.state.reviewed">

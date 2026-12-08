@@ -7,7 +7,7 @@ using Lumen.Contracts;
 namespace Lumen.App.ViewModels;
 
 /// <summary>
-/// The anonymized slicing report card (docs/overhaul.md, "Anonymized slicing report"): the engine builds and
+/// The anonymized slicing report card: the engine builds and
 /// leak-checks the report, the card shows all of it, and only Save writes it, to a file the user picks. A report that
 /// failed the leak check shows where, and can't be saved.
 /// </summary>

@@ -12,7 +12,7 @@ public enum PullRequestTab
     Checks,
 }
 
-/// <summary>Which changes the Files tab shows: a commit, a range, or everything since the last review (plan v2 M2).</summary>
+/// <summary>Which changes the Files tab shows: a commit, a range, or everything since the last review.</summary>
 public sealed record DiffScope(string FromSha, string ToSha, string Label, bool IsSinceLastReview)
 {
     public string Key => KeyOverride ?? $"{FromSha}..{ToSha}";

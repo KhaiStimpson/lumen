@@ -25,7 +25,7 @@ internal sealed record ScriptExport(string Name, int Declaration, int Start, int
 internal sealed record ScriptOutline(string Name, CodeSymbolKind Kind, int Start, int Length, int End, int Depth, string Detail);
 
 /// <summary>
-/// What one script says about its names (docs/code-area.md, part 5, "Scripts"): declarations with JavaScript's scoping
+/// What one script says about its names: declarations with JavaScript's scoping
 /// (function-scoped <c>var</c> and hoisted functions, block-scoped <c>let</c>, <c>const</c> and classes, parameters,
 /// catch bindings, named function expressions), the references to each, dotted globals and jQuery plugins, imports and
 /// exports, an outline and fold ranges. Parsed with Acornima (tolerant); no type inference. Offsets are into the text

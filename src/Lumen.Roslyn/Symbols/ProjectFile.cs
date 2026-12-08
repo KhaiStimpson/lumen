@@ -36,7 +36,7 @@ public sealed record PackageRequest(string Id, string Version);
 public sealed record AssemblyReferenceItem(string Name, string? HintPath);
 
 /// <summary>
-/// What a project file says, read as XML only (docs/code-area.md: no MSBuild evaluation). Properties come from every
+/// What a project file says, read as XML only (no MSBuild evaluation). Properties come from every
 /// <c>Directory.Build.props</c> above the project (outermost first), files it imports from the repository, then the
 /// project itself; conditions are evaluated for a Debug build of the chosen target framework where they are simple
 /// comparisons, and taken as true otherwise.

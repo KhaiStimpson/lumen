@@ -27,7 +27,7 @@ public sealed record WebStats(
 }
 
 /// <summary>
-/// One side's views, scripts and stylesheets as navigation (docs/code-area.md, part 5): every link the slicer's resolver
+/// One side's views, scripts and stylesheets as navigation: every link the slicer's resolver
 /// knows, located to the column; the C# projection of each Razor view, added to its project's compilation; script and
 /// stylesheet names; outlines and folds; and the reverse index that lets a usage search on C# or markup list the markup
 /// that reaches it. Built once per side, in the background, after the C# workspace; nothing in the repository is run.

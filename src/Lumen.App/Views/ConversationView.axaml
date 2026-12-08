@@ -5,7 +5,7 @@
              xmlns:md="using:Lumen.App.Markdown"
              x:Class="Lumen.App.Views.ConversationView"
              x:DataType="vm:PullRequestViewModel">
-  <!-- Conversation (plan v2 M2): the description, the timeline, review threads, and a composer for a top-level comment. -->
+  <!-- Conversation: the description, the timeline, review threads, and a composer for a top-level comment. -->
   <ScrollViewer Name="ConversationScroll">
     <StackPanel Margin="22,16,22,24" Spacing="16" MaxWidth="860" HorizontalAlignment="Left">
       <!-- Description -->

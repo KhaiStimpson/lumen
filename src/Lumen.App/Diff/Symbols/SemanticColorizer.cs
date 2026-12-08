@@ -5,7 +5,7 @@ using AvaloniaEdit.Rendering;
 namespace Lumen.App.Diff.Symbols;
 
 /// <summary>
-/// Semantic colours (docs/code-area.md, part 3): where the engine classified a row's side, its colours replace
+/// Semantic colours: where the engine classified a row's side, its colours replace
 /// TextMate's on that row (every character is repainted, so no TextMate colour survives underneath); rows whose side
 /// has no classifications keep TextMate. Runs after TextMate's transformer, so arriving classifications only recolour
 /// the text already on screen: nothing is re-laid out.

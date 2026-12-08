@@ -7,7 +7,7 @@
              x:Class="Lumen.App.Views.ThreadCardView"
              x:DataType="vm:ThreadCardContext"
              FontFamily="{StaticResource UiFont}">
-  <!-- A review thread from GitHub, under its line (plan v2 M4). Resolved threads start collapsed. -->
+  <!-- A review thread from GitHub, under its line. Resolved threads start collapsed. -->
   <Border Name="Card" Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
           Classes.current="{Binding Thread.IsCurrent}" CornerRadius="{StaticResource Radius.Card}" ClipToBounds="True">
     <Border.Styles>

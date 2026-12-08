@@ -280,7 +280,7 @@ internal sealed class DirectoryCheckout(string root, IReadOnlyDictionary<string,
     }
 }
 
-/// <summary>The TDD's motivating example: four workers use QueueClaimService, a new one queries the DbContext.</summary>
+/// <summary>The motivating example: four workers use QueueClaimService, a new one queries the DbContext.</summary>
 internal static class WorkerScenario
 {
     public const string BaseSha = "1111111111111111111111111111111111111111";

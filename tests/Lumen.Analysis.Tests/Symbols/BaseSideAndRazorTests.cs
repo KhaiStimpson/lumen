@@ -5,7 +5,7 @@ using Lumen.TestSupport;
 namespace Lumen.Analysis.Tests.Symbols;
 
 /// <summary>
-/// The base side (docs/code-area.md, part 6) on the fixture's merge-base tree, and the Razor reading the projection is
+/// The base side on the fixture's merge-base tree, and the Razor reading the projection is
 /// written from, on views that use every construct (part 5, "C# inside Razor").
 /// </summary>
 public sealed class BaseSideAndRazorTests

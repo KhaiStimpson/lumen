@@ -4,7 +4,7 @@
              xmlns:views="using:Lumen.App.Views"
              x:Class="Lumen.App.Views.ReviewTrayView"
              x:DataType="vm:PullRequestViewModel">
-  <!-- The review tray (plan v2 M5, R): pending comments, the summary, and Comment / Approve / Request changes. -->
+  <!-- The review tray (R): pending comments, the summary, and Comment / Approve / Request changes. -->
   <Border Name="Tray" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Background="{DynamicResource Surface.Pane}">
     <StackPanel>
       <Button Name="TrayToggle" Classes="row" Padding="18,10" CornerRadius="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"

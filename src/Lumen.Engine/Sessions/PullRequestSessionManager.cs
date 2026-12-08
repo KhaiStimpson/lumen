@@ -81,7 +81,7 @@ public sealed partial class PullRequestSessionManager(
                 session.Publish(new PullRequestEvent { TriageReady = ProtoMapper.ToProto(triageResult, snapshot, viewed) });
             }
 
-            // Slices, red flags and reviewed marks (docs/overhaul.md). Each degrades on its own: the review never waits on them.
+            // Slices, red flags and reviewed marks. Each degrades on its own: the review never waits on them.
             await overhaul.RunAsync(session, snapshot, checkout, settings, triageResult, ct).ConfigureAwait(false);
 
             session.Publish(new PullRequestEvent { Complete = new AnalysisComplete { DurationMs = stopwatch.ElapsedMilliseconds } });
@@ -105,7 +105,7 @@ public sealed partial class PullRequestSessionManager(
                 },
             });
 
-            // Degrade gracefully (TDD §55): a loaded diff stays usable even if analysis failed.
+            // Degrade gracefully: a loaded diff stays usable even if analysis failed.
             session.MarkFinished(failed: session.Snapshot is null);
         }
     }
@@ -139,7 +139,7 @@ public sealed partial class PullRequestSessionManager(
         return (snapshot, checkout, viewer, viewed);
     }
 
-    /// <summary>A local clone, read-only: no GitHub, no threads, no posting (docs/overhaul.md, Inputs).</summary>
+    /// <summary>A local clone, read-only: no GitHub, no threads, no posting.</summary>
     private async Task<(Domain.PullRequestSnapshot Snapshot, IPullRequestCheckout Checkout, string Viewer, IReadOnlySet<string> Viewed)> LoadLocalAsync(
         PullRequestSession session,
         LocalBranchTarget target,
@@ -251,7 +251,7 @@ public sealed partial class PullRequestSessionManager(
         }
     }
 
-    /// <summary>Loads PR data, falling back to the last cached copy when GitHub is unreachable (TDD §55).</summary>
+    /// <summary>Loads PR data, falling back to the last cached copy when GitHub is unreachable.</summary>
     private async Task<(PullRequestInfo Info, string Viewer, ReviewThreadsResult ReviewState, IReadOnlySet<string> Viewed)> LoadFromGitHubAsync(
         PullRequestKey key,
         CancellationToken ct)

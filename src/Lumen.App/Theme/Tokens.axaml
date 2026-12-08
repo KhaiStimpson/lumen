@@ -108,7 +108,7 @@
       <SolidColorBrush x:Key="Code.Occurrence.Edge" Color="#996B6B6B" />
       <SolidColorBrush x:Key="Code.Occurrence.Mark" Color="#6B6B6B" />
       <SolidColorBrush x:Key="Code.LineNumber" Color="#6B6B6B" />
-      <!-- Semantic code colours (docs/code-area.md, part 3): Visual Studio's light and dark palettes, each darkened or lightened until it is AA (4.5:1) on the pane, the added, removed and focus rows and the word marks -->
+      <!-- Semantic code colours: Visual Studio's light and dark palettes, each darkened or lightened until it is AA (4.5:1) on the pane, the added, removed and focus rows and the word marks -->
       <SolidColorBrush x:Key="Code.Syntax.Text" Color="#1B1B1B" />
       <SolidColorBrush x:Key="Code.Syntax.Keyword" Color="#0000FF" />
       <SolidColorBrush x:Key="Code.Syntax.Control" Color="#8F08C4" />
@@ -265,7 +265,7 @@
       <SolidColorBrush x:Key="Code.Occurrence.Edge" Color="#8CF2F2F2" />
       <SolidColorBrush x:Key="Code.Occurrence.Mark" Color="#C4C4C4" />
       <SolidColorBrush x:Key="Code.LineNumber" Color="#9E9E9E" />
-      <!-- Semantic code colours (docs/code-area.md, part 3): Visual Studio's light and dark palettes, each darkened or lightened until it is AA (4.5:1) on the pane, the added, removed and focus rows and the word marks -->
+      <!-- Semantic code colours: Visual Studio's light and dark palettes, each darkened or lightened until it is AA (4.5:1) on the pane, the added, removed and focus rows and the word marks -->
       <SolidColorBrush x:Key="Code.Syntax.Text" Color="#DCDCDC" />
       <SolidColorBrush x:Key="Code.Syntax.Keyword" Color="#86B6E2" />
       <SolidColorBrush x:Key="Code.Syntax.Control" Color="#D8A0DF" />
@@ -334,7 +334,7 @@
   <CornerRadius x:Key="Radius.Control">3</CornerRadius>
   <CornerRadius x:Key="Radius.Pill">3</CornerRadius>
 
-  <!-- Icon geometries (16×16 grid). Shapes differ by meaning so markers never rely on colour alone (TDD §28). -->
+  <!-- Icon geometries (16×16 grid). Shapes differ by meaning so markers never rely on colour alone. -->
   <StreamGeometry x:Key="Icon.Deviation">M8,1.5 L14.5,13.5 L1.5,13.5 Z M7.25,5.5 L8.75,5.5 L8.6,9.6 L7.4,9.6 Z M8,10.6 A0.9,0.9 0 1 1 7.99,10.6 Z</StreamGeometry>
   <StreamGeometry x:Key="Icon.Correctness">M5,1.5 L11,1.5 L14.5,5 L14.5,11 L11,14.5 L5,14.5 L1.5,11 L1.5,5 Z</StreamGeometry>
   <StreamGeometry x:Key="Icon.Behaviour">M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 Z</StreamGeometry>

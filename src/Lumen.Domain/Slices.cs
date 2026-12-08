@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace Lumen.Domain;
 
-/// <summary>What a slice is (docs/overhaul.md, Feature slices).</summary>
+/// <summary>What a slice is.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<SliceKind>))]
 public enum SliceKind
 {

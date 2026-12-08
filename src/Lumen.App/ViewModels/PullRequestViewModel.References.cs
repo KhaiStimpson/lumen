@@ -8,7 +8,7 @@ using Lumen.Contracts;
 namespace Lumen.App.ViewModels;
 
 /// <summary>
-/// References and structure (docs/code-area.md, part 4): Find all references (Shift+F12) into the results panel, Go to
+/// References and structure: Find all references (Shift+F12) into the results panel, Go to
 /// implementation (Ctrl+F12), Callers (Ctrl+K, Ctrl+T) and Bases (Alt+Home), which go straight to a single answer and
 /// list several, and F8 / Shift+F8 through the results from anywhere.
 /// </summary>

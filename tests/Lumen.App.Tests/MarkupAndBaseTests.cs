@@ -12,8 +12,7 @@ using Lumen.Contracts;
 namespace Lumen.App.Tests;
 
 /// <summary>
-/// Views, scripts, stylesheets and the base side through the navigation UI, with real engine answers (docs/code-area.md,
-/// parts 5 and 6 as the app shows them), and the hover card's classified signature.
+/// Views, scripts, stylesheets and the base side through the navigation UI, with real engine answers, and the hover card's classified signature.
 /// </summary>
 public sealed class MarkupAndBaseTests
 {

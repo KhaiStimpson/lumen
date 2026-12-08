@@ -116,7 +116,7 @@ internal static class SchemaMigrator
             PRIMARY KEY (Repository, PullRequest, HeadSha, Scope, SettingsHash));
         """,
         """
-        -- The overhaul (docs/overhaul.md): the AI tables go, and what remains is keyed on a review target
+        -- The overhaul: the AI tables go, and what remains is keyed on a review target
         -- ("pr:owner/repo#12" or "local:<clone>|<base>|<head kind>") instead of a pull request number.
         DROP TABLE IF EXISTS AttentionEvaluations;
         DROP TABLE IF EXISTS Investigations;

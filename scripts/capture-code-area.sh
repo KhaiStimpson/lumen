@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Renders the code area's screenshot set (docs/code-area.md, "Proof") with the real engine on the fixture repository:
+# Renders the code area's screenshot set with the real engine on the fixture repository:
 # dark and light at 1280 x 800, plus the references panel at 1920 with the right pane open.
 #
 # Usage: scripts/capture-code-area.sh [output-directory]   (default: docs/screenshots/code-area)

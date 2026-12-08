@@ -7,7 +7,7 @@ using Lumen.Contracts;
 namespace Lumen.App.Services;
 
 /// <summary>
-/// The review client against the fixture (plan v2): inbox, details, threads, a pending review, marks and since-my-last-look,
+/// The review client against the fixture: inbox, details, threads, a pending review, marks and since-my-last-look,
 /// all in memory. Writes behave as GitHub would (a pending review swallows single comments; submitting publishes it)
 /// and are echoed as events; nothing leaves the machine.
 /// </summary>

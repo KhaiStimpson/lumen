@@ -60,7 +60,7 @@ public sealed class FlagContext(IReadOnlyList<FlagFile> files)
     public IReadOnlySet<string> BoundTypes => _bound ??= RedFlags.BoundTypes(Files);
 }
 
-/// <summary>One row of the red-flag table (docs/overhaul.md). Says only what it found.</summary>
+/// <summary>One row of the red-flag table. Says only what it found.</summary>
 public interface IRedFlagDetector
 {
     IEnumerable<RedFlag> Detect(FlagFile file, FlagContext context);
@@ -118,7 +118,7 @@ public static partial class RedFlags
 
     /// <summary>
     /// Opens every fold that contains a flag, on either side: a flag is a fact the reviewer must see, and a fold never
-    /// hides it (docs/overhaul.md, Collapsing).
+    /// hides it.
     /// </summary>
     public static TriageResult OpenFlaggedFolds(TriageResult triage, IReadOnlyList<RedFlag> flags)
     {

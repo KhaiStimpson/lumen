@@ -18,7 +18,7 @@ public sealed record RepositoryReviewSettings
 }
 
 /// <summary>
-/// Review settings (docs/design/settings-overlay.md). The global defaults live in <c>settings.json</c> under
+/// Review settings. The global defaults live in <c>settings.json</c> under
 /// <c>review</c>; each repository's overrides in <c>{dataDir}/review/{owner}/{repo}.json</c>. Both stay on this
 /// machine. An analysis resolves them once, when it starts.
 /// </summary>

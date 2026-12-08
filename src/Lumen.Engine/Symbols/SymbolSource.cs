@@ -6,7 +6,7 @@ namespace Lumen.Engine.Symbols;
 /// One review's code workspaces, possibly still being built: the head side starts with the review, the base side
 /// (the merge-base) on the first base request. Queries wait for the build; a build that failed leaves a reason in words
 /// and every answer for that side says "not available" with it. Once a side's C# workspace is built, its views,
-/// scripts and stylesheets are read in the background (docs/code-area.md, part 5).
+/// scripts and stylesheets are read in the background.
 /// </summary>
 public sealed class SymbolSource : IDisposable
 {

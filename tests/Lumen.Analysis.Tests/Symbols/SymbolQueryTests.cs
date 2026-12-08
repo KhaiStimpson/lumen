@@ -5,7 +5,7 @@ using Lumen.TestSupport;
 namespace Lumen.Analysis.Tests.Symbols;
 
 /// <summary>
-/// Symbol answers on the Razor Pages fixture's head, with its real change (docs/code-area.md, part 2): definition,
+/// Symbol answers on the Razor Pages fixture's head, with its real change: definition,
 /// hover, references, implementations, callers, bases, search, lenses and file semantics.
 /// </summary>
 public sealed class SymbolQueryTests

@@ -7,7 +7,7 @@ using Lumen.Contracts;
 
 namespace Lumen.App.ViewModels;
 
-/// <summary>Settings → Inbox: the repositories whose open pull requests the inbox lists (plan v2 M1).</summary>
+/// <summary>Settings → Inbox: the repositories whose open pull requests the inbox lists.</summary>
 public sealed partial class InboxSettingsViewModel(IReviewSource source) : ObservableObject
 {
     public ObservableCollection<string> WatchedRepositories { get; } = [];

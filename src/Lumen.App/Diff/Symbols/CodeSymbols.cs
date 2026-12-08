@@ -3,7 +3,7 @@ using Lumen.Contracts;
 namespace Lumen.App.Diff.Symbols;
 
 /// <summary>
-/// The engine's answers for one file (docs/code-area.md, "Contract": <see cref="FileSymbols"/>), per side, indexed by
+/// The engine's answers for one file (<see cref="FileSymbols"/>), per side, indexed by
 /// line for the editor: classifications for semantic colours and navigable spans for Ctrl+click. A diff document shows
 /// removed lines from the base side and everything else from the head, so each row reads its own side's answer. A side
 /// without a READY answer has nothing here, and the editor keeps TextMate for its rows.

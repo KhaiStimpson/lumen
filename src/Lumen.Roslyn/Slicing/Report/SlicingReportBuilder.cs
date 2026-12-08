@@ -34,7 +34,7 @@ public sealed record SlicingReportInput(LinkGraph Graph, IReadOnlyList<ChangedFi
     /// <summary>The views' text at head, for counting <c>@section Scripts</c>; optional (only counts are kept).</summary>
     public IReadOnlyDictionary<string, string>? ViewTexts { get; init; }
 
-    /// <summary>A feature slice with more files than this is counted as oversize (docs/overhaul.md: a slice of at most 15 files).</summary>
+    /// <summary>A feature slice with more files than this is counted as oversize.</summary>
     public int OversizeFiles { get; init; } = 15;
 
     /// <summary>Symbol resolution figures for the head's code workspace; null when there are none.</summary>

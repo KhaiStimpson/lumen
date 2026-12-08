@@ -1,6 +1,6 @@
 namespace Lumen.Repository.Tests;
 
-/// <summary>"Since last review" and commit ranges (plan v2 M2) against a real local repository.</summary>
+/// <summary>"Since last review" and commit ranges against a real local repository.</summary>
 public sealed class RangeDiffTests : IAsyncLifetime
 {
     private TestRemote remote = null!;

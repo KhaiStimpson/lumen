@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.Text;
 namespace Lumen.Roslyn.Triage;
 
 /// <summary>
-/// "Boilerplate · Not verified" (docs/overhaul.md, Collapsing): new code that matches one of a short list of shapes,
+/// "Boilerplate · Not verified": new code that matches one of a short list of shapes,
 /// folded behind a summary that names what is inside. Only these shapes fold:
 /// <list type="bullet">
 /// <item>DI registrations: <c>services.Add{Scoped|Transient|Singleton}&lt;…&gt;()</c> with no lambda, not inside an <c>if</c>.</item>

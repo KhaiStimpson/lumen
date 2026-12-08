@@ -5,7 +5,7 @@ using Lumen.App.ViewModels;
 namespace Lumen.App.Views;
 
 /// <summary>
-/// Keys for references and structure (docs/code-area.md, part 4), Visual Studio's: Shift+F12 find all references,
+/// Keys for references and structure, Visual Studio's: Shift+F12 find all references,
 /// Ctrl+F12 go to implementation, Ctrl+K Ctrl+T callers (VS's call hierarchy chord), Alt+Home go to base, F8 / Shift+F8
 /// next / previous result, Ctrl+T go to symbol, Ctrl+F2 the outline (VS's navigation bar), Alt+2 the lens of the
 /// member at the caret (VS's CodeLens references key).

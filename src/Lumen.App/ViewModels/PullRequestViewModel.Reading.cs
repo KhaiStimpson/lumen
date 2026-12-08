@@ -8,7 +8,7 @@ namespace Lumen.App.ViewModels;
 /// <summary>A line to go to (Ctrl+G), on the head side unless the reader asked for the base.</summary>
 public sealed record GoToLineRequest(LineSide Side, int Line, int DocumentLine);
 
-/// <summary>Reading comfort (docs/code-area.md, part 1): word wrap and go to line.</summary>
+/// <summary>Reading comfort: word wrap and go to line.</summary>
 public sealed partial class PullRequestViewModel
 {
     // Word wrap (Ctrl+E, W) ---------------------------------------------------------------------------

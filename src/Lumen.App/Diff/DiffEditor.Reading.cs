@@ -12,7 +12,7 @@ using Lumen.App.Motion;
 namespace Lumen.App.Diff;
 
 /// <summary>
-/// Reading comfort (docs/code-area.md, part 1): zoom, tab stops, word wrap, go to line, occurrence highlights, and in
+/// Reading comfort: zoom, tab stops, word wrap, go to line, occurrence highlights, and in
 /// the full-file view outlining and the sticky scope header. Kept apart from the diff drawing in DiffEditor.cs.
 /// </summary>
 public sealed partial class DiffEditor

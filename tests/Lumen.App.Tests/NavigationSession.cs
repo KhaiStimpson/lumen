@@ -12,7 +12,7 @@ namespace Lumen.App.Tests;
 
 /// <summary>
 /// The real window on the razor-pages-app-pr fixture with real symbol answers (<see cref="SymbolReviewSource"/>), for
-/// the navigation tests (docs/code-area.md, part 3).
+/// the navigation tests.
 /// </summary>
 internal sealed class NavigationSession : IAsyncDisposable
 {

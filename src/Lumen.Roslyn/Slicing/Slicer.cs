@@ -4,7 +4,7 @@ using Lumen.Domain;
 
 namespace Lumen.Roslyn.Slicing;
 
-/// <summary>Knobs for the slicer, tuned on the fixture and on real changes (docs/overhaul.md, Feature slices).</summary>
+/// <summary>Knobs for the slicer, tuned on the fixture and on real changes.</summary>
 public sealed record SlicerOptions
 {
     /// <summary>How many links growth follows from a seed.</summary>
@@ -26,7 +26,7 @@ public sealed record SlicerOptions
 public sealed record ChangedFileFacts(string Path, FileChangeKind Kind, IReadOnlySet<int> ChangedHeadLines, int ChangedLines, bool AllMechanical, int OpenLines);
 
 /// <summary>
-/// Turns a change into slices (docs/overhaul.md), each changed file in exactly one of them:
+/// Turns a change into slices, each changed file in exactly one of them:
 /// <list type="bullet">
 /// <item>a feature slice per changed entry point (Razor page, WebForms page, controller, minimal API, hosted service,
 /// middleware, filter), grown along membership links with a depth cap;</item>

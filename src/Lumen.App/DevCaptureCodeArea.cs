@@ -9,7 +9,7 @@ using Lumen.Contracts;
 namespace Lumen.App;
 
 /// <summary>
-/// Capture steps for the code area's reading comfort (docs/code-area.md, part 1), run after <see cref="DevCapture"/>'s
+/// Capture steps for the code area's reading comfort, run after <see cref="DevCapture"/>'s
 /// own: <c>zoom:150</c>, <c>zoomin</c>, <c>zoomout</c>, <c>zoomreset</c>; <c>fullfile</c>, <c>changes</c>; <c>wrap</c>;
 /// <c>narrow:W</c> (code area width, to show wrapping); <c>goto:N</c> / <c>gotobase:N</c> (go), <c>gotobar:N</c> (the
 /// bar open with N typed); <c>find:text</c>, <c>findcase</c>, <c>findword</c>, <c>findregex:pattern</c>, <c>closefind</c>;

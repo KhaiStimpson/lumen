@@ -3,7 +3,7 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
-/// <summary>Find in file's options: match case, whole word, regular expressions (docs/code-area.md, part 1).</summary>
+/// <summary>Find in file's options: match case, whole word, regular expressions.</summary>
 public sealed class TextSearchTests
 {
     private static DiffDocument Document() => DiffDocument.Build(

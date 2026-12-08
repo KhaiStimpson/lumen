@@ -6,7 +6,7 @@ using Lumen.Contracts;
 namespace Lumen.App.Services;
 
 /// <summary>
-/// Attaches to a running engine or starts one next to the app (TDD §5.2: the engine is a separate, independently
+/// Attaches to a running engine or starts one next to the app (the engine is a separate, independently
 /// restartable process). Engine output goes to %LOCALAPPDATA%/Lumen/logs/engine.log.
 /// </summary>
 public sealed class EngineLauncher(string pipeName)

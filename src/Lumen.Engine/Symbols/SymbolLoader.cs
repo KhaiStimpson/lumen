@@ -8,7 +8,7 @@ using Lumen.Roslyn.Symbols;
 namespace Lumen.Engine.Symbols;
 
 /// <summary>
-/// Builds a review's code workspace once its diff is published (docs/code-area.md, part 2, "Lifecycle"). It runs beside
+/// Builds a review's code workspace once its diff is published. It runs beside
 /// triage and slicing, never before the diff; it reports under its own progress stage; a failure leaves the review
 /// working and every symbol answer says why there are none.
 /// </summary>
@@ -81,7 +81,7 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, ILogger<S
     }
 
     /// <summary>
-    /// The merge-base workspace, built on the first base request (docs/code-area.md, part 6): listed with
+    /// The merge-base workspace, built on the first base request: listed with
     /// <c>git ls-tree</c> and read through one <c>git cat-file --batch</c>, never into the clone. Metadata references are
     /// shared with the head (process-wide); parsing is lazy, so files unchanged since the base cost nothing until asked.
     /// </summary>

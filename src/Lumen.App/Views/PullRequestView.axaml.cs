@@ -186,7 +186,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
         }
     }
 
-    /// <summary>Folds, red flags, threads and comment drafts each have their own card (plan v2 M3, M4).</summary>
+    /// <summary>Folds, red flags, threads and comment drafts each have their own card.</summary>
     private Control? CreateCard(string cardId)
     {
         if (cardId == PeekViewModel.CardId)

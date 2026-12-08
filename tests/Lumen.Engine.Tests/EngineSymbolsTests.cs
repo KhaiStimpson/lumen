@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Lumen.Engine.Tests;
 
 /// <summary>
-/// Symbols end to end through the gRPC service (docs/code-area.md, part 2): a local branch, a working tree with
+/// Symbols end to end through the gRPC service: a local branch, a working tree with
 /// uncommitted code, and a pull request, over a real named pipe.
 /// </summary>
 public sealed class EngineSymbolsTests : IAsyncLifetime

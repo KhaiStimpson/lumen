@@ -3,7 +3,7 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
-/// <summary>Word-level highlights inside replaced runs (docs/code-area.md, part 1).</summary>
+/// <summary>Word-level highlights inside replaced runs.</summary>
 public sealed class WordDiffTests
 {
     private static string Marked(string text, IReadOnlyList<LineSpan> segments) =>

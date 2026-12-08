@@ -16,11 +16,11 @@ namespace Lumen.App.Diff;
 /// <summary>A review marker in the gutter. Shape encodes the kind so colour is never the only signal.</summary>
 public sealed record GutterMarker(string Id, int NewLine, string Kind, bool IsCurrent, bool IsResolved, bool IsNew);
 
-/// <summary>The reader asked to comment on a line, or on <see cref="StartLine"/>..<see cref="Line"/> (plan v2 M3).</summary>
+/// <summary>The reader asked to comment on a line, or on <see cref="StartLine"/>..<see cref="Line"/>.</summary>
 public sealed record LineCommentRequest(LineSide Side, int Line, int? StartLine);
 
 /// <summary>
-/// Read-only unified diff built on AvaloniaEdit (TDD §27): virtualised, syntax highlighted, selectable, with a
+/// Read-only unified diff built on AvaloniaEdit: virtualised, syntax highlighted, selectable, with a
 /// custom gutter, diff backgrounds, a focus range and inline review cards hosted on placeholder lines.
 /// </summary>
 public sealed partial class DiffEditor : UserControl
@@ -362,7 +362,7 @@ public sealed partial class DiffEditor : UserControl
 
     /// <summary>
     /// Scrolls so <paramref name="newLine"/> sits about a quarter of the way down the viewport. Uses the motion
-    /// service's spring so navigation keeps spatial context (TDD §25.1).
+    /// service's spring so navigation keeps spatial context.
     /// </summary>
     public Task RevealLineAsync(int newLine, IMotionService? motion, CancellationToken cancellationToken = default)
     {
@@ -566,7 +566,7 @@ public sealed partial class DiffEditor : UserControl
         }
     }
 
-    /// <summary>Find in file (Ctrl+F): every match tinted, the current one stronger (plan v2 M6).</summary>
+    /// <summary>Find in file (Ctrl+F): every match tinted, the current one stronger.</summary>
     private sealed class FindRenderer(DiffEditor owner) : IBackgroundRenderer
     {
         public KnownLayer Layer => KnownLayer.Selection;
@@ -754,14 +754,14 @@ internal sealed class DiffGutterMargin : AbstractMargin
                 }
             }
 
-            // "+" on the hovered line: click to comment, drag or shift-click for a range (plan v2 M3).
+            // "+" on the hovered line: click to comment, drag or shift-click for a range.
             if (!hasMarker && _owner.AllowComments && _hoverLine == line.FirstDocumentLine.LineNumber && DiffDocument.CommentTarget(row) is not null)
             {
                 DrawPlus(context, centerY);
             }
         }
 
-        // Evidence arrival (TDD §25.3): a new marker grows in once with a soft halo — no toasts.
+        // Evidence arrival: a new marker grows in once with a soft halo — no toasts.
         if (_arrivals.Values.Any(t => DateTime.UtcNow - t < ArrivalDuration))
         {
             Avalonia.Threading.DispatcherTimer.RunOnce(InvalidateVisual, TimeSpan.FromMilliseconds(16));

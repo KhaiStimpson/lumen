@@ -39,7 +39,7 @@ public sealed partial class PendingCommentViewModel(PendingComment comment) : Ob
     public partial bool IsBusy { get; set; }
 }
 
-/// <summary>Submit a review (plan v2 M5): the pending review on GitHub, its tray, and Comment / Approve / Request changes.</summary>
+/// <summary>Submit a review: the pending review on GitHub, its tray, and Comment / Approve / Request changes.</summary>
 public sealed partial class PullRequestViewModel
 {
     public ObservableCollection<PendingCommentViewModel> PendingComments { get; } = [];

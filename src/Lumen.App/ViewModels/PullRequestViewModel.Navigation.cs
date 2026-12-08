@@ -1,4 +1,4 @@
-// Extending (docs/code-area.md, part 4 builds on this file):
+// Extending:
 //
 // - Go somewhere: NavigateToAsync(SymbolLocation) does everything a jump needs: records history (Alt+Left comes back),
 //   opens a changed file the normal way (its slice and reading order stay coherent) or a read-only source view for a
@@ -30,7 +30,7 @@ public sealed record SymbolReveal(LineSide Side, int Line, int Column, int Lengt
 public sealed record CodeMenuExtension(string Title, string Shortcut, Func<SymbolAtRequest, Task> Run);
 
 /// <summary>
-/// Navigation (docs/code-area.md, part 3): go to definition, where a definition opens (a changed file's diff or a
+/// Navigation: go to definition, where a definition opens (a changed file's diff or a
 /// read-only source view), back and forward, peek, hover and the code menu.
 /// </summary>
 public sealed partial class PullRequestViewModel

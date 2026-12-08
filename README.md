@@ -12,9 +12,6 @@ belongs to (a Razor page, a controller, a hosted service), and writes determinis
 about. There are no rankings, scores or AI services: the analysis is static and runs on your machine. The code,
 solution and executable keep the `Lumen` name for now.
 
-Design and plan: [docs/overhaul.md](docs/overhaul.md) · History: [docs/plan-v2.md](docs/plan-v2.md),
-[docs/review-triage-plan.md](docs/review-triage-plan.md) (superseded)
-
 It is also a whole review client: an **inbox** of the pull requests waiting on you, the PR's conversation, commits and
 checks, comments on any line (single or multi-line, with suggestions) gathered into a **pending review** you submit as
 Comment / Approve / Request changes, existing threads inline in the diff, split view, whitespace toggle and find in
@@ -38,8 +35,6 @@ or a restore of the code under review.
 
 ![Find all references: grouped by file, filtered in and outside this change](docs/screenshots/readme/find-references-dark.png)
 
-More screenshots, dark and light: [docs/screenshots/overhaul](docs/screenshots/overhaul) (slices, folds, flags).
-
 ## Run it
 
 Prerequisites: .NET 10 SDK, Git, and the GitHub CLI signed in (`gh auth login`).
@@ -49,7 +44,7 @@ dotnet build Lumen.slnx
 ```
 
 ```bash
-src/Lumen.App/bin/Debug/net10.0/Lumen.exe --pr https://github.com/KhaiStimpson/andrew-crm/pull/58
+src/Lumen.App/bin/Debug/net10.0/Lumen.exe --pr https://github.com/owner/repo/pull/123
 ```
 
 Or start `Lumen.exe` with no arguments: the home screen is the **inbox** (review requested, your own, and
@@ -67,8 +62,7 @@ over a per-user named pipe with gRPC. The engine keeps a blobless clone and a wo
 | Flag | Effect |
 |---|---|
 | `--pr <url or owner/repo#n>` | Open a pull request on start |
-| `--fixture tests/fixtures/andrew-crm-58` | Replay a recorded session instead of GitHub (no network) |
-| `--fixture tests/fixtures/razor-pages-app-pr --pr contoso/shop#42` | The synthetic Razor Pages change, sliced and flagged |
+| `--fixture tests/fixtures/razor-pages-app-pr --pr contoso/shop#42` | Replay the synthetic Razor Pages change instead of GitHub (no network), sliced and flagged |
 | `--fixture tests/fixtures/razor-pages-app-local` | The same change as a local branch, after a follow-up commit (open it from the inbox) |
 | `--theme Light\|Dark` | Force a theme (default follows the OS; toggle in the title bar) |
 | `--reduced-motion` | Reduced-motion equivalents for every transition (also follows the OS setting) |
@@ -89,8 +83,6 @@ Global settings live in `%LOCALAPPDATA%\Lumen\settings.json`, a repository's ove
 applies to the next analysis: a **Re-analyse** button appears instead of the open pull request re-running on its own.
 
 ### Keyboard
-
-The overhaul's keys were checked against the bindings that already existed (`F`, `L`, `K` and `Space` were taken).
 
 | Key | |
 |---|---|
@@ -153,8 +145,7 @@ button above the code names the member you are in.
 
 The README's screenshots are in [docs/screenshots/readme](docs/screenshots/readme). The full code area set is not
 kept in the repository: `scripts/capture-code-area.sh` renders it, dark and light, with the real engine into
-`docs/screenshots/code-area/` (ignored by git). How the code area is built:
-[docs/code-area.md](docs/code-area.md).
+`docs/screenshots/code-area/` (ignored by git).
 
 The diff's scrollbar is a map of the file: removed lines on the left, added lines on the right, flags, threads, drafts
 and find matches on top. Click a mark to jump to it; hover it to see its lines. A file that was only moved or renamed
@@ -176,8 +167,7 @@ controllers, minimal APIs, hosted services, middleware, filters), each with the 
 changed only themselves are read together by folder. **Shared code** is what two or more slices use, in groups
 named after their leading file that say who uses them. **No changed entry point** holds changed code no changed
 page reaches, grouped from its top file and saying which unchanged page reaches it. **Supporting files** are
-site-wide files and startup, styles, docs, build and config, and infrastructure. Details and measurements:
-[docs/overhaul.md](docs/overhaul.md#feature-slices).
+site-wide files and startup, styles, docs, build and config, and infrastructure.
 
 ### Anonymized slicing report
 
@@ -185,8 +175,7 @@ For tuning the slicer on code that can't leave your machine: the command palette
 report…** (pull requests and local branches) shows a JSON report of the change's and the repository's shape and
 where the slicer put each file, with every name replaced by a stand-in (`F12` is a file, `S3` a slice, `d4` a
 folder). Read it in the card, then **Save…** it where you choose. Every export is checked for leaks first and
-refused, with the field at fault, if any name from the repository or the target would appear. Details:
-[docs/overhaul.md](docs/overhaul.md#anonymized-slicing-report).
+refused, with the field at fault, if any name from the repository or the target would appear.
 
 ## Projects
 

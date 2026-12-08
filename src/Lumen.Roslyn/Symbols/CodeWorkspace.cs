@@ -92,7 +92,7 @@ public sealed record SkippedProject(string Path, string Reason);
 public sealed record WorkspaceStats(int Files, int SkippedLargeFiles, int Projects, int PackagesFound, int PackagesMissing, TimeSpan ReadTime, TimeSpan Total);
 
 /// <summary>
-/// A Roslyn workspace for one side of a review, built from project files read as XML (docs/code-area.md, part 2): one
+/// A Roslyn workspace for one side of a review, built from project files read as XML: one
 /// project per <c>.csproj</c>, transitive project references, SDK implicit usings and <c>&lt;Using&gt;</c> items,
 /// framework reference packs for the target framework, and package assemblies from the NuGet cache. Nothing in the
 /// repository is run or written. Compilations are lazy: asking about one file binds that file only.
@@ -123,7 +123,7 @@ public sealed class CodeWorkspace : IDisposable
     /// <summary>Every path of the side (the slicer's resolver needs to know a script exists even when it isn't read).</summary>
     public IReadOnlyList<string> AllPaths { get; private init; } = [];
 
-    /// <summary>Views, WebForms pages, scripts, stylesheets and bundling configs, read with the C# (docs/code-area.md, part 5).</summary>
+    /// <summary>Views, WebForms pages, scripts, stylesheets and bundling configs, read with the C#.</summary>
     public IReadOnlyDictionary<string, string> WebTexts { get; private init; } = new Dictionary<string, string>();
 
     /// <summary>The C# files' text, by path.</summary>

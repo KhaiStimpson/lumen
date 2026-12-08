@@ -1,6 +1,6 @@
 namespace Lumen.Domain;
 
-/// <summary>Supplies a GitHub token. Today: <c>gh auth token</c>. Later: OAuth Device Flow (TDD §39A).</summary>
+/// <summary>Supplies a GitHub token. Today: <c>gh auth token</c>. Later: OAuth Device Flow.</summary>
 public interface IGitHubTokenSource
 {
     Task<string> GetTokenAsync(CancellationToken cancellationToken);

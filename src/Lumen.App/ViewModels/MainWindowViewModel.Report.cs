@@ -3,7 +3,7 @@ using Lumen.App.Services;
 
 namespace Lumen.App.ViewModels;
 
-/// <summary>The anonymized slicing report card over the review screen (docs/overhaul.md, "Anonymized slicing report").</summary>
+/// <summary>The anonymized slicing report card over the review screen.</summary>
 public sealed partial class MainWindowViewModel
 {
     /// <summary>The open report card; null when closed.</summary>

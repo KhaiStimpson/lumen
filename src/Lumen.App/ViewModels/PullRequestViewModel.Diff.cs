@@ -5,7 +5,7 @@ using Lumen.App.Diff;
 
 namespace Lumen.App.ViewModels;
 
-/// <summary>Diff upgrades (plan v2 M6): split view, whitespace-insensitive diffs and find in file.</summary>
+/// <summary>Diff upgrades: split view, whitespace-insensitive diffs and find in file.</summary>
 public sealed partial class PullRequestViewModel
 {
     /// <summary>Side-by-side instead of unified. The shell persists it per user.</summary>

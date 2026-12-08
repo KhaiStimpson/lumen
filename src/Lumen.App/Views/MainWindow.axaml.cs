@@ -25,7 +25,7 @@ public sealed partial class MainWindow : Window
 
         // Dragging, double-click to maximise and snapping come from the system: the title bar has the TitleBar role.
 
-        // Back in the foreground: the inbox refreshes (plan v2 M1: polled, and on focus).
+        // Back in the foreground: the inbox refreshes (polled, and on focus).
         Activated += async (_, _) =>
         {
             if (ViewModel is { } vm)
@@ -83,7 +83,7 @@ public sealed partial class MainWindow : Window
         FocusManager?.GetFocusedElement() is Visual focused && this.FindControl<Avalonia.Controls.Primitives.Popup>("PalettePopup")?.Child is { } child
         && (focused == child || child.IsVisualAncestorOf(focused));
 
-    /// <summary>Keyboard-first review (TDD §29, plan v2: every new action has a key).</summary>
+    /// <summary>Keyboard-first review (every new action has a key).</summary>
     private async void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
         // The slicing report card is modal too: Escape closes it.
@@ -240,7 +240,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        // Keys (docs/overhaul.md, UI), rechecked against the bindings that existed: F (palette), L, K and Space stay
+        // Keys, rechecked against the bindings that existed: F (palette), L, K and Space stay
         // as they were; J/K now walk slices. New: . and , for files in reading order, G for flags, O for folds,
         // M to mark reviewed, U for since my last look, T for slices or files, I for the right pane, C to comment.
         e.Handled = true;
@@ -556,7 +556,7 @@ public sealed partial class MainWindow : Window
     private DateTime? _paletteChord;
 
     /// <summary>
-    /// Navigation keys (docs/code-area.md, part 3), Visual Studio's: F12 go to definition, Alt+F12 peek, Alt+Left /
+    /// Navigation keys, Visual Studio's: F12 go to definition, Alt+F12 peek, Alt+Left /
     /// Alt+Right back and forward, Shift+F10 or the Menu key for the code menu; with the menu or the definition picker
     /// open, arrows move and Enter runs; with peek open, Enter opens it; Esc closes the topmost of them.
     /// </summary>

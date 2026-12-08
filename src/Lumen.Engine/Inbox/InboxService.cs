@@ -8,7 +8,7 @@ using Lumen.GitHub;
 namespace Lumen.Engine.Inbox;
 
 /// <summary>
-/// The start screen (plan v2 M1): pull requests awaiting the viewer's review, their own open pull requests, and open
+/// The start screen: pull requests awaiting the viewer's review, their own open pull requests, and open
 /// pull requests in watched repositories, fetched with one GraphQL round trip. Polled every two minutes while anyone
 /// watches, and on demand (the app asks on focus). Backs off when GitHub's rate limit runs low.
 /// </summary>

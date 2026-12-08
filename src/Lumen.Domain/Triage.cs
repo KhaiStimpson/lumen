@@ -44,7 +44,7 @@ public enum FoldKind
 }
 
 /// <summary>
-/// The triage verdict for one hunk. <see cref="Reasons"/> are words, never a score (TDD §14, §51).
+/// The triage verdict for one hunk. <see cref="Reasons"/> are words, never a score.
 /// Lines are 1-based and inclusive; <see cref="NewStart"/>/<see cref="NewEnd"/> are null for a pure deletion
 /// and <see cref="OldStart"/>/<see cref="OldEnd"/> are null for pure additions.
 /// </summary>
@@ -92,7 +92,7 @@ public sealed record TriageResult(IReadOnlyList<HunkTriage> Hunks, IReadOnlyList
 {
     public static readonly TriageResult Empty = new([], []);
 
-    /// <summary>Red flags found with the same sources, cached with the triage (docs/overhaul.md, Red flags).</summary>
+    /// <summary>Red flags found with the same sources, cached with the triage.</summary>
     public IReadOnlyList<RedFlag> Flags { get; init; } = [];
 }
 

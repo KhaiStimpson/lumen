@@ -1,6 +1,6 @@
 namespace Lumen.Domain;
 
-// The review client (plan v2): inbox, conversation, threads and pending reviews as GitHub holds them.
+// The review client: inbox, conversation, threads and pending reviews as GitHub holds them.
 
 /// <summary>Which side of a diff a comment sits on. Right is the head (added and unchanged lines).</summary>
 public enum DiffSide
@@ -290,7 +290,7 @@ public sealed record PullRequestDetails
     public string? ViewerLastReviewedSha { get; init; }
 }
 
-/// <summary>When the viewer last opened and last reviewed a review target in Lumen (TDD §32; plan v2 M1, M2, M5).</summary>
+/// <summary>When the viewer last opened and last reviewed a review target in Lumen.</summary>
 public sealed record PullRequestVisit(
     ReviewTarget Target,
     DateTimeOffset? LastOpenedAt,

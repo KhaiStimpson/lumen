@@ -7,7 +7,7 @@ namespace Lumen.App.Tests;
 
 /// <summary>
 /// Any review source (usually a fixture) whose symbol calls are answered by a real code workspace over a directory, the
-/// way the engine answers them (docs/code-area.md, "Contract"). For app tests of the editor's navigation: everything
+/// way the engine answers them. For app tests of the editor's navigation: everything
 /// else goes to <paramref name="inner"/>.
 /// <code>
 /// await using var source = await SymbolReviewSource.CreateAsync(new FixtureReviewSource(dir), SymbolReviewSource.FixtureHead);

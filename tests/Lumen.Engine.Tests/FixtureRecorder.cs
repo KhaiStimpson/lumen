@@ -8,7 +8,7 @@ namespace Lumen.Engine.Tests;
 /// <summary>
 /// Records a live engine session into a fixture the UI tests replay. Opt-in: set LUMEN_LIVE_PR and
 /// LUMEN_RECORD_FIXTURE (output directory). Diffs of mechanical files are omitted to keep fixtures small. Also records
-/// the review client's data (plan v2): threads, timeline, checks and the walkthrough (v2-events.jsonl), details
+/// the review client's data: threads, timeline, checks and the walkthrough (v2-events.jsonl), details
 /// (details.json), the files each commit touched (commits.json) and the inbox (../inbox/inbox.json). The walkthrough is
 /// recorded only if the fast model is connected and allowed to see code.
 /// </summary>

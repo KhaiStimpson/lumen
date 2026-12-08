@@ -8,7 +8,7 @@ using Lumen.App.ViewModels;
 namespace Lumen.App.Views;
 
 /// <summary>
-/// The code area's navigation surfaces (docs/code-area.md, part 3): wires the editors' symbol events to the view model,
+/// The code area's navigation surfaces: wires the editors' symbol events to the view model,
 /// tells it where the caret and the reader are, reveals definitions and puts the hover card, the code menu and the
 /// definition picker beside the code they are about.
 /// </summary>

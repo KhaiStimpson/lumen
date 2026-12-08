@@ -219,7 +219,7 @@ public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
     }
 }
 
-/// <summary>Reads the OS "show animations" preference (TDD §25.4).</summary>
+/// <summary>Reads the OS "show animations" preference.</summary>
 public static partial class SystemMotionPreference
 {
     private const uint SpiGetClientAreaAnimation = 0x1042;

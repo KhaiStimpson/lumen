@@ -278,7 +278,7 @@
 
         <Grid Grid.Row="2" Name="FilesTab" RowDefinitions="Auto,Auto,Auto,*" IsVisible="{Binding IsFilesTab}">
         <StackPanel>
-        <!-- The current slice (docs/overhaul.md, UI): what it is, how much is left to read, the reading order, and its flags
+        <!-- The current slice: what it is, how much is left to read, the reading order, and its flags
              (reachable here even with the right pane closed). -->
         <Border Name="SliceHeader" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="22,10,22,10"
                 IsVisible="{Binding HasCurrentSlice}">

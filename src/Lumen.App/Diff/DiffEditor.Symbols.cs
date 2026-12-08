@@ -21,7 +21,7 @@ public sealed record SymbolPointer(string Path, FilePosition Position, Navigable
 public sealed record CodeMenuRequest(string Path, FilePosition? Position, Point At);
 
 /// <summary>
-/// Symbols in the editor (docs/code-area.md, part 3): semantic colours, the Ctrl-hover link, Ctrl+click, the resting
+/// Symbols in the editor: semantic colours, the Ctrl-hover link, Ctrl+click, the resting
 /// hover and the code menu. The editor only reports where things happen; the view model decides what they mean.
 /// </summary>
 public sealed partial class DiffEditor

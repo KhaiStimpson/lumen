@@ -9,7 +9,7 @@ using Lumen.Contracts;
 namespace Lumen.App.ViewModels;
 
 /// <summary>
-/// The start screen (plan v2 M1): pull requests waiting on the viewer, their own, and the ones in watched
+/// The start screen: pull requests waiting on the viewer, their own, and the ones in watched
 /// repositories. Pasting a URL or <c>owner/repo#n</c> still opens anything else.
 /// </summary>
 public sealed partial class InboxViewModel : ObservableObject, IDisposable
@@ -61,7 +61,7 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
 
     // Local branches -------------------------------------------------------------------------------
 
-    /// <summary>Local clones reviewed before, newest first (docs/overhaul.md: the inbox's Local branches section).</summary>
+    /// <summary>Local clones reviewed before, newest first.</summary>
     public ObservableCollection<LocalBranchItemViewModel> LocalBranches { get; } = [];
 
     public bool HasLocalBranches => LocalBranches.Count > 0;

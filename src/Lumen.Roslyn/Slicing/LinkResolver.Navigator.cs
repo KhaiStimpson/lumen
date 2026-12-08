@@ -3,7 +3,7 @@ namespace Lumen.Roslyn.Slicing;
 public static partial class LinkResolver
 {
     /// <summary>
-    /// The resolver's own rules, one question at a time, for the code area's navigation (docs/code-area.md, part 5): the
+    /// The resolver's own rules, one question at a time, for the code area's navigation: the
     /// same view, page, tag helper, script and import lookups the graph is built with, so a Ctrl+click goes where the
     /// slicer's link goes. Read-only over the index; slicing never uses it.
     /// </summary>
