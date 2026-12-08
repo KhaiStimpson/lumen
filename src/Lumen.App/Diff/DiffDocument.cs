@@ -128,17 +128,33 @@ public sealed class DiffDocument
 
     /// <summary>
     /// The head file's text rebuilt from the rows (meaningful when <see cref="IsFullFile"/>), and the document line
-    /// showing each head line (index = head line - 1).
+    /// showing each head line (index = head line - 1). Lines the document leaves out (behind a collapsed mechanical
+    /// fold badge) come back blank, mapped to the next row shown, so line numbers still match the file.
     /// </summary>
     public (string Text, IReadOnlyList<int> DocumentLines) HeadText()
     {
+        var count = Rows.Where(r => r.Kind is DiffRowKind.Context or DiffRowKind.Added).Select(r => r.NewNumber).DefaultIfEmpty(0).Max();
+        var text = new string[count];
+        var documentLines = new int[count];
         var lines = Text.Split('\n');
-        var rows = Rows
-            .Select((row, index) => (row, index))
-            .Where(x => x.row.NewNumber > 0 && x.row.Kind is DiffRowKind.Context or DiffRowKind.Added)
-            .OrderBy(x => x.row.NewNumber)
-            .ToList();
-        return (string.Join('\n', rows.Select(x => lines[x.index])), rows.Select(x => x.index + 1).ToList());
+        for (var i = 0; i < Rows.Count; i++)
+        {
+            if (Rows[i] is { NewNumber: > 0, Kind: DiffRowKind.Context or DiffRowKind.Added } row && documentLines[row.NewNumber - 1] == 0)
+            {
+                text[row.NewNumber - 1] = lines[i];
+                documentLines[row.NewNumber - 1] = i + 1;
+            }
+        }
+
+        for (var line = count - 1; line >= 0; line--)
+        {
+            if (documentLines[line] == 0)
+            {
+                documentLines[line] = line + 1 < count ? documentLines[line + 1] : Rows.Count;
+            }
+        }
+
+        return (string.Join('\n', text.Select(t => t ?? "")), documentLines);
     }
 
     /// <summary>The document shows exactly this line on <paramref name="side"/> (go to line: no nearest-line fallback).</summary>

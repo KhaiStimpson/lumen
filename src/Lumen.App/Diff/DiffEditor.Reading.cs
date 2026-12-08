@@ -347,7 +347,8 @@ public sealed partial class DiffEditor
                 var y = visual.VisualTop - textView.VerticalOffset;
                 var width = textView.Bounds.Width + textView.HorizontalOffset + 24;
                 drawingContext.FillRectangle(Brush("Diff.Focus.Bg"), new Rect(-textView.HorizontalOffset - 12, y, width, visual.Height));
-                drawingContext.FillRectangle(Brush("Accent"), new Rect(-textView.HorizontalOffset - 12, y, 3, visual.Height));
+                // The view clips at its left edge, so the accent edge sits just inside it.
+                drawingContext.FillRectangle(Brush("Accent"), new Rect(0, y, 2, visual.Height));
             }
         }
     }

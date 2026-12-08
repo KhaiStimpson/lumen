@@ -252,4 +252,26 @@ public sealed class DiffDocumentTests
         Assert.Equal(3, doc.Rows.Count);
         Assert.Empty(doc.Changes);
     }
+
+    [Fact]
+    public void HeadTextKeepsFileLineNumbersWhenAMechanicalFoldHidesLines()
+    {
+        var hunk = new DiffHunk { Header = "@@ -1,2 +1,5 @@" };
+        hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 1, NewNumber = 1, Text = "class A {" });
+        hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, NewNumber = 2, Text = "x = 1;" });
+        hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, NewNumber = 3, Text = "y = 2;" });
+        hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, NewNumber = 4, Text = "z = 3;" });
+        hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 2, NewNumber = 5, Text = "}" });
+        var diff = new FileDiff { Path = "A.cs" };
+        diff.Hunks.Add(hunk);
+
+        var doc = DiffDocument.Build(diff, NoCards, "class A {\nx = 1;\ny = 2;\nz = 3;\n}\n", [new DiffFold("f", 0, 0, 2, 4, Expanded: false)]);
+        var (text, lines) = doc.HeadText();
+
+        Assert.True(doc.IsFullFile);
+        Assert.Equal(["class A {", "", "", "", "}"], text.Split('\n'));
+        Assert.Equal(5, lines.Count);
+        Assert.Equal(doc.DocumentLineForNewLine(5), lines[4]);
+        Assert.Equal(lines[4], lines[1]);
+    }
 }
