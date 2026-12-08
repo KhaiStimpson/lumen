@@ -219,6 +219,21 @@ public sealed partial class PullRequestViewModel
     [RelayCommand]
     public void CloseReferencesPanel() => References?.Close();
 
+    /// <summary>
+    /// Capture mode's picture of a search under way: a panel holding the first of <paramref name="found"/> as the stream
+    /// would (header, a batch, "searched X of Y"), never finished.
+    /// </summary>
+    internal void ShowSearchInProgress(UsageSearch search, string symbol, CodeSymbolKind kind, IReadOnlyList<SymbolUsage> found, int searched, int total)
+    {
+        References?.Close();
+        var panel = new ReferencesViewModel(search, symbol, OpenReferenceAsync, CloseReferences, _lifetime.Token);
+        panel.Apply(new UsagesUpdate { Status = SymbolStatus.Ready, Symbol = symbol, SymbolKind = kind });
+        var batch = new UsagesUpdate { Status = SymbolStatus.Ready, SearchedDocuments = searched, TotalDocuments = total };
+        batch.Usages.AddRange(found);
+        panel.Apply(batch);
+        References = panel;
+    }
+
     private void ResetReferences()
     {
         References?.Close();

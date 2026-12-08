@@ -92,6 +92,11 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
         Assert.True(hover.InMetadata);
         Assert.NotEmpty(hover.Summary);
 
+        // The signature comes in classified runs (Roslyn's display parts) that spell it exactly.
+        Assert.Equal(hover.Signature, string.Concat(hover.SignatureParts.Select(p => p.Text)));
+        Assert.Contains(hover.SignatureParts, p => p.Classification == "extension method name");
+        Assert.Contains(hover.SignatureParts, p => p.Classification == "keyword");
+
         var references = await UsagesAsync(pr, "src/Shop.Web/Services/IInvoiceExportService.cs", 5, 20, UsageSearch.References);
         Assert.Equal("interface Shop.Web.Services.IInvoiceExportService", references[0].Symbol);
         var last = references[^1];
@@ -198,6 +203,7 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
         Assert.Contains("OnPostSaveAsync", hover.Signature, StringComparison.Ordinal);
         Assert.Contains("posts to handler `Save`", hover.LinkReason, StringComparison.Ordinal);
         Assert.Contains("OnPostSaveAsync", hover.Preview, StringComparison.Ordinal);
+        Assert.Contains(hover.SignatureParts, p => p.Text == "OnPostSaveAsync" && p.Classification == "method name");
 
         var usages = (await UsagesAsync(pr, editModel, handler.Target.Line, handler.Target.Column + 1, UsageSearch.References))[^1].FinalUsages;
         Assert.Contains(usages, u => u.Kind == UsageKind.Request && u.Location.Path == view);

@@ -976,7 +976,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
         SymbolDisplayPartKind.DelegateName => ClassificationTypeNames.DelegateName,
         SymbolDisplayPartKind.TypeParameterName => ClassificationTypeNames.TypeParameterName,
         SymbolDisplayPartKind.NamespaceName => ClassificationTypeNames.NamespaceName,
-        SymbolDisplayPartKind.MethodName => ClassificationTypeNames.MethodName,
+        SymbolDisplayPartKind.MethodName => part.Symbol is IMethodSymbol { IsExtensionMethod: true } ? ClassificationTypeNames.ExtensionMethodName : ClassificationTypeNames.MethodName,
         SymbolDisplayPartKind.ExtensionMethodName => ClassificationTypeNames.ExtensionMethodName,
         SymbolDisplayPartKind.PropertyName => ClassificationTypeNames.PropertyName,
         SymbolDisplayPartKind.FieldName => ClassificationTypeNames.FieldName,

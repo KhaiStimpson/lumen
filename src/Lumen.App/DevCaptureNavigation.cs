@@ -82,7 +82,7 @@ internal static class DevCaptureNavigation
         }
     }
 
-    private static async Task WaitForSymbolsAsync(PullRequestViewModel pr)
+    internal static async Task WaitForSymbolsAsync(PullRequestViewModel pr)
     {
         var deadline = DateTime.UtcNow.AddSeconds(60);
         while (DateTime.UtcNow < deadline && !pr.CurrentSymbols.IsReady(LineSide.Right) && pr.FileSymbolsNote is null)
@@ -94,7 +94,7 @@ internal static class DevCaptureNavigation
     }
 
     /// <summary>Puts the caret on a name's use in the shown file and scrolls it into view; null when it isn't there.</summary>
-    private static async Task<FilePosition?> PlaceCaretAsync(PullRequestView view, PullRequestViewModel pr, string argument, bool moveCaret = true)
+    internal static async Task<FilePosition?> PlaceCaretAsync(PullRequestView view, PullRequestViewModel pr, string argument, bool moveCaret = true)
     {
         await WaitForSymbolsAsync(pr).ConfigureAwait(true);
         var (word, nth) = argument.IndexOf('@', StringComparison.Ordinal) is var at and > 0

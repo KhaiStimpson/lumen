@@ -110,6 +110,11 @@ public sealed class StructureTests
         await session.SelectAsync("src/Shop.Web/Pages/Orders/Edit.cshtml");
         pr.OpenOutline();
         Assert.NotNull(pr.Outline);
+
+        // Views, scripts and stylesheets have no lenses (the engine counts C# members): no rows are reserved for them.
+        await Fixture.PumpAsync(10);
+        Assert.Empty(pr.Lenses);
+        Assert.DoesNotContain(session.Editor.Diff!.Rows, r => r.CardId?.StartsWith(MemberLensViewModel.CardPrefix, StringComparison.Ordinal) == true);
     }
 
     [AvaloniaFact]
@@ -153,6 +158,11 @@ public sealed class StructureTests
         pr.ShowFullFile = true;
         await Fixture.PumpAsync(20);
         Assert.NotNull(editor.Diff!.CardLine(lens.Id));
+        var classLens = pr.Lenses.Single(l => l.Member.Name == "InvoiceService");
+        Assert.False(classLens.IsDisplaced);
+        Assert.Equal(0, classLens.IndentColumns);
+        Assert.Equal(4, lens.IndentColumns);
+        Assert.Equal(0, ((LensView)editor.CardFor(classLens.Id)!).FindControl<StackPanel>("LensLine")!.Margin.Left);
 
         // The preference turns them off (and back on).
         CodeAreaSettings.Current.MemberLenses = false;

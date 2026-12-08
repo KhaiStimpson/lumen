@@ -56,7 +56,10 @@ public sealed partial class PullRequestViewModel
 
     private void OnSymbolsProgress(string message)
     {
-        IsLoadingSymbols = !message.StartsWith("Symbols ready", StringComparison.Ordinal) && !message.StartsWith("No symbols", StringComparison.Ordinal);
+        // The head's "Symbols ready…" / "No symbols…" and the base's "Base symbols ready…" / "Base symbols aren't
+        // available…" end a load; anything else ("Loading symbols: …", "Loading base symbols: …") is one under way.
+        IsLoadingSymbols = !(message.StartsWith("Symbols ready", StringComparison.Ordinal) || message.StartsWith("No symbols", StringComparison.Ordinal)
+            || message.StartsWith("Base symbols", StringComparison.Ordinal));
         SymbolsStatus = message;
     }
 

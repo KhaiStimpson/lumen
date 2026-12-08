@@ -172,6 +172,7 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
     private readonly Action<ReferencesViewModel> _close;
     private readonly CancellationTokenSource _search;
     private List<SymbolUsage>? _final;
+    private bool _moved;
 
     public ReferencesViewModel(UsageSearch search, string subject, Func<ReferenceRowViewModel, Task> open, Action<ReferencesViewModel> close, CancellationToken lifetime)
     {
@@ -337,6 +338,12 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
         }
 
         Rebuild();
+
+        // The final list leads with the definitions: unless the reader has moved, the selection starts there.
+        if (update.Done && !_moved && Opened is null)
+        {
+            Select(Visible.Count > 0 ? Visible[0] : null);
+        }
     }
 
     /// <summary>The search stopped early (Cancel, or the engine failed): what streamed stays, with why in words.</summary>
@@ -429,6 +436,7 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
             return;
         }
 
+        _moved = true;
         var index = Selected is null ? -1 : IndexOf(Selected);
         Select(Visible[Math.Clamp(index + delta, 0, Visible.Count - 1)]);
     }

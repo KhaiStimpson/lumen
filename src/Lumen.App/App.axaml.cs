@@ -71,6 +71,8 @@ public sealed class App : Application
 
             if (Options.CapturePath is { } capture)
             {
+                // The run's throwaway settings go when it ends (and leftovers of earlier runs with them).
+                desktop.Exit += (_, _) => CaptureSettings.CleanUp(settingsPath);
                 _ = DevCapture.RunAsync(window, viewModel, capture, Options.CaptureScript);
             }
         }
@@ -79,8 +81,7 @@ public sealed class App : Application
     }
 
     /// <summary>A settings file of capture mode's own, under the temp folder: never the user's.</summary>
-    internal static string CaptureSettingsPath() =>
-        Path.Combine(Path.GetTempPath(), "lumen-capture", Guid.NewGuid().ToString("N"), "app.json");
+    internal static string CaptureSettingsPath() => CaptureSettings.NewPath();
 }
 
 public sealed record LaunchOptions

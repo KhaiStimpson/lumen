@@ -263,12 +263,8 @@ public sealed partial class PullRequestViewModel
             return null;
         }
 
-        // A link (a partial, a script, a page) is not a symbol: its target is the answer.
-        if (span is { Kind: NavigationKind.Link, Target: { } linked })
-        {
-            return [linked];
-        }
-
+        // A link (a partial, a script, a page) is not a symbol: the engine lists every target (a view component's class
+        // and view, each page a partial's form can post to); the span's own target is the fallback.
         SymbolDefinitions reply;
         try
         {

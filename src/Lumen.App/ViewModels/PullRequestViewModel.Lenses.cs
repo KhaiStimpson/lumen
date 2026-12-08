@@ -137,7 +137,7 @@ public sealed partial class PullRequestViewModel
             : diff.Hunks.SelectMany(h => h.Lines).Where(l => l.Kind != DiffLineKind.Removed && l.NewNumber > 0).Select(l => l.NewNumber).ToHashSet();
         var lines = headText?.Split('\n');
         var anchors = new List<CardAnchor>();
-        foreach (var member in head.Outline.Where(m => m.Changed))
+        foreach (var member in head.Outline.Where(m => HasLens(path, m)))
         {
             var line = shown is null || shown.Contains(member.Line)
                 ? member.Line
@@ -168,6 +168,15 @@ public sealed partial class PullRequestViewModel
 
         return anchors;
     }
+
+    /// <summary>
+    /// A changed C# type or member: what GetMemberLenses counts. A view, script or stylesheet answers with no lenses
+    /// (its usages come through Find all references), so none are reserved for it.
+    /// </summary>
+    internal static bool HasLens(string path, OutlineItem member) =>
+        member.Changed && path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && member.Kind is not (CodeSymbolKind.Unknown or CodeSymbolKind.Namespace
+            or CodeSymbolKind.File or CodeSymbolKind.Element or CodeSymbolKind.StyleRule or CodeSymbolKind.Section or CodeSymbolKind.Local
+            or CodeSymbolKind.Parameter or CodeSymbolKind.LocalFunction or CodeSymbolKind.Label);
 
     private static int Indent(string text)
     {
@@ -205,7 +214,7 @@ public sealed partial class PullRequestViewModel
         }
 
         _lensHead = head;
-        if (head.Outline.Any(m => m.Changed))
+        if (head.Outline.Any(m => HasLens(value.Path, m)))
         {
             RebuildCurrentDiff();
             _ = LoadLensesAsync(value.Path);

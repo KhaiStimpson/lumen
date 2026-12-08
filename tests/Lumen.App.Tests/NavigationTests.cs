@@ -434,6 +434,32 @@ public sealed class NavigationTests
     }
 
     [Fact]
+    public void CaptureRunsRemoveTheirSettingsFolderAndEarlierLeftovers()
+    {
+        var mine = App.CaptureSettingsPath();
+        var leftover = App.CaptureSettingsPath();
+        var recent = App.CaptureSettingsPath();
+        foreach (var path in new[] { mine, leftover, recent })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "{}");
+        }
+
+        Directory.SetLastWriteTimeUtc(Path.GetDirectoryName(leftover)!, DateTime.UtcNow.AddDays(-2));
+        CaptureSettings.CleanUp(mine);
+
+        Assert.False(Directory.Exists(Path.GetDirectoryName(mine)));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(leftover)));
+        Assert.True(Directory.Exists(Path.GetDirectoryName(recent)), "another run that may still be going keeps its folder");
+        CaptureSettings.CleanUp(recent);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(recent)));
+
+        // Never anything outside the capture folder.
+        CaptureSettings.CleanUp(Path.Combine(Path.GetTempPath(), "app.json"));
+        Assert.True(Directory.Exists(Path.GetTempPath()));
+    }
+
+    [Fact]
     public void TheSignatureIsColouredByItsWords()
     {
         var runs = SignatureColours.Runs("Task<List<Invoice>> InvoiceService.GetInvoicesForPeriodAsync(DateOnly from, bool unpaidOnly = false)", CodeSymbolKind.Method);
