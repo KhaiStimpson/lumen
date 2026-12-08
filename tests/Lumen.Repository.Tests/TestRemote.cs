@@ -72,6 +72,9 @@ internal sealed class TestRemote : IDisposable
     public Task<GitResult> RunAsync(params string[] args) =>
         Git.RunAsync(RepoPath, ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", .. args], CancellationToken.None);
 
+    public static Task<GitResult> RunInAsync(string directory, params string[] args) =>
+        Git.RunAsync(directory, args, CancellationToken.None);
+
     public void Dispose() => GitRepositoryWorkspace.DeleteDirectory(Root);
 
     private async Task InitializeAsync()
