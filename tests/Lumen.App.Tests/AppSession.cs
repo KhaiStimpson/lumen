@@ -39,7 +39,10 @@ internal sealed class AppSession : IAsyncDisposable
     {
         var settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
         var source = new FixtureReviewSource(fixtureDirectory ?? Fixture.DirectoryPath, viewerLogin: viewer);
-        var viewModel = new MainWindowViewModel(source, settings ?? new AppSettings(), settingsPath);
+        // These tests read the change: open on Review unless a test chose otherwise (the author would land on Feedback).
+        settings ??= new AppSettings();
+        settings.PullRequestModes.TryAdd(Fixture.Reference, nameof(ReviewMode.Review));
+        var viewModel = new MainWindowViewModel(source, settings, settingsPath);
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
 

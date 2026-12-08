@@ -300,7 +300,10 @@ public sealed class MainWindowTests
         {
             var settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
             var source = Fixture.CreateSource();
-            var viewModel = new MainWindowViewModel(source, settings ?? new AppSettings(), settingsPath);
+            // The fixture's viewer is its author, who would land on Feedback: these tests read the change.
+            settings ??= new AppSettings();
+            settings.PullRequestModes.TryAdd(Fixture.Reference, nameof(ReviewMode.Review));
+            var viewModel = new MainWindowViewModel(source, settings, settingsPath);
             var window = new MainWindow { DataContext = viewModel };
             window.Show();
 
