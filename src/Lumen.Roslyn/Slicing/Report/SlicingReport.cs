@@ -90,6 +90,54 @@ public sealed record ReportSymbols
     public IReadOnlyList<ReportSymbolProject> ProjectList { get; init; } = [];
 
     public IReadOnlyList<ReportSkippedProject> Skipped { get; init; } = [];
+
+    /// <summary>Views, scripts and stylesheets: link resolution and the views' C# (docs/code-area.md, part 5).</summary>
+    public ReportMarkup Markup { get; init; } = new();
+}
+
+/// <summary>
+/// Markup navigation figures: how many views got a C# projection, scripts parsed, and per link kind how many links
+/// resolved to one target (or one answer), several (ambiguous: none shown, or several definitions) or none. Kinds are
+/// fixed words; nothing names a file.
+/// </summary>
+public sealed record ReportMarkup
+{
+    /// <summary>Ready or NotLoaded.</summary>
+    public string Status { get; init; } = "NotLoaded";
+
+    public long BuildMs { get; init; }
+
+    public long SurveyMs { get; init; }
+
+    public int Views { get; init; }
+
+    public int ViewsProjected { get; init; }
+
+    public int Scripts { get; init; }
+
+    public int ScriptsParsed { get; init; }
+
+    public int Stylesheets { get; init; }
+
+    /// <summary>Files that couldn't be read for navigation (an unexpected shape): a count only.</summary>
+    public int Unreadable { get; init; }
+
+    public IReadOnlyList<ReportLinkKind> Links { get; init; } = [];
+
+    /// <summary>Identifiers in views' C# (as the views wrote them) by where they resolved.</summary>
+    public ReportResolution RazorIdentifiers { get; init; } = new();
+}
+
+public sealed record ReportLinkKind
+{
+    /// <summary>Partial, ViewComponent, TagHelper, PageLink, Handler, Ajax, Script, Bundle, Layout, IdSelector, Class…</summary>
+    public string Kind { get; init; } = "";
+
+    public int Resolved { get; init; }
+
+    public int Ambiguous { get; init; }
+
+    public int Unresolved { get; init; }
 }
 
 /// <summary>Identifiers by where they resolved, as counts and percentages (one decimal).</summary>

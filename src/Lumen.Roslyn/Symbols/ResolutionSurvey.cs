@@ -21,6 +21,9 @@ public sealed record ResolutionCounts(int Identifiers, int ToSource, int ToMetad
     public ResolutionCounts Plus(ResolutionCounts other) => new(Identifiers + other.Identifiers, ToSource + other.ToSource, ToMetadata + other.ToMetadata, Unresolved + other.Unresolved);
 }
 
+/// <summary>Markup link figures for a side, and the identifiers in views' C# by where they resolved.</summary>
+public sealed record MarkupResolution(Web.WebStats Links, ResolutionCounts RazorIdentifiers, int ViewsBound, TimeSpan SurveyTime);
+
 /// <summary>How one project's identifiers resolved, and how long binding its files took.</summary>
 public sealed record ProjectResolution(
     WorkspaceProject Project,
@@ -44,6 +47,9 @@ public sealed record ResolutionSurvey(
     IReadOnlyList<double> FileBindMilliseconds,
     IReadOnlyDictionary<string, int> TopUnresolved)
 {
+    /// <summary>Markup links and views' C# (docs/code-area.md, part 5); null when the web side isn't built.</summary>
+    public MarkupResolution? Markup { get; init; }
+
     public ResolutionCounts All => Projects.Aggregate(ResolutionCounts.Zero, (sum, p) => sum.Plus(p.All));
 
     public ResolutionCounts RepositoryNamed => Projects.Aggregate(ResolutionCounts.Zero, (sum, p) => sum.Plus(p.RepositoryNamed));
@@ -129,7 +135,49 @@ public sealed record ResolutionSurvey(
 
         var sorted = times.Order().ToList();
         var top = lost.OrderByDescending(kv => kv.Value).Take(25).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
-        return new ResolutionSurvey(results, workspace.Skipped, workspace.Stats, sampled, total.Elapsed, sorted, top);
+        var markup = await MarkupAsync(workspace, cancellationToken).ConfigureAwait(false);
+        return new ResolutionSurvey(results, workspace.Skipped, workspace.Stats, sampled, total.Elapsed, sorted, top) { Markup = markup };
+    }
+
+    /// <summary>
+    /// Markup link figures and how the identifiers in views' C# resolved (only what the projection copied from a view
+    /// counts, so the projection's own <c>Model</c> or <c>Html</c> declarations never do).
+    /// </summary>
+    private static async Task<MarkupResolution?> MarkupAsync(CodeWorkspace workspace, CancellationToken ct)
+    {
+        var watch = Stopwatch.StartNew();
+        var stats = await workspace.WebReadyAsync(ct).ConfigureAwait(false);
+        if (workspace.WebIfReady() is not { } web)
+        {
+            return null;
+        }
+
+        var counts = new int[4];
+        var views = 0;
+        foreach (var projection in web.Projections)
+        {
+            if (workspace.GeneratedDocument(projection.GeneratedPath) is not { } document
+                || await document.GetSemanticModelAsync(ct).ConfigureAwait(false) is not { } model
+                || await document.GetSyntaxRootAsync(ct).ConfigureAwait(false) is not { } root)
+            {
+                continue;
+            }
+
+            views++;
+            foreach (var name in root.DescendantNodes().OfType<SimpleNameSyntax>())
+            {
+                if (name.Parent is NameEqualsSyntax or NameColonSyntax || projection.ToOriginal(name.SpanStart) is not { } original || original.Path != projection.ViewPath)
+                {
+                    continue;
+                }
+
+                var where = Classify(model, name, ct);
+                counts[0]++;
+                counts[where]++;
+            }
+        }
+
+        return new MarkupResolution(stats, Counts(counts), views, watch.Elapsed);
     }
 
     private static ResolutionCounts Counts(int[] counts) => new(counts[0], counts[1], counts[2], counts[3]);
@@ -152,14 +200,16 @@ public sealed record ResolutionSurvey(
         return symbol.Locations.Any(l => l.IsInSource) ? 1 : 2;
     }
 
+    /// <summary>The SDK's generated global usings and the views' C# projections: never the repository's own code.</summary>
     internal static bool IsGenerated(Document document) =>
-        document.FilePath is { } path && path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase) && path.Contains("/obj/", StringComparison.OrdinalIgnoreCase);
+        document.FilePath is { } path && path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase)
+            && (path.Contains("/obj/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("obj/", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Names of every type and member the repository declares.</summary>
     private static async Task<HashSet<string>> DeclaredNamesAsync(Solution solution, CancellationToken ct)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var document in solution.Projects.SelectMany(p => p.Documents))
+        foreach (var document in solution.Projects.SelectMany(p => p.Documents).Where(d => !IsGenerated(d)))
         {
             if (await document.GetSyntaxRootAsync(ct).ConfigureAwait(false) is not { } root)
             {
