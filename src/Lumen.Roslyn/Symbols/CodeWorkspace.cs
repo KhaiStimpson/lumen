@@ -105,6 +105,10 @@ public sealed class CodeWorkspace : IDisposable
 
     private readonly AdhocWorkspace _workspace;
     private readonly Dictionary<string, List<DocumentId>> _documents;
+    private readonly Dictionary<string, DocumentId> _generated = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<ProjectId, Web.RazorFlavor?> _flavors = new();
+    private readonly Lock _gate = new();
+    private readonly Lazy<Task<Web.WebCode>> _web;
 
     private CodeWorkspace(AdhocWorkspace workspace, Dictionary<string, List<DocumentId>> documents, IReadOnlyList<WorkspaceProject> projects, IReadOnlyList<SkippedProject> skipped, WorkspaceStats stats)
     {
@@ -113,6 +117,105 @@ public sealed class CodeWorkspace : IDisposable
         Projects = projects;
         Skipped = skipped;
         Stats = stats;
+        _web = new Lazy<Task<Web.WebCode>>(() => Task.Run(BuildWebAsync), LazyThreadSafetyMode.ExecutionAndPublication);
+    }
+
+    /// <summary>Every path of the side (the slicer's resolver needs to know a script exists even when it isn't read).</summary>
+    public IReadOnlyList<string> AllPaths { get; private init; } = [];
+
+    /// <summary>Views, WebForms pages, scripts, stylesheets and bundling configs, read with the C# (docs/code-area.md, part 5).</summary>
+    public IReadOnlyDictionary<string, string> WebTexts { get; private init; } = new Dictionary<string, string>();
+
+    /// <summary>The C# files' text, by path.</summary>
+    public IReadOnlyDictionary<string, string> SourceTexts { get; private init; } = new Dictionary<string, string>();
+
+    /// <summary>Why the views, scripts and stylesheets have no navigation, when building it failed; null otherwise.</summary>
+    public string? WebProblem { get; private set; }
+
+    /// <summary>
+    /// Starts (once) and waits for the web side: markup links, script and stylesheet names, and the views' C# projections
+    /// added to their projects. Building it never fails: a problem leaves it empty and says why in <see cref="WebProblem"/>.
+    /// </summary>
+    public async Task<Web.WebStats> WebReadyAsync(CancellationToken cancellationToken = default) =>
+        (await _web.Value.WaitAsync(cancellationToken).ConfigureAwait(false)).Stats;
+
+    internal Task<Web.WebCode> WebAsync(CancellationToken cancellationToken) => _web.Value.WaitAsync(cancellationToken);
+
+    /// <summary>The web side when it is built already: C# answers never wait for it.</summary>
+    internal Web.WebCode? WebIfReady() => _web.IsValueCreated && _web.Value.IsCompletedSuccessfully ? _web.Value.Result : null;
+
+    private async Task<Web.WebCode> BuildWebAsync()
+    {
+        try
+        {
+            return await Web.WebCode.BuildAsync(this, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            WebProblem = $"Views, scripts and stylesheets couldn't be read for navigation ({ex.GetType().Name}: {ex.Message}).";
+            return Web.WebCode.Empty;
+        }
+    }
+
+    /// <summary>The project a file belongs to: the one whose folder is deepest above it, else the fallback project.</summary>
+    public WorkspaceProject? ProjectFor(string path)
+    {
+        path = RepoPath.Normalize(path);
+        return Projects.Where(p => !p.IsFallback && (p.File.Directory.Length == 0 || RepoPath.IsUnder(path, p.File.Directory)))
+            .OrderByDescending(p => p.File.Directory.Length)
+            .FirstOrDefault() ?? Projects.FirstOrDefault(p => p.IsFallback);
+    }
+
+    /// <summary>Which Razor a project's views are written against, from the assemblies it references; null when neither.</summary>
+    internal Web.RazorFlavor? FlavorOf(ProjectId id) => _flavors.GetOrAdd(id, project =>
+    {
+        var names = Solution.GetProject(project)?.MetadataReferences.OfType<PortableExecutableReference>()
+            .Select(r => Path.GetFileName(r.FilePath ?? "")).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+        return names.Contains("Microsoft.AspNetCore.Mvc.Razor.dll") ? Web.RazorFlavor.AspNetCore
+            : names.Contains("System.Web.Mvc.dll") ? Web.RazorFlavor.Mvc5
+            : null;
+    });
+
+    /// <summary>Adds generated documents (the views' C# projections) to their projects; they never count as repository files.</summary>
+    internal void AddGeneratedDocuments(IReadOnlyList<(ProjectId Project, string Path, string Text)> documents)
+    {
+        if (documents.Count == 0)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            var solution = _workspace.CurrentSolution;
+            foreach (var (project, path, text) in documents)
+            {
+                var id = DocumentId.CreateNewId(project, path);
+                solution = solution.AddDocument(DocumentInfo.Create(
+                    id,
+                    Path.GetFileName(path),
+                    loader: TextLoader.From(TextAndVersion.Create(SourceText.From(text, Encoding.UTF8), VersionStamp.Create(), path)),
+                    filePath: path,
+                    isGenerated: true));
+                _generated[path] = id;
+            }
+
+            if (!_workspace.TryApplyChanges(solution))
+            {
+                foreach (var (_, path, _) in documents)
+                {
+                    _generated.Remove(path);
+                }
+            }
+        }
+    }
+
+    /// <summary>A generated document (a view's projection) by its generated path.</summary>
+    internal Document? GeneratedDocument(string path)
+    {
+        lock (_gate)
+        {
+            return _generated.TryGetValue(path, out var id) ? Solution.GetDocument(id) : null;
+        }
     }
 
     public Solution Solution => _workspace.CurrentSolution;
@@ -155,8 +258,11 @@ public sealed class CodeWorkspace : IDisposable
 
         progress?.Report(new CodeWorkspaceProgress("reading", csharp.Count, projectPaths.Count, 0, 0));
         var read = Stopwatch.StartNew();
+        var webPaths = all.Where(p => Web.WebCode.KindOf(p) is Web.WebFileKind.Razor or Web.WebFileKind.WebForms or Web.WebFileKind.Script or Web.WebFileKind.Style
+            || Path.GetFileName(p).ToLowerInvariant() is "bundleconfig.json" or "compilerconfig.json").Where(p => Slicing.RepositoryIndex.IsIndexed(p)).ToList();
         var buildTexts = await files.ReadAsync(buildFiles, cancellationToken).ConfigureAwait(false);
         var sources = await files.ReadAsync(csharp, cancellationToken).ConfigureAwait(false);
+        var webTexts = await files.ReadAsync(webPaths, cancellationToken).ConfigureAwait(false);
         var readTime = read.Elapsed;
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -195,7 +301,12 @@ public sealed class CodeWorkspace : IDisposable
             readTime,
             total.Elapsed);
         progress?.Report(new CodeWorkspaceProgress("ready", stats.Files, stats.Projects, stats.PackagesFound, stats.PackagesMissing));
-        return new CodeWorkspace(workspace, documents, projects, skipped, stats);
+        return new CodeWorkspace(workspace, documents, projects, skipped, stats)
+        {
+            AllPaths = all,
+            WebTexts = webTexts.Where(kv => kv.Value.Length <= options.MaxFileChars).ToDictionary(kv => RepoPath.Normalize(kv.Key), kv => kv.Value, StringComparer.Ordinal),
+            SourceTexts = sourceText.Where(kv => kv.Value.Length <= options.MaxFileChars).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
+        };
     }
 
     internal static MetadataReference Reference(string path) => MetadataCache.GetOrAdd(path, p =>

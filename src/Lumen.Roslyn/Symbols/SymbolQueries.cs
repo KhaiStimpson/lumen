@@ -13,7 +13,7 @@ namespace Lumen.Roslyn.Symbols;
 /// <see cref="SymbolPlace"/> marked against the review's <see cref="SymbolChange"/>. Positions follow the spec: 1-based
 /// lines, 0-based UTF-16 columns. Null means "nothing there" (no document, no symbol at that position).
 /// </summary>
-public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
+public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
 {
     private const int MaxLineText = 400;
 
@@ -63,6 +63,11 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
     /// <summary>Classification, navigable spans, outline and folds for one file; null when the file isn't in the workspace.</summary>
     public async Task<FileSemantics?> FileAsync(string path, CancellationToken ct = default)
     {
+        if (IsWebFile(path))
+        {
+            return await WebFileAsync(path, ct).ConfigureAwait(false);
+        }
+
         var document = workspace.DocumentFor(path);
         if (document is null)
         {
@@ -79,12 +84,19 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
 
         var classified = await ClassifyAsync(document, text, ct).ConfigureAwait(false);
         var navigable = Navigable(model, root, text, ct);
+        if (workspace.WebIfReady() is { } web && web.File(path) is { } links)
+        {
+            // RedirectToPage("/X"), Url.Page, Partial("_X"), ViewComponent("X"): links into markup.
+            navigable.AddRange(await LinkRunsAsync(web, links, ct).ConfigureAwait(false));
+            navigable.Sort((a, b) => a.Line != b.Line ? a.Line.CompareTo(b.Line) : a.Column.CompareTo(b.Column));
+        }
+
         var outline = Outline(model, root, text, path, ct);
         var folds = Folds(root, text);
         return new FileSemantics(RepoPath.Normalize(path), document.Project.Name, classified, navigable, outline, folds);
     }
 
-    private static async Task<List<ClassifiedRun>> ClassifyAsync(Document document, SourceText text, CancellationToken ct)
+    private static async Task<List<ClassifiedRun>> ClassifyAsync(Document document, SourceText text, CancellationToken ct, Func<TextSpan, TextSpan?>? map = null, SourceText? target = null)
     {
         var spans = await Classifier.GetClassifiedSpansAsync(document, new TextSpan(0, text.Length), ct).ConfigureAwait(false);
         var runs = new List<ClassifiedRun>();
@@ -100,6 +112,18 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
 
             // One run per line, so the app can paint line by line (a verbatim string or a block comment spans several).
             var span = group.Key;
+            if (map is not null)
+            {
+                // A view's C#: only what its projection copied from the view, at the view's own positions.
+                if (map(span) is not { } mapped)
+                {
+                    continue;
+                }
+
+                span = mapped;
+            }
+
+            text = target ?? text;
             var start = text.Lines.GetLineFromPosition(span.Start).LineNumber;
             var end = text.Lines.GetLineFromPosition(Math.Max(span.Start, span.End - 1)).LineNumber;
             for (var lineNumber = start; lineNumber <= end; lineNumber++)
@@ -117,7 +141,7 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
         return runs;
     }
 
-    private List<NavigableRun> Navigable(SemanticModel model, SyntaxNode root, SourceText text, CancellationToken ct)
+    private List<NavigableRun> Navigable(SemanticModel model, SyntaxNode root, SourceText text, CancellationToken ct, Func<int, LinePosition?>? map = null)
     {
         var runs = new List<NavigableRun>();
         var places = new Dictionary<ISymbol, SymbolPlace?>(SymbolEqualityComparer.Default);
@@ -128,21 +152,34 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
                 continue;
             }
 
+            LinePosition lineSpan;
+            if (map is null)
+            {
+                lineSpan = text.Lines.GetLinePosition(token.SpanStart);
+            }
+            else if (map(token.SpanStart) is { } mapped)
+            {
+                lineSpan = mapped;
+            }
+            else
+            {
+                continue;
+            }
+
             var symbol = Target(model, name, ct);
             if (symbol is null or INamespaceSymbol || symbol.Kind == SymbolKind.ErrorType)
             {
                 continue;
             }
 
-            var lineSpan = text.Lines.GetLinePosition(token.SpanStart);
             if (!places.TryGetValue(symbol, out var place))
             {
-                places[symbol] = place = DeclarationPlace(symbol);
+                places[symbol] = place = DeclarationPlace(StandIn(symbol));
             }
 
             runs.Add(place is not null
                 ? new NavigableRun(lineSpan.Line + 1, lineSpan.Character, token.Span.Length, NavigationTarget.Source, place, Display(symbol), "", KindOf(symbol))
-                : new NavigableRun(lineSpan.Line + 1, lineSpan.Character, token.Span.Length, NavigationTarget.Metadata, null, Display(symbol), AssemblyOf(symbol), KindOf(symbol)));
+                : new NavigableRun(lineSpan.Line + 1, lineSpan.Character, token.Span.Length, NavigationTarget.Metadata, null, Display(symbol), AssemblyOf(StandIn(symbol)), KindOf(symbol)));
         }
 
         return runs;
@@ -168,7 +205,7 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
         return symbol.OriginalDefinition;
     }
 
-    private List<OutlineEntry> Outline(SemanticModel model, SyntaxNode root, SourceText text, string path, CancellationToken ct)
+    private List<OutlineEntry> Outline(SemanticModel model, SyntaxNode root, SourceText text, string path, CancellationToken ct, Func<int, LinePosition?>? map = null)
     {
         var entries = new List<OutlineEntry>();
         var changed = change.ChangedLines(RepoPath.Normalize(path));
@@ -204,10 +241,27 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
             var symbol = model.GetDeclaredSymbol(node, ct);
             var identifier = IdentifierOf(node);
             var anchor = identifier ?? node.GetFirstToken();
-            var at = text.Lines.GetLinePosition(anchor.SpanStart);
             var span = (whole ?? node).Span;
-            var startLine = text.Lines.GetLineFromPosition(span.Start).LineNumber + 1;
-            var endLine = text.Lines.GetLineFromPosition(span.End).LineNumber + 1;
+            LinePosition at;
+            int startLine, endLine;
+            if (map is null)
+            {
+                at = text.Lines.GetLinePosition(anchor.SpanStart);
+                startLine = text.Lines.GetLineFromPosition(span.Start).LineNumber + 1;
+                endLine = text.Lines.GetLineFromPosition(span.End).LineNumber + 1;
+            }
+            else if (map(anchor.SpanStart) is { } mapped)
+            {
+                // A view's @functions member: its lines are the view's, as far as its body maps.
+                at = mapped;
+                startLine = mapped.Line + 1;
+                endLine = Math.Max(startLine, (map(Math.Max(span.Start, span.End - 1)) ?? mapped).Line + 1);
+            }
+            else
+            {
+                return;
+            }
+
             var name = identifier?.ValueText ?? symbol?.Name ?? anchor.ValueText;
             var isChanged = changed.Count > 0 && Enumerable.Range(startLine, endLine - startLine + 1).Any(changed.Contains);
             entries.Add(new OutlineEntry(name, symbol is null ? CodeSymbolKind.Unknown : KindOf(symbol), at.Line + 1, at.Character, anchor.Span.Length, endLine, depth, symbol is null ? name : symbol.ToDisplayString(NameFormat), isChanged));
@@ -310,6 +364,11 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
     /// <summary>The symbols at a position (several when overload resolution was ambiguous), or empty.</summary>
     public async Task<IReadOnlyList<ISymbol>> SymbolsAtAsync(string path, int line, int column, CancellationToken ct = default)
     {
+        if (IsWebFile(path))
+        {
+            return await RazorSymbolsAtAsync(path, line, column, ct).ConfigureAwait(false);
+        }
+
         var document = workspace.DocumentFor(path);
         if (document is null)
         {
@@ -317,19 +376,30 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
         }
 
         var text = await document.GetTextAsync(ct).ConfigureAwait(false);
-        var root = await document.GetSyntaxRootAsync(ct).ConfigureAwait(false);
-        var model = await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
-        if (root is null || model is null || line < 1 || line > text.Lines.Count)
+        if (line < 1 || line > text.Lines.Count)
         {
             return [];
         }
 
         var textLine = text.Lines[line - 1];
         var position = textLine.Start + Math.Clamp(column, 0, textLine.End - textLine.Start);
+        return await SymbolsAtAsync(document, position, textLine.Start, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The symbols at an offset of a document; <paramref name="lineStart"/> bounds the look back for a caret after a word.</summary>
+    private async Task<IReadOnlyList<ISymbol>> SymbolsAtAsync(Document document, int position, int lineStart, CancellationToken ct)
+    {
+        var root = await document.GetSyntaxRootAsync(ct).ConfigureAwait(false);
+        var model = await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
+        if (root is null || model is null)
+        {
+            return [];
+        }
+
         var token = root.FindToken(position);
 
         // The caret just after a word still means that word.
-        if (!IsNameToken(token) && position > textLine.Start)
+        if (!IsNameToken(token) && position > lineStart)
         {
             var before = root.FindToken(position - 1);
             if (IsNameToken(before))
@@ -379,10 +449,16 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
 
     public async Task<IReadOnlyList<DefinitionResult>> DefinitionAsync(string path, int line, int column, CancellationToken ct = default)
     {
+        if (IsWebFile(path) && await WebDefinitionAsync(RepoPath.Normalize(path), line, column, ct).ConfigureAwait(false) is { } links)
+        {
+            return links;
+        }
+
         var symbols = await SymbolsAtAsync(path, line, column, ct).ConfigureAwait(false);
         var results = new List<DefinitionResult>();
-        foreach (var symbol in symbols)
+        foreach (var found in symbols)
         {
+            var symbol = StandIn(found);
             var places = DeclarationPlaces(symbol);
             if (places.Count == 0)
             {
@@ -398,6 +474,11 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
 
     public async Task<HoverResult?> HoverAsync(string path, int line, int column, CancellationToken ct = default)
     {
+        if (IsWebFile(path) && await WebHoverAsync(RepoPath.Normalize(path), line, column, ct).ConfigureAwait(false) is { } web)
+        {
+            return web.Hover with { Link = web.Link };
+        }
+
         var symbols = await SymbolsAtAsync(path, line, column, ct).ConfigureAwait(false);
         if (symbols.Count == 0)
         {
@@ -411,15 +492,17 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
             signature += $" (+{symbols.Count - 1} other candidate{(symbols.Count > 2 ? "s" : "")})";
         }
 
-        var places = DeclarationPlaces(symbol);
+        var standIn = StandIn(symbol);
+        var places = DeclarationPlaces(standIn);
+        var inView = IsProjectionClass(symbol.ContainingType);
         return new HoverResult(
             signature,
             KindOf(symbol),
             KindLabel(symbol),
             DocComments.For(symbol, ct),
-            symbol.ContainingType?.ToDisplayString(ContainerFormat) ?? "",
-            symbol.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : "",
-            places.Count == 0 ? AssemblyOf(symbol) : "",
+            inView ? "" : symbol.ContainingType?.ToDisplayString(ContainerFormat) ?? "",
+            inView ? "" : symbol.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : "",
+            places.Count == 0 ? AssemblyOf(standIn) : "",
             places.Count == 0,
             places);
     }
@@ -434,21 +517,8 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
     public async Task<(ISymbol Symbol, IReadOnlyList<Usage> Usages)?> FindUsagesAsync(
         string path, int line, int column, UsageSearch search, IProgress<UsageProgress>? progress, CancellationToken ct = default)
     {
-        var symbols = await SymbolsAtAsync(path, line, column, ct).ConfigureAwait(false);
-        if (symbols.Count == 0)
-        {
-            return null;
-        }
-
-        var symbol = symbols[0];
-        var usages = search switch
-        {
-            UsageSearch.References => await ReferencesAsync(symbol, progress, ct).ConfigureAwait(false),
-            UsageSearch.Implementations => await ImplementationsAsync(symbol, progress, ct).ConfigureAwait(false),
-            UsageSearch.Callers => await CallersAsync(symbol, progress, ct).ConfigureAwait(false),
-            _ => Bases(symbol, progress),
-        };
-        return (symbol, usages);
+        var found = await SearchUsagesAsync(path, line, column, search, progress, ct).ConfigureAwait(false);
+        return found is { Subject.Symbol: { } symbol } ? (symbol, found.Value.Usages) : null;
     }
 
     public async Task<IReadOnlyList<Usage>> ReferencesAsync(ISymbol symbol, IProgress<UsageProgress>? progress, CancellationToken ct)
@@ -469,6 +539,10 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
             }
         }
 
+        // Forms, links and AJAX calls to a handler; elements using a tag helper; views rendering a partial…
+        var markup = await MarkupUsagesAsync(symbol, ct).ConfigureAwait(false);
+        progress?.Report(new UsageProgress(markup, 0, 0));
+        usages.AddRange(markup);
         var distinct = Distinct(usages);
         listener.Finish();
         return distinct;
@@ -583,6 +657,20 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
 
     private async Task<Usage?> UsageAtAsync(Location location, ISymbol symbol, UsageKind kind, CancellationToken ct)
     {
+        if (location.SourceTree is { } generated && Web.RazorProjection.IsGeneratedPath(generated.FilePath))
+        {
+            // In a view's C#: the view is what encloses it; @model and @inject say how the view uses the type.
+            return MappedPlace(generated, location.SourceSpan, symbol) is { } mapped
+                ? new Usage(mapped.Place, RazorUsageKind(mapped.Role, kind), System.IO.Path.GetFileName(mapped.Place.Path) + mapped.Role switch
+                {
+                    Web.ProjectionRole.Model => " (@model)",
+                    Web.ProjectionRole.Inject => " (@inject)",
+                    Web.ProjectionRole.Inherits => " (@inherits)",
+                    _ => "",
+                })
+                : null;
+        }
+
         if (Place(location, symbol) is not { } place)
         {
             return null;
@@ -767,10 +855,8 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
                     return;
                 }
 
-                var references = await SymbolFinder.FindReferencesAsync(symbols[0], workspace.Solution, token).ConfigureAwait(false);
-                var locations = references.SelectMany(r => r.Locations).Where(l => !l.IsImplicit && l.Location.IsInSource)
-                    .Select(l => (Path: l.Location.SourceTree!.FilePath, l.Location.SourceSpan.Start)).Distinct().ToList();
-                lenses[i] = new MemberLens(entry.Name, entry.Kind, entry.Line, entry.Column, entry.Length, entry.Detail, locations.Count, locations.Count(l => !change.InChange(l.Path)));
+                var (references, outside) = await CountReferencesAsync(symbols[0], token).ConfigureAwait(false);
+                lenses[i] = new MemberLens(entry.Name, entry.Kind, entry.Line, entry.Column, entry.Length, entry.Detail, references, outside);
             }).ConfigureAwait(false);
         return [.. lenses.OfType<MemberLens>()];
     }
@@ -794,7 +880,17 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
 
     internal SymbolPlace? Place(Location location, ISymbol symbol)
     {
-        if (!location.IsInSource || location.SourceTree is not { } tree || IsGeneratedTree(tree))
+        if (!location.IsInSource || location.SourceTree is not { } tree)
+        {
+            return null;
+        }
+
+        if (Web.RazorProjection.IsGeneratedPath(tree.FilePath))
+        {
+            return MappedPlace(tree, location.SourceSpan, symbol)?.Place;
+        }
+
+        if (IsGeneratedTree(tree))
         {
             return null;
         }
@@ -827,7 +923,32 @@ public sealed class SymbolQueries(CodeWorkspace workspace, SymbolChange change)
     /// <summary>The quick info signature: types with their namespace, members with their containing type.</summary>
     public static string Signature(ISymbol symbol) => symbol is INamedTypeSymbol or INamespaceSymbol
         ? symbol.ToDisplayString(TypeSignatureFormat)
-        : symbol.ToDisplayString(SignatureFormat);
+        : IsProjectionClass(symbol.ContainingType)
+            ? symbol.ToDisplayString(SignatureFormat).Replace(symbol.ContainingType!.ToDisplayString(SignatureFormat) + ".", "", StringComparison.Ordinal)
+            : symbol.ToDisplayString(SignatureFormat);
+
+    /// <summary>The class a view's projection declares (never shown).</summary>
+    private static bool IsProjectionClass(INamedTypeSymbol? type) => type is not null && type.Name.StartsWith("__LumenView_", StringComparison.Ordinal);
+
+    /// <summary>
+    /// A member only a view's projection declares (<c>Model</c>, <c>Html</c>, <c>ViewData</c>): navigation goes to its
+    /// type, the place the reader means. Anything else is itself.
+    /// </summary>
+    private ISymbol StandIn(ISymbol symbol)
+    {
+        if (!IsProjectionClass(symbol.ContainingType) || DeclarationPlaces(symbol).Count > 0)
+        {
+            return symbol;
+        }
+
+        ITypeSymbol? type = symbol switch
+        {
+            IPropertySymbol property => property.Type,
+            IFieldSymbol field => field.Type,
+            _ => null,
+        };
+        return type is INamedTypeSymbol named ? named.OriginalDefinition : symbol;
+    }
 
     public static string Display(ISymbol symbol, bool withContainer = false)
     {

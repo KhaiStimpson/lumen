@@ -181,7 +181,8 @@ public sealed class SymbolQueryTests
     {
         var queries = await QueriesAsync();
 
-        Assert.Null(await queries.FileAsync("src/Shop.Web/Pages/Index.cshtml"));
+        Assert.Null(await queries.FileAsync("src/Shop.Web/Pages/Missing.cshtml"));
+        Assert.Null(await queries.FileAsync("nowhere.cs"));
         Assert.Empty(await queries.DefinitionAsync("nowhere.cs", 1, 0));
     }
 
