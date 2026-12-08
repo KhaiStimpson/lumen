@@ -1004,7 +1004,8 @@ message SlicingReportReply {
 
 // ---------------------------------------------------------------- code area: symbols
 
-// Which side of the review a position is on. Only the head side has symbols today; base answers SIDE_NOT_AVAILABLE.
+// Which side of the review a position is on. The head workspace loads with the review; the base (merge-base) workspace
+// is built on the first base request, and a location a base query returns is on the base side too.
 enum CodeSide {
   CODE_SIDE_HEAD = 0;
   CODE_SIDE_BASE = 1;
@@ -1015,11 +1016,12 @@ enum SymbolStatus {
   // No symbols (the workspace couldn't be built, the file is in no project, or the source can't answer). status_message says why.
   SYMBOL_STATUS_NOT_AVAILABLE = 0;
   SYMBOL_STATUS_READY = 1;
-  // Not C#: "no symbols for this kind of file yet". Razor, scripts and styles come through the same messages later.
+  // Not a file the symbol service reads: not C#, Razor (.cshtml), WebForms (.aspx/.ascx/.master), script (.js/.mjs) or
+  // stylesheet (.css/.scss/.sass/.less).
   SYMBOL_STATUS_UNSUPPORTED_FILE = 2;
   // The file has symbols but nothing is at that position (whitespace, a keyword, a comment).
   SYMBOL_STATUS_NO_SYMBOL = 3;
-  // The other side of the review has no workspace yet.
+  // The base side couldn't be built (status_message says why: the checkout can't list the merge-base, or the build failed).
   SYMBOL_STATUS_SIDE_NOT_AVAILABLE = 4;
 }
 
@@ -1049,6 +1051,14 @@ enum CodeSymbolKind {
   CODE_SYMBOL_KIND_LOCAL_FUNCTION = 22;
   CODE_SYMBOL_KIND_LABEL = 23;
   CODE_SYMBOL_KIND_RANGE_VARIABLE = 24;
+  // Markup (part 5): a file a link goes to (a partial view, a script, a stylesheet, a layout).
+  CODE_SYMBOL_KIND_FILE = 25;
+  // An element of a view (its id), or a tag that uses a tag helper.
+  CODE_SYMBOL_KIND_ELEMENT = 26;
+  // A stylesheet rule, class selector, variable or mixin.
+  CODE_SYMBOL_KIND_STYLE_RULE = 27;
+  // A Razor @section.
+  CODE_SYMBOL_KIND_SECTION = 28;
 }
 
 // A place in the code, with the symbol it is about and where it stands in the review. A metadata symbol (framework or
@@ -1071,7 +1081,7 @@ message SymbolLocation {
   string container = 9;
   // The file is part of this change.
   bool in_change = 10;
-  // That line was added or changed by this change (head side).
+  // That line was changed by this change: added or changed on the head side, removed or changed on the base side.
   bool on_changed_line = 11;
 }
 
@@ -1206,6 +1216,11 @@ message SymbolHover {
   bool in_metadata = 14;
   // Where it is declared in the repository (empty for metadata).
   repeated SymbolLocation definitions = 15;
+  // A markup link (part 5): why it goes where it does, in words ("`Edit.cshtml` posts to handler `Save` on page
+  // `Orders/Edit`"). Empty for a symbol.
+  string link_reason = 16;
+  // The first lines of the link's target (or of a script or stylesheet declaration), for a preview. Empty for a C# symbol.
+  string preview = 17;
 }
 
 message HoverParameter {
@@ -1240,6 +1255,21 @@ enum UsageKind {
   USAGE_KIND_DERIVED = 4;
   USAGE_KIND_BASE = 5;
   USAGE_KIND_CALL = 6;
+  // Markup usages (part 5), in FindUsages on C# and on markup alike; enclosing says what in words.
+  // A view renders it: a partial, a view component, a layout, a master page or a user control.
+  USAGE_KIND_RENDER = 7;
+  // A form, link, redirect or AJAX call reaches it: a page handler, or a page.
+  USAGE_KIND_REQUEST = 8;
+  // A view is typed with it (@model), injects it (@inject) or inherits it (WebForms Inherits).
+  USAGE_KIND_VIEW_MODEL = 9;
+  // An element or attribute in a view uses this tag helper.
+  USAGE_KIND_TAG_HELPER = 10;
+  // A script or stylesheet selects it: an element id, a class.
+  USAGE_KIND_SELECTOR = 11;
+  // A view loads it (<script src>, <link href>), or a script or stylesheet imports it.
+  USAGE_KIND_LOAD = 12;
+  // Another markup reference: a class="…" attribute, a code-behind.
+  USAGE_KIND_MARKUP = 13;
 }
 
 message SymbolUsage {
@@ -1307,7 +1337,8 @@ message MemberLens {
   int32 outside_change = 8;
 }
 
-// The head side's code workspace was built (status READY), or could not be (NOT_AVAILABLE, message says why).
+// The head side's code workspace was built (status READY), or could not be (NOT_AVAILABLE, message says why). Sent for
+// the head only: the base side reports through progress (stage "symbols") when it is built on demand.
 message SymbolsReady {
   SymbolStatus status = 1;
   string message = 2;
