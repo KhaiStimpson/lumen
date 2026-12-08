@@ -1,0 +1,117 @@
+{
+ "pullRequest": {
+  "owner": "contoso",
+  "name": "shop",
+  "number": 42
+ },
+ "title": "Invoices export, customer notes, bulk order edit and the dashboard",
+ "author": "jordan-lee",
+ "state": "open",
+ "baseRef": "main",
+ "headRef": "feature/ai-change",
+ "headSha": "63363e3a18632703ac564121ec781e623109464b",
+ "mergeability": "MERGEABILITY_MERGEABLE",
+ "mergeState": "BLOCKED",
+ "labels": [
+  {
+   "name": "enhancement",
+   "color": "a2eeef"
+  },
+  {
+   "name": "needs review",
+   "color": "fbca04"
+  }
+ ],
+ "reviewers": [
+  {
+   "login": "riley-review",
+   "isRequested": true
+  },
+  {
+   "login": "casey-ops",
+   "verdict": "REVIEW_VERDICT_COMMENTED",
+   "hasVerdict": true
+  }
+ ],
+ "timeline": [
+  {
+   "id": "IC_1",
+   "kind": "TIMELINE_ITEM_KIND_COMMENT",
+   "author": "casey-ops",
+   "body": "Heads up: the **CORS policy** for the export needs an allowed origin before this ships. Is `InvoiceExport` read anywhere else?",
+   "createdAt": "2026-11-20T09:12:00Z",
+   "url": "https://github.com/contoso/shop/pull/42#issuecomment-1"
+  },
+  {
+   "id": "PRR_1",
+   "kind": "TIMELINE_ITEM_KIND_REVIEW",
+   "author": "casey-ops",
+   "body": "A couple of questions on the registrations and the importer, see inline.",
+   "createdAt": "2026-11-20T11:40:00Z",
+   "url": "https://github.com/contoso/shop/pull/42#pullrequestreview-1",
+   "verdict": "REVIEW_VERDICT_COMMENTED",
+   "reviewCommentCount": 2
+  },
+  {
+   "id": "IC_2",
+   "kind": "TIMELINE_ITEM_KIND_COMMENT",
+   "author": "jordan-lee",
+   "body": "Only the export page uses it; the policy is named so it can't apply anywhere else:\n\n```csharp\napp.MapRazorPages().RequireCors(\"InvoiceExport\");\n```",
+   "createdAt": "2026-11-20T12:05:00Z",
+   "url": "https://github.com/contoso/shop/pull/42#issuecomment-2"
+  }
+ ],
+ "commits": [
+  {
+   "sha": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+   "headline": "Customer notes on the customer edit page",
+   "message": "Customer notes on the customer edit page",
+   "author": "jordan-lee",
+   "authoredAt": "2026-11-19T22:10:00Z"
+  },
+  {
+   "sha": "5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7081",
+   "headline": "Invoice export and bulk order edit",
+   "message": "Invoice export and bulk order edit\n\nAdds the export page and service, the bulk edit page, and GetOrderAsync.",
+   "author": "jordan-lee",
+   "authoredAt": "2026-11-20T09:30:00Z"
+  },
+  {
+   "sha": "63363e3a18632703ac564121ec781e623109464b",
+   "headline": "Admin dashboard and follow-ups",
+   "message": "Admin dashboard and follow-ups",
+   "author": "jordan-lee",
+   "authoredAt": "2026-11-21T16:00:00Z"
+  }
+ ],
+ "checks": [
+  {
+   "name": "build",
+   "state": "CHECK_STATE_SUCCESS",
+   "detail": "SUCCESS",
+   "startedAt": "2026-11-21T16:01:00Z",
+   "completedAt": "2026-11-21T16:05:12Z",
+   "url": "https://github.com/contoso/shop/actions/runs/1"
+  },
+  {
+   "name": "test",
+   "state": "CHECK_STATE_FAILURE",
+   "detail": "FAILURE",
+   "startedAt": "2026-11-21T16:01:00Z",
+   "completedAt": "2026-11-21T16:08:31Z",
+   "url": "https://github.com/contoso/shop/actions/runs/2"
+  },
+  {
+   "name": "codeql",
+   "state": "CHECK_STATE_PENDING",
+   "detail": "IN_PROGRESS",
+   "startedAt": "2026-11-21T16:01:00Z",
+   "url": "https://github.com/contoso/shop/actions/runs/3"
+  }
+ ],
+ "viewerLogin": "jordan-lee",
+ "lastReviewedSha": "5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7081",
+ "url": "https://github.com/contoso/shop/pull/42",
+ "createdAt": "2026-11-19T22:12:00Z",
+ "body": "Adds four features the order desk asked for, in one change:\n\n- **Invoice export**: a new `Invoices/Export` page with a preview and a CSV download (`IInvoiceExportService`, CsvHelper).\n- **Customer notes**: notes on the customer edit page, stored in a new `CustomerNote` table (migration included).\n- **Bulk order edit**: change the status of many orders at once from `Orders/BulkEdit`.\n- **Admin dashboard**: order, revenue and unpaid-invoice figures for a date range.\n\n## Notes for reviewers\n\n- `GetOrder` is now `GetOrderAsync`; the call sites follow.\n- `OrderStatus` moved to its own file.\n- The export page is reachable without the `/Invoices` folder convention; see the CORS policy in `Program.cs`."
+}

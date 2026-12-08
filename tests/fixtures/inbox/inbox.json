@@ -6,37 +6,37 @@
       "items": [
         {
           "pullRequest": {
-            "owner": "KhaiStimpson",
-            "name": "andrew-crm",
-            "number": 58
+            "owner": "contoso",
+            "name": "shop",
+            "number": 42
           },
-          "title": "Contact data enrichment: external data into fields, AI context, and signals",
-          "author": "KhaiStimpson",
+          "title": "Invoices export, customer notes, bulk order edit and the dashboard",
+          "author": "jordan-lee",
           "createdAt": "2026-10-01T09:00:00Z",
           "updatedAt": "2026-10-12T08:30:00Z",
-          "additions": 19700,
-          "deletions": 120,
-          "changedFiles": 60,
+          "additions": 2949,
+          "deletions": 148,
+          "changedFiles": 75,
           "checks": "INBOX_CHECK_STATE_FAILURE",
           "review": "INBOX_REVIEW_STATE_AWAITING",
-          "url": "https://github.com/KhaiStimpson/andrew-crm/pull/58",
+          "url": "https://github.com/contoso/shop/pull/42",
           "headSha": "0000000000000000000000000000000000000000",
           "unread": true,
           "progress": {
             "analysed": true,
-            "changedLines": 19820,
-            "toReadLines": 3879,
+            "changedLines": 3097,
+            "toReadLines": 2356,
             "analysedHead": "0000000000000000000000000000000000000000"
           }
         },
         {
           "pullRequest": {
-            "owner": "KhaiStimpson",
-            "name": "andrew-crm",
-            "number": 61
+            "owner": "contoso",
+            "name": "shop",
+            "number": 45
           },
           "title": "Fix timezone handling in recurring jobs",
-          "author": "sam-ops",
+          "author": "casey-ops",
           "createdAt": "2026-10-01T09:00:00Z",
           "updatedAt": "2026-10-11T16:02:00Z",
           "additions": 48,
@@ -44,7 +44,7 @@
           "changedFiles": 3,
           "checks": "INBOX_CHECK_STATE_SUCCESS",
           "review": "INBOX_REVIEW_STATE_AWAITING",
-          "url": "https://github.com/KhaiStimpson/andrew-crm/pull/61",
+          "url": "https://github.com/contoso/shop/pull/45",
           "headSha": "0000000000000000000000000000000000000000",
           "unread": true,
           "isNew": true,
@@ -60,12 +60,12 @@
       "items": [
         {
           "pullRequest": {
-            "owner": "KhaiStimpson",
-            "name": "lumen",
+            "owner": "contoso",
+            "name": "review-tools",
             "number": 12
           },
           "title": "Inbox and review tray",
-          "author": "KhaiStimpson",
+          "author": "jordan-lee",
           "createdAt": "2026-10-01T09:00:00Z",
           "updatedAt": "2026-10-12T07:10:00Z",
           "additions": 2140,
@@ -73,7 +73,7 @@
           "changedFiles": 41,
           "checks": "INBOX_CHECK_STATE_PENDING",
           "review": "INBOX_REVIEW_STATE_NONE",
-          "url": "https://github.com/KhaiStimpson/lumen/pull/12",
+          "url": "https://github.com/contoso/review-tools/pull/12",
           "headSha": "0000000000000000000000000000000000000000",
           "isDraft": true,
           "progress": {
@@ -94,12 +94,12 @@
       "items": [
         {
           "pullRequest": {
-            "owner": "KhaiStimpson",
-            "name": "andrew-crm",
-            "number": 57
+            "owner": "contoso",
+            "name": "shop",
+            "number": 40
           },
-          "title": "Design brief: contact data enrichment",
-          "author": "KhaiStimpson",
+          "title": "Design brief: customer notes",
+          "author": "jordan-lee",
           "createdAt": "2026-10-01T09:00:00Z",
           "updatedAt": "2026-10-09T10:00:00Z",
           "additions": 200,
@@ -107,7 +107,7 @@
           "changedFiles": 2,
           "checks": "INBOX_CHECK_STATE_SUCCESS",
           "review": "INBOX_REVIEW_STATE_APPROVED",
-          "url": "https://github.com/KhaiStimpson/andrew-crm/pull/57",
+          "url": "https://github.com/contoso/shop/pull/40",
           "headSha": "0000000000000000000000000000000000000000",
           "progress": {
             "changedLines": 200
@@ -115,12 +115,12 @@
         },
         {
           "pullRequest": {
-            "owner": "KhaiStimpson",
-            "name": "andrew-crm",
-            "number": 55
+            "owner": "contoso",
+            "name": "shop",
+            "number": 38
           },
           "title": "Retire the legacy SMS gateway",
-          "author": "andrew-reviewer",
+          "author": "riley-review",
           "createdAt": "2026-10-01T09:00:00Z",
           "updatedAt": "2026-10-06T14:20:00Z",
           "additions": 35,
@@ -128,7 +128,7 @@
           "changedFiles": 9,
           "checks": "INBOX_CHECK_STATE_NONE",
           "review": "INBOX_REVIEW_STATE_CHANGES_REQUESTED",
-          "url": "https://github.com/KhaiStimpson/andrew-crm/pull/55",
+          "url": "https://github.com/contoso/shop/pull/38",
           "headSha": "0000000000000000000000000000000000000000",
           "progress": {
             "changedLines": 445
@@ -137,6 +137,6 @@
       ]
     }
   ],
-  "viewerLogin": "KhaiStimpson",
+  "viewerLogin": "jordan-lee",
   "fetchedAt": "2026-10-12T09:00:00Z"
 }

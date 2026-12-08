@@ -20,7 +20,7 @@
 
   <ItemGroup>
     <None Include="..\fixtures\triage\**" LinkBase="fixtures/triage" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\fixtures\andrew-crm-58\diffs.jsonl" LinkBase="fixtures/andrew-crm-58" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\fixtures\contoso-shop-42\diffs.jsonl" LinkBase="fixtures/contoso-shop-42" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

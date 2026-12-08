@@ -40,7 +40,7 @@ public sealed class SliceDeletedFilesTests
 
             // It counts as a slice to review, and the first page still opens first.
             Assert.Equal("5", pr.SliceCountLabel);
-            Assert.Equal("Contacts / Enrich", pr.CurrentSlice!.Title);
+            Assert.Equal("Orders / Edit", pr.CurrentSlice!.Title);
         }
         finally
         {
@@ -72,8 +72,8 @@ public sealed class SliceDeletedFilesTests
     [Fact]
     public void GatheringTestsLeavesADeletedTestInTheDeletedSlice()
     {
-        var page = new Slice { Id = "s-p", Title = "Contacts / Index", Kind = SliceKind.Feature };
-        page.Files.Add(new SliceFile { Path = "Pages/Contacts/Index.cshtml" });
+        var page = new Slice { Id = "s-p", Title = "Orders / Index", Kind = SliceKind.Feature };
+        page.Files.Add(new SliceFile { Path = "Pages/Orders/Index.cshtml" });
         page.Files.Add(new SliceFile { Path = "tests/IndexModelTests.cs" });
         var deleted = new Slice { Id = "s-d", Title = "Deleted files", Kind = SliceKind.Deleted };
         deleted.Files.Add(new SliceFile { Path = "Services/Legacy.cs" });

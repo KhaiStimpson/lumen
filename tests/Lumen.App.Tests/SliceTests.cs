@@ -9,23 +9,23 @@ namespace Lumen.App.Tests;
 /// <summary>Phase 4 and 6 in the app: the slice list, one slice at a time in reading order, marks, and the fallback.</summary>
 public sealed class SliceTests
 {
-    /// <summary>A small slicing of the andrew-crm#58 recording: one page slice, Shared and Unlinked.</summary>
+    /// <summary>A small slicing of the contoso/shop#42 recording: one page slice, Shared and Unlinked.</summary>
     internal static SlicesReady Slices(PullRequestViewModel pr)
     {
         var files = pr.Files.Where(f => !f.IsMechanical && f.Model.Additions + f.Model.Deletions > 0).Select(f => f.Path).ToList();
         var ready = new SlicesReady { DurationMs = 12 };
-        var page = new Slice { Id = "s-page", Title = "Contacts / Enrich", Kind = SliceKind.Feature, SeedPath = files[0] };
-        page.Files.Add(new SliceFile { Path = files[2], Order = 0, Why = "`EnrichModel` uses `ContactDto`" });
-        page.Files.Add(new SliceFile { Path = files[1], Order = 2, Why = "`EnrichModel` injects `IEnrichmentService` → `EnrichmentService`" });
-        page.Files.Add(new SliceFile { Path = files[0], Order = 3, Why = "page `Contacts/Enrich`" });
-        var other = new Slice { Id = "s-other", Title = "Contacts / Index", Kind = SliceKind.Feature, SeedPath = files[3] };
-        other.Files.Add(new SliceFile { Path = files[3], Order = 3, Why = "page `Contacts/Index`" });
+        var page = new Slice { Id = "s-page", Title = "Orders / Edit", Kind = SliceKind.Feature, SeedPath = files[0] };
+        page.Files.Add(new SliceFile { Path = files[2], Order = 0, Why = "`EditModel` uses `OrderSummaryDto`" });
+        page.Files.Add(new SliceFile { Path = files[1], Order = 2, Why = "`EditModel` injects `IOrderService` → `OrderService`" });
+        page.Files.Add(new SliceFile { Path = files[0], Order = 3, Why = "page `Orders/Edit`" });
+        var other = new Slice { Id = "s-other", Title = "Orders / Index", Kind = SliceKind.Feature, SeedPath = files[3] };
+        other.Files.Add(new SliceFile { Path = files[3], Order = 3, Why = "page `Orders/Index`" });
         var shared = new Slice { Id = "s-shared", Title = "Shared", Kind = SliceKind.Shared };
         shared.Files.Add(new SliceFile { Path = files[4], Order = 2, Why = "used by 3 slices" });
         var unlinked = new Slice { Id = "s-unlinked", Title = "Unlinked · nothing uses it", Kind = SliceKind.UnlinkedUnused };
         unlinked.Files.Add(new SliceFile { Path = files[5], Order = 2, Why = "nothing uses it" });
         ready.Slices.AddRange([page, other, shared, unlinked]);
-        ready.Edges.Add(new SliceEdge { From = files[0], To = files[1], Reason = "`EnrichModel` injects `IEnrichmentService` → `EnrichmentService`" });
+        ready.Edges.Add(new SliceEdge { From = files[0], To = files[1], Reason = "`EditModel` injects `IOrderService` → `OrderService`" });
         ready.Units.AddRange(files.Take(6).Select(f => new UnitFingerprint { Unit = f, Path = f, Fingerprint = "fp-" + f.Length, OpenLines = 10 }));
         return ready;
     }
@@ -41,12 +41,12 @@ public sealed class SliceTests
             var ready = Slices(pr);
             var files = pr.Files.Where(f => !f.IsMechanical && f.Model.Additions + f.Model.Deletions > 0).Select(f => f.Path).ToList();
             var shared = ready.Slices.Single(s => s.Id == "s-shared");
-            shared.Title = "EnrichmentQueue and 1 more";
-            shared.Caption = "used by Contacts / Enrich and Contacts / Index";
+            shared.Title = "OrderQueue and 1 more";
+            shared.Caption = "used by Orders / Edit and Orders / Index";
             ready.Slices.Single(s => s.Id == "s-page").Uses.Add("s-shared");
             var unlinked = ready.Slices.Single(s => s.Id == "s-unlinked");
-            var group = new Slice { Id = "s-group", Title = "ImportWorker and 2 more", Kind = SliceKind.Group, Caption = "reached from page `Contacts/Import`, unchanged" };
-            group.Files.Add(new SliceFile { Path = files[5], Order = 2, Why = "reached from page `Contacts/Import`, unchanged" });
+            var group = new Slice { Id = "s-group", Title = "ImportWorker and 2 more", Kind = SliceKind.Group, Caption = "reached from page `Orders/Import`, unchanged" };
+            group.Files.Add(new SliceFile { Path = files[5], Order = 2, Why = "reached from page `Orders/Import`, unchanged" });
             var docs = new Slice { Id = "s-docs", Title = "Docs", Kind = SliceKind.Supporting, Caption = "documentation" };
             docs.Files.Add(new SliceFile { Path = files[6], Order = 7, Why = "documentation" });
             ready.Slices.Remove(unlinked);
@@ -58,16 +58,16 @@ public sealed class SliceTests
             Assert.Equal(["Pages", "Shared code", "No changed entry point", "Supporting files"], pr.SliceGroups.Select(g => g.Title));
 
             // The first page still opens first, and says which shared group it also uses.
-            Assert.Equal("Contacts / Enrich", pr.CurrentSlice!.Title);
-            Assert.Equal(" · also uses EnrichmentQueue and 1 more (shared, read once)", pr.CurrentSlice.UsesSuffix);
+            Assert.Equal("Orders / Edit", pr.CurrentSlice!.Title);
+            Assert.Equal(" · also uses OrderQueue and 1 more (shared, read once)", pr.CurrentSlice.UsesSuffix);
             Assert.Equal("", pr.Slices.Single(s => s.Id == "s-other").UsesSuffix);
 
             // Each says what it is in the slicer's own words.
             var sharedSlice = pr.Slices.Single(s => s.IsShared);
-            Assert.Equal("used by Contacts / Enrich and Contacts / Index", sharedSlice.Caption);
+            Assert.Equal("used by Orders / Edit and Orders / Index", sharedSlice.Caption);
             Assert.True(sharedSlice.ShowsCaption);
             var groupSlice = pr.Slices.Single(s => s.IsGroup);
-            Assert.Equal("reached from page `Contacts/Import`, unchanged", groupSlice.Caption);
+            Assert.Equal("reached from page `Orders/Import`, unchanged", groupSlice.Caption);
             Assert.False(groupSlice.IsUnlinked);
             var docsSlice = pr.Slices.Single(s => s.IsSupporting);
             Assert.Equal("documentation", docsSlice.Caption);
@@ -100,10 +100,10 @@ public sealed class SliceTests
             Assert.True(pr.HasSlices);
             Assert.False(pr.ShowsFileTree);
             Assert.Equal(["Pages", "Shared code", "No changed entry point"], pr.SliceGroups.Select(g => g.Title));
-            Assert.Equal("Contacts / Enrich", pr.CurrentSlice!.Title);
+            Assert.Equal("Orders / Edit", pr.CurrentSlice!.Title);
             Assert.Equal(pr.CurrentSlice.Files[0].Path, pr.SelectedFile!.Path);
             Assert.Equal("1", pr.CurrentSliceFile!.PositionLabel);
-            Assert.Equal("`EnrichModel` uses `ContactDto`", pr.CurrentSliceFile.Why);
+            Assert.Equal("`EditModel` uses `OrderSummaryDto`", pr.CurrentSliceFile.Why);
             Assert.Equal("4", pr.SliceCountLabel);
             Assert.Contains("0 of 4 slices reviewed", pr.SliceProgressLabel, StringComparison.Ordinal);
 
@@ -131,17 +131,17 @@ public sealed class SliceTests
             Assert.Equal("2 of 3", pr.FilePositionLabel);
             await pr.NextFileAsync();
             await pr.NextFileAsync();
-            Assert.Equal("Contacts / Index", pr.CurrentSlice!.Title);
+            Assert.Equal("Orders / Index", pr.CurrentSlice!.Title);
 
             await pr.PreviousFileAsync();
-            Assert.Equal("Contacts / Enrich", pr.CurrentSlice!.Title);
+            Assert.Equal("Orders / Edit", pr.CurrentSlice!.Title);
             Assert.Equal(order[^1], pr.SelectedFile!.Path);
 
             await pr.NextSliceAsync();
             await pr.NextSliceAsync();
             Assert.Equal("Shared", pr.CurrentSlice!.Title);
             await pr.PreviousSliceAsync();
-            Assert.Equal("Contacts / Index", pr.CurrentSlice!.Title);
+            Assert.Equal("Orders / Index", pr.CurrentSlice!.Title);
         }
         finally
         {
@@ -163,7 +163,7 @@ public sealed class SliceTests
             Assert.Equal(slice.Files.Select(f => f.Path).Order(), request.Units.Order());
             Assert.True(slice.IsReviewed);
             Assert.Equal("✓ Reviewed", slice.StateLabel);
-            Assert.Equal("Contacts / Index", pr.CurrentSlice!.Title);
+            Assert.Equal("Orders / Index", pr.CurrentSlice!.Title);
             Assert.Contains("1 of 4 slices reviewed", pr.SliceProgressLabel, StringComparison.Ordinal);
 
             // A push changes one of its files: that file's fingerprint no longer matches, so the slice says so.
@@ -310,7 +310,7 @@ public sealed class SliceTests
     [AvaloniaFact]
     public async Task MarkReviewedCountsBoilerplateFoldsNobodyOpenedUntilTheyAreOpened()
     {
-        var source = Fixture.CreateAuditSource();
+        var source = Fixture.CreateRefactorSource();
         var pr = await Fixture.LoadAsync(source);
         try
         {
@@ -348,7 +348,7 @@ public sealed class SliceTests
     [AvaloniaFact]
     public async Task OpenAllFoldsInTheSliceOpensEveryFoldInItsFiles()
     {
-        var pr = await Fixture.LoadAsync(Fixture.CreateAuditSource());
+        var pr = await Fixture.LoadAsync(Fixture.CreateRefactorSource());
         try
         {
             var folded = pr.Triage!.Hunks.Where(DiffFolds.Folds).GroupBy(h => h.Path).First();

@@ -11,7 +11,7 @@ using Lumen.Contracts;
 namespace Lumen.App.Tests;
 
 /// <summary>
-/// Plan v2's definition of done: a full review of andrew-crm#58 from the inbox to a submitted Approve without opening
+/// A full review of contoso/shop#42 from the inbox to a submitted Approve without opening
 /// github.com, with the walkthrough shown — driven mostly from the keyboard.
 /// </summary>
 public sealed class FullReviewTests
@@ -19,7 +19,7 @@ public sealed class FullReviewTests
     [AvaloniaFact]
     public async Task FromTheInboxToAnApproval()
     {
-        var source = new FixtureReviewSource(Fixture.DirectoryPath, viewerLogin: "andrew-reviewer");
+        var source = new FixtureReviewSource(Fixture.DirectoryPath, viewerLogin: "riley-review");
         var settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
         var vm = new MainWindowViewModel(source, new AppSettings(), settingsPath);
         var window = new MainWindow { DataContext = vm };
@@ -34,7 +34,7 @@ public sealed class FullReviewTests
 
         try
         {
-            // 1. The inbox: #58 is waiting on me, unread.
+            // 1. The inbox: #42 is waiting on me, unread.
             await Fixture.WaitUntilAsync(() => !vm.Home.IsLoading);
             var item = vm.Home.Sections.Single(s => s.Id == "review-requested").Items[0];
             Assert.True(item.IsUnread);

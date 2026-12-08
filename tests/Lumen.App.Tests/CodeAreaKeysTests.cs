@@ -15,7 +15,7 @@ namespace Lumen.App.Tests;
 /// <summary>Reading comfort in the real window, through Visual Studio's keys.</summary>
 public sealed class CodeAreaKeysTests
 {
-    private const string Service = "CatchMeUpService.cs";
+    private const string Service = "LegacyCsvImporter.cs";
 
     private static async Task<AppSession> OpenOnServiceAsync(AppSettings? settings = null)
     {
@@ -169,19 +169,19 @@ public sealed class CodeAreaKeysTests
 
         // Select a word in the code, then Ctrl+F: find starts with it.
         var document = editor.TextView.Document!;
-        var at = document.Text.IndexOf("CatchMeUp", StringComparison.Ordinal);
+        var at = document.Text.IndexOf("LegacyCsv", StringComparison.Ordinal);
         Assert.True(at >= 0);
-        editor.TextEditor.TextArea.Selection = AvaloniaEdit.Editing.Selection.Create(editor.TextEditor.TextArea, at, at + "CatchMeUp".Length);
+        editor.TextEditor.TextArea.Selection = AvaloniaEdit.Editing.Selection.Create(editor.TextEditor.TextArea, at, at + "LegacyCsv".Length);
         editor.TextEditor.TextArea.Focus();
         await session.PressAsync(PhysicalKey.F, RawInputModifiers.Control);
         Assert.True(pr.IsFindOpen);
-        Assert.Equal("CatchMeUp", pr.FindQuery);
+        Assert.Equal("LegacyCsv", pr.FindQuery);
         var all = pr.FindMatches.Count;
         Assert.True(all > 1);
 
         // Alt+C matches case; Alt+W whole words only; Alt+E regular expressions.
         session.Window.KeyTextInput("x");
-        pr.FindQuery = "catchmeup";
+        pr.FindQuery = "legacycsv";
         Assert.Equal(all, pr.FindMatches.Count);
         await session.PressAsync(PhysicalKey.C, RawInputModifiers.Alt);
         Assert.True(pr.FindMatchCase);
@@ -196,12 +196,12 @@ public sealed class CodeAreaKeysTests
 
         await session.PressAsync(PhysicalKey.E, RawInputModifiers.Alt);
         Assert.True(pr.FindUseRegex);
-        pr.FindQuery = "CatchMeUp(";
+        pr.FindQuery = "LegacyCsv(";
         Assert.Empty(pr.FindMatches);
         Assert.Equal("Invalid pattern: a ( has no matching )", pr.FindError);
         Assert.True(session.Find<TextBlock>("FindError").IsVisible);
         session.Capture("74-find-regex-error.png");
-        pr.FindQuery = @"CatchMeUp\w+";
+        pr.FindQuery = @"LegacyCsv\w+";
         Assert.Null(pr.FindError);
         Assert.NotEmpty(pr.FindMatches);
         Assert.True(session.Find<ToggleButton>("FindUseRegex").IsChecked);

@@ -92,7 +92,7 @@ public static class CodeLinkFinder
         ];
     }
 
-    /// <summary>Every simple type name inside a type, e.g. both names in <c>IEnumerable&lt;IEnrichmentProvider&gt;</c>.</summary>
+    /// <summary>Every simple type name inside a type, e.g. both names in <c>IEnumerable&lt;IShippingProvider&gt;</c>.</summary>
     private static IEnumerable<string> Names(TypeSyntax type) =>
         type.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().Select(n => n.Identifier.ValueText);
 }

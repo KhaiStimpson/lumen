@@ -1727,7 +1727,7 @@ public static partial class LinkResolver
 
         /// <summary>
         /// The types a view's <c>@model</c> names: the type itself, or what a wrapper holds
-        /// (<c>IReadOnlyList&lt;CatchMeUpSourceLink&gt;</c> → <c>CatchMeUpSourceLink</c>); each resolved as
+        /// (<c>IReadOnlyList&lt;OrderLine&gt;</c> → <c>OrderLine</c>); each resolved as
         /// <see cref="ResolveRazorModel"/> does.
         /// </summary>
         public List<TypeInfo> ResolveRazorModelTypes(string name, RazorFile view)
@@ -1743,7 +1743,7 @@ public static partial class LinkResolver
         /// <summary>
         /// The namespace Razor compiles a view into and the usings it sees: the nearest <c>@namespace</c> (its own, else
         /// a <c>_ViewImports</c>'s) plus the folders between that file and the view, as Razor does
-        /// ("AndrewCrm.Web.Pages" + Pages/Contacts/Detail.cshtml → "AndrewCrm.Web.Pages.Contacts"), and every
+        /// ("Shop.Web.Pages" + Pages/Orders/Details.cshtml → "Shop.Web.Pages.Orders"), and every
         /// <c>_ViewImports</c> up the folder chain's usings. Cached per view.
         /// </summary>
         public (string Namespace, List<string> Usings) RazorScope(RazorFile view)

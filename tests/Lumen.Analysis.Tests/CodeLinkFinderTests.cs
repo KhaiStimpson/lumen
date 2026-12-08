@@ -7,23 +7,23 @@ public sealed class CodeLinkFinderTests
 {
     private static readonly Dictionary<string, string> Sources = new()
     {
-        ["src/Enrichment/IEnrichmentProvider.cs"] = """
-            namespace Crm.Enrichment;
-            public interface IEnrichmentProvider { Task<Finding[]> FetchAsync(string company); }
+        ["src/Shipping/IShippingProvider.cs"] = """
+            namespace Shop.Shipping;
+            public interface IShippingProvider { Task<Finding[]> FetchAsync(string postcode); }
             public sealed record Finding(string Field, string Value);
             """,
-        ["src/Enrichment/AbrProvider.cs"] = """
-            namespace Crm.Enrichment;
-            public sealed class AbrProvider(HttpClient http) : IEnrichmentProvider
+        ["src/Shipping/PostProvider.cs"] = """
+            namespace Shop.Shipping;
+            public sealed class PostProvider(HttpClient http) : IShippingProvider
             {
-                public Task<Finding[]> FetchAsync(string company) => Task.FromResult(System.Array.Empty<Finding>());
+                public Task<Finding[]> FetchAsync(string postcode) => Task.FromResult(System.Array.Empty<Finding>());
             }
             """,
-        ["src/Enrichment/Ingestion.cs"] = """
-            namespace Crm.Enrichment;
+        ["src/Shipping/Ingestion.cs"] = """
+            namespace Shop.Shipping;
             public sealed class Ingestion
             {
-                public Ingestion(IEnumerable<IEnrichmentProvider> providers, Contacts contacts) { }
+                public Ingestion(IEnumerable<IShippingProvider> providers, Contacts contacts) { }
                 public void Save(Finding finding) { }
             }
             """,
@@ -42,7 +42,7 @@ public sealed class CodeLinkFinderTests
             namespace Crm.Tests;
             public sealed class IngestionTests
             {
-                [Fact] public void Saves() => new Ingestion([new AbrProvider(new HttpClient())], new Contacts()).Save(new Finding("a", "b"));
+                [Fact] public void Saves() => new Ingestion([new PostProvider(new HttpClient())], new Contacts()).Save(new Finding("a", "b"));
             }
             """,
     };
@@ -55,13 +55,13 @@ public sealed class CodeLinkFinderTests
     [Fact]
     public void AnImplementationLinksToItsInterface()
     {
-        Assert.Equal(LinkKind.Implements, Kind("AbrProvider.cs", "IEnrichmentProvider.cs"));
+        Assert.Equal(LinkKind.Implements, Kind("PostProvider.cs", "IShippingProvider.cs"));
     }
 
     [Fact]
     public void ConstructorParametersAreDependenciesEvenInsideGenerics()
     {
-        Assert.Equal(LinkKind.DependsOn, Kind("Ingestion.cs", "IEnrichmentProvider.cs"));
+        Assert.Equal(LinkKind.DependsOn, Kind("Ingestion.cs", "IShippingProvider.cs"));
         Assert.Equal(LinkKind.DependsOn, Kind("Ingestion.cs", "Contacts.cs"));
     }
 
@@ -71,15 +71,15 @@ public sealed class CodeLinkFinderTests
         Assert.Equal(LinkKind.References, Kind("ContactPage.cs", "Ingestion.cs"));
 
         // One way only: the interface doesn't use what implements or consumes it.
-        Assert.Null(Kind("IEnrichmentProvider.cs", "Ingestion.cs"));
-        Assert.Null(Kind("IEnrichmentProvider.cs", "AbrProvider.cs"));
+        Assert.Null(Kind("IShippingProvider.cs", "Ingestion.cs"));
+        Assert.Null(Kind("IShippingProvider.cs", "PostProvider.cs"));
     }
 
     [Fact]
     public void ATestFilesLinksAreWhatItTests()
     {
         Assert.Equal(LinkKind.Tests, Kind("IngestionTests.cs", "Ingestion.cs"));
-        Assert.Equal(LinkKind.Tests, Kind("IngestionTests.cs", "AbrProvider.cs"));
+        Assert.Equal(LinkKind.Tests, Kind("IngestionTests.cs", "PostProvider.cs"));
         Assert.DoesNotContain(Links, l => l.To.StartsWith("tests/", StringComparison.Ordinal));
     }
 

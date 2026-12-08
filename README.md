@@ -64,6 +64,7 @@ over a per-user named pipe with gRPC. The engine keeps a blobless clone and a wo
 | `--pr <url or owner/repo#n>` | Open a pull request on start |
 | `--fixture tests/fixtures/razor-pages-app-pr --pr contoso/shop#42` | Replay the synthetic Razor Pages change instead of GitHub (no network), sliced and flagged |
 | `--fixture tests/fixtures/razor-pages-app-local` | The same change as a local branch, after a follow-up commit (open it from the inbox) |
+| `--fixture tests/fixtures/contoso-shop-42` | The same change as a pull request under review: inbox, conversation, commits, checks and threads |
 | `--theme Light\|Dark` | Force a theme (default follows the OS; toggle in the title bar) |
 | `--reduced-motion` | Reduced-motion equivalents for every transition (also follows the OS setting) |
 | `--capture <dir> --capture-script slice,fold,flag,dark` | Render states to PNGs and exit (design review without a human) |

@@ -7,12 +7,12 @@ namespace Lumen.App.Tests;
 /// <summary>Mechanical hunks collapse behind a badge in the diff; group members link to each other.</summary>
 public sealed class DiffFoldTests
 {
-    private const string RenamedOnly = "src/AndrewCrm.Web/Pages/Admin/AiAudit.cshtml.cs";
+    private const string RenamedOnly = "src/Shop.Web/Mapping/ShopMappingProfile.cs";
 
     [AvaloniaFact]
     public async Task ProvenMechanicalHunksCollapseBehindTheirReasonAndExpand()
     {
-        var pr = await Fixture.LoadAsync(Fixture.CreateAuditSource());
+        var pr = await Fixture.LoadAsync(Fixture.CreateRefactorSource());
         try
         {
             await pr.SelectFileAsync(pr.Files.Single(f => f.Path == RenamedOnly));
@@ -20,7 +20,7 @@ public sealed class DiffFoldTests
             var badge = Assert.Single(pr.CurrentDiff!.Rows, r => r.CardId?.StartsWith(DiffFold.CardPrefix, StringComparison.Ordinal) == true);
             Assert.Equal(0, pr.CurrentDiff.Additions);
             var fold = pr.ResolveFold(badge.CardId!)!;
-            Assert.StartsWith("pure rename `RedactedAiAuditEntry`→`AiAuditEntry`", fold.Reason, StringComparison.Ordinal);
+            Assert.StartsWith("pure rename `InvoiceExportRow`→`InvoiceRow`", fold.Reason, StringComparison.Ordinal);
             Assert.Equal(("2 lines", false, "Open"), (fold.LinesLabel, fold.IsExpanded, fold.ToggleLabel));
             Assert.Equal(("Mechanical · Proven", true, false), (fold.KindLabel, fold.IsMechanical, fold.IsBoilerplate));
             Assert.False(pr.IsFoldOpened(fold.Id));
@@ -41,10 +41,10 @@ public sealed class DiffFoldTests
     [AvaloniaFact]
     public async Task BehaviourChangesAreNeverFolded()
     {
-        var pr = await Fixture.LoadAsync(Fixture.CreateAuditSource());
+        var pr = await Fixture.LoadAsync(Fixture.CreateRefactorSource());
         try
         {
-            await pr.SelectFileAsync(pr.Files.Single(f => f.Path.EndsWith("Pages/Admin/AiAudit.cshtml", StringComparison.Ordinal)));
+            await pr.SelectFileAsync(pr.Files.Single(f => f.Path.EndsWith("Pages/Invoices/Export.cshtml", StringComparison.Ordinal)));
 
             Assert.DoesNotContain(pr.CurrentDiff!.Rows, r => r.CardId?.StartsWith(DiffFold.CardPrefix, StringComparison.Ordinal) == true);
             Assert.True(pr.CurrentDiff.Additions > 0);
@@ -58,10 +58,10 @@ public sealed class DiffFoldTests
     [AvaloniaFact]
     public async Task GroupMembersLinkToEachOtherAcrossFiles()
     {
-        var pr = await Fixture.LoadAsync(Fixture.CreateAuditSource());
+        var pr = await Fixture.LoadAsync(Fixture.CreateRefactorSource());
         try
         {
-            var group = pr.Triage!.Groups.Single(g => g.Title == "Renamed `RedactedAiAuditEntry`→`AiAuditEntry`");
+            var group = pr.Triage!.Groups.Single(g => g.Title == "Renamed `InvoiceExportRow`→`InvoiceRow`");
             var members = pr.Triage.Hunks.Where(h => h.GroupId == group.Id).ToList();
             await pr.SelectFileAsync(pr.Files.Single(f => f.Path == members[0].Path));
             var first = pr.SelectedFile!.Path;

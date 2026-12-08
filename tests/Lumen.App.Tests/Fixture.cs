@@ -6,28 +6,28 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
-/// <summary>The recorded andrew-crm#58 session, and helpers to drive it on the Avalonia dispatcher.</summary>
+/// <summary>
+/// The synthetic contoso/shop#42 session (the Razor Pages fixture's change as a pull request under review, with its
+/// conversation, commits, checks and threads, but no slices), and helpers to drive it on the Avalonia dispatcher.
+/// </summary>
 internal static class Fixture
 {
-    public const string Reference = "KhaiStimpson/andrew-crm#58";
+    public const string Reference = "contoso/shop#42";
 
-    public const string TopPointTitle = "Doesn't surface failures as ProviderOperationException";
+    /// <summary>The file the tests start on: a new service with a resolved thread.</summary>
+    public const string TopPointPath = "src/Shop.Web/Services/DashboardService.cs";
 
-    public const string TopPointPath = "src/AndrewCrm.Web/Services/Enrichment/AbrAbnProvider.cs";
+    public static string DirectoryPath => Path.Combine(AppContext.BaseDirectory, "fixtures", "contoso-shop-42");
 
-    public const int TopPointLine = 60;
-
-    public static string DirectoryPath => Path.Combine(AppContext.BaseDirectory, "fixtures", "andrew-crm-58");
-
-    public static PullRequestRef PullRequest => new() { Owner = "KhaiStimpson", Name = "andrew-crm", Number = 58 };
+    public static PullRequestRef PullRequest => new() { Owner = "contoso", Name = "shop", Number = 42 };
 
     public static FixtureReviewSource CreateSource() => new(DirectoryPath);
 
-    /// <summary>andrew-crm commit 85e0db9e run through the engine offline: a refactor with rename and move groups.</summary>
-    public static FixtureReviewSource CreateRefactorSource() => new(Path.Combine(AppContext.BaseDirectory, "fixtures", "andrew-crm-refactor"));
-
-    /// <summary>andrew-crm commit cc4e8ef9 run through the engine offline: renamed-only files and a migration.</summary>
-    public static FixtureReviewSource CreateAuditSource() => new(Path.Combine(AppContext.BaseDirectory, "fixtures", "andrew-crm-audit"));
+    /// <summary>
+    /// A refactor of the Razor Pages app run through the engine offline (contoso/shop#43): a type renamed across files
+    /// (one of them changed only by the rename), a type moved to its own file, and one behaviour change.
+    /// </summary>
+    public static FixtureReviewSource CreateRefactorSource() => new(Path.Combine(AppContext.BaseDirectory, "fixtures", "contoso-shop-refactor"));
 
     /// <summary>Starts a view model over the fixture and waits for the analysis to complete.</summary>
     public static async Task<PullRequestViewModel> LoadAsync(IReviewSource source)

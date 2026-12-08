@@ -11,17 +11,17 @@ namespace Lumen.App.Tests;
 /// <summary>The diff's overview ruler with [ / ] change stepping, and renamed files shown as a path change.</summary>
 public sealed class RulerAndRenameTests
 {
-    private const string Moved = "src/AndrewCrm.Web/Services/RecommendationService.cs";
-    private const string MovedFrom = "src/AndrewCrm.Web/Services/Signals/RecommendationService.cs";
-    private const string Renamed = "src/AndrewCrm.Web/Services/ImportService.cs";
-    private const string RenamedFrom = "src/AndrewCrm.Web/Services/ContactImportService.cs";
+    private const string Moved = "src/Shop.Web/Services/PricingCalculator.cs";
+    private const string MovedFrom = "src/Shop.Web/Services/Pricing/PricingCalculator.cs";
+    private const string Renamed = "src/Shop.Web/Services/CustomerService.cs";
+    private const string RenamedFrom = "src/Shop.Web/Services/ClientService.cs";
 
     [AvaloniaFact]
     public async Task BracketsStepThroughTheChangesAndOnIntoTheNextFile()
     {
         await using var session = await AppSession.OpenAsync();
         var pr = session.PullRequest;
-        var file = pr.Files.Single(f => f.Path.EndsWith("CatchMeUpService.cs", StringComparison.Ordinal));
+        var file = pr.Files.Single(f => f.Path.EndsWith("LegacyCsvImporter.cs", StringComparison.Ordinal));
         await pr.SelectFileAsync(file);
         await Fixture.PumpAsync(10);
 
@@ -66,7 +66,7 @@ public sealed class RulerAndRenameTests
     {
         await using var session = await AppSession.OpenAsync();
         var pr = session.PullRequest;
-        await pr.SelectFileAsync(pr.Files.Single(f => f.Path.EndsWith("CatchMeUpService.cs", StringComparison.Ordinal)));
+        await pr.SelectFileAsync(pr.Files.Single(f => f.Path.EndsWith("LegacyCsvImporter.cs", StringComparison.Ordinal)));
         var hunksOnly = pr.CurrentDiff!.Changes.Count;
 
         pr.ShowFullFile = true;
@@ -97,7 +97,7 @@ public sealed class RulerAndRenameTests
         var moved = pr.Files.Single(f => f.Path == Moved);
         Assert.True(moved.IsPureRename);
         Assert.False(moved.ShowCounts);
-        Assert.Equal("from …/Signals/", moved.RenamedFromLabel);
+        Assert.Equal("from …/Pricing/", moved.RenamedFromLabel);
 
         await pr.SelectFileAsync(moved);
         await Fixture.PumpAsync(10);
@@ -121,9 +121,9 @@ public sealed class RulerAndRenameTests
         var pr = session.PullRequest;
         var renamed = pr.Files.Single(f => f.Path == Renamed);
         Assert.False(renamed.IsPureRename);
-        Assert.Equal("was ContactImportService.cs", renamed.RenamedFromLabel);
+        Assert.Equal("was ClientService.cs", renamed.RenamedFromLabel);
         Assert.Equal("88% similar", renamed.SimilarityLabel);
-        Assert.Equal(new PathChange("src/AndrewCrm.Web/Services/", "ContactImportService.cs", "ImportService.cs", ""), renamed.PathChange);
+        Assert.Equal(new PathChange("src/Shop.Web/Services/", "ClientService.cs", "CustomerService.cs", ""), renamed.PathChange);
 
         await pr.SelectFileAsync(renamed);
         await Fixture.PumpAsync(10);
