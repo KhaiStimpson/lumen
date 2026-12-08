@@ -4,8 +4,8 @@
         xmlns:views="using:Lumen.App.Views"
         x:Class="Lumen.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="Kelpie Review"
-        Icon="/Assets/kelpie.ico"
+        Title="Sagaro Review"
+        Icon="/Assets/sagaro-review.ico"
         Width="1480" Height="920" MinWidth="1080" MinHeight="640"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource Surface.Window}"
@@ -16,15 +16,15 @@
         WindowDecorationsTheme="{StaticResource KelpieWindowDecorations}">
 
   <Grid RowDefinitions="38,*">
-    <!-- Title bar (Gauge window chrome: bg-2 with a line border): the Kelpie icon, where you are, and the go-to box.
+    <!-- Title bar (Gauge window chrome: bg-2 with a line border): the Sagaro icon, where you are, and the go-to box.
          The whole bar is the system drag area (move, double-click to maximise, snap, the window menu); the controls
          on it opt out with the User role. The last column leaves room for the caption buttons (Theme/WindowChrome.axaml). -->
     <Border Grid.ColumnSpan="7" Classes="chrome" BorderThickness="0,0,0,1" />
     <Grid Name="TitleBar" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,138" Background="Transparent"
           WindowDecorationProperties.ElementRole="TitleBar">
       <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,0,16,0" VerticalAlignment="Center">
-        <Image Source="/Assets/kelpie-icon-64.png" Width="18" Height="18" RenderOptions.BitmapInterpolationMode="HighQuality" />
-        <TextBlock Text="Kelpie Review" Classes="h3" FontSize="13" VerticalAlignment="Center" />
+        <Image Source="/Assets/sagaro-review-64.png" Width="18" Height="18" RenderOptions.BitmapInterpolationMode="HighQuality" />
+        <TextBlock Text="Sagaro Review" Classes="h3" FontSize="13" VerticalAlignment="Center" />
       </StackPanel>
 
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"

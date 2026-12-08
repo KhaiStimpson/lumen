@@ -9,8 +9,8 @@
   -->
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
-      <!-- Kelpie brand lockup: only on empty states and About (dark lockup on dark surfaces) -->
-      <ImageBrush x:Key="Brand.Lockup" Source="avares://Lumen/Assets/kelpie-lockup.png" Stretch="Uniform" />
+      <!-- Sagaro brand lockup: only on empty states and About (dark lockup on dark surfaces) -->
+      <ImageBrush x:Key="Brand.Lockup" Source="avares://Lumen/Assets/sagaro-lockup.png" Stretch="Uniform" />
       <Color x:Key="WindowColor">#FFFFFF</Color>
       <SolidColorBrush x:Key="Gauge.Bg0" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Gauge.Bg1" Color="#FAFAFA" />
@@ -168,8 +168,8 @@
     </ResourceDictionary>
 
     <ResourceDictionary x:Key="Dark">
-      <!-- Kelpie brand lockup: only on empty states and About (dark lockup on dark surfaces) -->
-      <ImageBrush x:Key="Brand.Lockup" Source="avares://Lumen/Assets/kelpie-lockup-dark.png" Stretch="Uniform" />
+      <!-- Sagaro brand lockup: only on empty states and About (dark lockup on dark surfaces) -->
+      <ImageBrush x:Key="Brand.Lockup" Source="avares://Lumen/Assets/sagaro-lockup-dark.png" Stretch="Uniform" />
       <Color x:Key="WindowColor">#1E1E1E</Color>
       <SolidColorBrush x:Key="Gauge.Bg0" Color="#1E1E1E" />
       <SolidColorBrush x:Key="Gauge.Bg1" Color="#252525" />

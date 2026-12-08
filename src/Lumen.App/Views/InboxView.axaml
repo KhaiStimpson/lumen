@@ -48,10 +48,10 @@
 
         <TextBlock Classes="caption tertiary" Text="Loading your pull requests…" IsVisible="{Binding IsLoading}" Margin="4,0" />
 
-        <!-- Empty inbox: the one place inside the app the Kelpie brand appears (Gauge brand boundary) -->
+        <!-- Empty inbox: the one place inside the app the Sagaro brand appears (Gauge brand boundary) -->
         <StackPanel Name="InboxEmpty" Spacing="6" HorizontalAlignment="Center" Margin="0,36,0,12" IsVisible="{Binding IsEmpty}">
           <Border Width="300" Height="87" Background="{DynamicResource Brand.Lockup}" HorizontalAlignment="Center" />
-          <TextBlock Classes="mono tertiary" Text="Kelpie Review · what needs my judgement?" HorizontalAlignment="Center" Margin="0,4,0,12" />
+          <TextBlock Classes="mono tertiary" Text="Sagaro Review · what needs my judgement?" HorizontalAlignment="Center" Margin="0,4,0,12" />
           <TextBlock FontSize="14" HorizontalAlignment="Center">
             <Run Text="Nothing is waiting on you." FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
             <Run Text="Paste a pull request above to open it." />
@@ -125,7 +125,7 @@
               <Button Name="OpenLocalToggle" Grid.Column="2" Classes="subtle" Content="Open local branch…" Command="{Binding ToggleLocalFormCommand}" />
             </Grid>
             <TextBlock Classes="caption tertiary" Margin="18,0,18,10" TextWrapping="Wrap" IsVisible="{Binding !HasLocalBranches}"
-                       Text="Review a clone's branch or working tree (uncommitted changes included) before there is a pull request. Kelpie Review never checks out, stashes or writes to it." />
+                       Text="Review a clone's branch or working tree (uncommitted changes included) before there is a pull request. Sagaro Review never checks out, stashes or writes to it." />
             <Grid Name="LocalForm" ColumnDefinitions="2*,*,*,Auto" ColumnSpacing="8" Margin="18,0,18,12" IsVisible="{Binding IsLocalFormOpen}">
               <TextBox Name="LocalPath" Text="{Binding LocalPath}" PlaceholderText="Clone folder, e.g. C:\Dev\work\orders-portal" MinHeight="30" />
               <TextBox Name="LocalHead" Grid.Column="1" Text="{Binding LocalHead}" PlaceholderText="Branch (empty: working tree)" MinHeight="30" />
