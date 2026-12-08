@@ -48,6 +48,7 @@ public static partial class ProtoMapper
         Url = item.Url,
         Verdict = ToProto(item.Verdict),
         ReviewCommentCount = item.ReviewCommentCount,
+        CommitSha = item.CommitSha ?? "",
     };
 
     public static Contracts.CheckRun ToProto(CheckRunInfo check)
@@ -148,6 +149,7 @@ public static partial class ProtoMapper
         CreatedAt = Timestamp.FromDateTimeOffset(comment.CreatedAt),
         Url = comment.Url,
         IsPending = comment.IsPending,
+        ReviewId = comment.ReviewId ?? "",
     };
 
     public static ThreadsUpdated ToProto(IEnumerable<D.ReviewThread> threads)
