@@ -101,7 +101,17 @@ The overhaul's keys were checked against the bindings that already existed (`F`,
 | `Ctrl+E`, `W` | Wrap long lines (unified view) |
 | `Ctrl+Shift+Down` / `Ctrl+Shift+Up` | Next / previous occurrence of the word at the caret |
 | `Ctrl+M`, `M` / `Ctrl+M`, `L` / `Ctrl+M`, `O` | Full file: collapse or expand here / everything / to definitions |
+| `F12`, `Ctrl+click` | Go to definition (holding `Ctrl` underlines what can be followed); several definitions open a picker; a framework or package symbol says which assembly it is in |
+| `Alt+F12` | Peek definition in a card under the line (`Enter` opens it, `Esc` closes) |
+| `Alt+Left` / `Alt+Right`, mouse back / forward | Navigate back / forward through jumps (definitions, go to line, files) |
+| `Ctrl+K`, `Ctrl+I`, or rest the pointer | Quick info: signature, documentation, and whether this change declares it |
+| `Shift+F10`, `Menu`, right-click | Code menu: go to / peek definition, quick info, copy, go to line |
 | `Ctrl+K`, `F` | Command palette: files, pull requests, actions |
+
+C# is coloured by the engine's symbols (types, methods, parameters, locals… as Visual Studio colours them) once they
+load; until then, and for other files, TextMate colours it. A definition outside the change opens read-only in the
+centre with a "Not part of this change" banner; one inside it opens on its diff, and says so when this change edits it.
+The status line says how far symbols have loaded, or why a file has none.
 
 The diff's scrollbar is a map of the file: removed lines on the left, added lines on the right, flags, threads, drafts
 and find matches on top. Click a mark to jump to it; hover it to see its lines. A file that was only moved or renamed

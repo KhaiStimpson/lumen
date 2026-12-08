@@ -19,6 +19,12 @@
           <TextBlock Grid.Column="2" Text="{Binding ViewedSummary}" Margin="0,0,16,0" />
           <TextBlock Grid.Column="3" Name="Mergeability" Text="{Binding MergeabilityLabel}" Margin="0,0,16,0" TextTrimming="CharacterEllipsis" MaxWidth="260"
                      IsVisible="{Binding MergeabilityLabel, Converter={x:Static views:Converters.NotEmpty}}" />
+          <!-- Symbols load beside the review: how far along, or why there are none (notes in the tooltip) -->
+          <StackPanel Grid.Column="4" Name="SymbolsStatus" Orientation="Horizontal" Spacing="6" Margin="0,0,16,0" IsVisible="{Binding HasSymbolsStatus}"
+                      ToolTip.Tip="{Binding SymbolsDetail}" Background="Transparent">
+            <Ellipse Width="6" Height="6" Fill="{DynamicResource Accent}" IsVisible="{Binding IsLoadingSymbols}" VerticalAlignment="Center" />
+            <TextBlock Name="SymbolsStatusText" Text="{Binding SymbolsStatusLabel}" TextTrimming="CharacterEllipsis" MaxWidth="520" />
+          </StackPanel>
           <TextBlock Grid.Column="5" Text="{Binding TrayLabel}" />
         </Grid>
       </Border>
@@ -336,7 +342,7 @@
         </Border>
 
         <!-- File header: its place in the reading order and why it is in the slice -->
-        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" Margin="22,12,22,8">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" Margin="22,12,22,8" Name="DiffHeader" IsVisible="{Binding ShowsDiffHeader}">
           <Grid ColumnDefinitions="Auto,Auto,Auto" ClipToBounds="True">
             <TextBlock Classes="h2" Text="{Binding SelectedFile.Name, FallbackValue='Loading…'}" TextTrimming="CharacterEllipsis" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="10,0,8,0" VerticalAlignment="Center">
@@ -368,6 +374,15 @@
             <TextBlock Grid.Column="1" Classes="caption" TextWrapping="Wrap" views:CodeText.Text="{Binding CurrentSliceFile.WhyLine, FallbackValue=''}" />
           </Grid>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="16,0,0,0">
+            <!-- Back / forward through jumps (Alt+Left / Alt+Right, the mouse's back and forward buttons) -->
+            <StackPanel Orientation="Horizontal" Spacing="0" Margin="0,0,6,0">
+              <Button Name="NavBack" Classes="subtle" Padding="7,5" Command="{Binding GoBackCommand}" ToolTip.Tip="{Binding BackTip}">
+                <Path Data="{StaticResource Icon.Back}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="12" Height="12" />
+              </Button>
+              <Button Name="NavForward" Classes="subtle" Padding="7,5" Command="{Binding GoForwardCommand}" ToolTip.Tip="{Binding ForwardTip}">
+                <Path Data="{StaticResource Icon.Forward}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="12" Height="12" />
+              </Button>
+            </StackPanel>
             <!-- Only the hunks, or the whole file with the changes in place (X toggles) -->
             <Border Classes="segmented" VerticalAlignment="Center" Margin="0,0,6,0">
               <StackPanel Orientation="Horizontal" Spacing="2">
@@ -421,6 +436,35 @@
             </ToggleButton>
           </StackPanel>
         </Grid>
+
+        <!-- A file outside the change (go to definition landed there): read-only, at head, nothing to comment on -->
+        <Grid Name="SourceHeader" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" Margin="22,12,22,8" IsVisible="{Binding IsSourceView}">
+          <StackPanel Orientation="Horizontal" Spacing="10" ClipToBounds="True">
+            <TextBlock Classes="h2" Text="{Binding Source.Name, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
+            <Border Classes="pill" VerticalAlignment="Center"><TextBlock Text="Not part of this change" /></Border>
+          </StackPanel>
+          <TextBlock Grid.Row="1" Classes="caption tertiary" Margin="0,3,0,0" Text="{Binding Source.Directory, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="16,0,0,0">
+            <!-- Back / forward through jumps (Alt+Left / Alt+Right, the mouse's back and forward buttons) -->
+            <StackPanel Orientation="Horizontal" Spacing="0" Margin="0,0,6,0">
+              <Button Name="SourceBack" Classes="subtle" Padding="7,5" Command="{Binding GoBackCommand}" ToolTip.Tip="{Binding BackTip}">
+                <Path Data="{StaticResource Icon.Back}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="12" Height="12" />
+              </Button>
+              <Button Name="SourceForward" Classes="subtle" Padding="7,5" Command="{Binding GoForwardCommand}" ToolTip.Tip="{Binding ForwardTip}">
+                <Path Data="{StaticResource Icon.Forward}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="12" Height="12" />
+              </Button>
+            </StackPanel>
+          </StackPanel>
+          <Border Name="SourceBanner" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,10,0,0" Padding="12,7,8,7" CornerRadius="{StaticResource Radius.Card}"
+                  Background="{DynamicResource Surface.Sunken}" BorderBrush="{DynamicResource Accent}" BorderThickness="2,0,0,0">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap">
+                <Run Text="{Binding SourceBanner, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=". Go to definition, peek, find and collapse work here; comments don't." Foreground="{DynamicResource Text.Secondary}" />
+              </TextBlock>
+              <Button Grid.Column="1" Classes="link" Content="Back (Alt+Left)" Command="{Binding CloseSourceCommand}" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+        </Grid>
         </StackPanel>
 
         <!-- Review settings changed since this analysis: offer to re-run it, never run it unasked. -->
@@ -445,6 +489,12 @@
               </StackPanel>
               <Button Grid.Column="2" Classes="link" Content="Show all changes" Command="{Binding ClearScopeCommand}" />
             </Grid>
+          </Border>
+
+          <!-- Landed on a definition that this change edits: said quietly, in words -->
+          <Border Name="DefinitionNote" Background="{DynamicResource Accent.Soft}" BorderBrush="{DynamicResource Accent}" BorderThickness="2,0,0,0"
+                  CornerRadius="{StaticResource Radius.Card}" Padding="12,6" IsVisible="{Binding HasDefinitionNote}">
+            <TextBlock FontSize="12" TextWrapping="Wrap" Text="{Binding DefinitionNote}" />
           </Border>
 
           <!-- Find in file (Ctrl+F) -->
@@ -509,10 +559,18 @@
         <Border Grid.Row="3" Background="{DynamicResource Surface.Pane}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" ClipToBounds="True">
           <Panel>
             <diff:DiffEditor Name="Editor" Diff="{Binding CurrentDiff}" Markers="{Binding Markers}" FocusRange="{Binding FocusRange}"
-                             FindMatches="{Binding FindMatches}" CurrentFindMatch="{Binding CurrentFindMatch}" IsVisible="{Binding !IsSplitView}"
-                             WordWrap="{Binding IsWordWrapApplied}" />
+                             FindMatches="{Binding FindMatches}" CurrentFindMatch="{Binding CurrentFindMatch}" IsVisible="{Binding !ShowsSplit}"
+                             WordWrap="{Binding IsWordWrapApplied}" Symbols="{Binding CurrentSymbols}" AllowComments="{Binding AllowsComments}"
+                             NumberSide="{Binding UnifiedNumberSide}" />
             <diff:SplitDiffView Name="SplitEditor" Diff="{Binding CurrentDiff}" Markers="{Binding Markers}" FocusRange="{Binding FocusRange}"
-                                FindMatches="{Binding FindMatches}" CurrentFindMatch="{Binding CurrentFindMatch}" IsVisible="{Binding IsSplitView}" />
+                                FindMatches="{Binding FindMatches}" CurrentFindMatch="{Binding CurrentFindMatch}" IsVisible="{Binding ShowsSplit}"
+                                Symbols="{Binding CurrentSymbols}" />
+            <!-- Hover card, code menu and definition picker stand by the code they are about (not popups: they stay in the window) -->
+            <Canvas Name="CodeOverlay" ClipToBounds="True">
+              <views:HoverCardView Name="HoverHost" IsHitTestVisible="False" DataContext="{Binding Hover}" IsVisible="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).IsHoverOpen, FallbackValue=False}" />
+              <views:CodeListView Name="CodeMenuHost" DataContext="{Binding CodeMenu}" IsVisible="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).CodeMenu, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+              <views:CodeListView Name="DefinitionPickerHost" DataContext="{Binding DefinitionPicker}" IsVisible="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).DefinitionPicker, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+            </Canvas>
             <!-- The zoom level, shown for a moment when it changes (Ctrl+wheel, Ctrl+plus / minus / 0) -->
             <Border Name="ZoomBadge" Classes="card" Padding="10,4" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,30,14"
                     IsVisible="False" IsHitTestVisible="False">

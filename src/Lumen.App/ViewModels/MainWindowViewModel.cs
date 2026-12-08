@@ -155,6 +155,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
             items.Add(Action("Find in file", "Ctrl+F", () => Do(pr.OpenFind)));
             items.Add(Action("Go to line", "Ctrl+G", () => Do(pr.OpenGoToLine)));
             items.Add(Action(pr.WordWrap ? "Stop wrapping long lines" : "Wrap long lines", "Ctrl+E, W", () => Do(pr.ToggleWordWrap)));
+            items.Add(Action("Go to definition", "F12", pr.GoToDefinitionAtCaretAsync, "The symbol at the caret; Ctrl+click works too"));
+            items.Add(Action("Peek definition", "Alt+F12", pr.PeekDefinitionAtCaretAsync, "Inline, under the line"));
+            items.Add(Action("Quick info", "Ctrl+K, Ctrl+I", pr.ShowHoverAtCaretAsync, "Signature and documentation of the symbol at the caret"));
+            items.Add(Action("Navigate back", "Alt+Left", pr.GoBackAsync, pr.History.BackTarget?.Label ?? "Nothing yet"));
+            items.Add(Action("Navigate forward", "Alt+Right", pr.GoForwardAsync, pr.History.ForwardTarget?.Label ?? "Nothing yet"));
+            if (pr.IsSourceView)
+            {
+                items.Add(Action("Back to the change", "", pr.CloseSourceAsync, "Leave the read-only source view"));
+            }
+
             items.Add(Action("Zoom in", "Ctrl++", () => Do(Diff.CodeAreaSettings.Current.ZoomIn)));
             items.Add(Action("Zoom out", "Ctrl+−", () => Do(Diff.CodeAreaSettings.Current.ZoomOut)));
             items.Add(Action("Reset zoom to 100%", "Ctrl+0", () => Do(Diff.CodeAreaSettings.Current.ResetZoom)));

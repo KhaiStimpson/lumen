@@ -20,6 +20,9 @@ public sealed partial class MainWindow : Window
         // Tunnel so review shortcuts win over the read-only editor, but never over text input.
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
 
+        // The mouse's back and forward buttons walk the navigation history, as in Visual Studio and browsers.
+        AddHandler(PointerPressedEvent, OnPreviewPointerPressed, RoutingStrategies.Tunnel);
+
         // Dragging, double-click to maximise and snapping come from the system: the title bar has the TitleBar role.
 
         // Back in the foreground: the inbox refreshes (plan v2 M1: polled, and on focus).
@@ -117,12 +120,25 @@ public sealed partial class MainWindow : Window
         var focused = FocusManager?.GetFocusedElement() as TextBox;
         if (e.Key == Key.K && e.KeyModifiers == KeyModifiers.Control)
         {
+            _paletteChord = DateTime.UtcNow;
             OpenPalette();
             e.Handled = true;
             return;
         }
 
         // The palette's box: arrows pick, Enter runs, Escape leaves.
+        // Ctrl+K, Ctrl+I (Visual Studio's quick info): the palette opened by Ctrl+K gives way to the hover card at the caret.
+        if (focused?.Name == "GoToFile" && e.Key == Key.I && e.KeyModifiers.HasFlag(KeyModifiers.Control) && _paletteChord is { } opened
+            && DateTime.UtcNow - opened <= ChordTimeout && vm.Palette.Query.Length == 0 && vm.PullRequest is { } chordPr)
+        {
+            _paletteChord = null;
+            vm.Palette.Close();
+            Focus();
+            e.Handled = true;
+            await chordPr.ShowHoverAtCaretAsync().ConfigureAwait(true);
+            return;
+        }
+
         if (focused?.Name == "GoToFile")
         {
             e.Handled = true;
@@ -175,6 +191,12 @@ public sealed partial class MainWindow : Window
         if (focused is not null)
         {
             e.Handled = await OnTypingKeyAsync(pr, focused, e).ConfigureAwait(true);
+            return;
+        }
+
+        if (await OnNavigationKeyAsync(pr, e).ConfigureAwait(true))
+        {
+            e.Handled = true;
             return;
         }
 
@@ -522,6 +544,92 @@ public sealed partial class MainWindow : Window
             }
         }
     }
+
+    /// <summary>When Ctrl+K last opened the palette, so a following Ctrl+I can mean quick info instead.</summary>
+    private DateTime? _paletteChord;
+
+    /// <summary>
+    /// Navigation keys (docs/code-area.md, part 3), Visual Studio's: F12 go to definition, Alt+F12 peek, Alt+Left /
+    /// Alt+Right back and forward, Shift+F10 or the Menu key for the code menu; with the menu or the definition picker
+    /// open, arrows move and Enter runs; with peek open, Enter opens it; Esc closes the topmost of them.
+    /// </summary>
+    private async Task<bool> OnNavigationKeyAsync(ViewModels.PullRequestViewModel pr, KeyEventArgs e)
+    {
+        if (pr.OpenCodeList is { } list)
+        {
+            switch (e.Key)
+            {
+                case Key.Down:
+                    list.Move(+1);
+                    return true;
+                case Key.Up:
+                    list.Move(-1);
+                    return true;
+                case Key.Enter:
+                    await list.RunAsync(null).ConfigureAwait(true);
+                    return true;
+                case Key.Escape:
+                    list.Close();
+                    return true;
+            }
+        }
+
+        switch (e.Key, e.KeyModifiers)
+        {
+            case (Key.F12, KeyModifiers.None):
+                pr.ShowTab(ViewModels.PullRequestTab.Files);
+                await pr.GoToDefinitionAtCaretAsync().ConfigureAwait(true);
+                return true;
+            case (Key.F12, KeyModifiers.Alt):
+                pr.ShowTab(ViewModels.PullRequestTab.Files);
+                await pr.PeekDefinitionAtCaretAsync().ConfigureAwait(true);
+                return true;
+            case (Key.Left, KeyModifiers.Alt):
+                await pr.GoBackAsync().ConfigureAwait(true);
+                return true;
+            case (Key.Right, KeyModifiers.Alt):
+                await pr.GoForwardAsync().ConfigureAwait(true);
+                return true;
+            case (Key.Apps, KeyModifiers.None) or (Key.F10, KeyModifiers.Shift):
+                CodeView?.OpenCodeMenuAtCaret();
+                return true;
+            case (Key.Enter, KeyModifiers.None) when pr.IsPeekOpen:
+                await pr.OpenPeekedDefinitionAsync().ConfigureAwait(true);
+                return true;
+            case (Key.Escape, KeyModifiers.None) when pr.CloseNavigationSurface():
+                return true;
+        }
+
+        return false;
+    }
+
+    private async void OnPreviewPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (ViewModel?.PullRequest is not { } pr)
+        {
+            return;
+        }
+
+        var properties = e.GetCurrentPoint(this).Properties;
+        if (properties.IsXButton1Pressed)
+        {
+            e.Handled = true;
+            await pr.GoBackAsync().ConfigureAwait(true);
+        }
+        else if (properties.IsXButton2Pressed)
+        {
+            e.Handled = true;
+            await pr.GoForwardAsync().ConfigureAwait(true);
+        }
+        else if (pr.IsCodeListOpen && e.Source is Visual source && !IsWithinCodeList(source))
+        {
+            // A click elsewhere closes the menu or picker (and still does what it was for).
+            pr.CloseCodeLists();
+        }
+    }
+
+    private static bool IsWithinCodeList(Visual source) =>
+        source.FindAncestorOfType<CodeListView>(includeSelf: true) is not null;
 
     private void OpenPalette()
     {
