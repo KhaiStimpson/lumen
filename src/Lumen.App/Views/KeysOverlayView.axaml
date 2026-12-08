@@ -43,13 +43,14 @@
               <!-- The right pane and submitting -->
               <StackPanel Name="ReviewKeysSection" Spacing="6">
                 <TextBlock Classes="section" Text="Dossier and review" />
-                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">
                   <TextBlock Classes="kbdtext" Text="D" /><TextBlock Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="The Dossier: what the member at the caret touches" />
                   <TextBlock Grid.Row="1" Classes="kbdtext" Text="P" /><TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Pin the Dossier to this member" />
                   <TextBlock Grid.Row="2" Classes="kbdtext" Text="R" /><TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="The Review tab: your comments and what's open" />
                   <TextBlock Grid.Row="3" Classes="kbdtext" Text="Ctrl+Enter" /><TextBlock Grid.Row="3" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="In a comment: add it to the review · elsewhere: Submit…" />
                   <TextBlock Grid.Row="4" Classes="kbdtext" Text="Ctrl+⇧+Enter" /><TextBlock Grid.Row="4" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Post a line comment on its own, now" />
                   <TextBlock Grid.Row="5" Classes="kbdtext" Text="Esc" /><TextBlock Grid.Row="5" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Leave Submit, the Review tab or a composer" />
+                  <TextBlock Grid.Row="6" Classes="kbdtext" Text="1 – 9" /><TextBlock Grid.Row="6" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Peek at that caller in the Dossier (Enter goes there)" />
                 </Grid>
               </StackPanel>
             </StackPanel>

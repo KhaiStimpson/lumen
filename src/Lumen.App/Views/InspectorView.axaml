@@ -22,6 +22,7 @@
           </Button>
         </Grid>
         <WrapPanel Name="MemberKeys" IsVisible="{Binding HasDossierMember}">
+          <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3" IsVisible="{Binding HasDossierCallers}"><Border Classes="kbd"><TextBlock Text="{Binding DossierPeekKeysLabel}" /></Border><TextBlock Classes="caption" Text="peek caller" /></StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="C" /></Border><TextBlock Classes="caption" Text="comment" /></StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="P" /></Border><TextBlock Classes="caption" Text="pin" /></StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="⇧F12" /></Border><TextBlock Classes="caption" Text="all references" /></StackPanel>
@@ -124,14 +125,24 @@
                 <DataTemplate x:DataType="vm:DossierCallerViewModel">
                   <Button Classes="row" Margin="-8,0" Padding="8,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                           Command="{Binding OpenCommand}" ToolTip.Tip="{Binding LineText}">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                      <Border Classes="tag" Classes.warn="{Binding NeedsLook}" Classes.ok="{Binding IsChanged}" VerticalAlignment="Top" Margin="0,2,0,0">
-                        <TextBlock Text="{Binding StateLabel}" />
-                      </Border>
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                      <StackPanel Spacing="3" VerticalAlignment="Top" Margin="0,2,0,0">
+                        <Border Classes="tag" Classes.warn="{Binding NeedsLook}" Classes.ok="{Binding IsChanged}" HorizontalAlignment="Left">
+                          <TextBlock Text="{Binding StateLabel}" />
+                        </Border>
+                        <TextBlock Classes="caption" FontSize="11" Text="Read" IsVisible="{Binding IsReadNow}" Foreground="{DynamicResource Text.Tertiary}"
+                                   ToolTip.Tip="Its file is marked reviewed in its slice, or ticked Viewed" />
+                        <TextBlock Classes="caption" FontSize="11" Text="Unread" IsVisible="{Binding IsUnread}" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}"
+                                   ToolTip.Tip="Its file isn't marked reviewed or ticked Viewed yet" />
+                      </StackPanel>
                       <StackPanel Grid.Column="1" Spacing="1">
                         <TextBlock FontSize="12.5" Text="{Binding Caller}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Classes="caption tertiary" FontFamily="{StaticResource CodeFont}" FontSize="11" Text="{Binding WhereLabel}" TextTrimming="CharacterEllipsis" />
                       </StackPanel>
+                      <Border Grid.Column="2" Classes="kbd" VerticalAlignment="Top" Margin="0,2,0,0" IsVisible="{Binding HasNumber}"
+                              ToolTip.Tip="Press the number to peek at this caller">
+                        <TextBlock Text="{Binding NumberLabel}" />
+                      </Border>
                     </Grid>
                   </Button>
                 </DataTemplate>
@@ -211,27 +222,8 @@
               <Run Text="Still open: " /><Run Text="{Binding MarkReviewed.Hint, Mode=OneWay}" FontWeight="SemiBold" />
             </TextBlock>
 
-            <!-- To read / boilerplate / mechanical, written as numbers -->
-            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="3">
-              <TextBlock Classes="caption" Text="Changed" />
-              <TextBlock Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding CurrentSlice.ChangedLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
-              <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6">
-                <Border Width="9" Height="9" CornerRadius="2" Background="{DynamicResource Bar.Boilerplate}" VerticalAlignment="Center" />
-                <TextBlock Classes="caption" Text="Boilerplate, not verified" />
-              </StackPanel>
-              <TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding CurrentSlice.BoilerplateLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
-              <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6">
-                <Border Width="9" Height="9" CornerRadius="2" Background="{DynamicResource Bar.Mechanical}" BorderBrush="{DynamicResource Gauge.LineCtl}" BorderThickness="1" VerticalAlignment="Center" />
-                <TextBlock Classes="caption" Text="Mechanical, proven" />
-              </StackPanel>
-              <TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding CurrentSlice.MechanicalLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
-              <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="6">
-                <Border Width="9" Height="9" CornerRadius="2" Background="{DynamicResource Bar.ToRead}" VerticalAlignment="Center" />
-                <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="To read" />
-              </StackPanel>
-              <TextBlock Grid.Row="3" Grid.Column="1" Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" HorizontalAlignment="Right"
-                         Text="{Binding CurrentSlice.OpenLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
-            </Grid>
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding CurrentSlice.LinesLabel, FallbackValue=''}"
+                       ToolTip.Tip="The numbers and why these files are together are on the slice header above the code" />
           </StackPanel>
 
           <!-- Flags in this slice (or in the whole change when there are no slices) -->
@@ -272,38 +264,6 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-          </StackPanel>
-
-          <!-- Why these files are together -->
-          <StackPanel Name="WhySection" Spacing="6" IsVisible="{Binding HasCurrentSlice}">
-            <TextBlock Classes="section" Text="Why these files are together" />
-            <ItemsControl ItemsSource="{Binding CurrentSlice.Edges, FallbackValue={x:Null}}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:SliceEdgeViewModel">
-                  <TextBlock Classes="caption" TextWrapping="Wrap" Margin="0,2" views:CodeText.Text="{Binding Reason}" />
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <StackPanel Spacing="4" IsVisible="{Binding CurrentSlice.HasPossibleLinks, FallbackValue=False}" Margin="0,4,0,0">
-              <TextBlock Classes="caption" FontWeight="SemiBold" Text="Possible links (not merged in)" />
-              <ItemsControl ItemsSource="{Binding CurrentSlice.PossibleLinks, FallbackValue={x:Null}}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:SliceEdgeViewModel">
-                    <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Margin="0,2" views:CodeText.Text="{Binding Reason}" />
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-            <StackPanel Spacing="4" IsVisible="{Binding CurrentSlice.HasPageLinks, FallbackValue=False}" Margin="0,4,0,0">
-              <TextBlock Classes="caption" FontWeight="SemiBold" Text="Links to other pages" />
-              <ItemsControl ItemsSource="{Binding CurrentSlice.PageLinks, FallbackValue={x:Null}}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:SliceEdgeViewModel">
-                    <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Margin="0,2" views:CodeText.Text="{Binding Reason}" />
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
           </StackPanel>
 
           <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="{Binding SliceFallbackReason}"

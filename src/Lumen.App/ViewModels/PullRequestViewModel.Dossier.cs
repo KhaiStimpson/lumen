@@ -366,6 +366,7 @@ public sealed partial class PullRequestViewModel
 
         var order = SliceOrder();
         var changed = DossierSignature == SignatureState.Changed;
+        var number = 0;
         foreach (var usage in calls
                      .OrderBy(u => DossierAnalysis.StateOf(u.Location) switch { CallerState.Outside => 0, CallerState.Unchanged => 1, _ => 2 })
                      .ThenBy(u => u.Location.Path, StringComparer.Ordinal)
@@ -373,10 +374,53 @@ public sealed partial class PullRequestViewModel
         {
             var slice = order.FindIndex(s => s.Files.Any(f => f.Path == usage.Location.Path));
             var sliceLabel = slice < 0 ? "" : string.Create(CultureInfo.InvariantCulture, $"slice {slice + 1}");
-            DossierCallers.Add(new DossierCallerViewModel(usage, sliceLabel, changed, OpenCallerAsync));
+            DossierCallers.Add(new DossierCallerViewModel(usage, sliceLabel, changed, OpenCallerAsync) { Number = ++number });
         }
 
+        RefreshDossierRead();
         OnPropertyChanged(nameof(DossierCallersHeading));
+    }
+
+    public bool HasDossierCallers => DossierCallers.Count > 0;
+
+    /// <summary>"1", "1–4", "1–9": the digit keys that peek at a caller.</summary>
+    public string DossierPeekKeysLabel => Math.Min(DossierCallers.Count, 9) switch
+    {
+        <= 1 => "1",
+        var n => string.Create(CultureInfo.InvariantCulture, $"1–{n}"),
+    };
+
+    /// <summary>Each caller in the PR is read once its file is marked reviewed in a slice or ticked Viewed.</summary>
+    private void RefreshDossierRead()
+    {
+        if (DossierCallers.Count == 0)
+        {
+            return;
+        }
+
+        var marked = SliceOrder().SelectMany(s => s.Files).Where(f => f.IsMarked).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        var viewed = Files.Where(f => f.IsViewed).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        foreach (var caller in DossierCallers)
+        {
+            caller.IsRead = caller.State == CallerState.Outside ? null : marked.Contains(caller.Location.Path) || viewed.Contains(caller.Location.Path);
+        }
+    }
+
+    /// <summary>1 to 9: peeks at that caller in a card under the caret's line; Enter goes there, Esc closes it.</summary>
+    public async Task<bool> PeekCallerAsync(int number)
+    {
+        if (!IsDossierTab || !IsRightPaneOpen || number < 1 || number > DossierCallers.Count)
+        {
+            return false;
+        }
+
+        var target = DossierCallers[number - 1].Location;
+        if (CodePositionProvider?.Invoke(false) is not { } at)
+        {
+            return await OpenCallerAsync(target).ConfigureAwait(true);
+        }
+
+        return await PeekAtAsync(target, at, 0).ConfigureAwait(true);
     }
 
     private Task<bool> OpenCallerAsync(SymbolLocation location) =>
@@ -524,8 +568,20 @@ public sealed partial class PullRequestViewModel
 
     private void InitialiseDossier()
     {
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ViewedSummary))
+            {
+                RefreshDossierRead();
+            }
+        };
         Drafts.CollectionChanged += OnDraftsChanged;
-        DossierCallers.CollectionChanged += (_, _) => OnPropertyChanged(nameof(DossierCallersHeading));
+        DossierCallers.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(DossierCallersHeading));
+            OnPropertyChanged(nameof(HasDossierCallers));
+            OnPropertyChanged(nameof(DossierPeekKeysLabel));
+        };
     }
 
     private void ResetDossier()

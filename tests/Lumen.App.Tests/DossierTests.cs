@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Lumen.App.ViewModels;
 using Lumen.Contracts;
@@ -204,6 +205,65 @@ public sealed class DossierTests
         Assert.False(pr.IsDossierPinned);
         await session.CaretOnAsync("ListAsync");
         await WaitForDossierAsync(pr, "ListAsync");
+    }
+
+    [AvaloniaFact]
+    public async Task CallersAreNumberedForPeekingAndSayWhetherYouHaveReadThem()
+    {
+        await using var session = await NavigationSession.OpenAsync(OrderService, withBase: true);
+        var pr = session.PullRequest;
+        pr.ShowFullFile = true;
+        await Fixture.PumpAsync(20);
+        await session.CaretOnAsync("GetOrderAsync");
+        await WaitForDossierAsync(pr, "GetOrderAsync");
+
+        // Numbered in list order; the key strip says which digits peek.
+        Assert.Equal(Enumerable.Range(1, pr.DossierCallers.Count), pr.DossierCallers.Select(c => c.Number));
+        Assert.Equal(pr.DossierCallers.Count == 1 ? "1" : $"1–{Math.Min(9, pr.DossierCallers.Count)}", pr.DossierPeekKeysLabel);
+
+        // Read or unread only means something inside the PR; ticking the caller's file Viewed makes it read.
+        Assert.All(pr.DossierCallers.Where(c => c.State == CallerState.Outside), c => Assert.Null(c.IsRead));
+        var edit = pr.DossierCallers.First(c => c.Location.Path == "src/Shop.Web/Pages/Orders/Edit.cshtml.cs");
+        Assert.Equal("Unread", edit.ReadLabel);
+        await pr.ToggleViewedAsync(pr.Files.First(f => f.Path == edit.Location.Path));
+        await Fixture.PumpAsync(5);
+        Assert.Equal("Read", edit.ReadLabel);
+
+        // A digit peeks at that caller under the caret's line: the file and the Dossier stay where they were.
+        var number = edit.Number;
+        Assert.InRange(number, 1, 9);
+        session.Window.Focus();
+        await session.PressAsync(PhysicalKey.Digit0 + number);
+        await Fixture.WaitUntilAsync(() => pr.IsPeekOpen);
+        Assert.Equal(edit.Location.Path, pr.Peek!.Target.Path);
+        Assert.Equal(edit.Location.Line, pr.Peek.Target.Line);
+        Assert.Equal(OrderService, pr.ShownPath);
+        Assert.Equal("GetOrderAsync", pr.DossierMember?.Name);
+        session.Capture("dossier-6-peek-caller.png");
+        await session.PressAsync(PhysicalKey.Escape);
+        await Fixture.WaitUntilAsync(() => !pr.IsPeekOpen);
+    }
+
+    [AvaloniaFact]
+    public async Task TheSliceNumbersAndWhyTogetherLiveOnTheSliceHeader()
+    {
+        await using var session = await NavigationSession.OpenAsync(OrderService, withBase: true);
+        var pr = session.PullRequest;
+        await Fixture.PumpAsync(20);
+        Assert.True(pr.HasCurrentSlice);
+
+        var title = session.Find<StackPanel>("SliceTitle");
+        var why = Assert.IsType<StackPanel>(ToolTip.GetTip(title));
+        Assert.IsType<Grid>(ToolTip.GetTip(session.Find<Border>("SliceBarArea")));
+
+        // Hovering the title shows why the files are together, bound to the current slice.
+        ToolTip.SetIsOpen(title, true);
+        await Fixture.PumpAsync(10);
+        Assert.Same(pr, why.DataContext);
+        var edges = why.GetLogicalDescendants().OfType<ItemsControl>().First();
+        Assert.Equal(pr.CurrentSlice!.Edges.Count, edges.ItemCount);
+        ToolTip.SetIsOpen(title, false);
+        Assert.DoesNotContain(session.Window.GetVisualDescendants().OfType<Control>(), c => c.Name == "WhySection");
     }
 
     /// <summary>

@@ -284,7 +284,39 @@
                 IsVisible="{Binding HasCurrentSlice}">
           <StackPanel Spacing="6">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-              <StackPanel Spacing="2">
+              <StackPanel Name="SliceTitle" Spacing="2" Background="Transparent">
+                <ToolTip.Tip>
+                  <StackPanel Name="WhyTogether" Spacing="6" MaxWidth="460">
+                    <TextBlock Classes="section" Text="Why these files are together" />
+                    <ItemsControl ItemsSource="{Binding CurrentSlice.Edges, FallbackValue={x:Null}}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SliceEdgeViewModel">
+                          <TextBlock Classes="caption" TextWrapping="Wrap" Margin="0,2" views:CodeText.Text="{Binding Reason}" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Spacing="4" IsVisible="{Binding CurrentSlice.HasPossibleLinks, FallbackValue=False}" Margin="0,4,0,0">
+                      <TextBlock Classes="caption" FontWeight="SemiBold" Text="Possible links (not merged in)" />
+                      <ItemsControl ItemsSource="{Binding CurrentSlice.PossibleLinks, FallbackValue={x:Null}}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:SliceEdgeViewModel">
+                            <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Margin="0,2" views:CodeText.Text="{Binding Reason}" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                    <StackPanel Spacing="4" IsVisible="{Binding CurrentSlice.HasPageLinks, FallbackValue=False}" Margin="0,4,0,0">
+                      <TextBlock Classes="caption" FontWeight="SemiBold" Text="Links to other pages" />
+                      <ItemsControl ItemsSource="{Binding CurrentSlice.PageLinks, FallbackValue={x:Null}}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:SliceEdgeViewModel">
+                            <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Margin="0,2" views:CodeText.Text="{Binding Reason}" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </StackPanel>
+                </ToolTip.Tip>
                 <TextBlock Classes="h2" Text="{Binding CurrentSlice.Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Classes="caption" TextTrimming="CharacterEllipsis">
                   <Run Text="{Binding CurrentSlice.Caption, FallbackValue='', Mode=OneWay}" FontFamily="{StaticResource CodeFont}" FontSize="11.5" />
@@ -320,16 +352,45 @@
               </Button>
             </Grid>
             <!-- To read / boilerplate / mechanical; the segments are 3:1 apart and the words say the same -->
-            <Grid Name="SliceBar" Height="6" ClipToBounds="True">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="{Binding CurrentSlice.OpenLines, Converter={x:Static views:Converters.LinesToStar}, FallbackValue=0}" />
-                <ColumnDefinition Width="{Binding CurrentSlice.BoilerplateLines, Converter={x:Static views:Converters.LinesToStar}, FallbackValue=0}" />
-                <ColumnDefinition Width="{Binding CurrentSlice.MechanicalLines, Converter={x:Static views:Converters.LinesToStar}, FallbackValue=0}" />
-              </Grid.ColumnDefinitions>
-              <Border Grid.Column="0" Background="{DynamicResource Bar.ToRead}" CornerRadius="3,0,0,3" ToolTip.Tip="To read" />
-              <Border Grid.Column="1" Background="{DynamicResource Bar.Boilerplate}" ToolTip.Tip="Boilerplate, not verified" />
-              <Border Grid.Column="2" Background="{DynamicResource Bar.Mechanical}" CornerRadius="0,3,3,0" ToolTip.Tip="Mechanical, proven" />
-            </Grid>
+            <!-- The bar's hover target is taller than the bar: the numbers are its tooltip -->
+            <Border Name="SliceBarArea" Background="Transparent" Padding="0,4" Margin="0,-4">
+              <ToolTip.Tip>
+                  <Grid MinWidth="220" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="3">
+                    <TextBlock Classes="caption" Text="Changed" />
+                    <TextBlock Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding CurrentSlice.ChangedLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6">
+                      <Border Width="9" Height="9" CornerRadius="2" Background="{DynamicResource Bar.Boilerplate}" VerticalAlignment="Center" />
+                      <TextBlock Classes="caption" Text="Boilerplate, not verified" />
+                    </StackPanel>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding CurrentSlice.BoilerplateLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6">
+                      <Border Width="9" Height="9" CornerRadius="2" Background="{DynamicResource Bar.Mechanical}" BorderBrush="{DynamicResource Gauge.LineCtl}" BorderThickness="1" VerticalAlignment="Center" />
+                      <TextBlock Classes="caption" Text="Mechanical, proven" />
+                    </StackPanel>
+                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding CurrentSlice.MechanicalLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="6">
+                      <Border Width="9" Height="9" CornerRadius="2" Background="{DynamicResource Bar.ToRead}" VerticalAlignment="Center" />
+                      <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="To read" />
+                    </StackPanel>
+                    <TextBlock Grid.Row="3" Grid.Column="1" Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" HorizontalAlignment="Right"
+                               Text="{Binding CurrentSlice.OpenLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
+                  </Grid>
+              </ToolTip.Tip>
+              <Grid Name="SliceBar" Height="6" ClipToBounds="True">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="{Binding CurrentSlice.OpenLines, Converter={x:Static views:Converters.LinesToStar}, FallbackValue=0}" />
+                  <ColumnDefinition Width="{Binding CurrentSlice.BoilerplateLines, Converter={x:Static views:Converters.LinesToStar}, FallbackValue=0}" />
+                  <ColumnDefinition Width="{Binding CurrentSlice.MechanicalLines, Converter={x:Static views:Converters.LinesToStar}, FallbackValue=0}" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Background="{DynamicResource Bar.ToRead}" CornerRadius="3,0,0,3" />
+                <Border Grid.Column="1" Background="{DynamicResource Bar.Boilerplate}" />
+                <Border Grid.Column="2" Background="{DynamicResource Bar.Mechanical}" CornerRadius="0,3,3,0" />
+              </Grid>
+            </Border>
+            <TextBlock Name="SliceMarkHint" Classes="caption" Foreground="{DynamicResource Gauge.Warn}" TextWrapping="Wrap"
+                       IsVisible="{Binding MarkReviewed.HasHint}">
+              <Run Text="Still open: " /><Run Text="{Binding MarkReviewed.Hint, Mode=OneWay}" FontWeight="SemiBold" />
+            </TextBlock>
             <!-- Mechanical only: its groups, not its files -->
             <ItemsControl Name="MechanicalGroups" ItemsSource="{Binding MechanicalGroups}" IsVisible="{Binding IsMechanicalSlice}">
               <ItemsControl.ItemTemplate>

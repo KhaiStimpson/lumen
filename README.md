@@ -127,6 +127,7 @@ the last filter.
 | `I` | Show or hide the right pane |
 | `D` | The Dossier: what the member at the caret touches |
 | `P` | Pin the Dossier to the member it is on (again to let it follow the caret) |
+| `1`–`9` | Peek at that caller from the Dossier's list under the caret's line (`Enter` goes there, `Esc` closes) |
 | `?`, `F1` | Every key, grouped |
 | `C` | Comment on the current change (`Ctrl+Enter` adds to the review, `Ctrl+Shift+Enter` posts now) |
 | Gutter `+`, drag or shift-click | Comment on a line or a range of lines ("Suggest change" pre-fills a suggestion) |
@@ -199,11 +200,13 @@ pending until you submit it.
 The **Dossier** (`D`) follows the member the caret is in. It shows how the member's signature compares with the base
 (changed, unchanged, or new here / renamed), lists its callers (calls through an interface it implements included),
 and says for each whether this pull request changed that call's line, left it alone in a changed file, or is outside it
-entirely. When the signature changed and some callers weren't touched, it leads with a **Check** and the call sites;
+entirely, and whether you've read it (its file marked reviewed or ticked Viewed). The callers are numbered: `1`–`9`
+peeks at one under the caret's line without leaving where you are. When the signature changed and some callers weren't touched, it leads with a **Check** and the call sites;
 "Comment with this evidence" opens a composer in the pane that quotes them. Label a comment `Nit`, `Question` or
 `Must fix`: the label is written into the comment as bold text, so it reads the same on GitHub. Your pending comments
 on the member are listed under it. Between members, or in a view or script, the Dossier shows the slice: its lines to
-read, flags, and why its files are together. `P` pins it to a member while you look elsewhere. The keys that work
+read and its flags. The slice header above the code carries the rest: hover its bar for the line counts and its title
+for why its files are together. `P` pins it to a member while you look elsewhere. The keys that work
 where you are sit at the bottom; `?` lists them all.
 
 The **Review** tab (`R`) lists what's still open (slices not marked reviewed, flags with no comment near them, Dossier

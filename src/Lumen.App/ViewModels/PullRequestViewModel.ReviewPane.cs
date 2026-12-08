@@ -47,6 +47,7 @@ public sealed partial class PullRequestViewModel
         try
         {
             RefreshDossierDrafts();
+            RefreshDossierRead();
             BuildReviewChecks();
             BuildReviewGroups();
             OnPropertyChanged(nameof(OpenCheckCount));
