@@ -16,9 +16,9 @@ namespace Lumen.Engine.Symbols;
 /// </summary>
 public static class SymbolRequests
 {
-    public const string UnsupportedFileMessage = "No symbols for this kind of file yet.";
+    public const string UnsupportedFileMessage = "No symbols for this kind of file.";
 
-    public const string BaseSideMessage = "Symbols for the base side aren't loaded yet; only head lines navigate.";
+    public const string BaseSideMessage = "Symbols for the base side aren't available for this review.";
 
     public const string NoSymbolMessage = "Nothing to go to here.";
 
@@ -37,7 +37,7 @@ public static class SymbolRequests
         if (file is null)
         {
             reply.Status = SymbolStatus.NotAvailable;
-            reply.StatusMessage = NotInWorkspace(request.Path);
+            reply.StatusMessage = NotInWorkspace(request.Path, request.Side);
             return reply;
         }
 
@@ -93,8 +93,15 @@ public static class SymbolRequests
         }
 
         var definitions = await queries.DefinitionAsync(request.Path, request.Line, request.Column, ct).ConfigureAwait(false);
-        reply.Status = definitions.Count == 0 ? NoSymbol(queries, request.Path, out message) : SymbolStatus.Ready;
-        reply.StatusMessage = definitions.Count == 0 ? message : "";
+        if (definitions.Count == 0)
+        {
+            (reply.Status, reply.StatusMessage) = await NoSymbolAsync(queries, request.Path, request.Side, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            reply.Status = SymbolStatus.Ready;
+        }
+
         reply.Definitions.AddRange(definitions.Select(d => new SymbolDefinition { Location = Location(d.Place, request.Side), InMetadata = d.InMetadata, Assembly = d.Assembly }));
         return reply;
     }
@@ -113,8 +120,7 @@ public static class SymbolRequests
         var hover = await queries.HoverAsync(request.Path, request.Line, request.Column, ct).ConfigureAwait(false);
         if (hover is null)
         {
-            reply.Status = NoSymbol(queries, request.Path, out message);
-            reply.StatusMessage = message;
+            (reply.Status, reply.StatusMessage) = await NoSymbolAsync(queries, request.Path, request.Side, ct).ConfigureAwait(false);
             return reply;
         }
 
@@ -132,6 +138,8 @@ public static class SymbolRequests
         reply.Assembly = hover.Assembly;
         reply.InMetadata = hover.InMetadata;
         reply.Definitions.AddRange(hover.Definitions.Select(d => Location(d, request.Side)));
+        reply.LinkReason = hover.Link?.Reason ?? "";
+        reply.Preview = hover.Link?.Preview ?? "";
         return reply;
     }
 
@@ -148,18 +156,19 @@ public static class SymbolRequests
             yield break;
         }
 
-        var symbols = await queries.SymbolsAtAsync(request.Path, request.Line, request.Column, ct).ConfigureAwait(false);
-        if (symbols.Count == 0)
+        var subject = await queries.SubjectAtAsync(request.Path, request.Line, request.Column, ct).ConfigureAwait(false);
+        if (subject is null)
         {
-            yield return new UsagesUpdate { Status = NoSymbol(queries, request.Path, out message), StatusMessage = message, Done = true };
+            var (none, why) = await NoSymbolAsync(queries, request.Path, request.Side, ct).ConfigureAwait(false);
+            yield return new UsagesUpdate { Status = none, StatusMessage = why, Done = true };
             yield break;
         }
 
         yield return new UsagesUpdate
         {
             Status = SymbolStatus.Ready,
-            Symbol = SymbolQueries.Signature(symbols[0]),
-            SymbolKind = Kind(SymbolQueries.KindOf(symbols[0])),
+            Symbol = subject.Signature,
+            SymbolKind = Kind(subject.Kind),
         };
 
         var channel = Channel.CreateUnbounded<UsagesUpdate>(new UnboundedChannelOptions { SingleReader = true });
@@ -181,9 +190,9 @@ public static class SymbolRequests
             {
                 try
                 {
-                    var result = await queries.FindUsagesAsync(request.Path, request.Line, request.Column, search, progress, ct).ConfigureAwait(false);
+                    var result = await queries.UsagesAsync(subject, search, progress, ct).ConfigureAwait(false);
                     var last = new UsagesUpdate { Status = SymbolStatus.Ready, Done = true };
-                    last.FinalUsages.AddRange((result?.Usages ?? []).Select(u => Usage(u, request.Side)));
+                    last.FinalUsages.AddRange(result.Select(u => Usage(u, request.Side)));
                     last.SearchedDocuments = last.TotalDocuments = queries.Workspace.Stats.Files;
                     channel.Writer.TryWrite(last);
                     channel.Writer.TryComplete();
@@ -206,18 +215,11 @@ public static class SymbolRequests
     public static async Task<SymbolSearchResults> SearchSymbolsAsync(SymbolSource source, SearchSymbolsRequest request, CancellationToken ct)
     {
         var reply = new SymbolSearchResults();
-        if (request.Side == CodeSide.Base)
-        {
-            reply.Status = SymbolStatus.SideNotAvailable;
-            reply.StatusMessage = BaseSideMessage;
-            return reply;
-        }
-
-        var queries = await source.HeadAsync(ct).ConfigureAwait(false);
+        var (queries, status, message) = await SideAsync(source, request.Side, ct).ConfigureAwait(false);
         if (queries is null)
         {
-            reply.Status = SymbolStatus.NotAvailable;
-            reply.StatusMessage = source.Problem ?? "Symbols aren't available for this review.";
+            reply.Status = status;
+            reply.StatusMessage = message;
             return reply;
         }
 
@@ -238,10 +240,18 @@ public static class SymbolRequests
             return reply;
         }
 
+        if (SymbolQueries.IsWebFile(request.Path))
+        {
+            // Lenses are for C# members; a view, script or stylesheet has none (its usages come through FindUsages).
+            reply.Status = await queries.HasWebFileAsync(request.Path, ct).ConfigureAwait(false) ? SymbolStatus.Ready : SymbolStatus.NotAvailable;
+            reply.StatusMessage = reply.Status == SymbolStatus.Ready ? "" : NotInWorkspace(request.Path, request.Side);
+            return reply;
+        }
+
         if (!queries.Workspace.Contains(request.Path))
         {
             reply.Status = SymbolStatus.NotAvailable;
-            reply.StatusMessage = NotInWorkspace(request.Path);
+            reply.StatusMessage = NotInWorkspace(request.Path, request.Side);
             return reply;
         }
 
@@ -296,17 +306,34 @@ public static class SymbolRequests
 
     // ---------------------------------------------------------------- helpers
 
-    /// <summary>The queries for a C# file on the head side, or the status that explains why there are none.</summary>
+    /// <summary>
+    /// The queries for a file the symbol service reads (C#, Razor, WebForms, scripts, stylesheets) on the side asked
+    /// for, or the status that explains why there are none. The base side is built on the first request for it.
+    /// </summary>
     private static async Task<(SymbolQueries? Queries, SymbolStatus Status, string Message)> ResolveAsync(SymbolSource source, string path, CodeSide side, CancellationToken ct)
     {
-        if (!path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+        if (!path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !SymbolQueries.IsWebFile(path))
         {
             return (null, SymbolStatus.UnsupportedFile, UnsupportedFileMessage);
         }
 
+        return await SideAsync(source, side, ct).ConfigureAwait(false);
+    }
+
+    private static async Task<(SymbolQueries? Queries, SymbolStatus Status, string Message)> SideAsync(SymbolSource source, CodeSide side, CancellationToken ct)
+    {
         if (side == CodeSide.Base)
         {
-            return (null, SymbolStatus.SideNotAvailable, BaseSideMessage);
+            // Not before the head: a review whose head can't be read has no base either, for the same reason.
+            if (await source.HeadAsync(ct).ConfigureAwait(false) is null)
+            {
+                return (null, SymbolStatus.NotAvailable, source.Problem ?? "Symbols aren't available for this review.");
+            }
+
+            var baseQueries = await source.BaseAsync(ct).ConfigureAwait(false);
+            return baseQueries is null
+                ? (null, SymbolStatus.SideNotAvailable, source.BaseProblem ?? BaseSideMessage)
+                : (baseQueries, SymbolStatus.Ready, "");
         }
 
         var queries = await source.HeadAsync(ct).ConfigureAwait(false);
@@ -315,20 +342,15 @@ public static class SymbolRequests
             : (queries, SymbolStatus.Ready, "");
     }
 
-    private static SymbolStatus NoSymbol(SymbolQueries queries, string path, out string message)
+    private static async Task<(SymbolStatus Status, string Message)> NoSymbolAsync(SymbolQueries queries, string path, CodeSide side, CancellationToken ct)
     {
-        if (!queries.Workspace.Contains(path))
-        {
-            message = NotInWorkspace(path);
-            return SymbolStatus.NotAvailable;
-        }
-
-        message = NoSymbolMessage;
-        return SymbolStatus.NoSymbol;
+        var known = SymbolQueries.IsWebFile(path) ? await queries.HasWebFileAsync(path, ct).ConfigureAwait(false) : queries.Workspace.Contains(path);
+        return known ? (SymbolStatus.NoSymbol, NoSymbolMessage) : (SymbolStatus.NotAvailable, NotInWorkspace(path, side));
     }
 
-    private static string NotInWorkspace(string path) =>
-        $"{System.IO.Path.GetFileName(path)} isn't in the head's code (it may be build output, generated, too large, or not at head).";
+    private static string NotInWorkspace(string path, CodeSide side) => side == CodeSide.Base
+        ? $"{System.IO.Path.GetFileName(path)} isn't in the base's code (it may be build output, generated, too large, or not at the merge-base)."
+        : $"{System.IO.Path.GetFileName(path)} isn't in the head's code (it may be build output, generated, too large, or not at head).";
 
     public static SymbolLocation Location(SymbolPlace place, CodeSide side) => new()
     {
@@ -356,6 +378,13 @@ public static class SymbolRequests
             Roslyn.Symbols.UsageKind.Derived => UsageKind.Derived,
             Roslyn.Symbols.UsageKind.Base => UsageKind.Base,
             Roslyn.Symbols.UsageKind.Call => UsageKind.Call,
+            Roslyn.Symbols.UsageKind.Render => UsageKind.Render,
+            Roslyn.Symbols.UsageKind.Request => UsageKind.Request,
+            Roslyn.Symbols.UsageKind.ViewModel => UsageKind.ViewModel,
+            Roslyn.Symbols.UsageKind.TagHelper => UsageKind.TagHelper,
+            Roslyn.Symbols.UsageKind.Selector => UsageKind.Selector,
+            Roslyn.Symbols.UsageKind.Load => UsageKind.Load,
+            Roslyn.Symbols.UsageKind.Markup => UsageKind.Markup,
             _ => UsageKind.Reference,
         },
         Enclosing = usage.Enclosing,

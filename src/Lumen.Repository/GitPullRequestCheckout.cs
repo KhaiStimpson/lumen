@@ -151,6 +151,19 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
         return blob.StandardOutput;
     }
 
+    public async Task<IReadOnlyList<string>?> ListBaseFilesAsync(CancellationToken cancellationToken)
+    {
+        var listing = await git.RunAsync(gitDir, ["ls-tree", "-r", "-z", "--name-only", MergeBaseSha], cancellationToken).ConfigureAwait(false);
+        return [.. listing.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries)];
+    }
+
+    /// <summary>Several merge-base files through one <c>git cat-file --batch</c> (never the working tree).</summary>
+    public async Task<IReadOnlyDictionary<string, string>> ReadBaseFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
+    {
+        var env = await environment(cancellationToken).ConfigureAwait(false);
+        return await GitObjectReader.ReadAsync(gitDir, MergeBaseSha, paths, NormalizeRelative, env, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Several head files at once, read in parallel: the slicer reads every code file in the repository, and one at a
     /// time that is slow on a large repository (more so with a virus scanner inspecting each open). A file that can't

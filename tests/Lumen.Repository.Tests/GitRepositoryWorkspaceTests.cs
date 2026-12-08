@@ -72,6 +72,24 @@ public sealed class GitRepositoryWorkspaceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheMergeBaseIsListedAndReadInOneBatch()
+    {
+        var checkout = await CheckoutAsync();
+
+        var listed = await checkout.ListBaseFilesAsync(CancellationToken.None);
+        Assert.NotNull(listed);
+        Assert.Contains("src/Widget.cs", listed);
+        Assert.Contains("src/Old.cs", listed);
+        Assert.DoesNotContain("src/Added.cs", listed);
+
+        // A directory, a missing file and a path outside the repository are left out; the rest stay in step.
+        var texts = await checkout.ReadBaseFilesAsync(["src/Widget.cs", "src", "nope/missing.txt", "../x", "data/big.txt", "README.md"], CancellationToken.None);
+        Assert.Equal(["README.md", "data/big.txt", "src/Widget.cs"], texts.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(await checkout.ReadBaseFileAsync("src/Widget.cs", CancellationToken.None), texts["src/Widget.cs"]);
+        Assert.Equal(TestRemote.BigFileBase, texts["data/big.txt"]);
+    }
+
+    [Fact]
     public async Task ReadHeadFileReadsWorktreeAndRejectsTraversal()
     {
         var checkout = await CheckoutAsync();

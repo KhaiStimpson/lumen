@@ -66,6 +66,8 @@ public static partial class SlicingReportBuilder
         "IdInFewViews", "UnresolvedHandlerUrl", "Page", "other", "none", "kelpie", "slicing", "report", "slicer",
         "Ready", "NotAvailable", "NotLoaded", "Plain", "Web", "Razor", "Worker", "BlazorWebAssembly", "Legacy", "Fallback",
         "NetCore", "NetStandard", "NetFramework", "Unknown", "InvalidXml", "Unreadable", "FrameworkStandIn", "PackMissing", "NoProject",
+        "Partial", "ViewComponent", "TagHelper", "PageLink", "Handler", "Ajax", "Script", "Bundle", "Layout", "IdSelector", "ClassSelector",
+        "Class", "ClassUse", "Import", "StyleImport", "StyleName", "Global", "CodeBehind", "Inherits", "MasterPage", "Control", "Model", "Inject",
     ];
 
     /// <summary>The fixed lines of the summary; numbers and report words are filled in.</summary>
@@ -86,6 +88,7 @@ public static partial class SlicingReportBuilder
         "Repository: {0} files; {1} pages, {2} partials, {3} view components, {4} tag helpers, {5} layouts, {6} areas, {7} scripts.",
         "Symbols: {0} projects, {1} files; identifiers to source {2} percent, to metadata {3} percent, unresolved {4} percent ({5} percent of repository names unresolved); packages found {6}, missing {7}.",
         "Symbols: {0}.",
+        "Markup: {0} views ({1} with C#), {2} scripts, {3} stylesheets; links resolved {4}, ambiguous {5}, unresolved {6}; Razor identifiers to source {7} percent, to metadata {8} percent, unresolved {9} percent.",
     ];
 
     private static readonly HashSet<string> Wrappers = new(StringComparer.Ordinal)
@@ -745,6 +748,13 @@ public static partial class SlicingReportBuilder
         lines.Add(s.Status == "Ready"
             ? Line(13, s.Projects, s.Files, s.All.SourcePercent, s.All.MetadataPercent, s.All.UnresolvedPercent, s.RepositoryNamed.UnresolvedPercent, s.PackagesFound, s.PackagesMissing)
             : Line(14, s.Status));
+        if (s.Markup.Status == "Ready")
+        {
+            var m = s.Markup;
+            lines.Add(Line(15, m.Views, m.ViewsProjected, m.Scripts, m.Stylesheets, m.Links.Sum(l => l.Resolved), m.Links.Sum(l => l.Ambiguous), m.Links.Sum(l => l.Unresolved),
+                m.RazorIdentifiers.SourcePercent, m.RazorIdentifiers.MetadataPercent, m.RazorIdentifiers.UnresolvedPercent));
+        }
+
         return lines;
     }
 
@@ -822,6 +832,21 @@ public static partial class SlicingReportBuilder
             RepositoryNamed = Resolution(survey.RepositoryNamed),
             ProjectList = projects,
             Skipped = skipped,
+            Markup = survey.Markup is { } markup ? new ReportMarkup
+            {
+                Status = "Ready",
+                BuildMs = (long)markup.Links.BuildTime.TotalMilliseconds,
+                SurveyMs = (long)markup.SurveyTime.TotalMilliseconds,
+                Views = markup.Links.Views,
+                ViewsProjected = markup.Links.ViewsProjected,
+                Scripts = markup.Links.Scripts,
+                ScriptsParsed = markup.Links.ScriptsParsed,
+                Stylesheets = markup.Links.Stylesheets,
+                Unreadable = markup.Links.Problems.Count,
+                Links = [.. markup.Links.Links.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                    .Select(kv => new ReportLinkKind { Kind = kv.Key, Resolved = kv.Value.Resolved, Ambiguous = kv.Value.Ambiguous, Unresolved = kv.Value.Unresolved })],
+                RazorIdentifiers = Resolution(markup.RazorIdentifiers),
+            } : new ReportMarkup(),
         };
     }
 

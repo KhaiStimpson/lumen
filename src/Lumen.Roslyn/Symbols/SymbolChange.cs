@@ -35,7 +35,31 @@ public sealed class SymbolChange
         return new SymbolChange(lines);
     }
 
-    /// <summary>For tests and tools: paths with their changed (head) lines.</summary>
+    /// <summary>
+    /// The base side of a change: every file that existed at the merge-base (its old path when renamed or deleted), with
+    /// its removed lines. On the base side a "changed line" is one the review removed or changed.
+    /// </summary>
+    public static SymbolChange BaseOf(IEnumerable<ChangedFile> files)
+    {
+        var lines = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
+        foreach (var file in files.Where(f => f.Kind != FileChangeKind.Added))
+        {
+            var removed = new HashSet<int>();
+            foreach (var line in file.Hunks.SelectMany(h => h.Lines))
+            {
+                if (line is { Kind: DiffLineKind.Removed, OldNumber: { } number })
+                {
+                    removed.Add(number);
+                }
+            }
+
+            lines[(file.OldPath ?? file.Path).Replace('\\', '/')] = removed;
+        }
+
+        return new SymbolChange(lines);
+    }
+
+    /// <summary>For tests and tools: paths with their changed lines (on whichever side the queries read).</summary>
     public static SymbolChange Of(IReadOnlyDictionary<string, IEnumerable<int>> changedLines) =>
         new(changedLines.ToDictionary(kv => kv.Key.Replace('\\', '/'), kv => kv.Value.ToHashSet(), StringComparer.Ordinal));
 

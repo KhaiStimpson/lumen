@@ -160,7 +160,16 @@ public interface IPullRequestCheckout
         return texts;
     }
 
-    /// <summary>Several merge-base files at once; a file that can't be read (or didn't exist) is left out.</summary>
+    /// <summary>
+    /// Every file at the merge-base, repository-relative with '/' separators (the base side's code workspace reads the
+    /// whole tree); null when this checkout can't list it.
+    /// </summary>
+    Task<IReadOnlyList<string>?> ListBaseFilesAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>?>(null);
+
+    /// <summary>
+    /// Several merge-base files at once; a file that can't be read (or didn't exist) is left out. The git checkouts read
+    /// them all through one <c>git cat-file --batch</c>; this default reads one at a time.
+    /// </summary>
     async Task<IReadOnlyDictionary<string, string>> ReadBaseFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
     {
         var texts = new Dictionary<string, string>(StringComparer.Ordinal);
