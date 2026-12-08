@@ -484,9 +484,8 @@ $RECYCLE.BIN/
 # Claude Code worktrees
 .claude/worktrees/
 
-# flow working state
-.flow/logs/
-.flow/wrap-pending
+# Agent working state
+.flow/
 
 
 # Code area screenshots: rendered locally by scripts/capture-code-area.sh, never committed

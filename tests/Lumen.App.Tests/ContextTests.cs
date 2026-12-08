@@ -9,7 +9,7 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
-/// <summary>Pull request context (plan v2 M2): header, conversation, commits, since last review, checks.</summary>
+/// <summary>Pull request context: header, conversation, commits, since last review, checks.</summary>
 public sealed class ContextTests
 {
     private const string LastReviewed = "4c8e1a7b2d9f3e6a5b0c7d8e9f1a2b3c4d5e6f70";

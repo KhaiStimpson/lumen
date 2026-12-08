@@ -26,7 +26,7 @@ internal enum RazorFlavor
 }
 
 /// <summary>
-/// A Razor view as C# (docs/code-area.md, part 5, "C# inside Razor"). Kelpie Review writes this projection itself instead
+/// A Razor view as C#. Kelpie Review writes this projection itself instead
 /// of loading the SDK's Razor compiler: the compiler's entry points for tag helper discovery and for the generated C#
 /// document are internal to <c>Microsoft.CodeAnalysis.Razor.Compiler.dll</c>, change from one SDK release to the next and
 /// are bound to the Roslyn version that SDK shipped with, so driving it would break silently on another machine's SDK.

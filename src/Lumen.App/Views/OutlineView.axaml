@@ -4,7 +4,7 @@
              x:Class="Lumen.App.Views.OutlineView"
              x:DataType="vm:FileOutlineViewModel"
              FontFamily="{StaticResource UiFont}">
-  <!-- The file outline (docs/code-area.md, part 4), dropped down from the header's outline button like Visual Studio's
+  <!-- The file outline, dropped down from the header's outline button like Visual Studio's
        navigation bar (Ctrl+F2): type to filter, arrows move, Enter goes, Esc closes. Changed members and the one the
        reader is in are written out, not only marked. -->
   <Border Name="OutlineCard" Classes="card" Padding="4" Width="460" MaxHeight="420" BoxShadow="0 8 24 0 #40000000">

@@ -9,7 +9,7 @@ using Lumen.Contracts;
 namespace Lumen.App.ViewModels;
 
 /// <summary>
-/// Symbols for the shown file (docs/code-area.md, part 3 item 1): fetched for head and base when a file is shown, cached
+/// Symbols for the shown file: fetched for head and base when a file is shown, cached
 /// per file and side, never blocking the diff, cancelled when the file changes. The status line says how the workspace
 /// is loading (the engine's "symbols" progress stage and <see cref="SymbolsReady"/>) and why a file has none.
 /// </summary>

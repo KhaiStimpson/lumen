@@ -10,7 +10,7 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
-/// <summary>The start screen (plan v2 M1) against the inbox fixture.</summary>
+/// <summary>The start screen against the inbox fixture.</summary>
 public sealed class InboxTests
 {
     private static string ScreensDirectory => Path.Combine(AppContext.BaseDirectory, "screens");

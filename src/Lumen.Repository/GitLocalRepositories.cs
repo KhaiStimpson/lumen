@@ -5,7 +5,7 @@ using Lumen.Domain;
 namespace Lumen.Repository;
 
 /// <summary>
-/// Opens local clones for review, read-only (docs/overhaul.md, Inputs). Committed content is read from the object
+/// Opens local clones for review, read-only. Committed content is read from the object
 /// database (<c>git cat-file</c>, like <c>git show</c>). The working tree is snapshotted into a tree object through a
 /// private index (<c>GIT_INDEX_FILE</c> under the data directory) and wrapped in a commit object with fixed dates, so the
 /// same uncommitted changes always get the same hash. Nothing checks out, stashes, or writes to the clone's working

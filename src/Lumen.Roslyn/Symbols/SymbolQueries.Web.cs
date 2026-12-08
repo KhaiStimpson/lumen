@@ -18,7 +18,7 @@ public sealed record LinkHover(string Reason, string Preview);
 
 public sealed partial class SymbolQueries
 {
-    /// <summary>Views, WebForms pages, scripts and stylesheets: navigated through markup links (docs/code-area.md, part 5).</summary>
+    /// <summary>Views, WebForms pages, scripts and stylesheets: navigated through markup links.</summary>
     public static bool IsWebFile(string path) => WebCode.KindOf(path) is WebFileKind.Razor or WebFileKind.WebForms or WebFileKind.Script or WebFileKind.Style;
 
     /// <summary>True when a view, script or stylesheet is in this side's code (it may still be loading).</summary>

@@ -20,7 +20,7 @@ internal enum StyleNameKind
 internal sealed record StyleImportRef(int Start, int Length, string Spec);
 
 /// <summary>
-/// One stylesheet read for navigation (docs/code-area.md, part 5): rules and at-rule blocks with their nesting (outline and
+/// One stylesheet read for navigation: rules and at-rule blocks with their nesting (outline and
 /// folds), the classes and ids each selector names, Sass and Less variables, mixins and functions, and imports. A
 /// tolerant scanner, not a compiler: comments and strings are skipped and interpolation (<c>#{…}</c>) is never read as a
 /// selector.

@@ -8,7 +8,7 @@ using Lumen.Contracts;
 
 namespace Lumen.App.ViewModels;
 
-/// <summary>A comment being written on a line or range of the diff (plan v2 M3). Lives until added, posted or cancelled.</summary>
+/// <summary>A comment being written on a line or range of the diff. Lives until added, posted or cancelled.</summary>
 public sealed partial class CommentDraftViewModel : ObservableObject
 {
     public CommentDraftViewModel(string id, string path, LineSide side, int line, int? startLine, string? suggestionBase)
@@ -59,7 +59,7 @@ public sealed partial class CommentDraftViewModel : ObservableObject
     public bool CanSuggest => Side == LineSide.Right && SuggestionBase is not null;
 }
 
-/// <summary>Comment anywhere (plan v2 M3): a line or range, either side, added to the review or posted at once.</summary>
+/// <summary>Comment anywhere: a line or range, either side, added to the review or posted at once.</summary>
 public sealed partial class PullRequestViewModel
 {
     private int _draftIds;

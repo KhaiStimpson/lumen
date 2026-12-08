@@ -39,7 +39,7 @@
                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
       </StackPanel>
 
-      <!-- Command palette (Ctrl+K, TDD §30): go to file, go to pull request, actions with their shortcuts -->
+      <!-- Command palette (Ctrl+K): go to file, go to pull request, actions with their shortcuts -->
       <Panel Name="PalettePanel" Grid.Column="3" Width="340" Margin="0,0,12,0" VerticalAlignment="Center"
              WindowDecorationProperties.ElementRole="User">
         <TextBox Name="GoToFile" Classes="search" PlaceholderText="Go to file, pull request or command…" Text="{Binding Palette.Query}" />
@@ -112,7 +112,7 @@
       </ContentControl.DataTemplates>
     </ContentControl>
 
-    <!-- Settings: a modal card over the current view; click outside or Escape to close (docs/design/settings-overlay.md). -->
+    <!-- Settings: a modal card over the current view; click outside or Escape to close. -->
     <Panel Name="SettingsOverlay" Grid.Row="1" IsVisible="{Binding IsSettingsOpen}">
       <Border Name="SettingsScrim" Background="{DynamicResource Gauge.Scrim}" />
       <Panel Name="SettingsHost" Background="Transparent">

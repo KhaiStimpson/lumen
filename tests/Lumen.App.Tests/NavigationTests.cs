@@ -13,7 +13,7 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
-/// <summary>Navigation in the real window with real symbol answers (docs/code-area.md, part 3).</summary>
+/// <summary>Navigation in the real window with real symbol answers.</summary>
 public sealed class NavigationTests
 {
     /// <summary>The foreground the editor paints a file column with (after every line transformer).</summary>

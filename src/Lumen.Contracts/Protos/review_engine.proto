@@ -6,7 +6,7 @@ option csharp_namespace = "Lumen.Contracts";
 
 import "google/protobuf/timestamp.proto";
 
-// The desktop client <-> local review engine boundary (TDD §47–48).
+// The desktop client <-> local review engine boundary.
 service ReviewEngine {
   rpc Ping (PingRequest) returns (PingReply);
 
@@ -90,10 +90,10 @@ service ReviewEngine {
   rpc GetSinceLastLook (GetSinceLastLookRequest) returns (SinceLastLook);
 
   // The anonymized slicing report for the open review: counts, kinds and stand-ins only, checked for leaks before it is
-  // returned (docs/overhaul.md, "Anonymized slicing report"). Nothing is written or sent anywhere by the engine.
+  // returned. Nothing is written or sent anywhere by the engine.
   rpc GetSlicingReport (GetSlicingReportRequest) returns (SlicingReportReply);
 
-  // ---- code area: symbols (docs/code-area.md, "Contract") ----
+  // ---- code area: symbols ----
   // Every request names a review (the session from WatchPullRequest), a repository-relative path and a side. Positions
   // are (line, column): 1-based line, 0-based UTF-16 column in that file's own text (a tab is one column), the same
   // text GetSourceFile returns. A reply's status says whether there is an answer; nothing here fails the review. Calls
@@ -1112,7 +1112,7 @@ message ClassifiedSpan {
   int32 column = 2;
   int32 length = 3;
   // A Roslyn ClassificationTypeNames value: "keyword", "keyword - control", "class name", "method name", "local name",
-  // "string", "comment", "xml doc comment - text", "preprocessor keyword"… (docs/code-area.md lists them).
+  // "string", "comment", "xml doc comment - text", "preprocessor keyword"….
   string classification = 4;
   // Additive classifications on the same run, e.g. "static symbol".
   repeated string modifiers = 5;

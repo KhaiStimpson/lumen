@@ -8,7 +8,7 @@ using Lumen.App.ViewModels;
 namespace Lumen.App.Views;
 
 /// <summary>
-/// References and structure in the view (docs/code-area.md, part 4): the results panel docked under the code (its
+/// References and structure in the view: the results panel docked under the code (its
 /// height kept while it is closed), the outline drop-down under the header's outline button, and the reading line the
 /// outline's "you are here" follows (the caret when it is on screen, else the top line).
 /// </summary>

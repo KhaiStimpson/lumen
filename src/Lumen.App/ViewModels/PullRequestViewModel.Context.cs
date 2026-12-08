@@ -8,7 +8,7 @@ using Lumen.Contracts;
 
 namespace Lumen.App.ViewModels;
 
-/// <summary>Pull request context (plan v2 M2): conversation, commits, checks, and limiting the diff to a range.</summary>
+/// <summary>Pull request context: conversation, commits, checks, and limiting the diff to a range.</summary>
 public sealed partial class PullRequestViewModel
 {
     private static DateTimeOffset Now => DateTimeOffset.UtcNow;

@@ -9,7 +9,7 @@ using Lumen.GitHub.Internal;
 namespace Lumen.GitHub;
 
 /// <summary>
-/// The review client's GitHub surface (plan v2): inbox search, pull request details, review threads, pending reviews.
+/// The review client's GitHub surface: inbox search, pull request details, review threads, pending reviews.
 /// Review data is GraphQL (threads, pending reviews and search have no REST equivalent worth using); comments posted
 /// at once and issue comments stay on REST, where they're simpler.
 /// </summary>

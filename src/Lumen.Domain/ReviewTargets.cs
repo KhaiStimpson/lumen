@@ -124,7 +124,7 @@ public sealed record LocalBranchTarget : ReviewTarget
 /// <summary>A local clone opened for review: the checkout at base and head, and what the snapshot shows about it.</summary>
 public sealed record LocalReview(IPullRequestCheckout Checkout, string BaseRef, string HeadLabel, string Author, bool HasUncommittedChanges);
 
-/// <summary>Opens local clones read-only (docs/overhaul.md, Inputs).</summary>
+/// <summary>Opens local clones read-only.</summary>
 public interface ILocalRepositories
 {
     /// <summary>Resolves base and head (snapshotting the working tree when asked) without touching the clone's files or index.</summary>

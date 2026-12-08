@@ -18,7 +18,7 @@ public enum ReviewActionError
 }
 
 /// <summary>
-/// The review client's actions on an open pull request (plan v2 M2–M5): ranges, comments, threads and the pending
+/// The review client's actions on an open pull request: ranges, comments, threads and the pending
 /// review. Every write here follows an explicit reviewer action; the engine never posts on its own.
 /// </summary>
 public sealed partial class ReviewActions(

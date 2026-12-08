@@ -4,7 +4,7 @@ using Lumen.App.Diff;
 namespace Lumen.App.ViewModels;
 
 /// <summary>
-/// A place the reader was (docs/code-area.md, part 3 item 5): the file, whether it was a changed file's diff or a
+/// A place the reader was: the file, whether it was a changed file's diff or a
 /// read-only source view, the side and line at the caret, the exact scroll offset and whether the full file was shown,
 /// so going back lands exactly where they left.
 /// </summary>

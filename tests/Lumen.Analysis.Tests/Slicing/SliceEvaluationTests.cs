@@ -11,7 +11,7 @@ namespace Lumen.Analysis.Tests.Slicing;
 /// <summary>
 /// Phase 4's yardstick: the slicer against the fixture's answer key, written by a separate agent that never saw the
 /// slicer. Reports file- and member-level precision and recall, Shared and Unlinked placement, slice sizes and the
-/// share of the lines to read that sits outside feature slices. The targets are recorded in docs/overhaul.md.
+/// share of the lines to read that sits outside feature slices.
 /// <para>
 /// The key was written when a file two slices reach was listed in both. Since slicer/4 every file has one home, so the
 /// key is read that way: a file it lists in two slices is expected in a shared group, and its Unlinked files (which it
@@ -20,7 +20,7 @@ namespace Lumen.Analysis.Tests.Slicing;
 /// </summary>
 public sealed class SliceEvaluationTests(ITestOutputHelper output)
 {
-    /// <summary>Agreed targets (docs/overhaul.md, Phase 4 results). Precision and recall are file-level, micro-averaged.</summary>
+    /// <summary>Agreed targets. Precision and recall are file-level, micro-averaged.</summary>
     public const double TargetPrecision = 0.85;
 
     public const double TargetRecall = 0.85;

@@ -13,7 +13,7 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
-/// <summary>Diff upgrades (plan v2 M6), the fast model's connection (M7) and the walkthrough (M8).</summary>
+/// <summary>Diff upgrades, the fast model's connection (M7) and the walkthrough (M8).</summary>
 public sealed class DiffUpgradeAndWalkthroughTests
 {
     // ---------------------------------------------------------------- M6

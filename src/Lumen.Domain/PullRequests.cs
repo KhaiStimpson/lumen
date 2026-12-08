@@ -76,7 +76,7 @@ public sealed record PullRequestMetadata(
     string? Body,
     DateTimeOffset UpdatedAt);
 
-/// <summary>Immutable view of a pull request at a specific head commit (TDD §6.1).</summary>
+/// <summary>Immutable view of a pull request at a specific head commit.</summary>
 public sealed record PullRequestSnapshot(
     PullRequestKey Key,
     string BaseSha,

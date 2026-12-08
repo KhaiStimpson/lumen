@@ -116,7 +116,7 @@ public sealed class DiffDocumentTests
         Assert.Equal(new DiffRow(DiffRowKind.Context, 9, 10, IsOutsideDiff: true), code.Single(r => r.NewNumber == 10));
         Assert.Equal(new DiffRow(DiffRowKind.Context, 13, 14, IsOutsideDiff: true), code.Single(r => r.NewNumber == 14));
 
-        // Only diff lines take comments, even when the whole file is shown (plan v2 M3).
+        // Only diff lines take comments, even when the whole file is shown.
         Assert.Null(DiffDocument.CommentTarget(code.Single(r => r.NewNumber == 5)));
         Assert.Equal((LineSide.Right, 4), DiffDocument.CommentTarget(code.Single(r => r.NewNumber == 4)));
         Assert.False(doc.Contains(LineSide.Right, 5));

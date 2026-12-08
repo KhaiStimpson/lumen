@@ -24,7 +24,7 @@ public sealed record SlicingRun(LinkGraph? Graph, SliceResult Result, SliceRunTi
 }
 
 /// <summary>
-/// The anonymized slicing report for an open review (docs/overhaul.md, "Anonymized slicing report"). It is built from
+/// The anonymized slicing report for an open review. It is built from
 /// what the session already holds, checked for leaks, and handed to the app, which shows it before the user saves it.
 /// Nothing here writes a file or uses the network.
 /// </summary>

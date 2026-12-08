@@ -4,7 +4,7 @@
              xmlns:views="using:Lumen.App.Views"
              x:Class="Lumen.App.Views.CommitsView"
              x:DataType="vm:PullRequestViewModel">
-  <!-- Commits (plan v2 M2): pick one to see only its changes; shift-click a second for a range. -->
+  <!-- Commits: pick one to see only its changes; shift-click a second for a range. -->
   <ScrollViewer>
     <StackPanel Margin="22,16,22,24" Spacing="10" MaxWidth="860" HorizontalAlignment="Left">
       <TextBlock Classes="caption" TextWrapping="Wrap"

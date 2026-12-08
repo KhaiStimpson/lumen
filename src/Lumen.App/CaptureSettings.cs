@@ -1,7 +1,7 @@
 namespace Lumen.App;
 
 /// <summary>
-/// Capture mode's throwaway settings (docs/code-area.md, "Part 4 as built"): each run gets its own folder under
+/// Capture mode's throwaway settings: each run gets its own folder under
 /// <c>%TEMP%\lumen-capture</c> so screenshots never touch the user's app.json; the run removes it when it ends, and the
 /// next run sweeps folders an earlier run left behind (a crash, a killed process).
 /// </summary>

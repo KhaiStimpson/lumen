@@ -5,7 +5,7 @@ using Lumen.Domain;
 
 namespace Lumen.Storage;
 
-/// <summary>Generic credentials in Windows Credential Manager, stored UTF-16 like <c>cmdkey</c> does (TDD §39A).</summary>
+/// <summary>Generic credentials in Windows Credential Manager, stored UTF-16 like <c>cmdkey</c> does.</summary>
 [SupportedOSPlatform("windows")]
 public sealed partial class WindowsCredentialStore : ISecretStore
 {

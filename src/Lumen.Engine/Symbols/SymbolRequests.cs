@@ -11,7 +11,7 @@ using UsageSearch = Lumen.Contracts.UsageSearch;
 namespace Lumen.Engine.Symbols;
 
 /// <summary>
-/// The symbol RPCs (docs/code-area.md, "Contract") over a <see cref="SymbolSource"/>: request in, reply out. Shared
+/// The symbol RPCs over a <see cref="SymbolSource"/>: request in, reply out. Shared
 /// by the gRPC service and by app tests that answer symbol calls from a real workspace over a directory.
 /// </summary>
 public static class SymbolRequests

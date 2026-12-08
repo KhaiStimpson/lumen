@@ -69,7 +69,7 @@ public static class OutlineKinds
 }
 
 /// <summary>
-/// The file outline (docs/code-area.md, part 4): the shown file's types and members from the engine's outline, changed
+/// The file outline: the shown file's types and members from the engine's outline, changed
 /// ones marked, filtered by typing, the member under the reader highlighted; Enter or a click goes there.
 /// </summary>
 public sealed partial class FileOutlineViewModel : ObservableObject
@@ -180,7 +180,7 @@ public sealed partial class FileOutlineViewModel : ObservableObject
 }
 
 /// <summary>
-/// The file outline and the "you are here" member (docs/code-area.md, part 4): the view reports the head line the reader
+/// The file outline and the "you are here" member: the view reports the head line the reader
 /// is on; the outline's current member follows it, and the header's outline button names it.
 /// </summary>
 public sealed partial class PullRequestViewModel

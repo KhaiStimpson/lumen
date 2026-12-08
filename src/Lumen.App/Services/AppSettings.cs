@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Lumen.App.Services;
 
-/// <summary>Small per-user preferences. Never holds credentials (TDD §39A).</summary>
+/// <summary>Small per-user preferences. Never holds credentials.</summary>
 public sealed class AppSettings
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
@@ -12,7 +12,7 @@ public sealed class AppSettings
     /// <summary>"System", "Light" or "Dark".</summary>
     public string Theme { get; set; } = "System";
 
-    /// <summary>Null follows the OS setting; true/false overrides it (TDD §25.4).</summary>
+    /// <summary>Null follows the OS setting; true/false overrides it.</summary>
     public bool? ReducedMotion { get; set; }
 
     /// <summary>Widths of the review view's left and right panes; null uses the built-in default.</summary>
@@ -20,7 +20,7 @@ public sealed class AppSettings
 
     public double? RightPaneWidth { get; set; }
 
-    /// <summary>Side-by-side diffs (plan v2 M6), remembered per user.</summary>
+    /// <summary>Side-by-side diffs, remembered per user.</summary>
     public bool SplitView { get; set; }
 
     /// <summary>Changed tests in one Tests slice; false reads each with the code it tests.</summary>

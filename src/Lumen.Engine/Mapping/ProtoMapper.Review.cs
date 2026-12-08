@@ -5,7 +5,7 @@ using D = Lumen.Domain;
 
 namespace Lumen.Engine.Mapping;
 
-/// <summary>Mapping for the review client (plan v2): inbox, details, threads and pending reviews.</summary>
+/// <summary>Mapping for the review client: inbox, details, threads and pending reviews.</summary>
 public static partial class ProtoMapper
 {
     public static Contracts.InboxItem ToProto(D.InboxItem item) => new()

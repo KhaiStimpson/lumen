@@ -3,7 +3,7 @@
              xmlns:vm="using:Lumen.App.ViewModels"
              x:Class="Lumen.App.Views.InboxSettingsView"
              x:DataType="vm:InboxSettingsViewModel">
-  <!-- Settings → Inbox: settings.json → inbox.watchedRepositories (plan v2 M1). -->
+  <!-- Settings → Inbox: settings.json → inbox.watchedRepositories. -->
   <UserControl.Styles>
     <Style Selector="Button.remove">
       <Setter Property="Padding" Value="5" />

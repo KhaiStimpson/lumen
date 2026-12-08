@@ -9,7 +9,7 @@ using Lumen.Contracts;
 namespace Lumen.App;
 
 /// <summary>
-/// Capture steps for references and structure (docs/code-area.md, part 4), run after the other capture steps. A name is
+/// Capture steps for references and structure, run after the other capture steps. A name is
 /// found in the shown file as a whole word (<c>Name@2</c> for its second use), as in <see cref="DevCaptureNavigation"/>.
 /// Steps: <c>refs:Name</c> (Shift+F12, waits for the final list), <c>refsstreaming:Name</c> (the panel part-way through
 /// a search: the real results' first third, "searched X of Y"), <c>refsfilter:all|in|out</c>, <c>refsnext</c> (F8),

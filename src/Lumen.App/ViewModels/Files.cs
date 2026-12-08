@@ -105,7 +105,7 @@ public sealed partial class FileEntryViewModel(ChangedFileSummary file) : Observ
 
     public string FlagCountLabel => FlagCount == 1 ? "1 flag" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{FlagCount} flags");
 
-    /// <summary>Unresolved review threads on this file (plan v2 M4).</summary>
+    /// <summary>Unresolved review threads on this file.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasThreads), nameof(ThreadCountLabel))]
     public partial int ThreadCount { get; set; }

@@ -202,7 +202,7 @@ public static partial class MarkdownParser
 }
 
 /// <summary>
-/// Renders Markdown with the app's typography (plan v2: descriptions, conversation and review comments). Text is
+/// Renders Markdown with the app's typography (descriptions, conversation and review comments). Text is
 /// selectable; code blocks are highlighted; a <c>```suggestion</c> block is shown as the change it proposes.
 /// </summary>
 public sealed class MarkdownView : UserControl

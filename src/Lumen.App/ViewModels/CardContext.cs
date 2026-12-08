@@ -1,6 +1,6 @@
 namespace Lumen.App.ViewModels;
 
-/// <summary>An inline comment composer under a line (plan v2 M3).</summary>
+/// <summary>An inline comment composer under a line.</summary>
 public sealed class DraftCardContext(PullRequestViewModel pullRequest, CommentDraftViewModel draft)
 {
     public PullRequestViewModel PullRequest { get; } = pullRequest;
@@ -8,7 +8,7 @@ public sealed class DraftCardContext(PullRequestViewModel pullRequest, CommentDr
     public CommentDraftViewModel Draft { get; } = draft;
 }
 
-/// <summary>An existing review thread under its line (plan v2 M4).</summary>
+/// <summary>An existing review thread under its line.</summary>
 public sealed class ThreadCardContext(PullRequestViewModel pullRequest, ThreadViewModel thread)
 {
     public PullRequestViewModel PullRequest { get; } = pullRequest;

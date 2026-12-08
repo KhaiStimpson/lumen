@@ -8,7 +8,7 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
-/// <summary>The editor's reading comfort on its own (docs/code-area.md, part 1): word marks, tabs, wrap, occurrences.</summary>
+/// <summary>The editor's reading comfort on its own: word marks, tabs, wrap, occurrences.</summary>
 public sealed class ReadingComfortTests
 {
     private static DiffDocument Pair() => DiffDocument.Build(

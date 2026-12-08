@@ -8,7 +8,7 @@ using Lumen.Contracts;
 namespace Lumen.App;
 
 /// <summary>
-/// Capture steps for navigation (docs/code-area.md, part 3), run after <see cref="DevCapture"/>'s own. A name is found
+/// Capture steps for navigation, run after <see cref="DevCapture"/>'s own. A name is found
 /// in the shown file as a whole word; <c>Name@2</c> takes its second use. Steps: <c>filepath:path</c> (a changed file by
 /// path), <c>source:path</c> (a file outside the change), <c>symbols</c> (wait for the shown file's symbols),
 /// <c>symbolsloading</c> (the status line while the workspace loads), <c>caret:Name</c>, <c>ctrlhover:Name</c> (the

@@ -6,7 +6,7 @@ using Lumen.TestSupport;
 namespace Lumen.Analysis.Tests.Symbols;
 
 /// <summary>
-/// Views, scripts and stylesheets on the Razor Pages fixture's head (docs/code-area.md, part 5): every kind of link
+/// Views, scripts and stylesheets on the Razor Pages fixture's head: every kind of link
 /// both ways, C# inside Razor through its projection, script names and stylesheet rules, with resolution floors.
 /// </summary>
 public sealed class MarkupNavigationTests

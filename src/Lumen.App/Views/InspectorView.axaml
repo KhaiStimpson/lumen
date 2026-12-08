@@ -143,7 +143,7 @@
         </Grid>
       </StackPanel>
 
-      <!-- Reading code: Visual Studio's keys (docs/code-area.md, part 1) -->
+      <!-- Reading code: Visual Studio's keys -->
       <StackPanel Name="CodeKeysSection" Spacing="6">
         <TextBlock Classes="section" Text="Reading code" />
         <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">

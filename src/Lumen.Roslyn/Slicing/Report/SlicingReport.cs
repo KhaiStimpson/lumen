@@ -1,7 +1,7 @@
 namespace Lumen.Roslyn.Slicing.Report;
 
 /// <summary>
-/// The anonymized slicing report (docs/overhaul.md, "Anonymized slicing report"): the shape of a repository, a change
+/// The anonymized slicing report: the shape of a repository, a change
 /// and the slicer's result, with every name replaced by a per-report pseudonym or left out. Only counts, kinds from
 /// this code base, allowlisted framework names and pseudonyms ever go in. Serialized by <see cref="SlicingReportWriter"/>.
 /// </summary>
@@ -39,7 +39,7 @@ public sealed record SlicingReport
     /// <summary>Links among changed files, file to file, by kind.</summary>
     public IReadOnlyList<ReportEdge> Edges { get; init; } = [];
 
-    /// <summary>How well symbols resolved in the code workspace (docs/code-area.md, part 2).</summary>
+    /// <summary>How well symbols resolved in the code workspace.</summary>
     public ReportSymbols Symbols { get; init; } = new();
 }
 
@@ -91,7 +91,7 @@ public sealed record ReportSymbols
 
     public IReadOnlyList<ReportSkippedProject> Skipped { get; init; } = [];
 
-    /// <summary>Views, scripts and stylesheets: link resolution and the views' C# (docs/code-area.md, part 5).</summary>
+    /// <summary>Views, scripts and stylesheets: link resolution and the views' C#.</summary>
     public ReportMarkup Markup { get; init; } = new();
 }
 

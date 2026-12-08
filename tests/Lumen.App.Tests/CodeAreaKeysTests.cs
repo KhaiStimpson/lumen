@@ -12,7 +12,7 @@ using Lumen.App.Views;
 
 namespace Lumen.App.Tests;
 
-/// <summary>Reading comfort in the real window, through Visual Studio's keys (docs/code-area.md, part 1).</summary>
+/// <summary>Reading comfort in the real window, through Visual Studio's keys.</summary>
 public sealed class CodeAreaKeysTests
 {
     private const string Service = "CatchMeUpService.cs";

@@ -71,8 +71,7 @@ public enum NodeRole
 }
 
 /// <summary>
-/// The repository's code as a graph: files and members linked by how they use each other (docs/overhaul.md,
-/// "A new link resolver"). Names are qualified by namespace, usings and folder, so every page's <c>EditModel</c> is
+/// The repository's code as a graph: files and members linked by how they use each other. Names are qualified by namespace, usings and folder, so every page's <c>EditModel</c> is
 /// told apart; an interface with one implementation is followed to it, with several each is a possible link.
 /// </summary>
 public sealed class LinkGraph

@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.Text;
 namespace Lumen.Roslyn.Symbols;
 
 /// <summary>
-/// Questions about the code in a <see cref="CodeWorkspace"/> (docs/code-area.md, part 2). Every location is a
+/// Questions about the code in a <see cref="CodeWorkspace"/>. Every location is a
 /// <see cref="SymbolPlace"/> marked against the review's <see cref="SymbolChange"/>. Positions follow the spec: 1-based
 /// lines, 0-based UTF-16 columns. Null means "nothing there" (no document, no symbol at that position).
 /// </summary>

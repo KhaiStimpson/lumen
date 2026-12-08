@@ -77,7 +77,7 @@ public interface IReviewSource : IAsyncDisposable
     Task<SlicingReportReply> GetSlicingReportAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) =>
         Task.FromException<SlicingReportReply>(new NotSupportedException("This source has no slicing report."));
 
-    // ---- code area: symbols (docs/code-area.md, "Contract") ----
+    // ---- code area: symbols ----
     // Each reply carries a SymbolStatus; anything but READY comes with a status_message in words. A source that can't
     // answer (fixtures) says SYMBOL_STATUS_NOT_AVAILABLE rather than failing, so the editor degrades quietly.
 

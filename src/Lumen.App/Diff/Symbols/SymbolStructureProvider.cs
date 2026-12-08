@@ -4,7 +4,7 @@ using Lumen.Contracts;
 namespace Lumen.App.Diff.Symbols;
 
 /// <summary>
-/// Structure from the engine (docs/code-area.md, part 3 item 8): when the file's symbols are READY for that side, its
+/// Structure from the engine: when the file's symbols are READY for that side, its
 /// outline names the types and members (exact spans, so collapse and the sticky header are right for C#) and its fold
 /// ranges add regions, comment runs and using blocks. Anything else falls back to <paramref name="fallback"/>.
 /// </summary>

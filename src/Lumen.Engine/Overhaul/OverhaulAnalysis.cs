@@ -12,7 +12,7 @@ using Lumen.Roslyn.Slicing;
 
 namespace Lumen.Engine.Overhaul;
 
-/// <summary>Limits for the overhaul's analysis. The slicing budget is measured on the fixture (docs/overhaul.md, Phase 4).</summary>
+/// <summary>Limits for the overhaul's analysis. The slicing budget is measured on the fixture.</summary>
 public sealed record OverhaulOptions
 {
     /// <summary>
@@ -28,7 +28,7 @@ public sealed record OverhaulOptions
 }
 
 /// <summary>
-/// The overhaul's analysis after triage (docs/overhaul.md): feature slices, red flags and reviewed marks. Every part
+/// The overhaul's analysis after triage: feature slices, red flags and reviewed marks. Every part
 /// is best effort: a failure is logged and the review goes on as today's file list with the mechanical folds.
 /// </summary>
 public sealed partial class OverhaulAnalysis(

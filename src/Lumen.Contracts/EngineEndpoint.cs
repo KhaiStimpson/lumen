@@ -7,7 +7,7 @@ namespace Lumen.Contracts;
 
 /// <summary>
 /// Where the local engine listens and how to reach it: a per-user named pipe on Windows, a Unix domain socket
-/// elsewhere (TDD §47). The name carries the contract version so an old engine is never reused by a new client.
+/// elsewhere. The name carries the contract version so an old engine is never reused by a new client.
 /// </summary>
 public static class EngineEndpoint
 {

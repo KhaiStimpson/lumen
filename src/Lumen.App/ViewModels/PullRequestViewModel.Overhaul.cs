@@ -12,7 +12,7 @@ using Lumen.Contracts;
 namespace Lumen.App.ViewModels;
 
 /// <summary>
-/// Feature slices, red flags, reviewed marks and since-my-last-look (docs/overhaul.md). Slices replace the review
+/// Feature slices, red flags, reviewed marks and since-my-last-look. Slices replace the review
 /// plan: the left pane lists them, the centre shows one slice at a time with its files in reading order, and the right
 /// pane says why the files belong together and which flags they carry.
 /// </summary>
@@ -105,7 +105,7 @@ public sealed partial class PullRequestViewModel
     public bool IsMechanicalSlice => CurrentSlice?.IsMechanicalOnly == true;
 
     /// <summary>
-    /// "Mechanical only" as groups, not files (docs/overhaul.md, UI): "Renamed `GetOrder`→`GetOrderAsync` · 12 sites",
+    /// "Mechanical only" as groups, not files: "Renamed `GetOrder`→`GetOrderAsync` · 12 sites",
     /// "Database migration · 3 files". Largest first.
     /// </summary>
     public IReadOnlyList<string> MechanicalGroups

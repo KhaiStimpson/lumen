@@ -29,7 +29,7 @@ public sealed class ThreadCommentViewModel(ThreadComment comment, DateTimeOffset
     public string Url => Model.Url;
 }
 
-/// <summary>An existing review thread, shown inline under its line (plan v2 M4).</summary>
+/// <summary>An existing review thread, shown inline under its line.</summary>
 public sealed partial class ThreadViewModel : ObservableObject
 {
     public ThreadViewModel(ReviewThread model, DateTimeOffset now, string? suggestionBase)
@@ -142,7 +142,7 @@ public sealed partial class ThreadViewModel : ObservableObject
     }
 }
 
-/// <summary>Existing review threads in the diff (plan v2 M4): read, reply, resolve, and N / Shift+N between them.</summary>
+/// <summary>Existing review threads in the diff: read, reply, resolve, and N / Shift+N between them.</summary>
 public sealed partial class PullRequestViewModel
 {
     public ObservableCollection<ThreadViewModel> Threads { get; } = [];

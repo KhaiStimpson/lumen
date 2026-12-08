@@ -4,7 +4,7 @@
              x:Class="Lumen.App.Views.HoverCardView"
              x:DataType="vm:HoverCardViewModel"
              FontFamily="{StaticResource UiFont}">
-  <!-- Quick info (docs/code-area.md, part 3 item 7): signature in the code's colours, kind, the doc comment, where it
+  <!-- Quick info: signature in the code's colours, kind, the doc comment, where it
        lives and whether this change declares it. Never takes the pointer: it can't get in the way of the gutter or cards. -->
   <Border Name="HoverCard" Classes="card" Padding="12,9,12,10" MaxWidth="560" BoxShadow="0 6 18 0 #33000000" IsHitTestVisible="False">
     <StackPanel Spacing="6">

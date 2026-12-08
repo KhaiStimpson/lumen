@@ -5,7 +5,7 @@
              x:DataType="vm:MemberLensViewModel"
              Classes="inline-line"
              FontFamily="{StaticResource UiFont}">
-  <!-- A member lens (docs/code-area.md, part 4): one quiet line above a changed type or member, lined up with its
+  <!-- A member lens: one quiet line above a changed type or member, lined up with its
        code. Clicking it (or Alt+2 with the caret in the member) lists the references. -->
   <StackPanel Name="LensLine" Orientation="Horizontal" Height="12" ClipToBounds="False">
     <Button Name="LensButton" Classes="lens" Padding="2,0" Margin="0,-4,0,-4" VerticalAlignment="Center" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tip}">

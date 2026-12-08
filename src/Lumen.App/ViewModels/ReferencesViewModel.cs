@@ -14,7 +14,7 @@ public enum ReferenceFilter
     Outside,
 }
 
-/// <summary>Usage kinds in words, as the results panel writes them (docs/code-area.md, "Contract": FindUsages).</summary>
+/// <summary>Usage kinds in words, as the results panel writes them.</summary>
 public static class UsageLabels
 {
     public static string For(SymbolUsage usage) => usage.Kind switch
@@ -161,7 +161,7 @@ public sealed class ReferenceGroupViewModel(string path, bool inChange, bool inM
 }
 
 /// <summary>
-/// The results panel (docs/code-area.md, part 4): Find all references, and Go to implementation, Callers and Bases when
+/// The results panel: Find all references, and Go to implementation, Callers and Bases when
 /// they find more than one place. Results stream in while the engine searches ("searched X of Y files", cancellable);
 /// the final list replaces the streamed one. Grouped by file, changed files first; filter all / in this change / outside.
 /// </summary>

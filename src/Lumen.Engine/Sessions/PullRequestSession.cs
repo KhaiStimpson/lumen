@@ -7,7 +7,7 @@ namespace Lumen.Engine.Sessions;
 
 /// <summary>
 /// One pull request being analysed. Keeps an append-only event log so any number of clients can attach at any
-/// time and receive a full replay followed by live events (TDD §46, §48).
+/// time and receive a full replay followed by live events.
 /// </summary>
 public sealed class PullRequestSession : IDisposable
 {
@@ -56,7 +56,7 @@ public sealed class PullRequestSession : IDisposable
     /// <summary>The last slicing run (graph, result, step times), fallbacks included, for the anonymized slicing report.</summary>
     internal Overhaul.SlicingRun? SliceRun { get; set; }
 
-    /// <summary>The code workspace for symbol answers (docs/code-area.md, part 2); null until the snapshot is published.</summary>
+    /// <summary>The code workspace for symbol answers; null until the snapshot is published.</summary>
     public Symbols.SymbolSource? Symbols { get; internal set; }
 
     /// <summary>Red flags at this head.</summary>

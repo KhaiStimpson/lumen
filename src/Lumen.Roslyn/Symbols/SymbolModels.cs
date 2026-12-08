@@ -43,7 +43,7 @@ public enum CodeSymbolKind
 }
 
 /// <summary>
-/// A place in the code (docs/code-area.md, "Positions"): a head path, 1-based line, 0-based UTF-16 column, the length
+/// A place in the code: a head path, 1-based line, 0-based UTF-16 column, the length
 /// of the name there, that line's text, the symbol it is about, and where it stands in the review.
 /// </summary>
 public sealed record SymbolPlace(

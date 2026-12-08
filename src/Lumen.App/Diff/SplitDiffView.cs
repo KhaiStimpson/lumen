@@ -8,7 +8,7 @@ using Lumen.App.Motion;
 namespace Lumen.App.Diff;
 
 /// <summary>
-/// Side-by-side diff (plan v2 M6): the base on the left, the head on the right, scrolled together. Cards sit on the
+/// Side-by-side diff: the base on the left, the head on the right, scrolled together. Cards sit on the
 /// side their line is on, with a spacer of the same height opposite so rows stay aligned.
 /// </summary>
 public sealed class SplitDiffView : UserControl
@@ -32,7 +32,7 @@ public sealed class SplitDiffView : UserControl
     public static readonly StyledProperty<Lumen.App.Diff.Symbols.CodeSymbols> SymbolsProperty =
         AvaloniaProperty.Register<SplitDiffView, Lumen.App.Diff.Symbols.CodeSymbols>(nameof(Symbols), Lumen.App.Diff.Symbols.CodeSymbols.None);
 
-    // Rows must stay paired across the two sides, so neither side folds or wraps (docs/code-area.md, part 1: word wrap
+    // Rows must stay paired across the two sides, so neither side folds or wraps (word wrap
     // applies to the unified view). The sticky scope header names the head side's scopes only.
     private readonly DiffEditor _left = new() { NumberSide = LineSide.Left, Name = "SplitLeft", ShowRuler = false, AllowOutlining = false, ShowStickyScope = false };
     private readonly DiffEditor _right = new() { NumberSide = LineSide.Right, Name = "SplitRight", AllowOutlining = false };

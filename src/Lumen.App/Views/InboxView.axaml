@@ -4,7 +4,7 @@
              xmlns:views="using:Lumen.App.Views"
              x:Class="Lumen.App.Views.InboxView"
              x:DataType="vm:InboxViewModel">
-  <!-- The start screen (plan v2 M1): what needs the reviewer, their own pull requests, and watched repositories. -->
+  <!-- The start screen: what needs the reviewer, their own pull requests, and watched repositories. -->
   <ScrollViewer Name="InboxScroll">
     <Grid ColumnDefinitions="*,Auto,*" Margin="0,28,0,32">
       <StackPanel Grid.Column="1" Width="980" Spacing="20">

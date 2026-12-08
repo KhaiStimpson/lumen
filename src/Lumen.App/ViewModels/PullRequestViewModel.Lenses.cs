@@ -10,7 +10,7 @@ using Lumen.Contracts;
 namespace Lumen.App.ViewModels;
 
 /// <summary>
-/// A member lens (docs/code-area.md, part 4): the quiet line above a changed type or member, "N references, M outside
+/// A member lens: the quiet line above a changed type or member, "N references, M outside
 /// this change". Its row is reserved as soon as the file's outline says the member is changed; the counts fill in
 /// when <c>GetMemberLenses</c> answers, without moving the code.
 /// </summary>

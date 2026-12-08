@@ -113,7 +113,7 @@ public sealed partial class CodeListViewModel : ObservableObject
 public sealed record SignatureRun(string Text, string Token);
 
 /// <summary>
-/// The hover card (docs/code-area.md, part 3 item 7): the signature in semantic colours, its kind, the doc comment
+/// The hover card: the signature in semantic colours, its kind, the doc comment
 /// (summary, parameters, returns), where it lives and whether it is declared in this change.
 /// </summary>
 public sealed class HoverCardViewModel

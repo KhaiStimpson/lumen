@@ -62,8 +62,8 @@ public sealed class CodeStructure
 
 /// <summary>
 /// Where fold ranges and the outline of a file come from. The app ships <see cref="BraceStructureProvider"/>, which
-/// reads braces and indentation. The engine's symbol service (docs/code-area.md, part 2: "file semantics … an
-/// outline, fold ranges") will provide a Roslyn-backed implementation over gRPC; plug it in by setting
+/// reads braces and indentation. The engine's symbol service (file semantics: an
+/// outline, fold ranges) will provide a Roslyn-backed implementation over gRPC; plug it in by setting
 /// <see cref="DiffEditor.StructureProvider"/>, falling back to the brace provider for files the engine can't read.
 /// </summary>
 public interface ICodeStructureProvider

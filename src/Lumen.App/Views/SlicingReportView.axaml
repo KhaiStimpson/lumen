@@ -3,7 +3,7 @@
              xmlns:vm="using:Lumen.App.ViewModels"
              x:Class="Lumen.App.Views.SlicingReportView"
              x:DataType="vm:SlicingReportViewModel">
-  <!-- The anonymized slicing report (docs/overhaul.md): the whole report, read-only, before Save writes it anywhere. -->
+  <!-- The anonymized slicing report: the whole report, read-only, before Save writes it anywhere. -->
   <Grid RowDefinitions="Auto,Auto,*,Auto">
     <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="20,14,12,12">
       <Grid ColumnDefinitions="*,Auto">
