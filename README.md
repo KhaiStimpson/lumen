@@ -18,9 +18,25 @@ checks, comments on any line (single or multi-line, with suggestions) gathered i
 Comment / Approve / Request changes, existing threads inline in the diff, split view, whitespace toggle and find in
 diff. Local branches (an agent's output before there is a pull request) open the same way, read-only.
 
-![Feature slices, a red flag and the right pane](docs/screenshots/overhaul/dark-1920-slice-with-pane.png)
+The centre code area reads like Visual Studio: C# coloured by real symbols, go to definition, peek, quick info, find
+all references, implementations, callers, go to symbol and a file outline, across Razor views, scripts and
+stylesheets, and on the base side of removed lines too. It works from the project files alone; it never runs a build
+or a restore of the code under review.
 
-More screenshots, dark and light: [docs/screenshots/overhaul](docs/screenshots/overhaul).
+![Feature slices: the Orders / Edit page with its files in reading order, and the right pane](docs/screenshots/readme/slices-dark.png)
+
+| | |
+|---|---|
+| ![A red flag written next to the line it is about](docs/screenshots/readme/red-flag-dark.png) | ![The inbox: review requests, your own pull requests, watched repositories and local branches](docs/screenshots/readme/inbox-dark.png) |
+| A red flag, next to the line it is about | The inbox, with local branches |
+| ![Peek definition in a card under the line](docs/screenshots/readme/peek-definition-dark.png) | ![Quick info on a method declared in this change](docs/screenshots/readme/quick-info-dark.png) |
+| Peek definition (`Alt+F12`) | Quick info: signature, and whether this change declares it |
+| ![A Razor partial link with a preview of its target](docs/screenshots/readme/razor-link-light.png) | ![Quick info on a removed line, read against the merge-base](docs/screenshots/readme/base-side-dark.png) |
+| Views navigate: a partial, with why it links (light theme) | Removed lines are read against the merge-base |
+
+![Find all references: grouped by file, filtered in and outside this change](docs/screenshots/readme/find-references-dark.png)
+
+More screenshots, dark and light: [docs/screenshots/overhaul](docs/screenshots/overhaul) (slices, folds, flags).
 
 ## Run it
 
@@ -133,8 +149,9 @@ reach it. Above each changed type or member a quiet lens says "N references, M o
 `Alt+2`); its row is reserved when the file's outline arrives, so the code under the reader doesn't move. The outline
 button above the code names the member you are in.
 
-Code area screenshots are not kept in the repository: `scripts/capture-code-area.sh` renders them, dark and light,
-with the real engine into `docs/screenshots/code-area/` (ignored by git). How the code area is built:
+The README's screenshots are in [docs/screenshots/readme](docs/screenshots/readme). The full code area set is not
+kept in the repository: `scripts/capture-code-area.sh` renders it, dark and light, with the real engine into
+`docs/screenshots/code-area/` (ignored by git). How the code area is built:
 [docs/code-area.md](docs/code-area.md).
 
 The diff's scrollbar is a map of the file: removed lines on the left, added lines on the right, flags, threads, drafts
@@ -201,6 +218,21 @@ Opt-in suites that touch the network or a local clone:
 | `LUMEN_RECORD_RAZOR=<tests/fixtures>` | Re-records the Razor Pages fixtures through the engine (no network) |
 | `LUMEN_SLICE_PROBE=1` | Prints the fixture's link graph, for reading by hand |
 | `LUMEN_SLICE_BENCH=<areas>` | Slices a generated large repository (1,600 areas is about 14,000 files) and prints each step's time (in memory, no git) |
+
+## Releases
+
+Push a version tag on a commit that is on `main`:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+[.github/workflows/release.yml](.github/workflows/release.yml) publishes the app and its engine
+self-contained for Windows x64 (no .NET install needed), and attaches the portable `KelpieReview-<version>-win-x64-portable.zip` to a
+GitHub release named after the tag, with notes generated from the merged pull requests. A tag with a suffix
+(`v0.2.0-beta.1`) makes a prerelease; a tag on a commit that is not on `main` fails before anything is built. Unzip
+it anywhere and run `Lumen.exe`; Git and a signed-in GitHub CLI are still needed, as above.
 
 ## Part of Kelpie
 

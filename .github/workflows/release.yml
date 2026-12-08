@@ -1,0 +1,95 @@
+# Release: push a version tag on a commit that is on main, e.g.
+#
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# The app and its engine are published self-contained for Windows x64 (no .NET install needed) and
+# attached as a zip to a GitHub release named after the tag. A tag with a suffix (v0.2.0-beta.1) makes a prerelease.
+# A tag on a commit that is not on main fails before anything is built.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the tag is on main
+        shell: bash
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main. Tag a commit on main."
+            exit 1
+          fi
+
+      - name: Read the version from the tag
+        id: version
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME is not vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-suffix."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'publish'
+          $app = Join-Path $out 'KelpieReview'
+          $engine = Join-Path $out 'engine'
+
+          dotnet publish src/Lumen.App -c Release -r win-x64 --self-contained -p:Version=$env:VERSION -o $app
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+          # The app's publish copies the engine's framework-dependent build into engine\; swap in a self-contained one
+          # so the release runs without a .NET (or ASP.NET Core) runtime installed.
+          dotnet publish src/Lumen.Engine -c Release -r win-x64 --self-contained -p:Version=$env:VERSION -o $engine
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Remove-Item -Recurse -Force (Join-Path $app 'engine')
+          Move-Item $engine (Join-Path $app 'engine')
+
+          # Native and managed symbols are about a quarter of the size; leave them out of the download.
+          Get-ChildItem $app -Recurse -Filter *.pdb | Remove-Item -Force
+
+          if (-not (Test-Path (Join-Path $app 'Lumen.exe'))) { throw 'Lumen.exe missing from the publish output' }
+          if (-not (Test-Path (Join-Path $app 'engine/Lumen.Engine.exe'))) { throw 'engine/Lumen.Engine.exe missing from the publish output' }
+
+          $zip = Join-Path $out "KelpieReview-$env:VERSION-win-x64-portable.zip"
+          Compress-Archive -Path $app -DestinationPath $zip -CompressionLevel Optimal
+          "ZIP=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Create the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=(--title "Kelpie Review $GITHUB_REF_NAME" --generate-notes --verify-tag)
+          if [[ "${{ steps.version.outputs.prerelease }}" == "true" ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" "$ZIP" "${flags[@]}"
