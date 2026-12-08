@@ -107,7 +107,8 @@ classification on both sides.
 
 ## Contract
 
-Built in part 2 (symbol service). Parts 3–6 build on this section alone. The source of truth is
+Built in part 2 (symbol service); parts 5 and 6 (engine) added views, scripts, stylesheets and the base side behind
+the same messages. Parts 3 and 4 build on this section alone. The source of truth is
 `src/Lumen.Contracts/Protos/review_engine.proto` (section "code area: symbols"); the app reaches it through
 `IReviewSource` (`src/Lumen.App/Services/IReviewSource.cs`).
 
@@ -116,8 +117,10 @@ Built in part 2 (symbol service). Parts 3–6 build on this section alone. The s
 - A position is `(path, side, line, column)`: `path` is repository-relative with `/`; `side` is `CodeSide`
   (`CODE_SIDE_HEAD` = 0, `CODE_SIDE_BASE` = 1); `line` is 1-based; `column` is a 0-based UTF-16 offset into that
   line of the file's own text (a tab is one column). The text is exactly what `GetSourceFile` returns for that side.
-- Only the head side has symbols today. Every request carries `side`; base answers `SYMBOL_STATUS_SIDE_NOT_AVAILABLE`
-  until part 6 adds a base workspace behind the same messages.
+- Both sides have symbols. Every request carries `side`: head (the head commit, or the working tree for a local
+  review) or base (the merge-base). The base workspace is built on the first base request, never at session start
+  (see "Lifecycle"); after that base answers exactly like head. A location a base query returns is on the base side
+  (`SymbolLocation.side` is BASE, its path and line are the merge-base's), so the app opens it from the base text.
 - A request names the review by `pull_request` (the `PullRequestRef` from the snapshot, synthetic `local/…` for a
   local branch), like every other per-review call. An unknown review is gRPC `NOT_FOUND`, as elsewhere; everything
   else is a status in the reply, never an error.
@@ -128,11 +131,11 @@ Every reply has `SymbolStatus status` and `string status_message` (words, for th
 
 | Status | Meaning |
 | --- | --- |
-| `SYMBOL_STATUS_NOT_AVAILABLE` (0) | No answer: the source can't give symbols (fixtures), the workspace couldn't be built (message says why), the review's diff is still loading, or the file isn't in the head's code (build output, too large, not at head). The zero value, so an unset reply means "none". |
+| `SYMBOL_STATUS_NOT_AVAILABLE` (0) | No answer: the source can't give symbols (fixtures), the workspace couldn't be built (message says why), the review's diff is still loading, or the file isn't in that side's code ("… isn't in the head's code" / "… isn't in the base's code": build output, too large, vendored, not on that side). The zero value, so an unset reply means "none". |
 | `SYMBOL_STATUS_READY` (1) | The answer is in the reply. |
-| `SYMBOL_STATUS_UNSUPPORTED_FILE` (2) | Not a `.cs` file: "No symbols for this kind of file yet." Part 5 fills Razor, scripts and styles through the same messages. |
-| `SYMBOL_STATUS_NO_SYMBOL` (3) | A C# file, but nothing at that position (whitespace, keyword, comment): "Nothing to go to here." |
-| `SYMBOL_STATUS_SIDE_NOT_AVAILABLE` (4) | Base side asked for; not loaded yet. |
+| `SYMBOL_STATUS_UNSUPPORTED_FILE` (2) | Not a file the service reads: "No symbols for this kind of file." It reads C# (`.cs`), Razor (`.cshtml`), WebForms (`.aspx`, `.ascx`, `.master`), scripts (`.js`, `.mjs`) and stylesheets (`.css`, `.scss`, `.sass`, `.less`). |
+| `SYMBOL_STATUS_NO_SYMBOL` (3) | A file it reads, but nothing at that position (whitespace, keyword, comment, plain markup): "Nothing to go to here." (FindUsages never answers this for a view, script or stylesheet: see the file-level subject below.) |
+| `SYMBOL_STATUS_SIDE_NOT_AVAILABLE` (4) | The base side couldn't be built; the message says why (the checkout can't list the merge-base, or the build failed). |
 
 A call made while the workspace is still being built waits for it; cancel the call to stop waiting.
 
@@ -142,10 +145,14 @@ Every location in every reply: `path`, `side`, `line`, `column`, `length` (of th
 `line_text` (the whole line, capped at 400 characters), `symbol_name` (display name: `GetInvoices(DateOnly, DateOnly)`,
 `InvoiceService`, `count`), `symbol_kind` (`CodeSymbolKind`: class, struct, interface, enum, record, record struct,
 delegate, method, constructor, destructor, property, indexer, field, constant, event, enum member, local, parameter,
-type parameter, operator, local function, label, range variable, namespace, unknown), `container` (containing type
-`Shop.Web.Services.InvoiceService`; the namespace for a type; the member for a local or parameter), `in_change` (the
-file is part of this change) and `on_changed_line` (that head line was added or changed). A framework or package
-symbol has an empty `path` and `line` 0 but keeps its name, kind and container.
+type parameter, operator, local function, label, range variable, namespace, unknown; and for markup `FILE` (25, a file
+a link goes to), `ELEMENT` (26, a view's element id or a tag), `STYLE_RULE` (27, a rule, class, variable or mixin),
+`SECTION` (28, a Razor `@section`)), `container` (containing type `Shop.Web.Services.InvoiceService`; the namespace
+for a type; the member for a local or parameter; empty for markup), `in_change` (the file is part of this change: on
+base, its old path) and `on_changed_line` (head: that line was added or changed; base: that line was removed or
+changed). A framework or package symbol has an empty `path` and `line` 0 but keeps its name, kind and container.
+A location inside a view's C# is the view's own (`.cshtml` path, line and column); the projection a view's C# is read
+through is never a location.
 
 ### RPCs and `IReviewSource` methods
 
@@ -163,7 +170,8 @@ symbol has an empty `path` and `line` 0 but keeps its name, kind and container.
 `EngineReviewSource` calls the engine.
 
 **`FileSymbols`** — `path`, `side`, `project` (the project the file was read in, e.g. `Shop.Web`, or
-`(files outside any project)`), and:
+`(files outside any project)`; for a view, script or stylesheet the project whose folder holds it), and the fields
+below. What a view, script or stylesheet returns is described after them.
 
 - `classifications`: `ClassifiedSpan {line, column, length, classification, modifiers}` for every token, in order,
   one run per line (a verbatim string or block comment is split per line). `classification` is a Roslyn
@@ -179,9 +187,11 @@ symbol has an empty `path` and `line` 0 but keeps its name, kind and container.
   goes somewhere. `kind` is `NAVIGATION_KIND_SOURCE` (declared in the repository; `target` is its first declaration,
   a full `SymbolLocation`, so Ctrl+click needs no second call), `NAVIGATION_KIND_METADATA` (framework or package;
   `target` unset, `assembly` like `Microsoft.Extensions.Logging.Abstractions 10.0.0.0`) or `NAVIGATION_KIND_LINK`
-  (not a symbol: part 5's partials, tag helpers, scripts, `asp-page`…; `target` is the linked place, `reason` says
-  why in words). For symbols `reason` is the display name. Locals and parameters are navigable to their declaration;
-  namespaces are not.
+  (not a symbol: a partial, tag helper, script, `asp-page`…; `target` is the linked place (the first one when there
+  are several: GetDefinition lists them all), `reason` says why in words). For symbols `reason` is the display name.
+  Locals and parameters are navigable to their declaration; namespaces are not. A C# file also carries LINK spans for
+  its literal `RedirectToPage("/X")`, `Url.Page("/X", "Handler")`, `Partial("_X")` and `ViewComponent("X")` (once the
+  side's markup has been read, which starts in the background when the workspace is ready).
 - `outline`: `OutlineItem {name, kind, line, column, length, end_line, depth, detail, changed}` for types and members
   in source order (`depth` 0 for a top-level type, 1 for its members…; namespaces are not items). `line/column/length`
   point at the name; `end_line` is the declaration's last line; `detail` is the display (`LoadRowsAsync(InvoiceExportRequest, CancellationToken)`);
@@ -194,7 +204,9 @@ symbol has an empty `path` and `line` 0 but keeps its name, kind and container.
 **`SymbolDefinitions`** — `definitions`: `SymbolDefinition {location, in_metadata, assembly}`. Several when the
 symbol has several parts (partial types, partial methods) or overload resolution was ambiguous (each candidate). In
 `new Foo(…)` on `Foo`, a constructor the repository declares is the definition; otherwise the type. A metadata
-symbol gives one definition with `in_metadata`, an empty location path and the assembly.
+symbol gives one definition with `in_metadata`, an empty location path and the assembly. On a markup link: every
+target (a view component's class and view, a bundle's inputs, the rules styling a class, each page a partial's form
+can post to). On a declaration (an element id, a rule's class, a script name): the declaration itself.
 
 **`SymbolHover`** — `signature` (C# display form as Visual Studio's quick info writes it: types with namespace,
 `class Shop.Web.Services.InvoiceService`; members with containing type, return type, parameter names and defaults;
@@ -204,7 +216,13 @@ symbol gives one definition with `in_metadata`, an empty location path and the a
 — with `<inheritdoc/>` followed to the overridden or implemented member, `<see cref>` written as the name and
 paragraphs or list items separated by newlines; `containing_type`, `namespace`, `assembly` and `in_metadata` for
 framework or package symbols (documentation comes from the XML beside the reference assembly when present), and
-`definitions` (where it is declared in the repository).
+`definitions` (where it is declared in the repository). On a markup link `link_reason` (16) is the link's reason
+and `preview` (17) the first lines of its target; when the link goes to C# (a handler, a tag helper class) the rest
+is that symbol's hover (signature, documentation), otherwise `signature` is the target's name and `kind_label`
+"link". On a script or stylesheet name `signature` is "function render", "(parameter) lines", ".line-total in
+site.css"… with `kind_label` "function", "variable", "parameter", "element", "style", and `preview` its first lines.
+Members only a view's projection declares (`Model`, `Html`, `ViewData`, `Url`) hover as themselves without a
+containing type and navigate to their type (`Model` to the `@model` class).
 
 **`FindUsages`** — `search` is `USAGE_SEARCH_REFERENCES` (0), `IMPLEMENTATIONS` (interface → implementations and
 derived interfaces; abstract, virtual or override member → overrides; class → derived classes; a concrete member with
@@ -224,6 +242,37 @@ reverse of implementations: base classes, interfaces, overridden and implemented
 (`OrderService.SaveAsync(Order)`, `top-level statements`, the declaring type for a base list). Group by
 `location.path` and mark `location.in_change` for the results panel.
 
+Markup usages (part 5) have kinds the UI can label, and `enclosing` is the link's reason in words:
+
+| Kind | Label | Example (`enclosing`) |
+| --- | --- | --- |
+| `USAGE_KIND_RENDER` (7) | rendered by | "`Edit.cshtml` renders partial `_OrderLines` (…)", a view component, a layout, a master page, a user control |
+| `USAGE_KIND_REQUEST` (8) | requested by | "`Edit.cshtml` posts to handler `Save` on page `Orders/Edit`", "`orders-edit.js` calls `?handler=Save`", `asp-page` / `RedirectToPage` links to a page |
+| `USAGE_KIND_VIEW_MODEL` (9) | view model of | "Edit.cshtml (@model)", "(@inject)", a WebForms page's `Inherits` |
+| `USAGE_KIND_TAG_HELPER` (10) | used as tag helper by | "`<currency-input>` is tag helper `CurrencyInputTagHelper`" |
+| `USAGE_KIND_SELECTOR` (11) | selected by | "`orders-edit.js` selects `#order-total`, declared in `Edit.cshtml`", a stylesheet's `#id`, a script's class selector |
+| `USAGE_KIND_LOAD` (12) | loaded by | "`Edit.cshtml` loads `orders-edit.js`", a script or stylesheet import |
+| `USAGE_KIND_MARKUP` (13) | used in markup by | a `class="…"` attribute using a rule's class, a WebForms code-behind |
+
+A reference in a view's C# (`@Model.Order.Number`, `asp-for="Input.Email"`, `@foreach`) is a plain `REFERENCE` with
+`enclosing` the view's file name ("Edit.cshtml"); the type in `@model` / `@inject` is `VIEW_MODEL`.
+
+What a usage search is about (the header's `symbol` and `symbol_kind`):
+
+- on C# (in a `.cs` file or a view's C#): the symbol, and its usages include the markup that reaches it — a handler
+  lists the forms and AJAX calls that post to it, a page model or model class the views typed with it, a tag helper
+  class the elements that use it, a view component class who invokes it;
+- on a markup link: its target (the C# symbol when it goes to C#, so a form's `asp-page-handler` finds the handler's
+  usages);
+- on a declaration: an element id lists the scripts and stylesheets that select it, a rule's class the markup and
+  scripts using it (the rules are its definitions), a script name its references (a function exported through a
+  namespace, `Shop.OrderLines = { render: render }`, includes the other scripts' calls), a Sass variable or mixin its
+  uses;
+- anywhere else in a view, script or stylesheet: the file itself (`symbol_kind` FILE) — a partial lists who renders
+  it, a script who loads or imports it, a page who links to it, a layout the views using it.
+
+IMPLEMENTATIONS, CALLERS and BASES on a markup subject give its definitions only.
+
 *Why streaming:* progress belongs to one request (session events are replayed to every subscriber and kept for the
 session's life), results can be shown while the search runs, and closing the stream cancels the search.
 *Cancellation:* cancel the `CancellationToken` passed to `FindUsagesAsync` (or stop enumerating): the gRPC call is
@@ -237,8 +286,59 @@ compiler-generated members are left out. This is the Ctrl+T list.
 
 **`MemberLenses`** — `lenses`: `MemberLens {name, kind, line, column, length, detail, references, outside_change}` for
 each type or member of the file with a changed line (`OutlineItem.changed`). `references` counts reference sites in
-source (definitions and implicit uses excluded); `outside_change` counts those in files not part of the change. The
-lens reads "`references` references, `outside_change` outside this change".
+source (definitions and implicit uses excluded), counting references in views' C# at the view's place and the markup
+links that reach it (forms and AJAX calls to a handler, elements using a tag helper, views typed with a model);
+`outside_change` counts those in files not part of the change. The lens reads "`references` references,
+`outside_change` outside this change". A view, script or stylesheet answers READY with no lenses (its usages come
+through FindUsages). Lenses wait for the side's markup to be read.
+
+#### Views, scripts and stylesheets (part 5)
+
+`GetFileSymbols` on a view, WebForms page, script or stylesheet answers READY with:
+
+- `navigable` LINK spans, each on the exact token (a partial's name, a tag helper element's or attribute's name, the
+  `asp-page` / `asp-page-handler` value, the URL in an AJAX call, a `src` / `href`, a selector's `#id` or `.class`,
+  an import's path, a Sass variable), with its reason. They cover everything the slicer's link resolver resolves, by
+  its own rules (`LinkResolver.Navigator`): partials (`<partial name>`, `Html.Partial`/`RenderPartial[Async]`), tag
+  helpers by element and by attribute to the tag helper class, view components (`<vc:x>`, `Component.InvokeAsync`)
+  to the class and its views, `asp-page` / `Url.Page` / `RedirectToPage` to the page, `asp-page-handler` and
+  `Url.Page(page, "Handler")` to the handler on the element's `asp-page` or this page (on a partial: each page that
+  renders it and has the handler, as the slicer finds its hosts), `?handler=` and page URLs in scripts and inline
+  scripts to the handler on the pages loading the script, `<script src>` / `<link href>` / `asp-src-include` /
+  `asp-href-include` to the file or a glob's files (a bundle or compiled stylesheet to its sources), `Layout = "…"`,
+  `#id` in scripts and stylesheets to the element declaring the id (preferring the views that load the script, at
+  most three), `class="…"` to the rules styling each class and a rule's class to the markup using it (at most 20),
+  WebForms `CodeBehind` / `CodeFile`, `Inherits` (to the class), `MasterPageFile`, `<%@ Register Src>` and the
+  `<prefix:Name>` elements it registers, `asp:ScriptReference`, script `import` / `export … from` / `import()` /
+  `require`, stylesheet `@use` / `@forward` / `@import`, Sass and Less variables, mixins and functions (this file,
+  then what it imports, then the one definition anywhere), dotted script namespaces (`Shop.OrderLines.render`) and
+  jQuery plugins to the script defining them. A target that is ambiguous beyond those limits, or built at run time
+  (`asp-page="@Model.HandlerPage"` without hosts, `'/Orders/' + id`), gives no link rather than a guess.
+- `navigable` SOURCE spans for script names (declarations and references with JavaScript's scoping: hoisted `var`
+  and functions, block-scoped `let` / `const` / classes, parameters, catch bindings, named function expressions;
+  imports go to the exporting module's declaration) and, in views, for the C# (SOURCE or METADATA as in a `.cs`).
+- `classifications` for a view's C# only (Roslyn's, at the view's positions); none for markup, scripts or styles.
+- `outline`: a view's sections, `@functions` / `@code` blocks with their members, and forms ("form → Save");
+  a script's functions, classes and methods, function-valued variables and namespace objects (`Shop.OrderLines`)
+  with their members; a stylesheet's rules (by selector), at-rule blocks and Sass mixins and functions. `changed` as
+  for C#.
+- `folds`: a view's code blocks, sections, control-flow blocks, multi-line elements and comments; a script's
+  function and class bodies, object and array literals and block comments; a stylesheet's rule and at-rule blocks
+  and comments.
+
+**C# inside Razor.** Each view is read as C# through a projection Kelpie Review writes itself (`RazorSyntax`,
+`RazorProjection` in `Lumen.Roslyn/Symbols/Web`): a class per view with the base class and `Model` type from
+`@model` and the `_ViewImports` chain, `@inject` properties, `@using`s, `@functions` members, and a render method
+holding every code block, control-flow statement, implicit and explicit expression and C#-valued tag helper attribute
+in document order (`asp-for` and other `ModelExpression` properties become lambdas over the model; `asp-items`, a
+partial's `model`, and the repository's own tag helper properties of other types are expressions). Every span copied
+from a view is source-mapped back to it; the projection is added to the view's project as a generated document, so
+references, usages, hover and classification work as for C#, and anything the projection writes itself is never a
+location. ASP.NET Core views and pages and MVC 5 views (`System.Web.Mvc`) are projected; a project referencing
+neither gets links only. The SDK's Razor compiler was not used: its tag helper discovery and generated C# document are
+internal to `Microsoft.CodeAnalysis.Razor.Compiler.dll`, change between SDK releases and are bound to that SDK's
+Roslyn, so driving it would break silently on another machine. Projections are written in the background after the
+workspace is built and never slow down a `.cs` file's answers.
 
 ### Lifecycle and progress
 
@@ -250,6 +350,8 @@ lens reads "`references` references, `outside_change` outside this change".
   listing files…", "Loading symbols: reading N C# files and M project files…", "Loading symbols: finding references
   for N+ projects (files read in X s)…", then "Symbols ready: N files in M projects, K packages found[, J missing]
   (X s)." (or why they aren't).
+- Once the head's C# workspace is built, its views, scripts and stylesheets are read in the background (links,
+  projections, script and stylesheet names); C# answers never wait for it, markup answers and usage searches do.
 - Then one `PullRequestEvent.SymbolsReady {status, message, projects, files, packages_found, packages_missing,
   duration_ms, skipped_projects, notes}`: `status` READY or NOT_AVAILABLE; `skipped_projects` are `"path: reason"`
   (e.g. invalid XML); `notes` are `"project: note"` fallbacks (a framework pack that isn't installed and what stood in,
@@ -257,6 +359,15 @@ lens reads "`references` references, `outside_change` outside this change".
   Symbol calls made before it simply wait.
 - A failure never fails the review: `SymbolsReady.status` is NOT_AVAILABLE and every symbol call answers
   NOT_AVAILABLE with the same reason.
+- **The base side** is built on the first request with `side = CODE_SIDE_BASE` (a call made while it builds waits for
+  it): the merge-base's files are listed (`IPullRequestCheckout.ListBaseFilesAsync`, `git ls-tree -r`) and read in
+  one `git cat-file --batch` (`ReadBaseFilesAsync`), for local branches and pull requests alike, never touching the
+  working tree. Metadata references are shared with the head (they are cached process-wide) and parsing is lazy, so
+  files unchanged since the base cost nothing until asked about. Progress comes under the same `symbols` stage:
+  "Loading base symbols: listing the merge-base's files…", "Loading base symbols: reading N C# files and M project
+  files…", then "Base symbols ready: N files in M projects (X s)." or "Base symbols aren't available: why." No
+  `SymbolsReady` is sent for the base (that event stays the head's). A checkout that can't list its merge-base (the
+  port's default) answers SIDE_NOT_AVAILABLE with the reason.
 
 ### How the workspace reads a repository
 
@@ -279,13 +390,24 @@ NuGet cache) and `packages.config`, against the .NET Framework reference assembl
 project folder go into a fallback project (newest .NET plus ASP.NET Core, Web implicit usings); files a project's
 folder holds but the project leaves out (`Compile Remove`, an old-style project's unlisted files) are not compiled.
 `bin/`, `obj/`, `node_modules/`, `packages/` and files over about 2 MB are left out. Compilations are lazy: asking
-about one file binds that file (plus the declarations Roslyn needs).
+about one file binds that file (plus the declarations Roslyn needs). Views, WebForms pages, scripts, stylesheets and
+`bundleconfig.json` / `compilerconfig.json` are read in the same pass (the slicer's indexed kinds: never `wwwroot/lib`
+or minified files; a `/lib/` script is vendored and gets links only).
 
 Measured: the razor-pages-app fixture (67 files, 2 projects) resolves 100% of repository-named identifiers and every
 one of its 5,960 identifiers; andrew-crm (411 files, 10 projects) resolves 99.99% of 19,771 repository-named
 identifiers (88.9% to source, 11.1% to metadata; 2 unresolved) and all but 62 of 162,012 identifiers, with the
 workspace built in 0.6 s warm (6.6 s on a cold disk cache), a file's symbols bound in 14 ms at the median, a
 definition in 4 ms and the references of a widely used class (254) in 0.6 s.
+
+Parts 5 and 6, measured on andrew-crm (a branch against `main`, read through git like the engine): the base workspace
+(267 C# files) builds in 0.3 s, its files read in 0.1 s through one `git cat-file --batch`; the markup side (52 views,
+all projected; 28 scripts, all parsed; 13 stylesheets) is ready 0.9 s after the head workspace (1.4 s cold) and 0.3 s
+after the base's; a view's file symbols take 6 ms at the median (31 ms p95, 73 ms max). Of 4,696 identifiers in its
+views' C#, 85.7% resolve to source, 14.3% to metadata and none are unresolved; of 2,681 markup links 97.7% resolved,
+6 were ambiguous and 55 unresolved (46 of them stylesheet classes no view uses literally, 7 handler posts from a
+partial whose page is chosen at run time). The fixture resolves every partial, handler, tag helper, view component,
+layout, id selector and namespace link, and every identifier in its 21 views' C#.
 
 ### Symbol answers in app tests and in capture mode
 
@@ -302,8 +424,10 @@ definition in 4 ms and the references of a widely used class (254) in 0.6 s.
       changedLines: new Dictionary<string, IEnumerable<int>> { ["src/Shop.Web/Services/InvoiceService.cs"] = [28] });
   ```
 
-  Without `changedLines` nothing counts as in the change. The test project references `Lumen.Engine` and
-  `Lumen.Roslyn` for this; the app never does.
+  Without `changedLines` nothing counts as in the change. Views, scripts and stylesheets are ready when it returns.
+  Pass `baseDirectory: SymbolReviewSource.FixtureBase` (and `removedLines`) to answer the base side too; without it
+  base calls answer SIDE_NOT_AVAILABLE. The test project references `Lumen.Engine` and `Lumen.Roslyn` for this; the
+  app never does.
 - **Capture mode with the real engine:** `--local-repo <path>` opens a local clone on start through the real engine:
   `<path>` is its current branch and working tree against the default base, `<path>@branch` a branch, and
   `<path>@branch..base` a branch against a named base. `scripts/fixture-repo.sh [dir]` materialises
@@ -329,17 +453,35 @@ stand-in (`P1`…) with kind (`Plain`, `Web`, `Razor`, `Worker`, `BlazorWebAssem
 family and version, files, references, packages found / missing / other version, note classes (`FrameworkStandIn`,
 `PackMissing`, `NoProject`, `Other`) and its own resolution and bind time; `skipped` gives skipped projects as stand-ins
 with a reason class (`InvalidXml`, `Unreadable`, `Other`). The survey binds every file only when the report is
-exported, within one minute (`sampled` says when the budget ran out); a workspace still loading is `NotLoaded`. The
-report's leak check covers the section like the rest.
+exported, within one minute (`sampled` says when the budget ran out); a workspace still loading is `NotLoaded`.
+`markup` gives the views, scripts and stylesheets: `status`, `buildMs`, `surveyMs`, views and views projected,
+scripts and scripts parsed, stylesheets, `unreadable` (files whose navigation failed), `links` — per link kind
+(`Partial`, `ViewComponent`, `TagHelper`, `PageLink`, `Handler`, `Ajax`, `Script`, `Bundle`, `Layout`, `IdSelector`,
+`ClassSelector`, `Class`, `ClassUse`, `Import`, `StyleImport`, `StyleName`, `Global`, `CodeBehind`, `Inherits`,
+`MasterPage`, `Control`, `Model`, `Inject`) how many resolved, were ambiguous (several candidates beyond the limits)
+or unresolved — and `razorIdentifiers`, the identifiers in views' C# by where they resolved. The report's leak check
+covers the section like the rest.
 
 ### Known gaps
 
-- Base side: not built yet (part 6).
 - Source generators don't run (nothing from packages or the repository is executed), so generated members
   (CommunityToolkit.Mvvm properties, Aspire's `Projects.*`, Razor's generated view classes) don't resolve; partial
   declarations written by hand still do.
 - Strong-named `InternalsVisibleTo("X, PublicKey=…")` doesn't grant access (the workspace's compilations aren't signed).
-- Parsed trees aren't reused across heads: each new session builds its workspace afresh (cheap: well under a second
-  warm on 400 files); metadata references are shared process-wide.
+- Parsed trees aren't reused across heads, or between a review's head and base: each workspace parses its own files
+  (lazily, so unchanged files cost nothing until asked about); metadata references are shared process-wide.
+- Markup links are only what the slicer's resolver resolves: a partial posting to `asp-page="@Model.Page"` links to
+  a handler only when the slicer finds the pages hosting the partial; URLs built at run time, `asp-route-*` values,
+  `asp-area` (an area page linked from outside its area without it stays unresolved), data attributes read by
+  scripts and ids or classes written by scripts don't link.
+- Razor: no `@helper` (MVC 5), Blazor components or `.razor` files; a `@<p>…</p>` template is read as `null` (its
+  markup's C# isn't); tag helper attributes of the repository's own tag helpers are typed from syntax (a property's
+  declared type), framework ones from a fixed list (`asp-for`, `asp-items`, `asp-all-route-data`, a partial's
+  `model` / `for`). WebForms `<% %>` code blocks are not read as C# (WebForms pages get links, ids and inline
+  scripts).
+- Scripts: no type inference (a method call on an object goes nowhere unless it is a namespace member or a jQuery
+  plugin the repository defines); TypeScript isn't read; a script that doesn't parse (even tolerantly) has links but
+  no names. `/lib/` folders are vendored: their files are link targets without navigation of their own.
+- Stylesheets: Less mixin calls (`.mixin();`) and Sass placeholders (`%x`, `@extend`) don't link.
 - MSBuild property functions (`$([MSBuild]::…)`), item functions and conditions beyond simple comparisons aren't
   evaluated (conditions count as true).
