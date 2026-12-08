@@ -44,7 +44,7 @@ public sealed class DiffDocumentTests
         Assert.Equal(doc.Rows.Count, lines.Length);
         Assert.Equal("@@ -1,3 +1,4 @@  class Foo", lines[0]);
         Assert.Equal("@@ -10,2 +11,2 @@", lines[7].TrimEnd());
-        Assert.Equal(" B", lines[3]);
+        Assert.Equal("\tB", lines[3]); // tabs stay tabs (drawn to tab stops; one column each)
         Assert.Equal(DiffDocument.CardPlaceholder.ToString(), lines[5]);
 
         Assert.Equal(new DiffRow(DiffRowKind.HunkHeader, 0, 0), doc.RowAt(1));
