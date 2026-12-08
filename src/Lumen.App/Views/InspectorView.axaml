@@ -165,7 +165,7 @@
                           <TextBlock Text="{Binding LabelText}" />
                         </Border>
                       </StackPanel>
-                      <TextBlock FontSize="12.5" Text="{Binding Text}" TextWrapping="Wrap" MaxLines="3" TextTrimming="WordEllipsis" />
+                      <TextBlock FontSize="12.5" Text="{Binding Preview}" TextWrapping="Wrap" MaxLines="3" TextTrimming="WordEllipsis" />
                     </StackPanel>
                   </Button>
                 </DataTemplate>

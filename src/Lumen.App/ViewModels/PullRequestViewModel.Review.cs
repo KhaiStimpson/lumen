@@ -45,8 +45,11 @@ public sealed partial class PendingCommentViewModel(PendingComment comment) : Ob
     /// <summary>The comment without its label, which the pill already shows.</summary>
     public string Text => ReviewLabels.Read(Model.Body).Remainder;
 
-    /// <summary>The first line of the comment, for one-line lists.</summary>
-    public string Headline => Text.Split('\n', 2)[0].Trim() is { Length: > 0 } first ? first : LocationLabel;
+    /// <summary>The comment as plain text (no Markdown syntax), for previews too small to render it.</summary>
+    public string Preview => MarkdownText.Plain(Text);
+
+    /// <summary>The first line of the comment, as plain text, for one-line lists.</summary>
+    public string Headline => Preview.Split('\n', 2)[0].Trim() is { Length: > 0 } first ? first : LocationLabel;
 
     /// <summary>The code line it is on ("+ var payload = …"), when that file's diff is loaded; empty otherwise.</summary>
     [ObservableProperty]

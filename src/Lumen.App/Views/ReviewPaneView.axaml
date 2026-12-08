@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:md="using:Lumen.App.Markdown"
              xmlns:vm="using:Lumen.App.ViewModels"
              xmlns:views="using:Lumen.App.Views"
              x:Class="Lumen.App.Views.ReviewPaneView"
@@ -81,7 +82,7 @@
                             <Border Classes="quote" Classes.add="{Binding IsAddedQuote}" IsVisible="{Binding HasQuote}">
                               <TextBlock Text="{Binding Quote}" />
                             </Border>
-                            <TextBlock Text="{Binding Text}" FontSize="12.5" TextWrapping="Wrap" MaxLines="4" TextTrimming="WordEllipsis" IsVisible="{Binding !IsEditing}" />
+                            <md:MarkdownView Name="PendingBody" Markdown="{Binding Text}" Path="{Binding Path}" IsVisible="{Binding !IsEditing}" />
                             <StackPanel Spacing="6" IsVisible="{Binding IsEditing}">
                               <TextBox Classes="composer pending" Text="{Binding EditBody}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="160" FontSize="12" />
                               <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">

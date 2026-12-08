@@ -21,6 +21,13 @@ public sealed class DossierTests
     // ------------------------------------------------------------------------------------- labels
 
     [Theory]
+    [InlineData("The signature changed to `SaveAsync(Order)`, but:", "The signature changed to SaveAsync(Order), but:")]
+    [InlineData("**Must** see [the docs](https://example.com) and __this__", "Must see the docs and this")]
+    [InlineData("callers:\n- `a.cs:1` in `A`\n- b", "callers:\n• a.cs:1 in A\n• b")]
+    public void PreviewsReadMarkdownAsPlainText(string markdown, string plain) =>
+        Assert.Equal(plain, MarkdownText.Plain(markdown));
+
+    [Theory]
     [InlineData("**Must fix:** the callers", ReviewLabel.MustFix, "the callers")]
     [InlineData("**Question:** why?", ReviewLabel.Question, "why?")]
     [InlineData("**nit:** spacing", ReviewLabel.Nit, "spacing")]
@@ -358,7 +365,11 @@ public sealed class DossierTests
             Assert.Contains("SaveAsync", comment.Quote);
             Assert.True(session.Find<Views.ReviewPaneView>("ReviewPane").IsEffectivelyVisible);
             Assert.False(session.Find<Views.InspectorView>("Inspector").IsEffectivelyVisible);
-            session.Capture("dossier-4-review-tab.png");
+            Assert.DoesNotContain("`", comment.Headline, StringComparison.Ordinal);
+            Assert.Contains(pr.Threads, t => t.Summary.StartsWith("Must fix: The signature changed to SaveAsync(", StringComparison.Ordinal));
+            var body = session.Window.GetVisualDescendants().OfType<Markdown.MarkdownView>().First(v => v.Name == "PendingBody");
+            Assert.True(body.IsEffectivelyVisible);
+                        session.Capture("dossier-4-review-tab.png");
 
             // Ctrl+Enter: the submit dialog, on the verdict the labels suggest: a Must fix suggests Request changes.
             await session.PressAsync(PhysicalKey.Enter, RawInputModifiers.Control);
