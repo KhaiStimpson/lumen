@@ -461,18 +461,24 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var target = definitions[0];
+        await PeekAtAsync(definitions[0], at, definitions.Count - 1).ConfigureAwait(true);
+    }
+
+    /// <summary>Shows <paramref name="target"/> in the peek card under the line <paramref name="at"/> is on.</summary>
+    private async Task<bool> PeekAtAsync(SymbolLocation target, SymbolPointer at, int others)
+    {
         var document = await PeekDocumentAsync(target).ConfigureAwait(true);
         if (document is null)
         {
             Toast = $"Couldn't read {target.Path} to peek at it.";
-            return;
+            return false;
         }
 
         var symbols = await GetFileSymbolsAsync(target.Path, target.Side, _lifetime.Token).ConfigureAwait(true);
         var codeSymbols = target.Side == CodeSide.Base ? new CodeSymbols(target.Path, null, symbols) : new CodeSymbols(target.Path, symbols, null);
-        Peek = new PeekViewModel(this, target, at.Position.Side, at.Position.Line, document, codeSymbols, definitions.Count - 1);
+        Peek = new PeekViewModel(this, target, at.Position.Side, at.Position.Line, document, codeSymbols, others);
         RebuildCurrentDiff();
+        return true;
     }
 
     /// <summary>The definition's file: its diff in the full file when it is part of the change, else its text.</summary>
@@ -721,5 +727,6 @@ public sealed partial class PullRequestViewModel
         ResetReferences();
         ResetOutline();
         ResetLenses();
+        ResetDossier();
     }
 }

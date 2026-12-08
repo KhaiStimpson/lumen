@@ -20,6 +20,7 @@ public sealed partial class PullRequestSessionManager(
     ILocalRepositories localRepositories,
     Overhaul.OverhaulAnalysis overhaul,
     Symbols.SymbolLoader symbols,
+    PullRequestPrefetcher prefetcher,
     EngineOptions options,
     TimeProvider time,
     ILogger<PullRequestSessionManager> logger) : IDisposable
@@ -69,20 +70,28 @@ public sealed partial class PullRequestSessionManager(
             await RecordOpenedAsync(session, snapshot.HeadSha, ct).ConfigureAwait(false);
             SessionReady?.Invoke(session);
 
-            // Symbols load beside triage and slicing, after the diff is out; they never hold up the review.
+            // Symbols load beside triage and slicing, after the diff is out; they never hold up the review. Whatever
+            // reads the whole head (symbols, slicing) waits for the working tree itself; triage reads only the changed
+            // files, which git already has, so it starts now.
             symbols.Start(session, snapshot, checkout);
 
             // Triage needs only the snapshot and never blocks the review: null means unavailable.
             Progress(session, "triage", "Separating mechanical changes from real ones…");
-            var triageResult = await triage.RunAsync(snapshot, checkout, settings, ct).ConfigureAwait(false);
-            session.SetTriage(triageResult);
-            if (triageResult is not null)
+            async Task<TriageResult?> TriageAsync()
             {
-                session.Publish(new PullRequestEvent { TriageReady = ProtoMapper.ToProto(triageResult, snapshot, viewed) });
+                var triageResult = await triage.RunAsync(snapshot, checkout, settings, ct).ConfigureAwait(false);
+                session.SetTriage(triageResult);
+                if (triageResult is not null)
+                {
+                    session.Publish(new PullRequestEvent { TriageReady = ProtoMapper.ToProto(triageResult, snapshot, viewed) });
+                }
+
+                return triageResult;
             }
 
-            // Slices, red flags and reviewed marks. Each degrades on its own: the review never waits on them.
-            await overhaul.RunAsync(session, snapshot, checkout, settings, triageResult, ct).ConfigureAwait(false);
+            // Slices, red flags and reviewed marks. Each degrades on its own: the review never waits on them. Slicing
+            // reads and links the repository while triage runs; only grouping the changes waits for triage.
+            await overhaul.RunAsync(session, snapshot, checkout, settings, TriageAsync(), ct).ConfigureAwait(false);
 
             session.Publish(new PullRequestEvent { Complete = new AnalysisComplete { DurationMs = stopwatch.ElapsedMilliseconds } });
             LogAnalysisComplete(logger, key, stopwatch.ElapsedMilliseconds);
@@ -117,13 +126,50 @@ public sealed partial class PullRequestSessionManager(
     {
         var key = session.Key;
         Progress(session, "github", "Fetching pull request…");
-        var (info, viewer, reviewState, viewed) = await LoadFromGitHubAsync(key, ct).ConfigureAwait(false);
-        var checkout = await workspace.CheckoutAsync(
-            key,
-            info.BaseSha,
-            info.HeadSha,
-            new InlineProgress(message => Progress(session, "repository", message)),
-            ct).ConfigureAwait(false);
+
+        // The fetch starts as soon as the head and base are known, beside the threads, Viewed ticks and viewer calls; a
+        // head and base the inbox's prefetch just saw start it before GitHub answers. Should GitHub name another head or
+        // base, the checkout starts again for those.
+        Task<IPullRequestCheckout>? checkoutTask = null;
+        PullRequestInfo? checkoutFor = null;
+        void StartCheckout(PullRequestInfo known)
+        {
+            if (checkoutFor is not null && checkoutFor.BaseSha == known.BaseSha && checkoutFor.HeadSha == known.HeadSha)
+            {
+                return;
+            }
+
+            checkoutTask?.ContinueWith(t => t.Exception, TaskScheduler.Default);
+            checkoutFor = known;
+            checkoutTask = workspace.CheckoutAsync(
+                key,
+                known.BaseSha,
+                known.HeadSha,
+                new InlineProgress(message => Progress(session, "repository", message)),
+                ct);
+        }
+
+        if (prefetcher.Recent(key) is { } prefetched)
+        {
+            StartCheckout(prefetched);
+        }
+
+        PullRequestInfo info;
+        string viewer;
+        ReviewThreadsResult reviewState;
+        IReadOnlySet<string> viewed;
+        try
+        {
+            (info, viewer, reviewState, viewed) = await LoadFromGitHubAsync(key, StartCheckout, ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            checkoutTask?.ContinueWith(t => t.Exception, TaskScheduler.Default);
+            throw;
+        }
+
+        StartCheckout(info);
+        var checkout = await checkoutTask!.ConfigureAwait(false);
 
         Progress(session, "diff", "Reading changes…");
         var settings = reviewSettings.Resolve(key.Repository);
@@ -251,20 +297,37 @@ public sealed partial class PullRequestSessionManager(
         }
     }
 
-    /// <summary>Loads PR data, falling back to the last cached copy when GitHub is unreachable.</summary>
+    /// <summary>
+    /// Loads PR data, falling back to the last cached copy when GitHub is unreachable. <paramref name="infoKnown"/> hears
+    /// the pull request's head and base as soon as they arrive, before the slower calls finish.
+    /// </summary>
     private async Task<(PullRequestInfo Info, string Viewer, ReviewThreadsResult ReviewState, IReadOnlySet<string> Viewed)> LoadFromGitHubAsync(
         PullRequestKey key,
+        Action<PullRequestInfo> infoKnown,
         CancellationToken ct)
     {
         var cacheKey = $"pr:{key}";
+        PullRequestInfo? live = null;
         try
         {
             var infoTask = gitHub.GetPullRequestAsync(key, ct);
             var viewerTask = gitHub.GetViewerLoginAsync(ct);
             var threadsTask = GetReviewStateAsync(key, ct);
             var viewedTask = GetViewedFilesAsync(key, ct);
-            await Task.WhenAll(infoTask, viewerTask, threadsTask, viewedTask).ConfigureAwait(false);
-            var (info, viewer, state) = (await infoTask.ConfigureAwait(false), await viewerTask.ConfigureAwait(false), await threadsTask.ConfigureAwait(false));
+            var all = Task.WhenAll(infoTask, viewerTask, threadsTask, viewedTask);
+            try
+            {
+                live = await infoTask.ConfigureAwait(false);
+                infoKnown(live);
+            }
+            catch
+            {
+                _ = all.ContinueWith(t => t.Exception, TaskScheduler.Default);
+                throw;
+            }
+
+            await all.ConfigureAwait(false);
+            var (info, viewer, state) = (live, await viewerTask.ConfigureAwait(false), await threadsTask.ConfigureAwait(false));
             var cached = new CachedPullRequest(info, viewer, [.. state.Threads]);
             await store.SetCacheAsync(cacheKey, JsonSerializer.Serialize(cached), ct).ConfigureAwait(false);
             return (info, viewer, state, await viewedTask.ConfigureAwait(false));
@@ -281,8 +344,9 @@ public sealed partial class PullRequestSessionManager(
 
             LogUsingCachedPullRequest(logger, ex, key);
 
-            // Viewed state isn't cached: a stale tick is worse than none. Neither is a pending review.
-            return (cached.Info, cached.Viewer, new ReviewThreadsResult(cached.Threads, null), new HashSet<string>());
+            // Viewed state isn't cached: a stale tick is worse than none. Neither is a pending review. A head and base
+            // that did arrive are kept: the checkout may already be fetching them.
+            return (live ?? cached.Info, cached.Viewer, new ReviewThreadsResult(cached.Threads, null), new HashSet<string>());
         }
     }
 

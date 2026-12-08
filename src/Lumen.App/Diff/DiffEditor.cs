@@ -253,6 +253,10 @@ public sealed partial class DiffEditor : UserControl
 
             // The lines on screen are still the old document's: read the anchor through its rows, not the new one's.
             var anchor = samePath ? TopAnchor(old!) : null;
+
+            // So is the caret: re-rendering the same file keeps it on the same line of the file, not line 1.
+            var caretRow = samePath ? old!.RowAt(_editor.TextArea.Caret.Line) : null;
+            var caretColumn = _editor.TextArea.Caret.Column;
             _cards.Reset();
             EndHover();
             SetLink(null);
@@ -270,6 +274,14 @@ public sealed partial class DiffEditor : UserControl
             }
 
             _gutter.InvalidateMeasure();
+            if (caretRow is not null && diff is not null
+                && (caretRow.Kind == DiffRowKind.Removed ? diff.DocumentLineFor(LineSide.Left, caretRow.OldNumber) : diff.DocumentLineFor(LineSide.Right, caretRow.NewNumber)) is { } caretLine
+                && caretLine >= 1 && caretLine <= _editor.Document.LineCount)
+            {
+                _editor.TextArea.Caret.Line = caretLine;
+                _editor.TextArea.Caret.Column = caretColumn;
+            }
+
             ApplyPendingReveal();
             RestoreAnchor(anchor);
         }

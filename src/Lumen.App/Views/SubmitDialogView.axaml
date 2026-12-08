@@ -1,0 +1,135 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lumen.App.ViewModels"
+             xmlns:md="using:Lumen.App.Markdown"
+             x:Class="Lumen.App.Views.SubmitDialogView"
+             x:DataType="vm:PullRequestViewModel">
+  <!-- Submit (Ctrl+Enter): the checks that are still open, your summary and the review exactly as it will post, and the
+       verdict (suggested from the comments' labels; yours to choose). Esc goes back to the code with nothing lost; a
+       failure to post keeps the dialog open with the reason. -->
+  <Panel Background="{DynamicResource Gauge.Scrim}">
+    <Border Name="SubmitDialog" Background="{DynamicResource Surface.Pane}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
+            CornerRadius="6" MaxWidth="1040" Margin="32,28" VerticalAlignment="Top" BoxShadow="0 18 48 0 #66000000">
+      <Grid RowDefinitions="Auto,*">
+        <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="16,12">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="h3" FontSize="14">
+              <Run Text="Submit review · " /><Run Text="{Binding NumberLabel, Mode=OneWay}" />
+            </TextBlock>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <Border Classes="kbd"><TextBlock Text="Esc" /></Border>
+              <TextBlock Classes="caption" Text="back to the code" VerticalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" ColumnDefinitions="260,*,240" MaxHeight="620">
+          <!-- Before it posts, and the comments -->
+          <ScrollViewer>
+            <StackPanel Margin="16,14" Spacing="6">
+              <TextBlock Classes="section" Text="Before it posts" />
+              <TextBlock Classes="caption tertiary" Text="Nothing to check." IsVisible="{Binding !HasReviewChecks}" />
+              <ItemsControl Name="SubmitChecks" ItemsSource="{Binding ReviewChecks}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ReviewCheckViewModel">
+                    <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="6" Margin="0,3">
+                      <TextBlock Classes="caption" FontWeight="SemiBold" Text="{Binding StateLabel}" Foreground="{DynamicResource Gauge.Ok}" IsVisible="{Binding IsDone}" />
+                      <TextBlock Classes="caption" FontWeight="SemiBold" Text="{Binding StateLabel}" Foreground="{DynamicResource Gauge.Warn}" IsVisible="{Binding IsOpen}" />
+                      <TextBlock Grid.Column="1" FontSize="12.5" TextWrapping="Wrap" Text="{Binding Text}" />
+                      <Button Grid.Column="2" Classes="link" VerticalAlignment="Top" Content="Go" Command="{Binding GoCommand}" IsVisible="{Binding HasGo}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <Grid ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+                <TextBlock Classes="section" Text="Comments" />
+                <TextBlock Grid.Column="1" Classes="caption tertiary" Text="{Binding PendingCountLabel}" />
+              </Grid>
+              <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="None. The review posts with the summary only." IsVisible="{Binding !HasPendingComments}" />
+              <ItemsControl ItemsSource="{Binding PendingComments}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PendingCommentViewModel">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,4">
+                      <Border Classes="tag" VerticalAlignment="Top" Margin="0,2,0,0" Classes.crit="{Binding IsMustFix}" Classes.warn="{Binding IsQuestion}" IsVisible="{Binding HasLabel}">
+                        <TextBlock Text="{Binding LabelText}" />
+                      </Border>
+                      <StackPanel Grid.Column="1" Spacing="1">
+                        <TextBlock FontSize="12.5" Text="{Binding Headline}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="caption tertiary" FontFamily="{StaticResource CodeFont}" FontSize="11" Text="{Binding LocationLabel}" />
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- The summary, and the review as it will post -->
+          <Border Grid.Column="1" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1,0">
+            <ScrollViewer>
+              <StackPanel Margin="16,14" Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="section" Text="Summary" />
+                  <TextBlock Grid.Column="1" Classes="caption tertiary" Text="you write this · Markdown" />
+                </Grid>
+                <TextBox Name="SubmitSummary" Classes="composer summary" Text="{Binding ReviewSummary}" AcceptsReturn="True" TextWrapping="Wrap"
+                         MinHeight="64" MaxHeight="180" FontSize="12.5" PlaceholderText="Say what matters most (optional for Approve)" />
+                <Button Name="InsertCommentList" Classes="subtle" HorizontalAlignment="Left" Command="{Binding InsertCommentListCommand}" IsEnabled="{Binding HasPendingComments}"
+                        ToolTip.Tip="Append a list of your comments, Must fix first; edit it as you like">
+                  <TextBlock Text="Insert list of comments" />
+                </Button>
+
+                <TextBlock Classes="section" Text="As it will post" Margin="0,8,0,0" />
+                <Border Classes="card" Padding="12,10">
+                  <StackPanel Spacing="8">
+                    <TextBlock Name="SubmitVerdictHeading" Classes="h3" Text="{Binding VerdictHeading}" />
+                    <md:MarkdownView Markdown="{Binding SummaryMarkdown}" IsVisible="{Binding HasSummary}" />
+                    <TextBlock Classes="caption tertiary" Text="No summary." IsVisible="{Binding !HasSummary}" />
+                    <ItemsControl ItemsSource="{Binding PendingComments}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PendingCommentViewModel">
+                          <StackPanel Spacing="4" Margin="0,8,0,0">
+                            <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+                              <TextBlock Classes="caption" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding LocationLabel}" />
+                            </Border>
+                            <Border Classes="quote" Classes.add="{Binding IsAddedQuote}" IsVisible="{Binding HasQuote}">
+                              <TextBlock Text="{Binding Quote}" />
+                            </Border>
+                            <md:MarkdownView Markdown="{Binding Body}" Path="{Binding Path}" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+
+          <!-- The verdict -->
+          <DockPanel Grid.Column="2" Margin="16,14">
+            <StackPanel DockPanel.Dock="Bottom" Spacing="8">
+              <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding SubmitError}" IsVisible="{Binding HasSubmitError}" />
+              <Button Name="SubmitReview" Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ConfirmSubmitCommand}"
+                      ToolTip.Tip="Post the review to GitHub (Ctrl+Enter)">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding SubmitButtonLabel}" Foreground="{DynamicResource Accent.OnAccent}" />
+                  <TextBlock Text="Ctrl ↵" FontSize="10.5" Opacity="0.75" Foreground="{DynamicResource Accent.OnAccent}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Name="KeepDrafting" Classes="subtle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Keep drafting" Command="{Binding CloseSubmitCommand}" />
+            </StackPanel>
+            <StackPanel Spacing="8">
+              <TextBlock Classes="section" Text="Verdict" />
+              <RadioButton Name="VerdictComment" GroupName="Verdict" Content="Comment" IsChecked="{Binding IsVerdictComment}" />
+              <RadioButton Name="Approve" GroupName="Verdict" Content="Approve" IsChecked="{Binding IsVerdictApprove}" IsEnabled="{Binding CanApprove}" />
+              <RadioButton Name="RequestChanges" GroupName="Verdict" Content="Request changes" IsChecked="{Binding IsVerdictRequestChanges}" IsEnabled="{Binding CanApprove}" />
+              <TextBlock Name="SuggestionText" Classes="caption" TextWrapping="Wrap" Text="{Binding SuggestionText}" Margin="0,4,0,0" />
+            </StackPanel>
+          </DockPanel>
+        </Grid>
+      </Grid>
+    </Border>
+  </Panel>
+</UserControl>

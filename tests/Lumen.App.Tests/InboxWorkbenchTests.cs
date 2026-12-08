@@ -46,6 +46,34 @@ public sealed class InboxWorkbenchTests
     private static List<string> Listed(InboxViewModel inbox) => [.. inbox.VisibleRows.Select(r => r.Row.Reference.Length > 0 ? r.Row.Reference : r.Title)];
 
     [AvaloniaFact]
+    public async Task TheSelectionIsWarmedOnceItSettlesAndPassingRowsAreNot()
+    {
+        var (window, vm, source, _) = await ShowAsync();
+        try
+        {
+            var inbox = vm.Home;
+
+            // The first selection settles and is warmed.
+            await Fixture.WaitUntilAsync(() => source.Prepared.Count == 1);
+            Assert.Equal(("contoso", "shop", 42), (source.Prepared[0].Owner, source.Prepared[0].Name, source.Prepared[0].Number));
+
+            // Moving straight past a row warms only the row the selection stops on.
+            inbox.MoveSelection(+1);
+            inbox.MoveSelection(+1);
+            var stoppedOn = inbox.Selected!.Row.Reference;
+            await Fixture.WaitUntilAsync(() => source.Prepared.Count == 2);
+            await Task.Delay(InboxViewModel.PrepareDelay * 2);
+            await Fixture.PumpAsync(10);
+            Assert.Equal(2, source.Prepared.Count);
+            Assert.Equal(stoppedOn, $"{source.Prepared[1].Owner}/{source.Prepared[1].Name}#{source.Prepared[1].Number}");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task TheRailCountsEveryViewAndTheListStartsWithEverythingGroupedByWhoseTurn()
     {
         var (window, vm, _, _) = await ShowAsync();

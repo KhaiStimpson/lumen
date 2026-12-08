@@ -41,13 +41,46 @@ internal sealed class TestRemote : IDisposable
 
     public static string BigFileHead { get; } = BuildBigFile(changed: true);
 
+    /// <summary>Built once per test run; each test gets its own copy of the folder, which is far cheaper than git.</summary>
+    private static readonly Lazy<Task<TestRemote>> Template = new(
+        async () =>
+        {
+            var template = new TestRemote(NewRoot());
+            Directory.CreateDirectory(template.RepoPath);
+            await template.InitializeAsync();
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => template.Dispose();
+            return template;
+        },
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
     public static async Task<TestRemote> CreateAsync()
     {
-        var root = Path.Combine(Path.GetTempPath(), "lumen-repo-tests", Guid.NewGuid().ToString("N")[..12]);
-        var remote = new TestRemote(root);
-        Directory.CreateDirectory(remote.RepoPath);
-        await remote.InitializeAsync();
+        var template = await Template.Value;
+        var remote = new TestRemote(NewRoot())
+        {
+            ForkPointSha = template.ForkPointSha,
+            BaseSha = template.BaseSha,
+            HeadSha = template.HeadSha,
+        };
+        CopyDirectory(template.RepoPath, remote.RepoPath);
         return remote;
+    }
+
+    private static string NewRoot() => Path.Combine(Path.GetTempPath(), "lumen-repo-tests", Guid.NewGuid().ToString("N")[..12]);
+
+    private static void CopyDirectory(string from, string to)
+    {
+        foreach (var dir in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, dir)));
+        }
+
+        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(to, Path.GetRelativePath(from, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target);
+        }
     }
 
     public RepositoryWorkspaceOptions Options(Func<CancellationToken, Task<string?>>? tokenProvider = null) => new()
@@ -57,10 +90,15 @@ internal sealed class TestRemote : IDisposable
         TokenProvider = tokenProvider,
     };
 
-    public async Task<string> AddFeatureCommitAsync(string file, string content)
+    public Task<string> AddFeatureCommitAsync(string file, string content) =>
+        AddFeatureCommitAsync(file, System.Text.Encoding.UTF8.GetBytes(content));
+
+    public async Task<string> AddFeatureCommitAsync(string file, byte[] content)
     {
         await RunAsync("checkout", "-q", "--detach", $"refs/pull/{PullNumber}/head");
-        await WriteAsync(file, content);
+        var path = Path.Combine(RepoPath, file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllBytesAsync(path, content);
         await RunAsync("add", "-A");
         await RunAsync("commit", "-q", "-m", "more feature");
         HeadSha = await RevParseAsync("HEAD");

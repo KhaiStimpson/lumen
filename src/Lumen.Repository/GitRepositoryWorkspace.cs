@@ -18,6 +18,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
     private readonly RepositoryWorkspaceOptions options;
     private readonly GitRunner git = new();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> locks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> worktreeLocks = new(StringComparer.OrdinalIgnoreCase);
 
     public GitRepositoryWorkspace()
         : this(new RepositoryWorkspaceOptions())
@@ -51,6 +52,63 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         baseSha = baseSha.ToLowerInvariant();
         headSha = headSha.ToLowerInvariant();
 
+        var (gitDir, mergeBase) = await FetchAsync(key, baseSha, headSha, progress, cancellationToken).ConfigureAwait(false);
+
+        // The diff and both sides' files come straight from the object database, so the checkout is handed back now and
+        // the head's working tree (every file of the repository, the slow part on a large one) is written behind it.
+        // Only that working tree's own lock is held meanwhile, so another pull request of the repository can be fetched.
+        var worktree = Path.Combine(options.CacheRoot, "worktrees", $"{repo.Owner}-{repo.Name}", headSha[..12]);
+        var worktreeGate = worktreeLocks.GetOrAdd(Path.GetFullPath(worktree), _ => new SemaphoreSlim(1, 1));
+        var workingTree = Task.Run(
+            async () =>
+            {
+                await worktreeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await EnsureWorktreeAsync(gitDir, worktree, headSha, progress, cancellationToken).ConfigureAwait(false);
+                    MarkUsed(worktree);
+                }
+                finally
+                {
+                    worktreeGate.Release();
+                }
+            },
+            CancellationToken.None);
+
+        return new GitPullRequestCheckout(git, gitDir, worktree, baseSha, headSha, mergeBase, GetEnvironmentAsync, workingTree);
+    }
+
+    /// <summary>
+    /// Fetches a pull request's commits and the files its diff needs, without writing a working tree, so opening it later
+    /// needs no network for git. Used for the pull request selected in the inbox.
+    /// </summary>
+    public async Task PrefetchAsync(PullRequestKey key, string baseSha, string headSha, CancellationToken cancellationToken)
+    {
+        var (gitDir, mergeBase) = await FetchAsync(key, baseSha, headSha, progress: null, cancellationToken).ConfigureAwait(false);
+
+        // A blobless clone fetches the changed files' contents the first time they are diffed, in one batch.
+        var env = await GetEnvironmentAsync(cancellationToken).ConfigureAwait(false);
+        await git.RunAsync(gitDir, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--stat", mergeBase, headSha.ToLowerInvariant(), "--"], cancellationToken, env, throwOnError: false)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>The clone, both commits and their merge base, under the repository's lock.</summary>
+    private async Task<(string GitDir, string MergeBase)> FetchAsync(
+        PullRequestKey key,
+        string baseSha,
+        string headSha,
+        IProgress<string>? progress,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        var repo = key.Repository;
+        ValidateName(repo.Owner, nameof(key));
+        ValidateName(repo.Name, nameof(key));
+        ValidateSha(baseSha, nameof(baseSha));
+        ValidateSha(headSha, nameof(headSha));
+        baseSha = baseSha.ToLowerInvariant();
+        headSha = headSha.ToLowerInvariant();
+
         var gate = locks.GetOrAdd(repo.FullName, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -58,15 +116,9 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
             var gitDir = Path.Combine(options.CacheRoot, "repos", repo.Owner, repo.Name + ".git");
             await EnsureCloneAsync(repo, gitDir, progress, cancellationToken).ConfigureAwait(false);
             await EnsureCommitsAsync(repo, gitDir, key.Number, baseSha, headSha, progress, cancellationToken).ConfigureAwait(false);
-
             var mergeBase = (await git.RunAsync(gitDir, ["merge-base", baseSha, headSha], cancellationToken).ConfigureAwait(false))
                 .StandardOutput.Trim();
-
-            var worktree = Path.Combine(options.CacheRoot, "worktrees", $"{repo.Owner}-{repo.Name}", headSha[..12]);
-            await EnsureWorktreeAsync(gitDir, worktree, headSha, progress, cancellationToken).ConfigureAwait(false);
-            MarkUsed(worktree);
-
-            return new GitPullRequestCheckout(git, gitDir, worktree, baseSha, headSha, mergeBase, GetEnvironmentAsync);
+            return (gitDir, mergeBase);
         }
         finally
         {
@@ -77,7 +129,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
     /// <summary>
     /// Deletes the head worktrees no pull request has opened since <paramref name="now"/> minus
     /// <paramref name="unusedFor"/>, then lets git forget them. The blobless clones stay: they are small and make the
-    /// next open fast. A worktree's last use is its folder's write time, which every checkout sets.
+    /// next open fast. A worktree's last use is its folder's write time, which every checkout sets once the worktree is ready.
     /// </summary>
     public async Task<WorktreeCleanupResult> RemoveUnusedWorktreesAsync(TimeSpan unusedFor, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -94,51 +146,57 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
 
         foreach (var group in Directory.EnumerateDirectories(worktreesRoot))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!Directory.EnumerateDirectories(group).Any(d => IsUnused(d, cutoff)))
+            var unused = Directory.EnumerateDirectories(group).Where(d => IsUnused(d, cutoff)).ToList();
+            foreach (var worktree in unused)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // The checkout writes and stamps a worktree under this lock, so one being opened right now is never lost.
+                var gate = worktreeLocks.GetOrAdd(Path.GetFullPath(worktree), _ => new SemaphoreSlim(1, 1));
+                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    if (!Directory.Exists(worktree) || !IsUnused(worktree, cutoff))
+                    {
+                        continue;
+                    }
+
+                    var size = MeasureDirectory(worktree);
+                    DeleteDirectory(worktree);
+                    removed++;
+                    bytes += size;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Something holds a file open; the next clean-up tries again.
+                    failed++;
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            }
+
+            if (unused.Count == 0)
             {
                 continue;
             }
 
-            // Hold the repository's checkout lock so a pull request being opened right now can't lose its worktree.
-            var known = repos.TryGetValue(Path.GetFileName(group), out var repo);
-            var gate = known ? locks.GetOrAdd(repo.FullName, _ => new SemaphoreSlim(1, 1)) : null;
-            if (gate is not null)
+            if (repos.TryGetValue(Path.GetFileName(group), out var gitDir))
             {
-                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                await git.RunAsync(gitDir, ["worktree", "prune"], cancellationToken, throwOnError: false).ConfigureAwait(false);
             }
 
             try
             {
-                foreach (var worktree in Directory.EnumerateDirectories(group).Where(d => IsUnused(d, cutoff)).ToList())
-                {
-                    var size = MeasureDirectory(worktree);
-                    try
-                    {
-                        DeleteDirectory(worktree);
-                        removed++;
-                        bytes += size;
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        // Something holds a file open; the next clean-up tries again.
-                        failed++;
-                    }
-                }
-
-                if (known)
-                {
-                    await git.RunAsync(repo.GitDir, ["worktree", "prune"], cancellationToken, throwOnError: false).ConfigureAwait(false);
-                }
-
                 if (!Directory.EnumerateFileSystemEntries(group).Any())
                 {
                     Directory.Delete(group);
                 }
             }
-            finally
+            catch (IOException)
             {
-                gate?.Release();
+                // A pull request of this repository is being checked out into it right now.
             }
         }
 
@@ -146,9 +204,9 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
     }
 
     /// <summary>The bare clones by worktree group folder name (<c>owner-name</c>).</summary>
-    private Dictionary<string, (string FullName, string GitDir)> ListRepositories()
+    private Dictionary<string, string> ListRepositories()
     {
-        var result = new Dictionary<string, (string FullName, string GitDir)>(StringComparer.OrdinalIgnoreCase);
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var reposRoot = Path.Combine(options.CacheRoot, "repos");
         if (!Directory.Exists(reposRoot))
         {
@@ -161,7 +219,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
             foreach (var gitDir in Directory.EnumerateDirectories(ownerDir, "*.git"))
             {
                 var name = Path.GetFileNameWithoutExtension(gitDir);
-                result.TryAdd($"{owner}-{name}", ($"{owner}/{name}", gitDir));
+                result.TryAdd($"{owner}-{name}", gitDir);
             }
         }
 
@@ -267,8 +325,15 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         var prefix = $"refs/lumen/pr/{number}";
 
         // The partial-clone filter is inherited from remote.origin.partialclonefilter; passing
-        // --filter explicitly fails when the clone fell back to a full (unfiltered) clone.
-        await TryFetchAsync(gitDir, $"+refs/pull/{number}/head:{prefix}/head", env, ct).ConfigureAwait(false);
+        // --filter explicitly fails when the clone fell back to a full (unfiltered) clone. A base the clone lacks (its
+        // branch moved on) comes in the same fetch: one round trip instead of two. A server that won't hand out a commit
+        // by SHA fails the pair, and the steps below fetch them one at a time as before.
+        var pullHead = $"+refs/pull/{number}/head:{prefix}/head";
+        if (await HasCommitAsync(gitDir, baseSha, ct).ConfigureAwait(false)
+            || !await TryFetchAsync(gitDir, [pullHead, $"+{baseSha}:{prefix}/base"], env, ct).ConfigureAwait(false))
+        {
+            await TryFetchAsync(gitDir, pullHead, env, ct).ConfigureAwait(false);
+        }
 
         if (!await HasCommitAsync(gitDir, headSha, ct).ConfigureAwait(false))
         {
@@ -290,11 +355,14 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         }
     }
 
-    private async Task<bool> TryFetchAsync(string gitDir, string refspec, IReadOnlyDictionary<string, string>? env, CancellationToken ct)
+    private Task<bool> TryFetchAsync(string gitDir, string refspec, IReadOnlyDictionary<string, string>? env, CancellationToken ct) =>
+        TryFetchAsync(gitDir, [refspec], env, ct);
+
+    private async Task<bool> TryFetchAsync(string gitDir, IReadOnlyList<string> refspecs, IReadOnlyDictionary<string, string>? env, CancellationToken ct)
     {
         var result = await git.RunAsync(
             gitDir,
-            ["fetch", "--no-tags", "--no-write-fetch-head", "origin", refspec],
+            ["fetch", "--no-tags", "--no-write-fetch-head", "origin", .. refspecs],
             ct,
             env,
             CloneTimeout,

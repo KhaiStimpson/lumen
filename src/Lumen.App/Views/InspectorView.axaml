@@ -4,173 +4,277 @@
              xmlns:views="using:Lumen.App.Views"
              x:Class="Lumen.App.Views.InspectorView"
              x:DataType="vm:PullRequestViewModel">
-  <!-- The right pane: mark reviewed, the slice's lines, its flags, why its files belong together, and the keys.
-       Collapsible (I); the flags stay reachable from the slice header in the centre when it is closed. -->
-  <ScrollViewer>
-    <StackPanel Margin="16,14,16,16" Spacing="18">
-      <!-- The current slice -->
-      <StackPanel Spacing="8" IsVisible="{Binding HasCurrentSlice}">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-          <TextBlock Classes="h3" FontSize="14" Text="{Binding CurrentSlice.Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-          <Button Name="MarkReviewed" Grid.Column="1" Classes="subtle" Classes.primary="{Binding MarkReviewed.IsArmed}"
-                  Command="{Binding MarkSliceReviewedCommand}" ToolTip.Tip="Mark every file in this slice reviewed (M)">
-            <StackPanel Orientation="Horizontal" Spacing="7">
-              <TextBlock Text="{Binding MarkReviewed.Label}" />
-              <Border Classes="kbd"><TextBlock Text="M" /></Border>
+  <!-- The Dossier (D): what the member at the caret touches. Its signature against the base, its callers and whether this
+       change touched each call, one finding when there is one, your comments on it, and a composer next to the evidence.
+       Off a member it shows the slice: totals, flags, why its files are together. The keys that work here sit at the
+       bottom; every key is under ?. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Name="KeyStrip" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}"
+            BorderThickness="0,1,0,0" Padding="14,7,14,8">
+      <StackPanel Spacing="5">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="caption tertiary" FontSize="11" Text="Keys here" VerticalAlignment="Center" />
+          <Button Name="AllKeys" Grid.Column="1" Classes="ghost" Padding="6,1" Command="{Binding ToggleKeysCommand}" ToolTip.Tip="Every key (?)">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Classes="caption" FontSize="11" Text="All keys" VerticalAlignment="Center" />
+              <Border Classes="kbd"><TextBlock Text="?" /></Border>
             </StackPanel>
           </Button>
         </Grid>
-        <TextBlock Name="MarkHint" Classes="caption" Foreground="{DynamicResource Gauge.Warn}" TextWrapping="Wrap"
-                   IsVisible="{Binding MarkReviewed.HasHint}">
-          <Run Text="Still open: " /><Run Text="{Binding MarkReviewed.Hint, Mode=OneWay}" FontWeight="SemiBold" />
-        </TextBlock>
-
-        <!-- To read / boilerplate / mechanical, written as numbers and drawn as a bar whose segments are 3:1 apart -->
-        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="3">
-          <TextBlock Classes="caption" Text="Changed" />
-          <TextBlock Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding CurrentSlice.ChangedLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
-          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6">
-            <Border Width="9" Height="9" CornerRadius="2" Background="{DynamicResource Bar.Boilerplate}" VerticalAlignment="Center" />
-            <TextBlock Classes="caption" Text="Boilerplate, not verified" />
-          </StackPanel>
-          <TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding CurrentSlice.BoilerplateLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
-          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6">
-            <Border Width="9" Height="9" CornerRadius="2" Background="{DynamicResource Bar.Mechanical}" BorderBrush="{DynamicResource Gauge.LineCtl}" BorderThickness="1" VerticalAlignment="Center" />
-            <TextBlock Classes="caption" Text="Mechanical, proven" />
-          </StackPanel>
-          <TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding CurrentSlice.MechanicalLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
-          <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="6">
-            <Border Width="9" Height="9" CornerRadius="2" Background="{DynamicResource Bar.ToRead}" VerticalAlignment="Center" />
-            <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="To read" />
-          </StackPanel>
-          <TextBlock Grid.Row="3" Grid.Column="1" Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" HorizontalAlignment="Right"
-                     Text="{Binding CurrentSlice.OpenLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
-        </Grid>
+        <WrapPanel Name="MemberKeys" IsVisible="{Binding HasDossierMember}">
+          <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3" IsVisible="{Binding HasDossierCallers}"><Border Classes="kbd"><TextBlock Text="{Binding DossierPeekKeysLabel}" /></Border><TextBlock Classes="caption" Text="peek caller" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="C" /></Border><TextBlock Classes="caption" Text="comment" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="P" /></Border><TextBlock Classes="caption" Text="pin" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="⇧F12" /></Border><TextBlock Classes="caption" Text="all references" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="Alt+←" /></Border><TextBlock Classes="caption" Text="back" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3" IsVisible="{Binding CanPost}"><Border Classes="kbd"><TextBlock Text="R" /></Border><TextBlock Classes="caption" Text="review" /></StackPanel>
+        </WrapPanel>
+        <WrapPanel Name="SliceKeys" IsVisible="{Binding IsDossierQuiet}">
+          <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="J K" /></Border><TextBlock Classes="caption" Text="slice" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text=". ," /></Border><TextBlock Classes="caption" Text="file" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="G" /></Border><TextBlock Classes="caption" Text="flag" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="M" /></Border><TextBlock Classes="caption" Text="mark" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3" IsVisible="{Binding CanPost}"><Border Classes="kbd"><TextBlock Text="R" /></Border><TextBlock Classes="caption" Text="review" /></StackPanel>
+        </WrapPanel>
       </StackPanel>
+    </Border>
 
-      <!-- Flags in this slice (or in the whole change when there are no slices) -->
-      <StackPanel Name="FlagsSection" Spacing="6" IsVisible="{Binding HasFlags}">
-        <TextBlock Classes="section">
-          <Run Text="Flags" /><Run Text=" · " /><Run Text="{Binding CurrentSliceFlagCount, Mode=OneWay}" />
-        </TextBlock>
-        <TextBlock Classes="caption tertiary" Text="None in this slice." IsVisible="{Binding !CurrentSliceFlagCount}" />
-        <ItemsControl Name="FlagList" ItemsSource="{Binding CurrentSliceFlags}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:FlagViewModel">
-              <Button Classes="row" Margin="-8,0" Padding="8,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                      Command="{Binding $parent[views:InspectorView].((vm:PullRequestViewModel)DataContext).SelectFlagCommand}" CommandParameter="{Binding}"
-                      ToolTip.Tip="{Binding Message}">
-                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                  <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" Text="Flag" VerticalAlignment="Center" />
-                  <StackPanel Grid.Column="1" Spacing="1">
-                    <TextBlock FontSize="12.5" Text="{Binding KindLabel}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Classes="caption tertiary" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding LocationLabel}" />
-                  </StackPanel>
-                  <TextBlock Grid.Column="2" Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Warn}" Text="{Binding ChangeLabel}"
-                             IsVisible="{Binding HasChangeLabel}" VerticalAlignment="Center" />
-                </Grid>
+    <ScrollViewer>
+      <StackPanel Margin="14,14,14,16" Spacing="16">
+
+        <!-- ============ The member at the caret ============ -->
+        <StackPanel Name="DossierMember" Spacing="16" IsVisible="{Binding HasDossierMember}">
+          <StackPanel Spacing="3">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="section" Text="At the caret" VerticalAlignment="Center" />
+              <ToggleButton Name="DossierPin" Grid.Column="1" Classes="chip" Focusable="False" IsChecked="{Binding IsDossierPinned, Mode=OneWay}"
+                            Command="{Binding ToggleDossierPinCommand}" ToolTip.Tip="Keep the Dossier on this member while the caret moves on (P)">
+                <TextBlock Text="{Binding PinLabel}" />
+              </ToggleButton>
+            </Grid>
+            <TextBlock Name="DossierTitle" FontFamily="{StaticResource CodeFont}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}"
+                       Text="{Binding DossierTitle}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DossierHeadSignature}" />
+            <TextBlock Classes="caption tertiary" Text="{Binding DossierSubtitle}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+
+          <!-- The finding: a plain verdict, then the evidence, then a comment that quotes it -->
+          <Border Name="DossierFinding" Classes="card" Padding="12,10" IsVisible="{Binding HasDossierFinding}">
+            <StackPanel Spacing="6">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Border Classes="tag" Classes.warn="{Binding DossierFinding.IsCheck, FallbackValue=False}" Classes.ok="{Binding DossierFinding.IsOk, FallbackValue=False}">
+                  <TextBlock Text="{Binding DossierFinding.Label, FallbackValue=''}" />
+                </Border>
+              </StackPanel>
+              <TextBlock Name="DossierFindingText" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" Text="{Binding DossierFinding.Text, FallbackValue=''}" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding DossierFinding.Detail, FallbackValue=''}" />
+              <Button Name="DossierFindingComment" Classes="link" HorizontalAlignment="Left" Command="{Binding StartDossierCommentCommand}"
+                      IsVisible="{Binding CanPost}" ToolTip.Tip="A comment on this member that quotes the call sites">
+                <TextBlock Text="+ Comment with this evidence" />
               </Button>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <ItemsControl Name="FixedFlagList" ItemsSource="{Binding FixedFlags}" IsVisible="{Binding FixedFlags.Count, Converter={x:Static views:Converters.IsPositive}}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:FlagViewModel">
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,4">
-                <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Ok}" Text="Fixed" VerticalAlignment="Center" />
-                <StackPanel Grid.Column="1" Spacing="1">
-                  <TextBlock FontSize="12.5" Text="{Binding KindLabel}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Text.Secondary}" />
-                  <TextBlock Classes="caption tertiary" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding LocationLabel}" />
-                </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- The composer: written here, added to the review like any line comment -->
+          <Border Name="DossierComposerCard" Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
+                  CornerRadius="{StaticResource Radius.Card}" Padding="10,8,10,10" IsVisible="{Binding HasDossierComposer}">
+            <StackPanel Spacing="7">
+              <TextBlock Classes="caption">
+                <Run Text="Comment on " /><Run Text="{Binding DossierComposer.RangeLabel, FallbackValue='', Mode=OneWay}" FontWeight="SemiBold" />
+              </TextBlock>
+              <TextBox Name="DossierComposer" Classes="composer" Text="{Binding DossierComposer.Body, FallbackValue=''}" AcceptsReturn="True" TextWrapping="Wrap"
+                       MinHeight="76" MaxHeight="220" FontSize="12.5" PlaceholderText="Leave a comment (Markdown)" />
+              <WrapPanel>
+                <ToggleButton Classes="chip" Focusable="False" Click="OnLabelChipClick" Margin="0,0,6,4" IsChecked="{Binding DossierComposer.IsNit, Mode=OneWay, FallbackValue=False}"
+                              Command="{Binding DossierComposer.SetLabelCommand, FallbackValue={x:Null}}" CommandParameter="Nit">
+                  <TextBlock Text="Nit" />
+                </ToggleButton>
+                <ToggleButton Classes="chip" Focusable="False" Click="OnLabelChipClick" Margin="0,0,6,4" IsChecked="{Binding DossierComposer.IsQuestion, Mode=OneWay, FallbackValue=False}"
+                              Command="{Binding DossierComposer.SetLabelCommand, FallbackValue={x:Null}}" CommandParameter="Question">
+                  <TextBlock Text="Question" />
+                </ToggleButton>
+                <ToggleButton Name="DossierMustFix" Classes="chip" Focusable="False" Click="OnLabelChipClick" Margin="0,0,6,4" IsChecked="{Binding DossierComposer.IsMustFix, Mode=OneWay, FallbackValue=False}"
+                              Command="{Binding DossierComposer.SetLabelCommand, FallbackValue={x:Null}}" CommandParameter="MustFix">
+                  <TextBlock Text="Must fix" />
+                </ToggleButton>
+              </WrapPanel>
+              <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding DossierComposer.Error, FallbackValue=''}"
+                         IsVisible="{Binding DossierComposer.Error, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBlock Classes="caption tertiary" VerticalAlignment="Center" Text="Esc discards" />
+                <Button Grid.Column="1" Classes="ghost" Content="Cancel" Command="{Binding CancelDossierCommentCommand}" />
+                <Button Name="DossierAddToReview" Grid.Column="2" Classes="primary" Command="{Binding AddDossierCommentCommand}"
+                        IsEnabled="{Binding !DossierComposer.IsBusy, FallbackValue=True}" ToolTip.Tip="Add to your pending review (Ctrl+Enter)">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <TextBlock Text="Add to review" Foreground="{DynamicResource Accent.OnAccent}" />
+                    <TextBlock Text="Ctrl ↵" FontSize="10.5" Opacity="0.75" Foreground="{DynamicResource Accent.OnAccent}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
               </Grid>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
+            </StackPanel>
+          </Border>
 
-      <!-- Why these files are together -->
-      <StackPanel Name="WhySection" Spacing="6" IsVisible="{Binding HasCurrentSlice}">
-        <TextBlock Classes="section" Text="Why these files are together" />
-        <ItemsControl ItemsSource="{Binding CurrentSlice.Edges, FallbackValue={x:Null}}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:SliceEdgeViewModel">
-              <TextBlock Classes="caption" TextWrapping="Wrap" Margin="0,2" views:CodeText.Text="{Binding Reason}" />
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <StackPanel Spacing="4" IsVisible="{Binding CurrentSlice.HasPossibleLinks, FallbackValue=False}" Margin="0,4,0,0">
-          <TextBlock Classes="caption" FontWeight="SemiBold" Text="Possible links (not merged in)" />
-          <ItemsControl ItemsSource="{Binding CurrentSlice.PossibleLinks, FallbackValue={x:Null}}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:SliceEdgeViewModel">
-                <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Margin="0,2" views:CodeText.Text="{Binding Reason}" />
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          <!-- Callers, the ones to look at first -->
+          <StackPanel Name="DossierCallersSection" Spacing="4" IsVisible="{Binding DossierShowsCallers}">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="section" Text="Callers" />
+              <TextBlock Grid.Column="1" Classes="caption tertiary" Text="{Binding DossierCallersHeading}" />
+            </Grid>
+            <TextBlock Name="DossierCallersStatus" Classes="caption tertiary" TextWrapping="Wrap" Text="{Binding DossierCallersStatus}" IsVisible="{Binding HasDossierCallersStatus}" />
+            <ItemsControl Name="DossierCallers" ItemsSource="{Binding DossierCallers}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DossierCallerViewModel">
+                  <Button Classes="row" Margin="-8,0" Padding="8,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                          Command="{Binding OpenCommand}" ToolTip.Tip="{Binding LineText}">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                      <StackPanel Spacing="3" VerticalAlignment="Top" Margin="0,2,0,0">
+                        <Border Classes="tag" Classes.warn="{Binding NeedsLook}" Classes.ok="{Binding IsChanged}" HorizontalAlignment="Left">
+                          <TextBlock Text="{Binding StateLabel}" />
+                        </Border>
+                        <TextBlock Classes="caption" FontSize="11" Text="Read" IsVisible="{Binding IsReadNow}" Foreground="{DynamicResource Text.Tertiary}"
+                                   ToolTip.Tip="Its file is marked reviewed in its slice, or ticked Viewed" />
+                        <TextBlock Classes="caption" FontSize="11" Text="Unread" IsVisible="{Binding IsUnread}" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}"
+                                   ToolTip.Tip="Its file isn't marked reviewed or ticked Viewed yet" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Spacing="1">
+                        <TextBlock FontSize="12.5" Text="{Binding Caller}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="caption tertiary" FontFamily="{StaticResource CodeFont}" FontSize="11" Text="{Binding WhereLabel}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <Border Grid.Column="2" Classes="kbd" VerticalAlignment="Top" Margin="0,2,0,0" IsVisible="{Binding HasNumber}"
+                              ToolTip.Tip="Press the number to peek at this caller">
+                        <TextBlock Text="{Binding NumberLabel}" />
+                      </Border>
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- Your comments on this member -->
+          <StackPanel Name="DossierDraftsSection" Spacing="6" IsVisible="{Binding HasDossierDrafts}">
+            <TextBlock Classes="section" Text="Your comments on this member" />
+            <ItemsControl ItemsSource="{Binding DossierDrafts}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PendingCommentViewModel">
+                  <Button Classes="row" Margin="-8,0,-8,4" Padding="8,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                          Command="{Binding $parent[views:InspectorView].((vm:PullRequestViewModel)DataContext).JumpToPendingCommand}" CommandParameter="{Binding}">
+                    <StackPanel Spacing="3">
+                      <StackPanel Orientation="Horizontal" Spacing="7">
+                        <TextBlock Classes="caption" FontFamily="{StaticResource CodeFont}" FontSize="11" Foreground="{DynamicResource Accent}" Text="{Binding LocationLabel}" VerticalAlignment="Center" />
+                        <Border Classes="tag" Classes.crit="{Binding IsMustFix}" Classes.warn="{Binding IsQuestion}" IsVisible="{Binding HasLabel}">
+                          <TextBlock Text="{Binding LabelText}" />
+                        </Border>
+                      </StackPanel>
+                      <TextBlock FontSize="12.5" Text="{Binding Preview}" TextWrapping="Wrap" MaxLines="3" TextTrimming="WordEllipsis" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- The declaration against the base -->
+          <StackPanel Name="DossierSignatureSection" Spacing="5">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <TextBlock Classes="section" Text="Signature" />
+              <TextBlock Name="DossierSignatureLabel" Grid.Column="1" Classes="caption tertiary" HorizontalAlignment="Right" Text="{Binding DossierSignatureLabel}" TextTrimming="CharacterEllipsis" />
+            </Grid>
+            <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" CornerRadius="3" ClipToBounds="True">
+              <StackPanel>
+                <Border Background="{DynamicResource Diff.Removed.Bg}" Padding="8,3" IsVisible="{Binding DossierShowsBaseSignature}">
+                  <TextBlock FontFamily="{StaticResource CodeFont}" FontSize="11.5" TextWrapping="Wrap">
+                    <Run Text="− " Foreground="{DynamicResource Diff.Removed.Sign}" /><Run Text="{Binding DossierBaseSignature, Mode=OneWay}" />
+                  </TextBlock>
+                </Border>
+                <Border Background="{DynamicResource Diff.Added.Bg}" Padding="8,3" IsVisible="{Binding DossierSignatureChanged}">
+                  <TextBlock FontFamily="{StaticResource CodeFont}" FontSize="11.5" TextWrapping="Wrap">
+                    <Run Text="+ " Foreground="{DynamicResource Diff.Added.Sign}" /><Run Text="{Binding DossierHeadSignature, Mode=OneWay}" />
+                  </TextBlock>
+                </Border>
+                <Border Padding="8,3" IsVisible="{Binding !DossierSignatureChanged}">
+                  <TextBlock FontFamily="{StaticResource CodeFont}" FontSize="11.5" TextWrapping="Wrap" Text="{Binding DossierHeadSignature}" />
+                </Border>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <Button Name="DossierComment" Classes="subtle" HorizontalAlignment="Left" Command="{Binding StartDossierCommentCommand}"
+                  IsVisible="{Binding CanPost}" ToolTip.Tip="Write a comment on this member here in the pane">
+            <TextBlock Text="Comment on this member" />
+          </Button>
         </StackPanel>
-        <StackPanel Spacing="4" IsVisible="{Binding CurrentSlice.HasPageLinks, FallbackValue=False}" Margin="0,4,0,0">
-          <TextBlock Classes="caption" FontWeight="SemiBold" Text="Links to other pages" />
-          <ItemsControl ItemsSource="{Binding CurrentSlice.PageLinks, FallbackValue={x:Null}}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:SliceEdgeViewModel">
-                <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Margin="0,2" views:CodeText.Text="{Binding Reason}" />
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+
+        <!-- ============ Off a member: the slice ============ -->
+        <StackPanel Name="DossierSlice" Spacing="18" IsVisible="{Binding IsDossierQuiet}">
+          <StackPanel Spacing="8" IsVisible="{Binding HasCurrentSlice}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Classes="h3" FontSize="14" Text="{Binding CurrentSlice.Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <Button Name="MarkReviewed" Grid.Column="1" Classes="subtle" Classes.primary="{Binding MarkReviewed.IsArmed}"
+                      Command="{Binding MarkSliceReviewedCommand}" ToolTip.Tip="Mark every file in this slice reviewed (M)">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <TextBlock Text="{Binding MarkReviewed.Label}" />
+                  <Border Classes="kbd"><TextBlock Text="M" /></Border>
+                </StackPanel>
+              </Button>
+            </Grid>
+            <TextBlock Name="MarkHint" Classes="caption" Foreground="{DynamicResource Gauge.Warn}" TextWrapping="Wrap"
+                       IsVisible="{Binding MarkReviewed.HasHint}">
+              <Run Text="Still open: " /><Run Text="{Binding MarkReviewed.Hint, Mode=OneWay}" FontWeight="SemiBold" />
+            </TextBlock>
+
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding CurrentSlice.LinesLabel, FallbackValue=''}"
+                       ToolTip.Tip="The numbers and why these files are together are on the slice header above the code" />
+          </StackPanel>
+
+          <!-- Flags in this slice (or in the whole change when there are no slices) -->
+          <StackPanel Name="FlagsSection" Spacing="6" IsVisible="{Binding HasFlags}">
+            <TextBlock Classes="section">
+              <Run Text="Flags" /><Run Text=" · " /><Run Text="{Binding CurrentSliceFlagCount, Mode=OneWay}" />
+            </TextBlock>
+            <TextBlock Classes="caption tertiary" Text="None in this slice." IsVisible="{Binding !CurrentSliceFlagCount}" />
+            <ItemsControl Name="FlagList" ItemsSource="{Binding CurrentSliceFlags}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FlagViewModel">
+                  <Button Classes="row" Margin="-8,0" Padding="8,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                          Command="{Binding $parent[views:InspectorView].((vm:PullRequestViewModel)DataContext).SelectFlagCommand}" CommandParameter="{Binding}"
+                          ToolTip.Tip="{Binding Message}">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                      <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" Text="Flag" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" Spacing="1">
+                        <TextBlock FontSize="12.5" Text="{Binding KindLabel}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="caption tertiary" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding LocationLabel}" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="2" Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Warn}" Text="{Binding ChangeLabel}"
+                                 IsVisible="{Binding HasChangeLabel}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <ItemsControl Name="FixedFlagList" ItemsSource="{Binding FixedFlags}" IsVisible="{Binding FixedFlags.Count, Converter={x:Static views:Converters.IsPositive}}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FlagViewModel">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,4">
+                    <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Ok}" Text="Fixed" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Spacing="1">
+                      <TextBlock FontSize="12.5" Text="{Binding KindLabel}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Text.Secondary}" />
+                      <TextBlock Classes="caption tertiary" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding LocationLabel}" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="{Binding SliceFallbackReason}"
+                     IsVisible="{Binding SliceFallbackReason, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <TextBlock Name="SlicingStep" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding IsSlicing}">
+            <Run Text="{Binding SlicingStatus, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding SlicingElapsedLabel, Mode=OneWay}" />
+          </TextBlock>
+          <TextBlock Classes="caption tertiary" TextWrapping="Wrap"
+                     Text="Put the caret in a method or property of a C# file to see its callers and how it changed." />
         </StackPanel>
       </StackPanel>
-
-      <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="{Binding SliceFallbackReason}"
-                 IsVisible="{Binding SliceFallbackReason, Converter={x:Static ObjectConverters.IsNotNull}}" />
-      <TextBlock Name="SlicingStep" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding IsSlicing}">
-        <Run Text="{Binding SlicingStatus, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding SlicingElapsedLabel, Mode=OneWay}" />
-      </TextBlock>
-
-      <!-- Keys: rechecked against the existing bindings (F, L, K and Space were taken) -->
-      <StackPanel Name="KeysSection" Spacing="6">
-        <TextBlock Classes="section" Text="Keys" />
-        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">
-          <TextBlock Classes="kbdtext" Text="J  K" /><TextBlock Grid.Column="1" Classes="caption" Text="Next / previous slice" />
-          <TextBlock Grid.Row="1" Classes="kbdtext" Text=".  ," /><TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" Text="Next / previous file in reading order" />
-          <TextBlock Grid.Row="2" Classes="kbdtext" Text="G  ⇧G" /><TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" Text="Next / previous flag" />
-          <TextBlock Grid.Row="3" Classes="kbdtext" Text="O" /><TextBlock Grid.Row="3" Grid.Column="1" Classes="caption" Text="Open or close this file's folds" />
-          <TextBlock Grid.Row="4" Classes="kbdtext" Text="⇧O" /><TextBlock Grid.Row="4" Grid.Column="1" Classes="caption" Text="Open all folds in the slice" />
-          <TextBlock Grid.Row="5" Classes="kbdtext" Text="M" /><TextBlock Grid.Row="5" Grid.Column="1" Classes="caption" Text="Mark the slice reviewed" />
-          <TextBlock Grid.Row="6" Classes="kbdtext" Text="U" /><TextBlock Grid.Row="6" Grid.Column="1" Classes="caption" Text="Since my last look" />
-          <TextBlock Grid.Row="7" Classes="kbdtext" Text="C" /><TextBlock Grid.Row="7" Grid.Column="1" Classes="caption" Text="Comment on the current change" />
-          <TextBlock Grid.Row="8" Classes="kbdtext" Text="T  I" /><TextBlock Grid.Row="8" Grid.Column="1" Classes="caption" Text="Slices or files · this pane" />
-          <TextBlock Grid.Row="9" Classes="kbdtext" Text="]  [" /><TextBlock Grid.Row="9" Grid.Column="1" Classes="caption" Text="Next / previous change" />
-        </Grid>
-      </StackPanel>
-
-      <!-- Reading code: Visual Studio's keys -->
-      <StackPanel Name="CodeKeysSection" Spacing="6">
-        <TextBlock Classes="section" Text="Reading code" />
-        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">
-          <TextBlock Classes="kbdtext" Text="Ctrl+  −  0" /><TextBlock Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Zoom in / out / 100% (or Ctrl+wheel)" />
-          <TextBlock Grid.Row="1" Classes="kbdtext" Text="Ctrl+F  F3" /><TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Find (the selection) · next, ⇧F3 previous" />
-          <TextBlock Grid.Row="2" Classes="kbdtext" Text="Alt+C W E" /><TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Find: match case · whole word · regex" />
-          <TextBlock Grid.Row="3" Classes="kbdtext" Text="Ctrl+G" /><TextBlock Grid.Row="3" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Go to line (b120 for the base side)" />
-          <TextBlock Grid.Row="4" Classes="kbdtext" Text="Ctrl+E, W" /><TextBlock Grid.Row="4" Grid.Column="1" Classes="caption" Text="Wrap long lines" />
-          <TextBlock Grid.Row="5" Classes="kbdtext" Text="Ctrl+⇧↓  ↑" /><TextBlock Grid.Row="5" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Next / previous occurrence of the word" />
-          <TextBlock Grid.Row="6" Classes="kbdtext" Text="Ctrl+M, M" /><TextBlock Grid.Row="6" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Collapse / expand here (full file)" />
-          <TextBlock Grid.Row="7" Classes="kbdtext" Text="Ctrl+M, L  O" /><TextBlock Grid.Row="7" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Collapse all · to definitions" />
-          <TextBlock Grid.Row="8" Classes="kbdtext" Text="F12" /><TextBlock Grid.Row="8" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Go to definition (or Ctrl+click; Ctrl shows the link)" />
-          <TextBlock Grid.Row="9" Classes="kbdtext" Text="Alt+F12" /><TextBlock Grid.Row="9" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Peek definition (Enter opens, Esc closes)" />
-          <TextBlock Grid.Row="10" Classes="kbdtext" Text="Alt+←  →" /><TextBlock Grid.Row="10" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Navigate back / forward (or the mouse's buttons)" />
-          <TextBlock Grid.Row="11" Classes="kbdtext" Text="Ctrl+K, Ctrl+I" /><TextBlock Grid.Row="11" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Quick info at the caret (or rest the pointer)" />
-          <TextBlock Grid.Row="12" Classes="kbdtext" Text="⇧F10  Menu" /><TextBlock Grid.Row="12" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Code menu (or right-click)" />
-          <TextBlock Grid.Row="13" Classes="kbdtext" Text="⇧F12" /><TextBlock Grid.Row="13" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Find all references (panel under the code)" />
-          <TextBlock Grid.Row="14" Classes="kbdtext" Text="F8  ⇧F8" /><TextBlock Grid.Row="14" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Next / previous result" />
-          <TextBlock Grid.Row="15" Classes="kbdtext" Text="Ctrl+F12" /><TextBlock Grid.Row="15" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Go to implementation" />
-          <TextBlock Grid.Row="16" Classes="kbdtext" Text="Ctrl+K, Ctrl+T" /><TextBlock Grid.Row="16" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Callers" />
-          <TextBlock Grid.Row="17" Classes="kbdtext" Text="Alt+Home" /><TextBlock Grid.Row="17" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Go to base" />
-          <TextBlock Grid.Row="18" Classes="kbdtext" Text="Ctrl+T" /><TextBlock Grid.Row="18" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Go to symbol (the palette's @ mode)" />
-          <TextBlock Grid.Row="19" Classes="kbdtext" Text="Ctrl+F2" /><TextBlock Grid.Row="19" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="File outline (type to filter)" />
-          <TextBlock Grid.Row="20" Classes="kbdtext" Text="Alt+2" /><TextBlock Grid.Row="20" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="References of the member's lens" />
-          <TextBlock Grid.Row="21" Classes="kbdtext" Text="Esc" /><TextBlock Grid.Row="21" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Close the hover, menu, peek, outline or results" />
-        </Grid>
-      </StackPanel>
-    </StackPanel>
-  </ScrollViewer>
+    </ScrollViewer>
+  </DockPanel>
 </UserControl>

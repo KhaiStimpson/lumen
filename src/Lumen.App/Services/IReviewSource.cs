@@ -18,6 +18,9 @@ public interface IReviewSource : IAsyncDisposable
 
     Task<SourceFile> GetSourceFileAsync(PullRequestRef pullRequest, string path, CancellationToken cancellationToken, bool fromBase = false);
 
+    /// <summary>Warms a pull request the user is likely to open next (the inbox's selection), so opening it is quicker.</summary>
+    Task PreparePullRequestAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) => Task.CompletedTask;
+
     Task<PostReviewCommentReply> PostCommentAsync(PostReviewCommentRequest request, CancellationToken cancellationToken);
 
     /// <summary>Ticks or clears the file's "Viewed" checkbox on GitHub.</summary>

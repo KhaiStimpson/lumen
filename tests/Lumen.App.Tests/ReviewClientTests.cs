@@ -235,8 +235,17 @@ public sealed class ReviewClientTests
         await pr.JumpToPendingAsync(pr.PendingComments[0]);
         Assert.Equal(ProgramPath, pr.SelectedFile!.Path);
 
+        // Submitting goes through the dialog: the verdict is chosen there, then Submit.
         pr.ReviewSummary = "Looks good once the CORS origin is set.";
-        await session.ClickAsync(session.Find<Button>("Approve"));
+        await session.PressAsync(PhysicalKey.Enter, RawInputModifiers.Control);
+        Assert.True(pr.IsSubmitOpen);
+        Assert.Equal(ReviewEvent.Comment, pr.SubmitVerdict);
+        await Fixture.PumpAsync(10);
+        await session.ClickAsync(session.Find<RadioButton>("Approve"));
+        Assert.Equal(ReviewEvent.Approve, pr.SubmitVerdict);
+        Assert.Equal("Approving", pr.VerdictHeading);
+        Assert.Empty(session.Source.SubmittedReviews);
+        await session.ClickAsync(session.Find<Button>("SubmitReview"));
         await Fixture.WaitUntilAsync(() => session.Source.SubmittedReviews.Count == 1);
 
         var submitted = session.Source.SubmittedReviews.Single();
@@ -244,6 +253,7 @@ public sealed class ReviewClientTests
         await Fixture.WaitUntilAsync(() => !pr.HasPendingReview);
         Assert.Empty(pr.PendingComments);
         Assert.False(pr.IsTrayOpen);
+        Assert.False(pr.IsSubmitOpen);
         Assert.Equal("Approved on GitHub", pr.Toast);
 
         // The approval is the new "since last review" baseline: nothing newer to show.
@@ -259,10 +269,14 @@ public sealed class ReviewClientTests
         Assert.True(pr.ViewerIsAuthor);
         Assert.False(pr.CanApprove);
 
-        pr.IsTrayOpen = true;
+        pr.OpenSubmit(ReviewEvent.Approve);
         await Fixture.PumpAsync(5);
-        Assert.False(session.Find<Button>("Approve").IsEffectivelyEnabled);
-        Assert.False(session.Find<Button>("RequestChanges").IsEffectivelyEnabled);
+        Assert.Equal(ReviewEvent.Comment, pr.SubmitVerdict);
+        Assert.False(session.Find<RadioButton>("Approve").IsEffectivelyEnabled);
+        Assert.False(session.Find<RadioButton>("RequestChanges").IsEffectivelyEnabled);
+        pr.IsVerdictApprove = true;
+        Assert.Equal(ReviewEvent.Comment, pr.SubmitVerdict);
+        pr.CloseSubmit();
 
         await pr.SubmitCommentAsync();
         Assert.Equal("Write a summary or add a comment first.", pr.SubmitError);

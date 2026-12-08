@@ -1,0 +1,120 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:md="using:Lumen.App.Markdown"
+             xmlns:vm="using:Lumen.App.ViewModels"
+             xmlns:views="using:Lumen.App.Views"
+             x:Class="Lumen.App.Views.ReviewPaneView"
+             x:DataType="vm:PullRequestViewModel">
+  <!-- The Review tab (R): what's still open, every pending comment by slice in reading order with its code line, the
+       summary, and Submit… (Ctrl+Enter), which opens the submit dialog. Nothing posts from here. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="14,9">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <TextBlock Name="ReviewFooter" Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding ReviewFooterLabel}" />
+        <Button Name="OpenSubmit" Grid.Column="1" Classes="primary" Command="{Binding OpenSubmitDialogCommand}" ToolTip.Tip="Check and submit your review (Ctrl+Enter)">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <TextBlock Text="Submit…" Foreground="{DynamicResource Accent.OnAccent}" />
+            <TextBlock Text="Ctrl ↵" FontSize="10.5" Opacity="0.75" Foreground="{DynamicResource Accent.OnAccent}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </Grid>
+    </Border>
+
+    <ScrollViewer>
+      <StackPanel Margin="14,14,14,16" Spacing="18">
+        <!-- Still open -->
+        <StackPanel Name="ReviewChecksSection" Spacing="4" IsVisible="{Binding HasReviewChecks}">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="section" Text="Still open" />
+            <TextBlock Grid.Column="1" Classes="caption tertiary" Text="{Binding OpenCheckCount}" />
+          </Grid>
+          <ItemsControl Name="ReviewChecks" ItemsSource="{Binding ReviewChecks}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ReviewCheckViewModel">
+                <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="6" Margin="0,3">
+                  <TextBlock Classes="caption" FontWeight="SemiBold" Text="{Binding StateLabel}"
+                             Foreground="{DynamicResource Gauge.Ok}" IsVisible="{Binding IsDone}" />
+                  <TextBlock Classes="caption" FontWeight="SemiBold" Text="{Binding StateLabel}"
+                             Foreground="{DynamicResource Gauge.Warn}" IsVisible="{Binding IsOpen}" />
+                  <TextBlock Grid.Column="1" FontSize="12.5" TextWrapping="Wrap" Text="{Binding Text}" />
+                  <Button Grid.Column="2" Classes="link" VerticalAlignment="Top" Content="Go" Command="{Binding GoCommand}" IsVisible="{Binding HasGo}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <!-- Comments -->
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="section" Text="Comments" />
+            <TextBlock Grid.Column="1" Classes="caption tertiary" Text="in reading order" IsVisible="{Binding HasPendingComments}" />
+          </Grid>
+          <TextBlock Name="ReviewEmpty" Classes="caption tertiary" TextWrapping="Wrap" IsVisible="{Binding !HasPendingComments}"
+                     Text="No pending comments. Comments you add with Ctrl+Enter, here or in the Dossier, collect here until you submit." />
+          <ItemsControl Name="PendingList" ItemsSource="{Binding ReviewGroups}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ReviewDraftGroupViewModel">
+                <StackPanel Spacing="6" Margin="0,4,0,6">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="caption" FontWeight="SemiBold" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Classes="caption tertiary" Text="{Binding CountLabel}" />
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding Comments}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:PendingCommentViewModel">
+                        <Border Classes="card" Classes.current="{Binding IsAtCaret}" Padding="10,7,10,9" Margin="0,0,0,6">
+                          <StackPanel Spacing="5">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                              <Button Classes="link" Padding="0" Command="{Binding $parent[views:ReviewPaneView].((vm:PullRequestViewModel)DataContext).JumpToPendingCommand}" CommandParameter="{Binding}">
+                                <TextBlock FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding LocationLabel}" />
+                              </Button>
+                              <Border Grid.Column="1" Classes="tag" HorizontalAlignment="Left" Classes.crit="{Binding IsMustFix}" Classes.warn="{Binding IsQuestion}" IsVisible="{Binding HasLabel}">
+                                <TextBlock Text="{Binding LabelText}" />
+                              </Border>
+                              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" IsVisible="{Binding !IsEditing}">
+                                <Button Classes="ghost" Padding="6,1" Content="Edit"
+                                        Command="{Binding $parent[views:ReviewPaneView].((vm:PullRequestViewModel)DataContext).EditPendingCommand}" CommandParameter="{Binding}" />
+                                <Button Classes="ghost" Padding="6,1" Content="Delete" IsEnabled="{Binding !IsBusy}"
+                                        Command="{Binding $parent[views:ReviewPaneView].((vm:PullRequestViewModel)DataContext).DeletePendingCommand}" CommandParameter="{Binding}" />
+                              </StackPanel>
+                            </Grid>
+                            <Border Classes="quote" Classes.add="{Binding IsAddedQuote}" IsVisible="{Binding HasQuote}">
+                              <TextBlock Text="{Binding Quote}" />
+                            </Border>
+                            <md:MarkdownView Name="PendingBody" Markdown="{Binding Text}" Path="{Binding Path}" IsVisible="{Binding !IsEditing}" />
+                            <StackPanel Spacing="6" IsVisible="{Binding IsEditing}">
+                              <TextBox Classes="composer pending" Text="{Binding EditBody}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="160" FontSize="12" />
+                              <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                <Button Classes="ghost" Content="Cancel"
+                                        Command="{Binding $parent[views:ReviewPaneView].((vm:PullRequestViewModel)DataContext).CancelEditPendingCommand}" CommandParameter="{Binding}" />
+                                <Button Classes="subtle" Content="Save"
+                                        Command="{Binding $parent[views:ReviewPaneView].((vm:PullRequestViewModel)DataContext).SavePendingCommand}" CommandParameter="{Binding}" />
+                              </StackPanel>
+                            </StackPanel>
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <!-- Summary -->
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="section" Text="Summary" />
+            <TextBlock Grid.Column="1" Classes="caption tertiary" Text="optional for Approve" />
+          </Grid>
+          <TextBox Name="ReviewSummary" Classes="composer summary" Text="{Binding ReviewSummary}" AcceptsReturn="True" TextWrapping="Wrap"
+                   MinHeight="72" MaxHeight="220" FontSize="12.5" PlaceholderText="Say what matters most. The comments above post as line comments." />
+          <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding SubmitError}"
+                     IsVisible="{Binding HasSubmitError}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

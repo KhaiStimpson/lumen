@@ -71,6 +71,11 @@ public sealed class EngineReviewSource : IReviewSource
             .GetFileDiffAsync(request, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
+    public async Task PreparePullRequestAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) =>
+        await (await ClientAsync(cancellationToken).ConfigureAwait(false))
+            .PreparePullRequestAsync(new PreparePullRequestRequest { PullRequest = pullRequest }, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
     public async Task<SourceFile> GetSourceFileAsync(PullRequestRef pullRequest, string path, CancellationToken cancellationToken, bool fromBase = false) =>
         await (await ClientAsync(cancellationToken).ConfigureAwait(false))
             .GetSourceFileAsync(new GetSourceFileRequest { PullRequest = pullRequest, Path = path, FromBase = fromBase }, cancellationToken: cancellationToken)

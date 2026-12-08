@@ -45,7 +45,28 @@ public sealed partial class CommentDraftViewModel : ObservableObject
         + (Side == LineSide.Left ? " (before the change)" : "");
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Label), nameof(IsNit), nameof(IsQuestion), nameof(IsMustFix))]
     public partial string Body { get; set; } = "";
+
+    /// <summary>Written in the Dossier's composer rather than under its line in the diff.</summary>
+    public bool IsInPane { get; set; }
+
+    /// <summary>Nit, Question or Must fix: the bold prefix the comment starts with.</summary>
+    public ReviewLabel Label => ReviewLabels.Read(Body).Label;
+
+    public bool IsNit => Label == ReviewLabel.Nit;
+
+    public bool IsQuestion => Label == ReviewLabel.Question;
+
+    public bool IsMustFix => Label == ReviewLabel.MustFix;
+
+    /// <summary>A label chip: sets that label, or takes it off when it is already set.</summary>
+    [RelayCommand]
+    public void SetLabel(string? name)
+    {
+        var label = Enum.TryParse<ReviewLabel>(name, ignoreCase: true, out var parsed) ? parsed : ReviewLabel.None;
+        Body = ReviewLabels.With(Body, label == Label ? ReviewLabel.None : label);
+    }
 
     [ObservableProperty]
     public partial bool IsPreview { get; set; }
@@ -133,7 +154,7 @@ public sealed partial class PullRequestViewModel
     }
 
     private IEnumerable<CardAnchor> DraftAnchors(string path) =>
-        Drafts.Where(d => d.Path == path).Select(d => new CardAnchor(d.Id, d.Side, d.Line));
+        Drafts.Where(d => d.Path == path && !d.IsInPane).Select(d => new CardAnchor(d.Id, d.Side, d.Line));
 
     [RelayCommand]
     public void CancelDraft(CommentDraftViewModel? draft)

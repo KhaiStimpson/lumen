@@ -14,25 +14,7 @@ namespace Lumen.Analysis.Tests.Slicing;
 /// </summary>
 public sealed class SliceScaleBenchmark(ITestOutputHelper output)
 {
-    /// <summary>Opt-in: LUMEN_SLICE_BENCH=&lt;areas&gt; (1500 areas is about 14,000 files) prints each step's time.</summary>
-    [Fact]
-    public void PrintsEachStepsTimeOnALargeRepository()
-    {
-        if (!int.TryParse(Environment.GetEnvironmentVariable("LUMEN_SLICE_BENCH"), out var areas))
-        {
-            return;
-        }
-
-        var (files, facts) = SyntheticRepository.Create(areas, changedAreas: 12);
-        output.WriteLine($"{files.Count:N0} files, {facts.Count} changed");
-        var (index, graph, result, times) = Run(files, facts);
-        output.WriteLine($"index {times.Index.TotalSeconds:0.0} s · links {times.Links.TotalSeconds:0.0} s · slices {times.Slice.TotalSeconds:0.0} s");
-        output.WriteLine($"{result.Slices.Count} slices, fell back: {result.FellBack} {result.FallbackReason}");
-        output.WriteLine($"{graph.All.Count():N0} links: {string.Join(", ", graph.All.GroupBy(l => l.Kind).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count():N0}"))}");
-        Assert.NotNull(index);
-    }
-
-    /// <summary>Always on: a mid-sized repository slices well inside the budget, so a regression to quadratic shows.</summary>
+    /// <summary>A mid-sized repository slices well inside the budget, so a regression to quadratic shows.</summary>
     [Fact]
     public void AThousandAreaRepositorySlicesQuickly()
     {
