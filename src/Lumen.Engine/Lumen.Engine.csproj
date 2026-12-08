@@ -4,6 +4,9 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Code without precompiled native code (all of Roslyn here) is compiled optimised on first use instead of starting
+         unoptimised: slicing's first run on a large repository was about three times slower than later runs. -->
+    <TieredCompilationQuickJit>false</TieredCompilationQuickJit>
   </PropertyGroup>
 
   <ItemGroup>

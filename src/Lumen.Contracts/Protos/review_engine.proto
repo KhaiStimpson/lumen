@@ -13,6 +13,10 @@ service ReviewEngine {
   // Opens (or re-attaches to) a pull request and streams its analysis. Late subscribers receive a replay.
   rpc WatchPullRequest (WatchPullRequestRequest) returns (stream PullRequestEvent);
 
+  // Warms a pull request the user is likely to open (the inbox's selection): fetches its commits and changed files
+  // without analysing it. Returns at once; best effort.
+  rpc PreparePullRequest (PreparePullRequestRequest) returns (PreparePullRequestReply);
+
   rpc GetFileDiff (GetFileDiffRequest) returns (FileDiff);
 
   // A file at the PR head, e.g. to open a precedent example in full.
@@ -127,6 +131,12 @@ service ReviewEngine {
 }
 
 message PingRequest {}
+
+message PreparePullRequestRequest {
+  PullRequestRef pull_request = 1;
+}
+
+message PreparePullRequestReply {}
 
 message PingReply {
   string version = 1;

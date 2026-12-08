@@ -569,6 +569,37 @@ public sealed partial class InboxViewModel
 
         Selected = row;
         Inspector = row is null ? null : new InboxInspectorViewModel(row.Row, ParsedQuery, QueryContext, OpenRowAtSliceAsync);
+        _ = PrepareAsync(row);
+    }
+
+    /// <summary>How long a selection has to stay put before the engine warms it: J/K through the list warms nothing.</summary>
+    internal static TimeSpan PrepareDelay { get; set; } = TimeSpan.FromMilliseconds(350);
+
+    private CancellationTokenSource? _prepare;
+
+    /// <summary>The selected pull request is the likeliest to be opened: the engine fetches it ahead, so the click is quicker.</summary>
+    private async Task PrepareAsync(InboxRowViewModel? row)
+    {
+        _prepare?.Cancel();
+        _prepare?.Dispose();
+        _prepare = null;
+        if (row?.Row is not { Local: null } selected || !PullRequestKey.TryParse(selected.Reference, out var key))
+        {
+            return;
+        }
+
+        var cts = _prepare = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(PrepareDelay, cts.Token).ConfigureAwait(true);
+            await _source.PreparePullRequestAsync(
+                new PullRequestRef { Owner = key.Repository.Owner, Name = key.Repository.Name, Number = key.Number },
+                cts.Token).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or Grpc.Core.RpcException or EngineUnavailableException)
+        {
+            // Best effort: the open does the fetch itself.
+        }
     }
 
     /// <summary>J / K and the arrow keys.</summary>

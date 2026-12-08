@@ -54,7 +54,9 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, ILogger<S
 
     private async Task<CodeWorkspace> BuildAsync(PullRequestSession session, IPullRequestCheckout checkout, CancellationToken ct)
     {
+        // Old-style projects name assemblies by hint path under the working tree, so it has to be on disk first.
         Progress(session, "Loading symbols: listing files…");
+        await checkout.WhenWorkingTreeReadyAsync(ct).ConfigureAwait(false);
         var paths = await checkout.ListHeadFilesAsync(ct).ConfigureAwait(false);
         var files = new CodeFiles(checkout.RootPath, paths, (wanted, token) => checkout.ReadHeadFilesAsync(wanted, token));
         var read = Stopwatch.StartNew();
@@ -91,6 +93,7 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, ILogger<S
         try
         {
             Progress(session, "Loading base symbols: listing the merge-base's files…");
+            await checkout.WhenWorkingTreeReadyAsync(ct).ConfigureAwait(false);
             var paths = await checkout.ListBaseFilesAsync(ct).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("this checkout can't list the merge-base's files");
             var files = new CodeFiles(checkout.RootPath, paths, (wanted, token) => checkout.ReadBaseFilesAsync(wanted, token));

@@ -10,8 +10,11 @@ namespace Lumen.Repository;
 internal static class GitObjectReader
 {
     /// <summary>
-    /// The text of each path at <paramref name="commit"/>; paths that are missing or aren't files are left out. A leading
-    /// byte order mark is dropped, as <c>GetSourceFile</c>'s text has none.
+    /// The text of each path at <paramref name="commit"/>; paths that are missing or aren't files are left out. Text is
+    /// decoded as <see cref="File.ReadAllText(string)"/> decodes a file (UTF-8 unless a byte order mark says otherwise, and
+    /// no byte order mark in the text), so a file reads the same from git as from a working tree. With
+    /// <paramref name="absent"/>, every path git reports missing is added to it: not in the commit, or (under
+    /// <c>GIT_NO_LAZY_FETCH</c>) contents the clone doesn't have yet.
     /// </summary>
     public static async Task<IReadOnlyDictionary<string, string>> ReadAsync(
         string workingDirectory,
@@ -19,7 +22,8 @@ internal static class GitObjectReader
         IReadOnlyList<string> paths,
         Func<string, string> relative,
         IReadOnlyDictionary<string, string>? environment,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ICollection<string>? absent = null)
     {
         var texts = new Dictionary<string, string>(StringComparer.Ordinal);
         if (paths.Count == 0)
@@ -105,10 +109,16 @@ internal static class GitObjectReader
                 break;
             }
 
-            // "<sha> <type> <size>", or "<spec> missing" with no content after it.
+            // "<sha> <type> <size>", or "<spec> missing" with no content after it: the path isn't in the commit, or (under
+            // GIT_NO_LAZY_FETCH) the clone doesn't have its contents yet. The caller tells the two apart if it needs to.
             var parts = header.Split(' ');
             if (parts.Length < 3 || !long.TryParse(parts[^1], out var size))
             {
+                if (header.EndsWith(" missing", StringComparison.Ordinal))
+                {
+                    absent?.Add(path);
+                }
+
                 continue;
             }
 
@@ -128,8 +138,8 @@ internal static class GitObjectReader
             output.ReadByte(); // the newline after the content
             if (parts[^2] == "blob")
             {
-                var text = Encoding.UTF8.GetString(buffer);
-                texts[path] = text.Length > 0 && text[0] == '﻿' ? text[1..] : text;
+                using var reader = new StreamReader(new MemoryStream(buffer), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                texts[path] = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
             }
         }
 

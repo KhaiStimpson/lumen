@@ -93,6 +93,7 @@ public static class EngineHost
         services.AddSingleton<Overhaul.ReviewProgressReader>();
         services.AddSingleton(new Lumen.Roslyn.Symbols.CodeWorkspaceOptions());
         services.AddSingleton<Symbols.SymbolLoader>();
+        services.AddSingleton<PullRequestPrefetcher>();
         services.AddSingleton<PullRequestSessionManager>();
         services.AddSingleton<ReviewActions>();
         services.AddSingleton<Inbox.InboxService>();

@@ -57,10 +57,15 @@ internal sealed class TestRemote : IDisposable
         TokenProvider = tokenProvider,
     };
 
-    public async Task<string> AddFeatureCommitAsync(string file, string content)
+    public Task<string> AddFeatureCommitAsync(string file, string content) =>
+        AddFeatureCommitAsync(file, System.Text.Encoding.UTF8.GetBytes(content));
+
+    public async Task<string> AddFeatureCommitAsync(string file, byte[] content)
     {
         await RunAsync("checkout", "-q", "--detach", $"refs/pull/{PullNumber}/head");
-        await WriteAsync(file, content);
+        var path = Path.Combine(RepoPath, file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllBytesAsync(path, content);
         await RunAsync("add", "-A");
         await RunAsync("commit", "-q", "-m", "more feature");
         HeadSha = await RevParseAsync("HEAD");
