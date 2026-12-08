@@ -143,6 +143,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 }));
             }
 
+            if (pr.HasFeedbackMode)
+            {
+                FeedbackActions(pr, items);
+            }
+
             items.Add(Action("Next open thread", "N", pr.NextThreadAsync));
             items.Add(Action("Previous open thread", "Shift+N", pr.PreviousThreadAsync));
             items.Add(Action("Next change", "]", () => Do(pr.NextChange)));
@@ -235,6 +240,36 @@ public sealed partial class MainWindowViewModel : ObservableObject
         return items;
     }
 
+    /// <summary>"Feedback: …": open it (Shift+F), group by reviewer, or the changes since someone's review.</summary>
+    private static void FeedbackActions(PullRequestViewModel pr, List<PaletteItemViewModel> items)
+    {
+        PaletteItemViewModel Action(string title, string shortcut, Func<Task> run, string detail = "") =>
+            new(PaletteItemKind.Action, title, detail, shortcut, run);
+
+        items.Add(pr.IsFeedbackMode
+            ? Action("Feedback: back to Review", "Shift+F", pr.ToggleFeedbackAsync, "Where you left it")
+            : Action("Feedback: open", "Shift+F", pr.ToggleFeedbackAsync, "On the thread at the caret, if there is one"));
+        var reviewers = pr.FeedbackReviewers.Where(r => !r.IsBot).Select(r => r.Login).ToList();
+        var bots = pr.FeedbackItems.Where(i => i.IsBot).Select(i => i.Reviewer).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        var who = string.Join(", ", reviewers) + (bots == 0 ? "" : bots == 1 ? ", 1 bot" : $", {bots} bots");
+        items.Add(Action("Feedback: group by reviewer", "", () =>
+        {
+            pr.OpenFeedback(null);
+            pr.FeedbackGrouping = FeedbackGrouping.Reviewer;
+            return Task.CompletedTask;
+        }, who.TrimStart(',', ' ')));
+        foreach (var (login, sha) in pr.SinceBases())
+        {
+            var mine = FeedbackRules.SameLogin(login, pr.ViewerLogin);
+            var commits = pr.Commits.ToList().FindIndex(c => c.Model.Sha == sha) is >= 0 and var index ? pr.Commits.Count - index - 1 : -1;
+            items.Add(Action(mine ? "Feedback: changes since my review" : $"Feedback: changes since {login}'s review", "", () =>
+            {
+                pr.ShowSinceReview(login);
+                return Task.CompletedTask;
+            }, commits switch { < 0 => FeedbackRules.ShortSha(sha), 1 => "1 commit", _ => $"{commits} commits" }));
+        }
+    }
+
     /// <summary>The filter, grouping and sort the inbox was left with; saved again whenever they change.</summary>
     private void RestoreInboxState()
     {
@@ -303,6 +338,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             StartSliceId = sliceId,
         };
         pullRequest.IsSplitView = _settings.SplitView;
+        FollowFeedbackSettings(pullRequest, canonical);
         pullRequest.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(PullRequestViewModel.IsSplitView) && _settings.SplitView != pullRequest.IsSplitView)
@@ -314,6 +350,27 @@ public sealed partial class MainWindowViewModel : ObservableObject
         FollowTestsSetting(pullRequest);
         Current = pullRequest;
         pullRequest.Start();
+    }
+
+    /// <summary>
+    /// Where the pull request opens (Review or Feedback) follows the rules unless the user chose by hand before; a
+    /// choice by hand is remembered, and so is having seen Feedback (the "Already reviewed" card goes away).
+    /// </summary>
+    private void FollowFeedbackSettings(PullRequestViewModel review, string reference)
+    {
+        review.ChooseModeOnOpen = true;
+        review.RememberedMode = _settings.PullRequestModes.TryGetValue(reference, out var mode) && Enum.TryParse<ReviewMode>(mode, out var parsed) ? parsed : null;
+        review.FeedbackSeen = _settings.FeedbackSeen.Contains(reference, StringComparer.OrdinalIgnoreCase);
+        review.ModeChosen += (_, chosen) =>
+        {
+            _settings.RememberMode(reference, chosen.ToString());
+            _settings.Save(_settingsPath);
+        };
+        review.FeedbackOpened += (_, _) =>
+        {
+            _settings.RememberFeedbackSeen(reference);
+            _settings.Save(_settingsPath);
+        };
     }
 
     /// <summary>Where tests go is one setting: the review starts with it, and the slice list's menu changes it for every review.</summary>

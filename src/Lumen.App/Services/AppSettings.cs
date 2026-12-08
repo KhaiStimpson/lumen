@@ -45,6 +45,12 @@ public sealed class AppSettings
 
     public string? InboxSortBy { get; set; }
 
+    /// <summary>Review or Feedback, chosen by hand, per pull request ("owner/name#n"); a pull request opens there next time.</summary>
+    public Dictionary<string, string> PullRequestModes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Pull requests whose Feedback the user has opened ("owner/name#n"): their "Already reviewed" card stays away.</summary>
+    public List<string> FeedbackSeen { get; set; } = [];
+
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumen", "app.json");
 
@@ -58,6 +64,8 @@ public sealed class AppSettings
                 .Select(reference => reference.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Take(8)];
+            settings.PullRequestModes = new Dictionary<string, string>(settings.PullRequestModes ?? [], StringComparer.OrdinalIgnoreCase);
+            settings.FeedbackSeen ??= [];
             return settings;
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
@@ -76,6 +84,30 @@ public sealed class AppSettings
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Preferences are best-effort.
+        }
+    }
+
+    /// <summary>Remembers a hand-made Review / Feedback choice for the pull request.</summary>
+    public void RememberMode(string reference, string mode)
+    {
+        PullRequestModes[reference] = mode;
+
+        // Kept to the pull requests worth remembering: the most recent choices.
+        while (PullRequestModes.Count > 200)
+        {
+            PullRequestModes.Remove(PullRequestModes.Keys.First());
+        }
+    }
+
+    public void RememberFeedbackSeen(string reference)
+    {
+        if (!FeedbackSeen.Contains(reference, StringComparer.OrdinalIgnoreCase))
+        {
+            FeedbackSeen.Add(reference);
+            if (FeedbackSeen.Count > 200)
+            {
+                FeedbackSeen.RemoveAt(0);
+            }
         }
     }
 

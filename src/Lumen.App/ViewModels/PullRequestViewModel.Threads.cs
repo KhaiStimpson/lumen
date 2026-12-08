@@ -113,6 +113,24 @@ public sealed partial class ThreadViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsCurrent { get; set; }
 
+    /// <summary>Where it stands in Feedback, for its card in the diff: "Needs you", "Waiting on the author"…; empty when resolved.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFeedbackState))]
+    public partial string FeedbackStateText { get; set; } = "";
+
+    /// <summary>"looks addressed" when a later commit changed its lines.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFeedbackHint))]
+    public partial string FeedbackHint { get; set; } = "";
+
+    /// <summary>It waits on the viewer (their own pull request): the state reads in the critical colour, and says so.</summary>
+    [ObservableProperty]
+    public partial bool FeedbackNeedsYou { get; set; }
+
+    public bool HasFeedbackState => FeedbackStateText.Length > 0;
+
+    public bool HasFeedbackHint => FeedbackHint.Length > 0;
+
     /// <summary>A newer copy from GitHub; the reader's collapse state and reply draft are kept.</summary>
     public void Update(ReviewThread model, DateTimeOffset now, string? suggestionBase)
     {
@@ -193,6 +211,8 @@ public sealed partial class PullRequestViewModel
 
         OnPropertyChanged(nameof(OpenThreads));
         OnPropertyChanged(nameof(ThreadsLabel));
+        RefreshFeedback();
+        RequestThreadChanges();
         if (SelectedFile is { } selected && (incoming.Any(t => t.Path == selected.Path) || byId.Values.Any(t => t.Path == selected.Path)))
         {
             RebuildCurrentDiff();

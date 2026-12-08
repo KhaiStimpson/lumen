@@ -156,6 +156,7 @@ public sealed partial class PullRequestViewModel
 
         OnPropertyChanged(nameof(ConversationLabel));
         OnPropertyChanged(nameof(ConversationCount));
+        RefreshFeedback();
     }
 
     /// <summary>Nav rail count: the number of conversation items, or nothing.</summary>
@@ -371,6 +372,7 @@ public sealed partial class PullRequestViewModel
         OnPropertyChanged(nameof(ChecksSummaryKind));
         OnPropertyChanged(nameof(ChecksCount));
         OnPropertyChanged(nameof(ChecksFailing));
+        OnPropertyChanged(nameof(ChecksSummaryLabel));
     }
 
     // New commits ----------------------------------------------------------------------------------
@@ -378,8 +380,14 @@ public sealed partial class PullRequestViewModel
     [ObservableProperty]
     public partial string? NewHeadLabel { get; private set; }
 
-    private void ApplyHeadChanged(HeadChanged changed) =>
+    private void ApplyHeadChanged(HeadChanged changed)
+    {
         NewHeadLabel = $"New commits were pushed ({Short(changed.OldSha)} → {Short(changed.NewSha)}). Reload to review them.";
+
+        // What changed since each comment is worked out against the head: ask again.
+        _changesSignature = "";
+        RequestThreadChanges();
+    }
 
     // Loading --------------------------------------------------------------------------------------
 
@@ -437,6 +445,10 @@ public sealed partial class PullRequestViewModel
         {
             ApplyChecks(details.Checks);
         }
+
+        _reviewerModels = [.. details.Reviewers];
+        RefreshFeedback();
+        ApplyInitialMode();
     }
 
     private static string Short(string sha) => sha.Length > 7 ? sha[..7] : sha;

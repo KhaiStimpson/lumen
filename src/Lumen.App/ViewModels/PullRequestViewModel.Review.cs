@@ -171,6 +171,7 @@ public sealed partial class PullRequestViewModel
         OnPropertyChanged(nameof(PendingCountLabel));
         OnPropertyChanged(nameof(HasPendingComments));
         RefreshReviewPane();
+        RefreshFeedback();
     }
 
     [RelayCommand]
@@ -256,7 +257,7 @@ public sealed partial class PullRequestViewModel
     private bool CanSubmit() => !IsSubmitting;
 
     /// <summary>Submits the pending review. Only ever on an explicit choice; a failure leaves everything in place.</summary>
-    private async Task<bool> SubmitAsync(ReviewEvent reviewEvent)
+    private async Task<bool> SubmitAsync(ReviewEvent reviewEvent, IReadOnlyList<string>? requestReviewers = null)
     {
         if (reviewEvent != ReviewEvent.Comment && ViewerIsAuthor)
         {
@@ -266,12 +267,17 @@ public sealed partial class PullRequestViewModel
 
         IsSubmitting = true;
         SubmitError = null;
+        FollowUpError = null;
         try
         {
-            await _source.SubmitReviewAsync(
-                new SubmitReviewRequest { PullRequest = Ref, Event = reviewEvent, Body = ReviewSummary.Trim() },
-                _lifetime.Token).ConfigureAwait(true);
+            // Replies queued "and resolve" resolve after the review posts; reviewers are asked after that.
+            var request = new SubmitReviewRequest { PullRequest = Ref, Event = reviewEvent, Body = ReviewSummary.Trim() };
+            request.ResolveThreadIds.AddRange(QueuedResolves());
+            request.RequestReviewers.AddRange(requestReviewers ?? []);
+            var replies = QueuedReplyCount;
+            var reply = await _source.SubmitReviewAsync(request, _lifetime.Token).ConfigureAwait(true);
             ReviewSummary = "";
+            _resolveIntents.Clear();
             ApplyPendingReview(new PendingReview());
             IsSubmitOpen = false;
             IsTrayOpen = false;
@@ -279,8 +285,15 @@ public sealed partial class PullRequestViewModel
             {
                 ReviewEvent.Approve => "Approved on GitHub",
                 ReviewEvent.RequestChanges => "Changes requested on GitHub",
+                _ when ViewerIsAuthor && request.RequestReviewers.Count > 0 => $"{RepliesWord(replies)} posted; asked {Names([.. request.RequestReviewers])} to review again",
+                _ when ViewerIsAuthor && replies > 0 => $"{RepliesWord(replies)} posted to GitHub",
                 _ => "Review submitted to GitHub",
             };
+            if (reply.FollowUpError.Length > 0)
+            {
+                FollowUpError = $"The review posted, but then: {reply.FollowUpError}";
+                Toast = FollowUpError;
+            }
 
             // The review is now "since last review"'s baseline.
             try

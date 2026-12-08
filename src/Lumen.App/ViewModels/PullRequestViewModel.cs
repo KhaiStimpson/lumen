@@ -56,7 +56,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>Set when reviewing a local branch: posting controls are hidden and nothing goes to GitHub.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsLocal), nameof(CanPost), nameof(NumberLabel), nameof(RepositoryLabel), nameof(LocalLabel), nameof(IsDossierTab), nameof(IsReviewTab))]
+    [NotifyPropertyChangedFor(nameof(IsLocal), nameof(CanPost), nameof(NumberLabel), nameof(RepositoryLabel), nameof(LocalLabel), nameof(IsDossierTab), nameof(IsReviewTab), nameof(HasFeedbackMode))]
     public partial LocalBranchRef? Local { get; private set; }
 
     public bool IsLocal => Local is not null;
@@ -356,6 +356,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         Checks.Clear();
         ResetReviewClientState();
         ResetOverhaulState();
+        ResetFeedback();
         ResetNavigation();
         ResetSymbols();
     }
@@ -526,6 +527,8 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         OnPropertyChanged(nameof(ViewerIsAuthor));
         OnPropertyChanged(nameof(CanApprove));
         OnPropertyChanged(nameof(ApproveHint));
+        OnPropertyChanged(nameof(FeedbackPrimaryLabel));
+        RefreshFeedback();
         if (!IsLocal)
         {
             _ = LoadDetailsAsync();
