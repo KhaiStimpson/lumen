@@ -18,15 +18,34 @@ internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbo
     /// <summary>tests/fixtures/razor-pages-app/head: the code the razor-pages-app-pr and -local fixtures review.</summary>
     public static string FixtureHead => Path.Combine(Lumen.TestSupport.FixtureRepository.FixtureDirectory, "head");
 
+    /// <summary>tests/fixtures/razor-pages-app/base: the merge-base of the razor-pages-app-pr and -local fixtures.</summary>
+    public static string FixtureBase => Path.Combine(Lumen.TestSupport.FixtureRepository.FixtureDirectory, "base");
+
     /// <summary>
     /// Builds the workspace for <paramref name="directory"/>. <paramref name="changedLines"/> marks paths (and their
-    /// changed head lines) as part of the change; by default every changed file of the fixture's own diff is.
+    /// changed head lines) as part of the change; without it nothing is. With <paramref name="baseDirectory"/> the base
+    /// side answers too (<paramref name="removedLines"/> marks its removed lines); without it base calls answer
+    /// SIDE_NOT_AVAILABLE. Views, scripts and stylesheets are ready when this returns.
     /// </summary>
-    public static async Task<SymbolReviewSource> CreateAsync(IReviewSource inner, string directory, IReadOnlyDictionary<string, IEnumerable<int>>? changedLines = null)
+    public static async Task<SymbolReviewSource> CreateAsync(
+        IReviewSource inner,
+        string directory,
+        IReadOnlyDictionary<string, IEnumerable<int>>? changedLines = null,
+        string? baseDirectory = null,
+        IReadOnlyDictionary<string, IEnumerable<int>>? removedLines = null)
     {
         var workspace = await CodeWorkspace.BuildAsync(CodeFiles.FromDirectory(directory));
+        await workspace.WebReadyAsync();
         var change = changedLines is null ? SymbolChange.None : SymbolChange.Of(changedLines);
-        return new SymbolReviewSource(inner, SymbolSource.Ready(workspace, change));
+        CodeWorkspace? baseWorkspace = null;
+        if (baseDirectory is not null)
+        {
+            baseWorkspace = await CodeWorkspace.BuildAsync(CodeFiles.FromDirectory(baseDirectory));
+            await baseWorkspace.WebReadyAsync();
+        }
+
+        var baseChange = removedLines is null ? SymbolChange.None : SymbolChange.Of(removedLines);
+        return new SymbolReviewSource(inner, SymbolSource.Ready(workspace, change, baseWorkspace, baseChange));
     }
 
     public string Description => inner.Description;

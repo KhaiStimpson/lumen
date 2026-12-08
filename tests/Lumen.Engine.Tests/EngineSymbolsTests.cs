@@ -121,22 +121,113 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task NonCSharpFilesTheBaseSideAndEmptyPositionsSayWhyInsteadOfFailing()
+    public async Task OtherFilesMissingFilesAndEmptyPositionsSayWhyInsteadOfFailing()
     {
         var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
 
-        var razor = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "src/Shop.Web/Pages/Invoices/Export.cshtml" });
-        Assert.Equal(SymbolStatus.UnsupportedFile, razor.Status);
-        Assert.Equal("No symbols for this kind of file yet.", razor.StatusMessage);
+        var readme = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "README.md" });
+        Assert.Equal(SymbolStatus.UnsupportedFile, readme.Status);
+        Assert.Equal("No symbols for this kind of file.", readme.StatusMessage);
 
-        var baseSide = await Client.GetDefinitionAsync(new SymbolAtRequest { PullRequest = pr, Path = ExportService, Side = CodeSide.Base, Line = 61, Column = 40 });
-        Assert.Equal(SymbolStatus.SideNotAvailable, baseSide.Status);
+        var missing = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "src/Shop.Web/Pages/Missing.cshtml" });
+        Assert.Equal(SymbolStatus.NotAvailable, missing.Status);
+        Assert.Contains("isn't in the head's code", missing.StatusMessage, StringComparison.Ordinal);
+
+        // Only at the merge-base: ExportService arrived with the change.
+        var notAtBase = await Client.GetDefinitionAsync(new SymbolAtRequest { PullRequest = pr, Path = ExportService, Side = CodeSide.Base, Line = 61, Column = 40 });
+        Assert.Equal(SymbolStatus.NotAvailable, notAtBase.Status);
+        Assert.Contains("isn't in the base's code", notAtBase.StatusMessage, StringComparison.Ordinal);
 
         var whitespace = await Client.GetHoverAsync(At(pr, ExportService, 60, 0));
         Assert.Equal(SymbolStatus.NoSymbol, whitespace.Status);
 
-        var usages = await UsagesAsync(pr, "src/Shop.Web/wwwroot/js/site.js", 1, 0, UsageSearch.References);
+        var usages = await UsagesAsync(pr, "README.md", 1, 0, UsageSearch.References);
         Assert.Equal(SymbolStatus.UnsupportedFile, Assert.Single(usages).Status);
+    }
+
+    [Fact]
+    public async Task TheBaseSideIsBuiltOnTheFirstBaseRequestAndAnswersLikeHead()
+    {
+        var request = new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } };
+        var (pr, events) = await OpenAsync(request);
+        Assert.DoesNotContain(events, e => e.Progress is { Stage: "symbols" } p && p.Message.Contains("base", StringComparison.OrdinalIgnoreCase));
+
+        // Base line 28 calls GetOrder, which the change renamed: its definition is the base's interface, on the base side.
+        const string editModel = "src/Shop.Web/Pages/Orders/Edit.cshtml.cs";
+        var definition = await Client.GetDefinitionAsync(new SymbolAtRequest { PullRequest = pr, Path = editModel, Side = CodeSide.Base, Line = 28, Column = 42 });
+        Assert.Equal(SymbolStatus.Ready, definition.Status);
+        var location = Assert.Single(definition.Definitions).Location;
+        Assert.Equal(("src/Shop.Web/Services/IOrderService.cs", CodeSide.Base, "GetOrder(int, CancellationToken)"), (location.Path, location.Side, location.SymbolName));
+
+        var usages = (await UsagesAsync(pr, location.Path, location.Line, location.Column, UsageSearch.References, CodeSide.Base))[^1].FinalUsages;
+        var removed = Assert.Single(usages, u => u.Location.Path == editModel && u.Location.Line == 28);
+        Assert.True(removed.Location.OnChangedLine);
+        Assert.Equal(CodeSide.Base, removed.Location.Side);
+
+        var view = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "src/Shop.Web/Pages/Orders/Edit.cshtml", Side = CodeSide.Base });
+        Assert.Equal(SymbolStatus.Ready, view.Status);
+        Assert.Contains(view.Navigable, n => n.Kind == NavigationKind.Link && n.Target.Side == CodeSide.Base);
+
+        var search = await Client.SearchSymbolsAsync(new SearchSymbolsRequest { PullRequest = pr, Query = "GetOrder", Side = CodeSide.Base });
+        Assert.Contains(search.Results, r => r.Path == "src/Shop.Web/Services/IOrderService.cs" && r.Side == CodeSide.Base);
+
+        // Its progress came under the symbols stage (events are replayed to a new watcher).
+        var replayed = await EventsUntilAsync(request, e => e.Progress is { Stage: "symbols" } p && p.Message.StartsWith("Base symbols ready", StringComparison.Ordinal));
+        Assert.Contains(replayed, e => e.Progress is { Stage: "symbols" } p && p.Message.StartsWith("Loading base symbols", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ViewsScriptsAndStylesheetsAnswerThroughTheSameRpcs()
+    {
+        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
+        const string view = "src/Shop.Web/Pages/Orders/Edit.cshtml";
+        const string editModel = "src/Shop.Web/Pages/Orders/Edit.cshtml.cs";
+
+        var file = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = view });
+        Assert.Equal(SymbolStatus.Ready, file.Status);
+        Assert.Equal("Shop.Web", file.Project);
+        var handler = Assert.Single(file.Navigable, n => n.Kind == NavigationKind.Link && n.Target.Path == editModel && n.Target.SymbolKind == CodeSymbolKind.Method);
+        Assert.Contains("posts to handler `Save`", handler.Reason, StringComparison.Ordinal);
+        Assert.Contains(file.Navigable, n => n.Kind == NavigationKind.Source && n.Target.Path == editModel && n.Target.SymbolName == "Order");
+        Assert.Contains(file.Classifications, c => c.Classification == "property name");
+        Assert.Contains(file.Outline, o => o.Name == "Scripts" && o.Kind == CodeSymbolKind.Section);
+        Assert.NotEmpty(file.Folds);
+
+        var hover = await Client.GetHoverAsync(At(pr, view, handler.Line, handler.Column + 1));
+        Assert.Equal(SymbolStatus.Ready, hover.Status);
+        Assert.Contains("OnPostSaveAsync", hover.Signature, StringComparison.Ordinal);
+        Assert.Contains("posts to handler `Save`", hover.LinkReason, StringComparison.Ordinal);
+        Assert.Contains("OnPostSaveAsync", hover.Preview, StringComparison.Ordinal);
+
+        var usages = (await UsagesAsync(pr, editModel, handler.Target.Line, handler.Target.Column + 1, UsageSearch.References))[^1].FinalUsages;
+        Assert.Contains(usages, u => u.Kind == UsageKind.Request && u.Location.Path == view);
+        Assert.Contains(usages, u => u.Kind == UsageKind.Request && u.Location.Path == "src/Shop.Web/wwwroot/js/pages/orders-edit.js");
+
+        var script = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "src/Shop.Web/wwwroot/js/partials/order-lines.js" });
+        Assert.Equal(SymbolStatus.Ready, script.Status);
+        Assert.Contains(script.Outline, o => o.Name == "render");
+        var style = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "src/Shop.Web/wwwroot/css/site.css" });
+        Assert.Equal(SymbolStatus.Ready, style.Status);
+        Assert.Contains(style.Navigable, n => n.Kind == NavigationKind.Link && n.Target.SymbolKind == CodeSymbolKind.Element);
+
+        var lenses = await Client.GetMemberLensesAsync(new MemberLensesRequest { PullRequest = pr, Path = view });
+        Assert.Equal(SymbolStatus.Ready, lenses.Status);
+        Assert.Empty(lenses.Lenses);
+    }
+
+    [Fact]
+    public async Task APullRequestsBaseSideReadsTheMergeBase()
+    {
+        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { PullRequest = Pr });
+
+        // ": BackgroundService" in a worker that was there before the change.
+        var existing = await Client.GetDefinitionAsync(new SymbolAtRequest { PullRequest = pr, Path = WorkerScenario.ExistingWorkerPath, Side = CodeSide.Base, Line = 3, Column = 36 });
+        Assert.Equal(SymbolStatus.Ready, existing.Status);
+        Assert.True(Assert.Single(existing.Definitions).InMetadata);
+
+        var added = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = WorkerScenario.NewWorkerPath, Side = CodeSide.Base });
+        Assert.Equal(SymbolStatus.NotAvailable, added.Status);
+        Assert.Contains("isn't in the base's code", added.StatusMessage, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -204,14 +295,20 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
         Assert.Equal("Ready", (string?)symbols["status"]);
         Assert.Equal(2, symbols["projectList"]!.AsArray().Count);
         Assert.True((double)symbols["repositoryNamed"]!["unresolvedPercent"]! <= 1.0);
+
+        var markup = symbols["markup"]!;
+        Assert.Equal("Ready", (string?)markup["status"]);
+        Assert.Equal(21, (int)markup["viewsProjected"]!);
+        Assert.Contains(markup["links"]!.AsArray(), l => (string?)l!["kind"] == "Handler" && (int)l["resolved"]! == 6);
+        Assert.True((double)markup["razorIdentifiers"]!["unresolvedPercent"]! <= 1.0);
     }
 
     private static SymbolAtRequest At(PullRequestRef pr, string path, int line, int column) => new() { PullRequest = pr, Path = path, Line = line, Column = column };
 
-    private async Task<List<UsagesUpdate>> UsagesAsync(PullRequestRef pr, string path, int line, int column, UsageSearch search)
+    private async Task<List<UsagesUpdate>> UsagesAsync(PullRequestRef pr, string path, int line, int column, UsageSearch search, CodeSide side = CodeSide.Head)
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        using var call = Client.FindUsages(new FindUsagesRequest { PullRequest = pr, Path = path, Line = line, Column = column, Search = search }, cancellationToken: cts.Token);
+        using var call = Client.FindUsages(new FindUsagesRequest { PullRequest = pr, Path = path, Line = line, Column = column, Search = search, Side = side }, cancellationToken: cts.Token);
         var updates = new List<UsagesUpdate>();
         await foreach (var update in call.ResponseStream.ReadAllAsync(cts.Token))
         {
@@ -219,6 +316,24 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
         }
 
         return updates;
+    }
+
+    /// <summary>Watches (events are replayed to a new watcher) until an event matches.</summary>
+    private async Task<List<PullRequestEvent>> EventsUntilAsync(WatchPullRequestRequest request, Func<PullRequestEvent, bool> until)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var call = Client.WatchPullRequest(request, cancellationToken: cts.Token);
+        var events = new List<PullRequestEvent>();
+        await foreach (var evt in call.ResponseStream.ReadAllAsync(cts.Token))
+        {
+            events.Add(evt);
+            if (until(evt))
+            {
+                break;
+            }
+        }
+
+        return events;
     }
 
     /// <summary>Watches until the analysis is complete and the symbols are ready (either can come first).</summary>

@@ -51,4 +51,26 @@ public sealed class SymbolReviewSourceTests
         // Everything else still comes from the fixture.
         Assert.Equal(new FixtureReviewSource(RazorFixture).Description, review.Description);
     }
+
+    [Fact]
+    public async Task TheDecoratorAnswersViewsAndTheBaseSideWhenGivenOne()
+    {
+        await using var source = await SymbolReviewSource.CreateAsync(
+            new FixtureReviewSource(RazorFixture),
+            SymbolReviewSource.FixtureHead,
+            baseDirectory: SymbolReviewSource.FixtureBase,
+            removedLines: new Dictionary<string, IEnumerable<int>> { ["src/Shop.Web/Pages/Orders/Edit.cshtml.cs"] = [28] });
+        IReviewSource review = source;
+
+        var view = await review.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = Pr, Path = "src/Shop.Web/Pages/Orders/Edit.cshtml" }, CancellationToken.None);
+        Assert.Equal(SymbolStatus.Ready, view.Status);
+        Assert.Contains(view.Navigable, n => n.Kind == NavigationKind.Link && n.Target.Path == "src/Shop.Web/Pages/Shared/_OrderLines.cshtml");
+
+        // Base line 28 calls GetOrder, which the change renamed; the answer stays on the base side.
+        var definition = await review.GetDefinitionAsync(
+            new SymbolAtRequest { PullRequest = Pr, Path = "src/Shop.Web/Pages/Orders/Edit.cshtml.cs", Side = CodeSide.Base, Line = 28, Column = 42 },
+            CancellationToken.None);
+        var location = Assert.Single(definition.Definitions).Location;
+        Assert.Equal(("src/Shop.Web/Services/IOrderService.cs", CodeSide.Base), (location.Path, location.Side));
+    }
 }
