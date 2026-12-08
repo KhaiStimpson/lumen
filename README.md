@@ -133,10 +133,9 @@ reach it. Above each changed type or member a quiet lens says "N references, M o
 `Alt+2`); its row is reserved when the file's outline arrives, so the code under the reader doesn't move. The outline
 button above the code names the member you are in.
 
-![Find all references under the code, with the right pane open](docs/screenshots/code-area/dark-1920-find-references-right-pane.png)
-
-Code area screenshots, dark and light: [docs/screenshots/code-area](docs/screenshots/code-area) (rendered by
-`scripts/capture-code-area.sh` with the real engine; how the code area is built: [docs/code-area.md](docs/code-area.md)).
+Code area screenshots are not kept in the repository: `scripts/capture-code-area.sh` renders them, dark and light,
+with the real engine into `docs/screenshots/code-area/` (ignored by git). How the code area is built:
+[docs/code-area.md](docs/code-area.md).
 
 The diff's scrollbar is a map of the file: removed lines on the left, added lines on the right, flags, threads, drafts
 and find matches on top. Click a mark to jump to it; hover it to see its lines. A file that was only moved or renamed

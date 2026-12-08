@@ -32,7 +32,7 @@ extras a reviewer needs (is this definition part of the change, who else calls t
   before a part is reported done. Tests live beside the existing ones (xunit v3; app tests are Avalonia headless).
   `core.autocrlf=true` on this machine: keep `.gitattributes` in mind for test sources with raw strings.
 - **Proof.** Every user-visible feature gets a `--capture-script` step in `src/Lumen.App/DevCapture.cs` so a PNG
-  of it can be rendered without a human (`docs/screenshots/code-area/`), and a test.
+  of it can be rendered without a human (into `docs/screenshots/code-area/`, which git ignores), and a test.
 
 ## What the feasibility test showed
 
@@ -84,7 +84,7 @@ runs, `using`/`import` runs and Razor markup by indentation for C#, JS/TS, CSS/S
 in by setting `DiffEditor.StructureProvider`. For part 3, `DiffEditor.DocumentPositionAt(point)`, `CaretPosition`,
 `ToFilePosition` and `ToDocumentPosition` map between the pointer, the editor and `(side, line, column)`.
 
-Screenshots: `docs/screenshots/code-area/`. The tab screenshot uses a synthetic tab-indented sample (`tabsample`
+Screenshots: `docs/screenshots/code-area/` (local only, ignored by git). The tab screenshot uses a synthetic tab-indented sample (`tabsample`
 capture step) because none of the fixtures is indented with tabs; the recorded fixture's full-file view shows blank
 lines outside the hunks because the recording only has the diff.
 
