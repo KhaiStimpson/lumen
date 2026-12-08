@@ -107,6 +107,37 @@ it is not part of the change. Back and forward history. Peek definition (Alt+F12
 signature and documentation. A definition changed in this change opens on its diff and says so. Semantic colours
 replace TextMate where the engine provides them.
 
+#### Part 3 as built
+
+| Feature | Key | Where |
+|---|---|---|
+| Symbols for the shown file, head and base (base answers `SIDE_NOT_AVAILABLE` until part 6 and degrades quietly), cached per file and side, fetched beside the diff and cancelled when the file changes; the status line shows the `symbols` progress stage, `SymbolsReady` (notes and skipped projects in its tooltip) and why the shown file has none | none | `ViewModels/PullRequestViewModel.Symbols.cs` |
+| Semantic colours: READY classifications repaint their rows (removed rows from the base side, the rest from head); rows or files without them keep TextMate; arriving colours only recolour (no re-layout). Tokens `Code.Syntax.*` are Visual Studio's palettes, each adjusted until 4.5:1 on the pane, added, removed, focus and word-mark backgrounds | none | `Diff/Symbols/SemanticColorizer.cs`, `Diff/Symbols/CodeSymbols.cs`, `Theme/Tokens.axaml` |
+| Go to definition: Ctrl over a navigable name draws it as an accent underlined link with the hand cursor; Ctrl+click or F12 at the caret goes there. Several definitions open a picker; a framework or package symbol says which assembly it is in; `NAVIGATION_KIND_LINK` spans go to their target and show their `reason` as the note | `F12`, `Ctrl+click` | `Diff/DiffEditor.Symbols.cs`, `ViewModels/PullRequestViewModel.Navigation.cs` |
+| Where it opens: a file in the change is selected the normal way (slice and reading order follow; the full file opens when the line is outside the hunks) with a quiet note when `on_changed_line`; anything else opens at head as a read-only source view ("Not part of this change" banner, one line-number column, no comment affordances) where zoom, find, go to line, wrap, occurrences, collapse, the sticky header, symbols and navigation all work. The name gets the caret and its line is lit while it springs into view | none | same, `Views/PullRequestView.Navigation.cs` |
+| Back and forward over jumps (definitions, peek's Open, go to line, another file), restoring the exact scroll, caret and full-file choice; toolbar arrows name the destination | `Alt+Left` / `Alt+Right`, mouse back / forward | `ViewModels/NavigationHistory.cs` |
+| Peek definition: an inline card under the line (hosted like review cards, unified and split) with a small read-only editor, real line numbers, semantic colours and the change marked; header names the symbol, `path:line` and "Changed in this change" | `Alt+F12`; `Enter` opens, `Esc` closes | `Views/PeekCardView.axaml` |
+| Quick info after the pointer rests 450 ms on a name: signature in the code's colours, kind, summary, parameters, returns, remarks, containing type and namespace or assembly, and whether this change declares it. Not hit-testable, so it never covers the gutter's "+" or a card's buttons; goes on scroll, `Esc` or the pointer leaving | `Ctrl+K`, `Ctrl+I` (Ctrl+K opens the palette, Ctrl+I then turns it into quick info) | `Views/HoverCardView.axaml` |
+| Structure from the engine: outline names and spans, folds for regions, comments and usings; brace reader otherwise | `Ctrl+M`, … | `Diff/Symbols/SymbolStructureProvider.cs` (the editor's default `StructureProvider`) |
+| Code menu: Go to definition, Peek definition, Quick info, Copy, Go to line, then part 4's commands under a rule | right-click, `Shift+F10`, `Menu` | `CodeMenuExtensions` |
+
+The hover card, code menu and picker are drawn in the window (a canvas over the code), not as popups, so they never
+outlive the view and they show in captures. Capture mode now starts from default preferences in a throwaway
+`app.json` under `%TEMP%\lumen-capture\…`, so screenshots never change the user's settings.
+
+**For part 4** (see the note at the top of `ViewModels/PullRequestViewModel.Navigation.cs`):
+`PullRequestViewModel.NavigateToAsync(SymbolLocation, note)` is the one way to go somewhere (history, changed file or
+source view, full file when needed, changed-line note, reveal); `CurrentSymbolRequest(preferPointer)` and
+`SymbolRequestAt(path, FilePosition)` give the `SymbolAtRequest` for the caret, the last pointer position or any
+position; `CodeMenuExtensions.Add(new CodeMenuExtension(title, shortcut, run))` adds Find all references / Go to
+implementation / Callers to the code menu; `MainWindow.OnNavigationKeyAsync` is where their keys go;
+`GetFileSymbolsAsync(path, side, ct)` is the cached per-file answer (its outline is the file outline's source).
+
+Screenshots (real engine on `scripts/fixture-repo.sh`, dark and light at 1280): `semantic-colours`,
+`semantic-colours-diff`, `go-to-definition` (the Ctrl link), `definition-changed-in-change`,
+`source-view-not-in-change`, `definition-picker`, `back-forward`, `peek-definition`, `peek-definition-split`, `hover`,
+`context-menu`, `symbols-loading`. Capture steps are in `src/Lumen.App/DevCaptureNavigation.cs`.
+
 ### 4. References and structure (app)
 
 Find all references (Shift+F12) in a results panel grouped by file, each marked in or outside the change. Go to
