@@ -15,7 +15,7 @@ public sealed class EngineSlicingReportTests : IAsyncLifetime
 
     private readonly string _pipe = $"lumen-test-{Guid.NewGuid():N}";
     private readonly string _dataDir = Path.Combine(Path.GetTempPath(), $"lumen-test-{Guid.NewGuid():N}");
-    private readonly FixtureRepository _repo = FixtureRepository.Create();
+    private readonly Lazy<FixtureRepository> _repo = new(() => FixtureRepository.Create());
     private FakeWorkspace? _workspace;
     private Microsoft.AspNetCore.Builder.WebApplication? _engine;
     private Grpc.Net.Client.GrpcChannel? _channel;
@@ -51,7 +51,10 @@ public sealed class EngineSlicingReportTests : IAsyncLifetime
         }
 
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        _repo.Dispose();
+        if (_repo.IsValueCreated)
+        {
+            _repo.Value.Dispose();
+        }
         try
         {
             Directory.Delete(_dataDir, recursive: true);
@@ -83,7 +86,7 @@ public sealed class EngineSlicingReportTests : IAsyncLifetime
     [Fact]
     public async Task ALocalBranchsReportPassesTheCheckAndSurvivesTheCache()
     {
-        var local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch };
+        var local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch };
         var events = await WatchAsync(new WatchPullRequestRequest { Local = local });
         var pr = events.First(e => e.Snapshot is not null).Snapshot.PullRequest;
 
@@ -94,7 +97,7 @@ public sealed class EngineSlicingReportTests : IAsyncLifetime
         Assert.Equal("LocalBranch", (string?)json["target"]);
         Assert.False((bool)json["timings"]!["fromCache"]!);
         Assert.True((int)json["conventions"]!["scripts"]!["viewsWithSectionScripts"]! > 0);
-        foreach (var name in new[] { "Shop", "Contoso", "Invoices", "Customers", "ai-change", Path.GetFileName(_repo.Root) })
+        foreach (var name in new[] { "Shop", "Contoso", "Invoices", "Customers", "ai-change", Path.GetFileName(_repo.Value.Root) })
         {
             Assert.DoesNotContain(name, first.Text, StringComparison.OrdinalIgnoreCase);
         }

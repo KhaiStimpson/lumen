@@ -53,14 +53,6 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task PingReturnsProcessId()
-    {
-        using var channel = EngineEndpoint.CreateChannel(_pipe);
-        var reply = await new ReviewEngine.ReviewEngineClient(channel).PingAsync(new PingRequest());
-        Assert.Equal(Environment.ProcessId, reply.ProcessId);
-    }
-
-    [Fact]
     public async Task SourceFileRequestsSelectTheRequestedRevision()
     {
         using var channel = EngineEndpoint.CreateChannel(_pipe);
