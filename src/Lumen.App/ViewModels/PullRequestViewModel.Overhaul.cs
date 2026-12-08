@@ -235,7 +235,9 @@ public sealed partial class PullRequestViewModel
         {
             ShowFileList = false;
             var kept = place is null ? null : _slices.FirstOrDefault(s => !s.IsMechanicalOnly && s.Files.Any(f => f.Path == place));
-            _ = SelectSliceAsync(kept ?? _slices.FirstOrDefault(s => s.IsFeature && !s.IsTestsSlice) ?? _slices.FirstOrDefault(s => !s.IsMechanicalOnly && !s.IsDeleted) ?? _slices[0]);
+            var start = StartSliceId is { } wanted ? _slices.FirstOrDefault(s => s.Id == wanted) : null;
+            StartSliceId = null;
+            _ = SelectSliceAsync(start ?? kept ?? _slices.FirstOrDefault(s => s.IsFeature && !s.IsTestsSlice) ?? _slices.FirstOrDefault(s => !s.IsMechanicalOnly && !s.IsDeleted) ?? _slices[0]);
         }
     }
 
@@ -393,6 +395,9 @@ public sealed partial class PullRequestViewModel
     }
 
     partial void OnTriageApplied() => RecountSlices();
+
+    /// <summary>The slice to open at once slices arrive (the inbox's "open at slice"); used once.</summary>
+    public string? StartSliceId { get; set; }
 
     [RelayCommand]
     public async Task SelectSliceAsync(SliceViewModel? slice)

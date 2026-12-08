@@ -27,9 +27,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _source = source;
         _settings = settings;
         _settingsPath = settingsPath;
-        Home = new InboxViewModel(source, settings.RecentPullRequests, OpenAsync, openLocal: OpenLocalAsync);
+        Home = new InboxViewModel(source, settings.RecentPullRequests, OpenAsync, openLocal: OpenLocalAsync, openRow: OpenRowAsync);
+        RestoreInboxState();
         InboxSettings = new InboxSettingsViewModel(source);
-        InboxSettings.Saved += async (_, _) => await Home.RefreshAsync().ConfigureAwait(true);
+        InboxSettings.Saved += async (_, _) =>
+        {
+            await Home.RefreshAsync().ConfigureAwait(true);
+            await Home.LoadSavedViewsAsync().ConfigureAwait(true);
+        };
         Palette = new CommandPaletteViewModel(PaletteSources)
         {
             // Ctrl+T: the open review's symbols.
@@ -223,11 +228,44 @@ public sealed partial class MainWindowViewModel : ObservableObject
         return items;
     }
 
-    public async Task OpenAsync(string reference)
+    /// <summary>The filter, grouping and sort the inbox was left with; saved again whenever they change.</summary>
+    private void RestoreInboxState()
+    {
+        if (Enum.TryParse<InboxGroupBy>(_settings.InboxGroupBy, out var group))
+        {
+            Home.GroupBy = group;
+        }
+
+        if (Enum.TryParse<InboxSortBy>(_settings.InboxSortBy, out var sort))
+        {
+            Home.SortBy = sort;
+        }
+
+        Home.SetQuery(_settings.InboxQuery ?? InboxViewModel.AllQuery);
+        Home.StateChanged += (_, _) =>
+        {
+            var (query, groupBy, sortBy) = (Home.Query, Home.GroupBy.ToString(), Home.SortBy.ToString());
+            if (query == _settings.InboxQuery && groupBy == _settings.InboxGroupBy && sortBy == _settings.InboxSortBy)
+            {
+                return;
+            }
+
+            (_settings.InboxQuery, _settings.InboxGroupBy, _settings.InboxSortBy) = (query, groupBy, sortBy);
+            _settings.Save(_settingsPath);
+        };
+    }
+
+    /// <summary>An inbox row, at a slice when the inspector or the 1–9 keys asked for one.</summary>
+    public Task OpenRowAsync(InboxRow row, string? sliceId) =>
+        row.Local is { } local ? OpenLocalAsync(local.Ref, sliceId) : OpenAsync(row.Reference, sliceId);
+
+    public Task OpenAsync(string reference) => OpenAsync(reference, null);
+
+    public async Task OpenAsync(string reference, string? sliceId)
     {
         if (TryParseLocal(reference) is { } local)
         {
-            await OpenLocalAsync(local).ConfigureAwait(true);
+            await OpenLocalAsync(local, sliceId).ConfigureAwait(true);
             return;
         }
 
@@ -253,7 +291,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
             Owner = key.Repository.Owner,
             Name = key.Repository.Name,
             Number = key.Number,
-        });
+        })
+        {
+            StartSliceId = sliceId,
+        };
         pullRequest.IsSplitView = _settings.SplitView;
         pullRequest.PropertyChanged += (_, e) =>
         {
@@ -316,7 +357,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     }
 
     /// <summary>Opens a local clone read-only: same slicing, marks and flags; posting controls are hidden.</summary>
-    public async Task OpenLocalAsync(LocalBranchRef local)
+    public Task OpenLocalAsync(LocalBranchRef local) => OpenLocalAsync(local, null);
+
+    public async Task OpenLocalAsync(LocalBranchRef local, string? sliceId)
     {
         if (PullRequest is { } existing)
         {
@@ -327,6 +370,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var review = new PullRequestViewModel(_source, new WatchPullRequestRequest { Local = local.Clone() })
         {
             IsSplitView = _settings.SplitView,
+            StartSliceId = sliceId,
         };
         FollowTestsSetting(review);
         Current = review;

@@ -2,183 +2,596 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Lumen.App.ViewModels"
              xmlns:views="using:Lumen.App.Views"
+             xmlns:sys="using:System"
              x:Class="Lumen.App.Views.InboxView"
-             x:DataType="vm:InboxViewModel">
-  <!-- The start screen: what needs the reviewer, their own pull requests, and watched repositories. -->
-  <ScrollViewer Name="InboxScroll">
-    <Grid ColumnDefinitions="*,Auto,*" Margin="0,28,0,32">
-      <StackPanel Grid.Column="1" Width="980" Spacing="20">
-        <Grid ColumnDefinitions="*,Auto" Margin="4,0">
-          <StackPanel Spacing="4">
-            <TextBlock Classes="h1" Text="Inbox" />
-            <TextBlock Classes="caption" TextWrapping="Wrap">
-              <Run Text="Pull requests waiting on you, your own, and the repositories you watch." />
-              <Run Text="{Binding UpdatedLabel, Mode=OneWay}" Foreground="{DynamicResource Text.Tertiary}" />
-            </TextBlock>
-          </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Width="430">
-              <TextBox Name="Reference" Text="{Binding Reference}" PlaceholderText="A pull request URL, owner/repo#123, or a clone's folder"
-                       MinHeight="34" VerticalContentAlignment="Center">
-                <TextBox.KeyBindings>
-                  <KeyBinding Gesture="Enter" Command="{Binding OpenCommand}" />
-                </TextBox.KeyBindings>
-              </TextBox>
-              <Button Grid.Column="1" Classes="primary" Content="Open" Command="{Binding OpenCommand}" MinHeight="34" Padding="16,0"
-                      VerticalContentAlignment="Center" />
-            </Grid>
-            <Button Name="RefreshInbox" Classes="ghost" Padding="8" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh from GitHub"
-                    IsEnabled="{Binding !IsRefreshing}">
-              <Path Data="{StaticResource Icon.Refresh}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="14" Height="14" />
-            </Button>
-          </StackPanel>
-        </Grid>
+             x:DataType="vm:InboxViewModel"
+             Focusable="True">
+  <!-- The inbox as a triage workbench: rail, query and list, docked inspector. -->
+  <UserControl.Styles>
+    <Style Selector="TextBlock.crit"><Setter Property="Foreground" Value="{DynamicResource Gauge.Crit}" /></Style>
+    <Style Selector="TextBlock.warn"><Setter Property="Foreground" Value="{DynamicResource Gauge.Warn}" /></Style>
+    <Style Selector="TextBlock.ok"><Setter Property="Foreground" Value="{DynamicResource Gauge.Ok}" /></Style>
+    <Style Selector="Button.row.current TextBlock.crit"><Setter Property="Foreground" Value="{DynamicResource Selection.Crit}" /></Style>
+    <Style Selector="Button.row.current TextBlock.warn"><Setter Property="Foreground" Value="{DynamicResource Selection.Warn}" /></Style>
+    <Style Selector="Button.row.current TextBlock.ok"><Setter Property="Foreground" Value="{DynamicResource Selection.Text}" /></Style>
+    <Style Selector="Border.tick">
+      <Setter Property="Width" Value="7" />
+      <Setter Property="Height" Value="7" />
+      <Setter Property="CornerRadius" Value="1" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Gauge.LineCtl}" />
+      <Setter Property="Margin" Value="0,0,2,0" />
+    </Style>
+    <Style Selector="Border.tick.on">
+      <Setter Property="Background" Value="{DynamicResource Text.Secondary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Text.Secondary}" />
+    </Style>
+    <Style Selector="Border.chip">
+      <Setter Property="Background" Value="{DynamicResource Surface.Control}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Strong}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Margin" Value="0,2,4,2" />
+    </Style>
+    <Style Selector="Border.query">
+      <Setter Property="Background" Value="{DynamicResource Surface.Sunken}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Control}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="MinHeight" Value="32" />
+    </Style>
+    <Style Selector="Border.query.focused">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="TextBox#Filter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBox#Filter /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.facet">
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Button.facet.on">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Active}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Text.Tertiary}" />
+    </Style>
+    <Style Selector="ToggleButton.chip">
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Button.option">
+      <Setter Property="Padding" Value="10,5" />
+    </Style>
+  </UserControl.Styles>
 
-        <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"
-                   Foreground="{DynamicResource Severity.High}" FontSize="12" Margin="4,-12,0,0" HorizontalAlignment="Right" />
+  <Grid ColumnDefinitions="200,*,344" RowDefinitions="*,Auto">
 
-        <Border Name="InboxError" Classes="card" Padding="16,12" BorderBrush="{DynamicResource Severity.High}"
-                IsVisible="{Binding LoadError, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <StackPanel Spacing="4">
-            <TextBlock Classes="h3" Text="Couldn't reach GitHub" />
-            <TextBlock Classes="body secondary" Text="{Binding LoadError}" TextWrapping="Wrap" />
-            <TextBlock Classes="caption" IsVisible="{Binding IsAuthenticationError}" Text="Sign in with the GitHub CLI: run  gh auth login  then refresh." />
-          </StackPanel>
-        </Border>
-
-        <TextBlock Classes="caption tertiary" Text="Loading your pull requests…" IsVisible="{Binding IsLoading}" Margin="4,0" />
-
-        <!-- Empty inbox: the one place inside the app the Sagaro brand appears (Gauge brand boundary) -->
-        <StackPanel Name="InboxEmpty" Spacing="6" HorizontalAlignment="Center" Margin="0,36,0,12" IsVisible="{Binding IsEmpty}">
-          <Border Width="300" Height="87" Background="{DynamicResource Brand.Lockup}" HorizontalAlignment="Center" />
-          <TextBlock Classes="mono tertiary" Text="Sagaro Review · what needs my judgement?" HorizontalAlignment="Center" Margin="0,4,0,12" />
-          <TextBlock FontSize="14" HorizontalAlignment="Center">
-            <Run Text="Nothing is waiting on you." FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
-            <Run Text="Paste a pull request above to open it." />
-          </TextBlock>
-        </StackPanel>
-
-        <ItemsControl Name="Sections" ItemsSource="{Binding Sections}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:InboxSectionViewModel">
-              <Border Classes="card" Margin="0,0,0,16" Padding="0,6,0,6">
-                <StackPanel>
-                  <Grid ColumnDefinitions="*,Auto" Margin="18,10,18,8">
-                    <TextBlock Classes="h3" Text="{Binding Title}" />
-                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding CountLabel}" />
+    <!-- ======================================================== rail -->
+    <Border Grid.Row="0" Background="{DynamicResource Surface.Pane}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,1,0">
+      <ScrollViewer Name="Rail">
+        <StackPanel Margin="8,12" Spacing="1">
+          <ItemsControl Name="BuiltInViews" ItemsSource="{Binding BuiltInViews}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:RailItemViewModel">
+                <Button Classes="row nav" Classes.current="{Binding IsCurrent}" ToolTip.Tip="{Binding Tip}"
+                        Command="{Binding $parent[views:InboxView].((vm:InboxViewModel)DataContext).ApplyRailCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    <Ellipse Grid.Column="1" Width="6" Height="6" Fill="{DynamicResource Accent}" VerticalAlignment="Center"
+                             IsVisible="{Binding HasUnread}" ToolTip.Tip="Unread activity" />
+                    <TextBlock Grid.Column="2" Text="{Binding CountLabel}" Classes="tertiary" FontSize="12" />
                   </Grid>
-                  <TextBlock Classes="caption tertiary" Text="{Binding Detail}" Margin="18,0,18,10" TextWrapping="Wrap"
-                             IsVisible="{Binding IsEmpty}" />
-                  <ItemsControl ItemsSource="{Binding Items}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:InboxItemViewModel">
-                        <Button Classes="row inbox" Margin="6,0" Padding="12,9"
-                                Command="{Binding $parent[views:InboxView].((vm:InboxViewModel)DataContext).OpenItemCommand}"
-                                CommandParameter="{Binding}" ToolTip.Tip="{Binding Reference}">
-                          <Grid ColumnDefinitions="14,*,Auto,Auto,Auto" ColumnSpacing="10">
-                            <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" VerticalAlignment="Top" Margin="0,7,0,0"
-                                     IsVisible="{Binding IsUnread}" ToolTip.Tip="New activity since you last opened it" />
-                            <StackPanel Grid.Column="1" Spacing="3">
-                              <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="560" />
-                                <Border Classes="pill" IsVisible="{Binding IsDraft}"><TextBlock Text="Draft" /></Border>
-                              </StackPanel>
-                              <TextBlock Classes="caption">
-                                <Run Text="{Binding RepositoryLabel, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding NumberLabel, Mode=OneWay}" FontWeight="SemiBold" />
-                                <Run Text=" · " /><Run Text="{Binding Author, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding AgeLabel, Mode=OneWay}" />
-                              </TextBlock>
-                            </StackPanel>
-                            <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center" HorizontalAlignment="Right">
-                              <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
-                                <TextBlock Name="Shrink" Classes="caption" Text="{Binding ShrinkLabel}" ToolTip.Tip="{Binding SizeLabel}" />
-                                <Border Classes="pill Medium" IsVisible="{Binding IsOutOfDate}" ToolTip.Tip="New commits since the analysis: the figure is out of date">
-                                  <TextBlock Text="out of date" />
-                                </Border>
-                              </StackPanel>
-                              <TextBlock Classes="caption tertiary" Text="{Binding SlicesLabel}" HorizontalAlignment="Right" IsVisible="{Binding HasSlices}" />
-                            </StackPanel>
-                            <Ellipse Grid.Column="3" Width="9" Height="9" VerticalAlignment="Center" IsVisible="{Binding HasChecks}"
-                                     Fill="{Binding ChecksKind, Converter={x:Static views:Converters.CheckToBrush}}" ToolTip.Tip="{Binding ChecksLabel}" />
-                            <Border Grid.Column="4" Classes="pill" VerticalAlignment="Center" IsVisible="{Binding HasReviewState}" MinWidth="0"
-                                    Classes.open="{Binding ReviewKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=approved}"
-                                    Classes.High="{Binding ReviewKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=changes}"
-                                    Classes.Medium="{Binding ReviewKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=awaiting}">
-                              <TextBlock Text="{Binding ReviewLabel}" />
-                            </Border>
-                          </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <TextBlock Classes="section" Text="Saved views" Margin="10,14,10,4" />
+          <ItemsControl Name="SavedViews" ItemsSource="{Binding SavedViews}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:RailItemViewModel">
+                <Button Classes="row nav" Classes.current="{Binding IsCurrent}" ToolTip.Tip="{Binding Tip}"
+                        Command="{Binding $parent[views:InboxView].((vm:InboxViewModel)DataContext).ApplyRailCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                  <Button.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Use the current filter" Click="OnUpdateView" />
+                      <MenuItem Header="Rename…" Click="OnRenameView" />
+                      <MenuItem Header="Delete" Click="OnDeleteView" />
+                    </ContextMenu>
+                  </Button.ContextMenu>
+                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+                    <TextBlock Text="◇" Classes="tertiary" FontSize="11" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    <Ellipse Grid.Column="2" Width="6" Height="6" Fill="{DynamicResource Accent}" VerticalAlignment="Center"
+                             IsVisible="{Binding HasUnread}" ToolTip.Tip="Unread activity" />
+                    <TextBlock Grid.Column="3" Text="{Binding CountLabel}" Classes="tertiary" FontSize="12" />
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Name="SaveCurrentView" Classes="row nav" Command="{Binding OpenSaveViewCommand}" ToolTip.Tip="Save the current filter as a view (Ctrl+S)">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="+ Save current…" Classes="tertiary" />
+              <TextBlock Grid.Column="1" Text="Ctrl S" Classes="mono tertiary" FontSize="11" VerticalAlignment="Center" />
+            </Grid>
+          </Button>
+
+          <TextBlock Classes="section" Text="Repositories" Margin="10,14,10,4" IsVisible="{Binding Repositories.Count}" />
+          <ItemsControl Name="RepositoryViews" ItemsSource="{Binding Repositories}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:RailItemViewModel">
+                <Button Classes="row nav" Classes.current="{Binding IsCurrent}" ToolTip.Tip="{Binding Tip}"
+                        Command="{Binding $parent[views:InboxView].((vm:InboxViewModel)DataContext).ApplyRailCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    <Ellipse Grid.Column="1" Width="6" Height="6" Fill="{DynamicResource Accent}" VerticalAlignment="Center" IsVisible="{Binding HasUnread}" />
+                    <TextBlock Grid.Column="2" Text="{Binding CountLabel}" Classes="tertiary" FontSize="12" />
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <!-- ======================================================== centre -->
+    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto">
+      <!-- The query: chips, then the text being typed -->
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="12,10,12,8">
+        <Border Name="QueryBox" Classes="query" Classes.focused="{Binding #Filter.IsFocused}" Cursor="Ibeam" PointerPressed="OnQueryBoxPressed">
+          <Grid ColumnDefinitions="Auto,*">
+            <Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Text.Tertiary}" Classes="stroke" Width="12" Height="12" Margin="4,0,6,0" />
+            <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+              <ItemsControl Name="Chips" ItemsSource="{Binding Chips}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:QueryChipViewModel">
+                    <Border Classes="chip" ToolTip.Tip="{Binding Text}">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Classes="mono tertiary" FontSize="11.5" Text="{Binding KeyText}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                        <TextBlock Classes="mono" FontSize="11.5" Text="{Binding ValueText}" Foreground="{DynamicResource Text.Primary}" VerticalAlignment="Center" />
+                        <Button Classes="ghost" Padding="5,0" Margin="4,0,0,0" MinHeight="0" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove this filter">
+                          <TextBlock Text="×" Classes="tertiary" />
                         </Button>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBox Name="Filter" Text="{Binding QueryText}" MinWidth="220" MinHeight="26" Padding="2,3"
+                       VerticalContentAlignment="Center" FontSize="12.5"
+                       PlaceholderText="Filter, or paste a PR URL, owner/repo#123 or a clone folder"
+                       GotFocus="OnFilterFocus" LostFocus="OnFilterBlur" />
+            </WrapPanel>
+          </Grid>
+        </Border>
+        <Button Name="OpenLocalToggle" Grid.Column="1" Classes="subtle" Content="Open local branch…" Command="{Binding ToggleLocalFormCommand}" VerticalAlignment="Center" />
+        <Button Name="RefreshInbox" Grid.Column="2" Classes="ghost" Padding="8" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh from GitHub"
+                IsEnabled="{Binding !IsRefreshing}" VerticalAlignment="Center">
+          <Path Data="{StaticResource Icon.Refresh}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="14" Height="14" />
+        </Button>
+
+        <Popup Name="SuggestionsPopup" PlacementTarget="QueryBox" Placement="BottomEdgeAlignedLeft" VerticalOffset="4"
+               IsOpen="{Binding IsSuggesting}" IsLightDismissEnabled="False" WindowManagerAddShadowHint="False">
+          <Border Width="460" MaxHeight="420" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
+                  CornerRadius="4" BoxShadow="0 10 30 0 #66000000" Padding="0,4">
+            <Grid RowDefinitions="Auto,*,Auto">
+              <TextBlock Classes="section" Text="{Binding SuggestionHeader}" Margin="12,6,12,4" />
+              <ScrollViewer Grid.Row="1">
+                <ItemsControl Name="SuggestionList" ItemsSource="{Binding Suggestions}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SuggestionViewModel">
+                      <Button Classes="row" Classes.current="{Binding IsSelected}" Padding="12,5" Command="{Binding AcceptCommand}" Focusable="False">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                          <TextBlock Classes="mono" FontSize="12" Text="{Binding Label}" MinWidth="70" Foreground="{DynamicResource Text.Primary}" />
+                          <TextBlock Grid.Column="1" Classes="caption tertiary" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Classes="caption tertiary" Text="{Binding CountLabel}" VerticalAlignment="Center" />
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+              <Border Grid.Row="2" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Margin="0,4,0,0" Padding="12,6,12,2">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                  <StackPanel Orientation="Horizontal" Spacing="4"><Border Classes="kbd"><TextBlock Text="Tab" /></Border><TextBlock Classes="caption tertiary" Text="complete" /></StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="4"><Border Classes="kbd"><TextBlock Text="," /></Border><TextBlock Classes="caption tertiary" Text="another value (or)" /></StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="4"><Border Classes="kbd"><TextBlock Text="-" /></Border><TextBlock Classes="caption tertiary" Text="exclude" /></StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="4"><Border Classes="kbd"><TextBlock Text="Esc" /></Border><TextBlock Classes="caption tertiary" Text="close" /></StackPanel>
                 </StackPanel>
               </Border>
+            </Grid>
+          </Border>
+        </Popup>
+      </Grid>
+
+      <!-- Facets: the same filters as buttons -->
+      <WrapPanel Grid.Row="1" Name="Facets" Margin="12,0,12,8">
+        <ItemsControl ItemsSource="{Binding Facets}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:FacetViewModel">
+              <Button Classes="subtle facet" Classes.on="{Binding IsActive}" Margin="0,0,6,4">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <TextBlock Text="{Binding Title}" FontSize="12" />
+                  <TextBlock Text="{Binding ValueLabel}" FontSize="12" Classes="tertiary" FontWeight="Normal" IsVisible="{Binding IsActive}" MaxWidth="160" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="▾" FontSize="10" Classes="tertiary" VerticalAlignment="Center" />
+                </StackPanel>
+                <Button.Flyout>
+                  <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnFacetOpening">
+                    <StackPanel MinWidth="240" MaxHeight="380">
+                      <ScrollViewer>
+                        <ItemsControl ItemsSource="{Binding Options}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:FacetOptionViewModel">
+                              <Button Classes="row option" Command="{Binding ToggleCommand}">
+                                <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+                                  <Border Classes="tick" Classes.on="{Binding IsChecked}" Width="10" Height="10" VerticalAlignment="Center" />
+                                  <TextBlock Grid.Column="1" Classes="mono" FontSize="12" Text="{Binding Value}" />
+                                  <TextBlock Grid.Column="2" Classes="caption tertiary" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                  <TextBlock Grid.Column="3" Classes="caption tertiary" Text="{Binding CountLabel}" VerticalAlignment="Center" />
+                                </Grid>
+                              </Button>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </ScrollViewer>
+                      <TextBlock Classes="caption tertiary" Margin="10,6" Text="Nothing to choose in the rows left." IsVisible="{Binding !Options.Count}" />
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+        <Border Width="1" Height="18" Background="{DynamicResource Border.Subtle}" Margin="4,3,10,7" VerticalAlignment="Top" />
+        <ToggleButton Name="UnreadOnly" Classes="chip" Content="Unread" IsChecked="{Binding UnreadOnly}" Margin="0,0,6,4" ToolTip.Tip="is:unread" />
+        <ToggleButton Name="FlaggedOnly" Classes="chip" Content="Has red flags" IsChecked="{Binding FlaggedOnly}" Margin="0,0,6,4" ToolTip.Tip="flags:any" />
+        <ToggleButton Name="HideBots" Classes="chip" Content="Hide bots" IsChecked="{Binding HideBots}" Margin="0,0,6,4" ToolTip.Tip="-is:bot" />
+      </WrapPanel>
 
-        <!-- Local branches: an agent's output before there is a pull request. Read-only; nothing is posted. -->
-        <Border Name="LocalBranches" Classes="card" Padding="0,6,0,6">
-          <StackPanel>
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="18,10,18,8">
-              <TextBlock Classes="h3" Text="Local branches" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Classes="caption" Text="{Binding LocalCountLabel}" VerticalAlignment="Center" />
-              <Button Name="OpenLocalToggle" Grid.Column="2" Classes="subtle" Content="Open local branch…" Command="{Binding ToggleLocalFormCommand}" />
-            </Grid>
-            <TextBlock Classes="caption tertiary" Margin="18,0,18,10" TextWrapping="Wrap" IsVisible="{Binding !HasLocalBranches}"
-                       Text="Review a clone's branch or working tree (uncommitted changes included) before there is a pull request. Sagaro Review never checks out, stashes or writes to it." />
-            <Grid Name="LocalForm" ColumnDefinitions="2*,*,*,Auto" ColumnSpacing="8" Margin="18,0,18,12" IsVisible="{Binding IsLocalFormOpen}">
-              <TextBox Name="LocalPath" Text="{Binding LocalPath}" PlaceholderText="Clone folder, e.g. C:\Dev\work\orders-portal" MinHeight="30" />
-              <TextBox Name="LocalHead" Grid.Column="1" Text="{Binding LocalHead}" PlaceholderText="Branch (empty: working tree)" MinHeight="30" />
-              <TextBox Name="LocalBase" Grid.Column="2" Text="{Binding LocalBase}" PlaceholderText="Against (empty: main)" MinHeight="30" />
-              <Button Grid.Column="3" Classes="primary" Command="{Binding OpenLocalCommand}" MinHeight="30">
-                <TextBlock Text="Open" Foreground="{DynamicResource Accent.OnAccent}" />
-              </Button>
-            </Grid>
-            <ItemsControl ItemsSource="{Binding LocalBranches}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:LocalBranchItemViewModel">
-                  <Button Classes="row inbox" Margin="6,0" Padding="12,9"
-                          Command="{Binding $parent[views:InboxView].((vm:InboxViewModel)DataContext).OpenLocalItemCommand}" CommandParameter="{Binding}">
-                    <Grid ColumnDefinitions="14,*,Auto,Auto" ColumnSpacing="10">
-                      <StackPanel Grid.Column="1" Spacing="3">
-                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="560" />
-                        <TextBlock Classes="caption" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
-                      </StackPanel>
-                      <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center" HorizontalAlignment="Right">
-                        <TextBlock Classes="caption" Text="{Binding ShrinkLabel}" HorizontalAlignment="Right" />
-                        <TextBlock Classes="caption tertiary" Text="{Binding SlicesLabel}" HorizontalAlignment="Right" />
-                      </StackPanel>
-                      <TextBlock Grid.Column="3" Classes="caption tertiary" Text="{Binding WhenLabel}" VerticalAlignment="Center" />
-                    </Grid>
+      <!-- Local branch form -->
+      <Grid Grid.Row="2" Name="LocalForm" ColumnDefinitions="2*,*,*,Auto" ColumnSpacing="8" Margin="12,0,12,10" IsVisible="{Binding IsLocalFormOpen}">
+        <TextBox Name="LocalPath" Text="{Binding LocalPath}" PlaceholderText="Clone folder, e.g. C:\Dev\work\orders-portal" MinHeight="30" />
+        <TextBox Name="LocalHead" Grid.Column="1" Text="{Binding LocalHead}" PlaceholderText="Branch (empty: working tree)" MinHeight="30" />
+        <TextBox Name="LocalBase" Grid.Column="2" Text="{Binding LocalBase}" PlaceholderText="Against (empty: main)" MinHeight="30" />
+        <Button Grid.Column="3" Classes="primary" Command="{Binding OpenLocalCommand}" MinHeight="30">
+          <TextBlock Text="Open" Foreground="{DynamicResource Accent.OnAccent}" />
+        </Button>
+      </Grid>
+
+      <!-- Result line: count, group, sort, save -->
+      <Border Grid.Row="3" Background="{DynamicResource Surface.Pane}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="14" Margin="12,5">
+          <TextBlock Name="ResultLabel" Text="{Binding ResultLabel}" Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" VerticalAlignment="Center" />
+          <TextBlock Name="Notice" Grid.Column="1" Text="{Binding Notice}" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <Button Grid.Column="2" Classes="ghost" Padding="4,1" ToolTip.Tip="Group the list">
+            <TextBlock Classes="caption"><Run Text="Group: " /><Run Text="{Binding GroupLabel, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" ▾" /></TextBlock>
+            <Button.Flyout>
+              <MenuFlyout>
+                <MenuItem Header="Whose turn" Command="{Binding SetGroupCommand}" CommandParameter="{x:Static vm:InboxGroupBy.WhoseTurn}" />
+                <MenuItem Header="Repository" Command="{Binding SetGroupCommand}" CommandParameter="{x:Static vm:InboxGroupBy.Repository}" />
+                <MenuItem Header="None" Command="{Binding SetGroupCommand}" CommandParameter="{x:Static vm:InboxGroupBy.None}" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+          <Button Grid.Column="3" Classes="ghost" Padding="4,1" ToolTip.Tip="Sort the list">
+            <TextBlock Classes="caption"><Run Text="Sort: " /><Run Text="{Binding SortLabel, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" ▾" /></TextBlock>
+            <Button.Flyout>
+              <MenuFlyout>
+                <MenuItem Header="Updated, newest first" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:InboxSortBy.Updated}" />
+                <MenuItem Header="Lines to read, most first" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:InboxSortBy.ToRead}" />
+                <MenuItem Header="Changed lines, most first" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:InboxSortBy.Changed}" />
+                <MenuItem Header="Oldest first" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:InboxSortBy.Oldest}" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+          <Button Name="SaveView" Grid.Column="4" Classes="link" Padding="0" Command="{Binding OpenSaveViewCommand}" VerticalAlignment="Center" ToolTip.Tip="Ctrl+S">
+            <TextBlock Text="Save view…" FontSize="12" />
+          </Button>
+          <Button Grid.Column="5" Classes="link" Padding="0" Command="{Binding ClearQueryCommand}" IsVisible="{Binding HasQuery}" VerticalAlignment="Center">
+            <TextBlock Text="Clear" FontSize="12" />
+          </Button>
+          <Popup Name="SaveViewPopup" PlacementTarget="SaveView" Placement="BottomEdgeAlignedRight" VerticalOffset="6"
+                 IsOpen="{Binding IsSaveViewOpen}" IsLightDismissEnabled="True" WindowManagerAddShadowHint="False">
+            <Border Width="320" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
+                    CornerRadius="4" BoxShadow="0 10 30 0 #66000000" Padding="14,12">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="h3" Text="{Binding SaveViewTitle}" />
+                <TextBlock Classes="caption mono tertiary" Text="{Binding Query}" TextWrapping="Wrap" />
+                <TextBox Name="SaveViewName" Text="{Binding SaveViewName}" PlaceholderText="Name, e.g. Contacts in trouble" />
+                <TextBlock Classes="caption crit" Text="{Binding SaveViewError}" IsVisible="{Binding SaveViewError, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
+                <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="Kept in the inbox settings with your watched repositories. Its count stays live." />
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                  <Button Classes="subtle" Content="Cancel" Command="{Binding CancelSaveViewCommand}" />
+                  <Button Classes="primary" Command="{Binding ConfirmSaveViewCommand}">
+                    <TextBlock Text="Save" Foreground="{DynamicResource Accent.OnAccent}" />
                   </Button>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </StackPanel>
-        </Border>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </Popup>
+        </Grid>
+      </Border>
 
-        <StackPanel Spacing="4" IsVisible="{Binding Recent.Count, Converter={x:Static views:Converters.IsPositive}}" Margin="4,0">
-          <TextBlock Classes="section" Text="Recent" Margin="0,0,0,2" />
-          <WrapPanel>
-            <ItemsControl ItemsSource="{Binding Recent}">
+      <!-- Column headers -->
+      <Border Grid.Row="4" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="12,5">
+        <Grid ColumnDefinitions="14,*,96,112,86,100" ColumnSpacing="10">
+          <TextBlock Grid.Column="1" Classes="caption" FontWeight="SemiBold" Text="Pull request" />
+          <TextBlock Grid.Column="2" Classes="caption" FontWeight="SemiBold" Text="To read" HorizontalAlignment="Right" />
+          <TextBlock Grid.Column="3" Classes="caption" FontWeight="SemiBold" Text="Slices" />
+          <TextBlock Grid.Column="4" Classes="caption" FontWeight="SemiBold" Text="Checks" />
+          <TextBlock Grid.Column="5" Classes="caption" FontWeight="SemiBold" Text="Review" />
+        </Grid>
+      </Border>
+
+      <!-- The list, with the states that replace it -->
+      <ScrollViewer Grid.Row="5" Name="ListScroll">
+        <StackPanel>
+          <Border Name="InboxError" Classes="card" Margin="12,10" Padding="16,12" BorderBrush="{DynamicResource Severity.High}"
+                  IsVisible="{Binding LoadError, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="h3" Text="Couldn't reach GitHub" />
+              <TextBlock Classes="body secondary" Text="{Binding LoadError}" TextWrapping="Wrap" />
+              <TextBlock Classes="caption" IsVisible="{Binding IsAuthenticationError}" Text="Sign in with the GitHub CLI: run  gh auth login  then refresh." />
+            </StackPanel>
+          </Border>
+          <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"
+                     Foreground="{DynamicResource Severity.High}" FontSize="12" Margin="14,8,14,0" TextWrapping="Wrap" />
+          <TextBlock Classes="caption tertiary" Text="Loading your pull requests…" IsVisible="{Binding IsLoading}" Margin="14,12" />
+
+          <ItemsControl Name="Entries" ItemsSource="{Binding Entries}">
+            <ItemsControl.DataTemplates>
+              <DataTemplate DataType="vm:InboxGroupViewModel">
+                <Button Classes="row" Padding="12,5" Command="{Binding ToggleCommand}" Background="{DynamicResource Surface.Pane}"
+                        BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" ToolTip.Tip="Collapse or expand">
+                  <StackPanel Spacing="1">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{Binding Chevron}" Classes="tertiary" FontSize="11" Width="10" />
+                      <TextBlock Classes="section" Text="{Binding Title}" />
+                      <TextBlock Classes="caption tertiary" Text="{Binding CountLabel}" />
+                    </StackPanel>
+                    <TextBlock Classes="caption tertiary" Text="{Binding Hint}" IsVisible="{Binding HasHint}" TextWrapping="Wrap" Margin="16,0,0,0" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+              <DataTemplate DataType="vm:InboxRowViewModel">
+                <Button Classes="row inbox" Classes.current="{Binding IsSelected}" Padding="12,7" Command="{Binding SelectCommand}"
+                        DoubleTapped="OnRowDoubleTapped" ToolTip.Tip="{Binding Tip}" Opacity="{Binding CantTell, Converter={x:Static views:Converters.DimIf}}"
+                        BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1">
+                  <Grid ColumnDefinitions="14,*,96,112,86,100" ColumnSpacing="10">
+                    <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" VerticalAlignment="Top" Margin="0,6,0,0"
+                             IsVisible="{Binding IsUnread}" ToolTip.Tip="New activity since you last opened it" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock views:InboxText.Parts="{Binding TitleParts}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="460"
+                                   Foreground="{DynamicResource Text.Primary}" />
+                        <Border Classes="pill" IsVisible="{Binding IsDraft}"><TextBlock Text="Draft" /></Border>
+                        <Border Classes="pill" IsVisible="{Binding IsLocal}"><TextBlock Text="Local" /></Border>
+                      </StackPanel>
+                      <TextBlock Classes="mono tertiary" FontSize="11.5" Text="{Binding SubLine}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                        <TextBlock Text="{Binding ToReadLabel}" FontWeight="SemiBold" HorizontalAlignment="Right"
+                                   Classes.tertiary="{Binding !IsAnalysed}" FontSize="12.5" />
+                        <Border Classes="pill Medium" IsVisible="{Binding IsStale}" ToolTip.Tip="New commits since the analysis: the figure is out of date">
+                          <TextBlock Text="stale" />
+                        </Border>
+                      </StackPanel>
+                      <TextBlock Classes="caption tertiary" Text="{Binding ToReadDetail}" HorizontalAlignment="Right" IsVisible="{Binding HasToReadDetail}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                      <ItemsControl ItemsSource="{Binding Ticks}" IsVisible="{Binding HasTicks}" VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="sys:Boolean">
+                            <Border Classes="tick" Classes.on="{Binding}" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <TextBlock Classes="caption tertiary" Text="{Binding SlicesLabel}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="4" Text="{Binding ChecksLabel}" FontSize="12.5" VerticalAlignment="Center"
+                               Classes.crit="{Binding ChecksTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=crit}"
+                               Classes.warn="{Binding ChecksTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=warn}"
+                               Classes.ok="{Binding ChecksTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=ok}" />
+                    <TextBlock Grid.Column="5" Text="{Binding ReviewLabel}" FontSize="12.5" VerticalAlignment="Center"
+                               Classes.crit="{Binding ReviewTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=crit}"
+                               Classes.warn="{Binding ReviewTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=warn}"
+                               Classes.ok="{Binding ReviewTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=ok}" />
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.DataTemplates>
+          </ItemsControl>
+
+          <!-- Nothing matches: say what dropping each term would bring back -->
+          <StackPanel Name="NoMatches" Spacing="8" HorizontalAlignment="Center" Margin="0,40,0,20" IsVisible="{Binding HasNoMatches}">
+            <TextBlock Text="No pull requests match this filter." FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource Text.Primary}" />
+            <TextBlock Classes="caption" Text="Dropping one term would show:" HorizontalAlignment="Center" IsVisible="{Binding Relaxations.Count}" />
+            <ItemsControl ItemsSource="{Binding Relaxations}" HorizontalAlignment="Center">
               <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                <ItemsPanelTemplate><WrapPanel HorizontalAlignment="Center" /></ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="x:String">
-                  <Button Classes="subtle" Margin="0,0,8,8" Command="{Binding $parent[ItemsControl].((vm:InboxViewModel)DataContext).OpenRecentCommand}"
-                          CommandParameter="{Binding}">
-                    <TextBlock Text="{Binding}" FontSize="12" />
+                <DataTemplate x:DataType="vm:RelaxationViewModel">
+                  <Button Classes="subtle" Margin="3" Command="{Binding ApplyCommand}">
+                    <TextBlock Classes="mono" FontSize="12" Text="{Binding Label}" />
                   </Button>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-          </WrapPanel>
-        </StackPanel>
+            <Button Classes="link" HorizontalAlignment="Center" Command="{Binding ClearQueryCommand}"><TextBlock Text="Clear the filter" /></Button>
+          </StackPanel>
 
-        <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Margin="4,0"
-                   Text="Uses your GitHub CLI sign-in (gh auth login). Code is analysed locally. Nothing is posted to GitHub without a click or Ctrl+Enter, and nothing is sent anywhere else." />
-      </StackPanel>
+          <!-- Empty inbox: the one place inside the app the Sagaro brand appears (Gauge brand boundary) -->
+          <StackPanel Name="InboxEmpty" Spacing="6" HorizontalAlignment="Center" Margin="0,48,0,12" IsVisible="{Binding IsEmpty}">
+            <Border Width="300" Height="87" Background="{DynamicResource Brand.Lockup}" HorizontalAlignment="Center" />
+            <TextBlock Classes="mono tertiary" Text="Sagaro Review · what needs my judgement?" HorizontalAlignment="Center" Margin="0,4,0,12" />
+            <TextBlock FontSize="14" HorizontalAlignment="Center">
+              <Run Text="Nothing is waiting on you." FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+              <Run Text="Paste a pull request above to open it." />
+            </TextBlock>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Keys -->
+      <Border Grid.Row="6" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="12,6">
+        <StackPanel Orientation="Horizontal" Spacing="16">
+          <StackPanel Orientation="Horizontal" Spacing="4"><Border Classes="kbd"><TextBlock Text="/" /></Border><TextBlock Classes="caption tertiary" Text="filter" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="4"><Border Classes="kbd"><TextBlock Text="J" /></Border><Border Classes="kbd"><TextBlock Text="K" /></Border><TextBlock Classes="caption tertiary" Text="move" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="4"><Border Classes="kbd"><TextBlock Text="Enter" /></Border><TextBlock Classes="caption tertiary" Text="open" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="4"><Border Classes="kbd"><TextBlock Text="1–9" /></Border><TextBlock Classes="caption tertiary" Text="open at slice" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="4"><Border Classes="kbd"><TextBlock Text="Ctrl S" /></Border><TextBlock Classes="caption tertiary" Text="save view" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="4"><Border Classes="kbd"><TextBlock Text="Esc" /></Border><TextBlock Classes="caption tertiary" Text="clear" /></StackPanel>
+        </StackPanel>
+      </Border>
     </Grid>
-  </ScrollViewer>
+
+    <!-- ======================================================== inspector -->
+    <Border Grid.Column="2" Background="{DynamicResource Surface.Pane}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1,0,0,0">
+      <Panel>
+        <TextBlock Classes="caption tertiary" Text="Select a pull request to see what is inside it." Margin="16" TextWrapping="Wrap" IsVisible="{Binding !HasSelection}" />
+        <Grid Name="InboxInspector" RowDefinitions="*,Auto" IsVisible="{Binding HasSelection}">
+          <ScrollViewer>
+            <StackPanel Margin="16,14" Spacing="14" DataContext="{Binding Inspector}" x:DataType="vm:InboxInspectorViewModel">
+              <StackPanel Spacing="3">
+                <TextBlock Classes="mono tertiary" FontSize="11.5" Text="{Binding Header}" TextWrapping="Wrap" />
+                <TextBlock Name="InspectorTitle" Classes="h3" FontSize="15" Text="{Binding Title}" TextWrapping="Wrap" />
+              </StackPanel>
+
+              <StackPanel Spacing="6">
+                <TextBlock TextWrapping="Wrap">
+                  <Run Text="{Binding Verdict, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+                  <Run Text="{Binding VerdictDetail, Mode=OneWay}" />
+                </TextBlock>
+                <TextBlock Classes="caption warn" IsVisible="{Binding IsStale}" TextWrapping="Wrap"
+                           Text="Out of date: new commits since the analysis. The figures update when it is opened again." />
+                <Grid Height="8" ClipToBounds="True" IsVisible="{Binding HasSplit}" Margin="0,2,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="{Binding Mechanical, Converter={x:Static views:Converters.LinesToStar}}" />
+                    <ColumnDefinition Width="{Binding Boilerplate, Converter={x:Static views:Converters.LinesToStar}}" />
+                    <ColumnDefinition Width="{Binding ToRead, Converter={x:Static views:Converters.LinesToStar}}" />
+                  </Grid.ColumnDefinitions>
+                  <Border Grid.Column="0" Background="{DynamicResource Bar.Mechanical}" BorderBrush="{DynamicResource Gauge.LineCtl}" BorderThickness="1" CornerRadius="3,0,0,3" ToolTip.Tip="Mechanical, proven" />
+                  <Border Grid.Column="1" Background="{DynamicResource Bar.Boilerplate}" ToolTip.Tip="Boilerplate, not verified" />
+                  <Border Grid.Column="2" Background="{DynamicResource Bar.ToRead}" CornerRadius="0,3,3,0" ToolTip.Tip="To read" />
+                </Grid>
+                <WrapPanel IsVisible="{Binding HasSplit}">
+                  <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,0">
+                    <Border Width="9" Height="9" CornerRadius="2" Background="{DynamicResource Bar.Mechanical}" BorderBrush="{DynamicResource Gauge.LineCtl}" BorderThickness="1" VerticalAlignment="Center" />
+                    <TextBlock Classes="caption"><Run Text="Mechanical " /><Run Text="{Binding MechanicalLabel, Mode=OneWay}" /></TextBlock>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,0">
+                    <Border Width="9" Height="9" CornerRadius="2" Background="{DynamicResource Bar.Boilerplate}" VerticalAlignment="Center" />
+                    <TextBlock Classes="caption"><Run Text="Boilerplate " /><Run Text="{Binding BoilerplateLabel, Mode=OneWay}" /></TextBlock>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <Border Width="9" Height="9" CornerRadius="2" Background="{DynamicResource Bar.ToRead}" VerticalAlignment="Center" />
+                    <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}"><Run Text="To read " /><Run Text="{Binding ToReadLabel, Mode=OneWay}" /></TextBlock>
+                  </StackPanel>
+                </WrapPanel>
+              </StackPanel>
+
+              <StackPanel Spacing="4" IsVisible="{Binding HasSlices}">
+                <TextBlock Classes="section" Text="{Binding SlicesTitle}" />
+                <ItemsControl Name="InspectorSlices" ItemsSource="{Binding Slices}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:InspectorSliceViewModel">
+                      <Button Classes="row" Padding="6,4" Margin="-6,0" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tip}">
+                        <Grid ColumnDefinitions="*,64,48" ColumnSpacing="8">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <TextBlock Text="✓" Classes="caption" IsVisible="{Binding IsReviewed}" ToolTip.Tip="Reviewed" />
+                            <TextBlock Text="{Binding Label}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <Grid Grid.Column="1" Height="5" VerticalAlignment="Center" ClipToBounds="True">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="{Binding Fill, Converter={x:Static views:Converters.LinesToStar}}" />
+                              <ColumnDefinition Width="{Binding Rest, Converter={x:Static views:Converters.LinesToStar}}" />
+                            </Grid.ColumnDefinitions>
+                            <Border Background="{DynamicResource Text.Tertiary}" CornerRadius="2" />
+                            <Border Grid.Column="1" Background="{DynamicResource Surface.Control}" CornerRadius="2" />
+                          </Grid>
+                          <TextBlock Grid.Column="2" Text="{Binding LinesLabel}" Classes="caption" HorizontalAlignment="Right" />
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
+              <StackPanel Spacing="4" IsVisible="{Binding HasFlags}">
+                <TextBlock Classes="section" Text="{Binding FlagsTitle}" />
+                <ItemsControl Name="InspectorFlags" ItemsSource="{Binding Flags}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:InspectorFlagViewModel">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2" ToolTip.Tip="{Binding Path}">
+                        <StackPanel Spacing="1">
+                          <TextBlock Text="{Binding KindLabel}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+                          <TextBlock Classes="caption" Text="{Binding Message}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Classes="mono tertiary" FontSize="11" Text="{Binding Location}" VerticalAlignment="Top" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <TextBlock Classes="caption tertiary" Text="No red flags." IsVisible="{Binding ShowNoFlags}" />
+
+              <StackPanel Spacing="3">
+                <TextBlock Classes="caption" Text="{Binding ChecksLabel}" IsVisible="{Binding ChecksLabel, Converter={x:Static views:Converters.NotEmpty}}"
+                           Classes.crit="{Binding ChecksTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=crit}"
+                           Classes.warn="{Binding ChecksTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=warn}"
+                           Classes.ok="{Binding ChecksTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=ok}" />
+                <TextBlock Classes="caption" Text="{Binding ReviewLabel}"
+                           Classes.crit="{Binding ReviewTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=crit}"
+                           Classes.ok="{Binding ReviewTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=ok}" />
+                <TextBlock Classes="caption tertiary" Text="{Binding Matched}" IsVisible="{Binding HasMatched}" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="16,10,16,14">
+            <Button Name="OpenReview" Classes="primary" Command="{Binding OpenSelectedCommand}">
+              <TextBlock Text="Open review" Foreground="{DynamicResource Accent.OnAccent}" />
+            </Button>
+            <Button Classes="subtle" Content="Open at slice 1" Click="OnOpenFirstSlice" IsVisible="{Binding Inspector.CanOpenAtSlice, FallbackValue=False}" />
+            <Button Classes="ghost" Click="OnOpenOnGitHub" IsVisible="{Binding Inspector.HasUrl, FallbackValue=False}" ToolTip.Tip="Open on GitHub">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="GitHub" />
+                <Path Data="{StaticResource Icon.External}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="11" Height="11" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Panel>
+    </Border>
+
+    <!-- ======================================================== status bar -->
+    <Border Grid.Row="1" Grid.ColumnSpan="3" Classes="statusbar">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="18">
+        <TextBlock Text="{Binding FooterLabel}" />
+        <TextBlock Grid.Column="1" Text="Filtering the inbox already loaded · nothing is sent" />
+        <TextBlock Grid.Column="3">
+          <Run Text="GitHub as " /><Run Text="{Binding ViewerLogin, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding UpdatedLabel, Mode=OneWay}" />
+        </TextBlock>
+      </Grid>
+    </Border>
+  </Grid>
 </UserControl>

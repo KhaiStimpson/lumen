@@ -87,8 +87,11 @@ public sealed partial class InboxSettingsViewModel(IReviewSource source) : Obser
         Error = null;
         try
         {
+            // Saved inbox views share the settings message; send them back unchanged.
+            var current = await source.GetInboxSettingsAsync(CancellationToken.None).ConfigureAwait(true);
             var request = new InboxSettings();
             request.WatchedRepositories.AddRange(repositories);
+            request.SavedViews.AddRange(current.SavedViews);
             Show(await source.UpdateInboxSettingsAsync(request, CancellationToken.None).ConfigureAwait(true));
             Saved?.Invoke(this, EventArgs.Empty);
             return true;

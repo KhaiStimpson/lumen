@@ -26,7 +26,122 @@
             "analysed": true,
             "changedLines": 3097,
             "toReadLines": 2356,
-            "analysedHead": "0000000000000000000000000000000000000000"
+            "analysedHead": "0000000000000000000000000000000000000000",
+            "mechanicalLines": 520,
+            "boilerplateLines": 221,
+            "slices": [
+              {
+                "id": "s-page",
+                "title": "Orders / Edit",
+                "openLines": 1180,
+                "files": 3
+              },
+              {
+                "id": "s-other",
+                "title": "Orders / Index",
+                "openLines": 640,
+                "files": 1
+              },
+              {
+                "id": "s-shared",
+                "title": "Shared",
+                "kind": "SLICE_KIND_SHARED",
+                "openLines": 410,
+                "files": 1
+              },
+              {
+                "id": "s-unlinked",
+                "title": "Unlinked · nothing uses it",
+                "kind": "SLICE_KIND_UNLINKED_UNUSED",
+                "openLines": 126,
+                "files": 1
+              }
+            ],
+            "flags": [
+              {
+                "kind": "FLAG_KIND_QUERY_SAFETY",
+                "message": "`IgnoreQueryFilters()` bypasses the global query filters",
+                "path": "src/Shop.Web/Services/DashboardService.cs",
+                "line": 31
+              },
+              {
+                "kind": "FLAG_KIND_ANTIFORGERY_OFF",
+                "message": "`[IgnoreAntiforgeryToken]` added",
+                "path": "src/Shop.Web/Pages/Orders/BulkEdit.cshtml.cs",
+                "line": 14
+              }
+            ],
+            "paths": [
+              "src/Shop.Web/Areas/Admin/Pages/Dashboard.cshtml",
+              "src/Shop.Web/Areas/Admin/Pages/Dashboard.cshtml.cs",
+              "src/Shop.Web/Areas/Admin/Pages/Products/Edit.cshtml",
+              "src/Shop.Web/Areas/Admin/Pages/Products/Edit.cshtml.cs",
+              "src/Shop.Web/Data/Entities/CustomerNote.cs",
+              "src/Shop.Web/Data/Entities/Order.cs",
+              "src/Shop.Web/Data/Entities/OrderStatus.cs",
+              "src/Shop.Web/Data/Repositories/IOrderRepository.cs",
+              "src/Shop.Web/Data/Repositories/OrderRepository.cs",
+              "src/Shop.Web/Data/Repositories/ProductRepository.cs",
+              "src/Shop.Web/Data/ShopDbContext.cs",
+              "src/Shop.Web/Infrastructure/AjaxResults.cs",
+              "src/Shop.Web/Infrastructure/SlugHelper.cs",
+              "src/Shop.Web/Mapping/OrderMappingProfile.cs",
+              "src/Shop.Web/Mapping/ShopMappingProfile.cs",
+              "src/Shop.Web/Models/Admin/DashboardStats.cs",
+              "src/Shop.Web/Models/Customers/CustomerNoteDto.cs",
+              "src/Shop.Web/Models/Invoices/InvoiceExportRequest.cs",
+              "src/Shop.Web/Models/Invoices/InvoiceExportRow.cs",
+              "src/Shop.Web/Models/Orders/BulkEditInput.cs",
+              "src/Shop.Web/Models/Orders/OrderSummaryDto.cs",
+              "src/Shop.Web/Pages/Customers/Edit.cshtml",
+              "src/Shop.Web/Pages/Customers/Edit.cshtml.cs",
+              "src/Shop.Web/Pages/Customers/_CustomerNotes.cshtml",
+              "src/Shop.Web/Pages/Invoices/Export.cshtml",
+              "src/Shop.Web/Pages/Invoices/Export.cshtml.cs",
+              "src/Shop.Web/Pages/Invoices/Index.cshtml",
+              "src/Shop.Web/Pages/Orders/BulkEdit.cshtml",
+              "src/Shop.Web/Pages/Orders/BulkEdit.cshtml.cs",
+              "src/Shop.Web/Pages/Orders/Checkout.cshtml",
+              "src/Shop.Web/Pages/Orders/Checkout.cshtml.cs",
+              "src/Shop.Web/Pages/Orders/Details.cshtml.cs",
+              "src/Shop.Web/Pages/Orders/Edit.cshtml",
+              "src/Shop.Web/Pages/Orders/Edit.cshtml.cs",
+              "src/Shop.Web/Pages/Shared/_OrderLines.cshtml",
+              "src/Shop.Web/Program.cs",
+              "src/Shop.Web/Services/BankTransferPaymentGateway.cs",
+              "src/Shop.Web/Services/CartService.cs",
+              "src/Shop.Web/Services/CustomerNoteService.cs",
+              "src/Shop.Web/Services/CustomerService.cs",
+              "src/Shop.Web/Services/DashboardService.cs",
+              "src/Shop.Web/Services/ExportFileNamer.cs",
+              "src/Shop.Web/Services/ICustomerService.cs",
+              "src/Shop.Web/Services/IInvoiceExportService.cs",
+              "src/Shop.Web/Services/IOrderService.cs",
+              "src/Shop.Web/Services/InvoiceExportService.cs",
+              "src/Shop.Web/Services/InvoiceService.cs",
+              "src/Shop.Web/Services/LegacyCsvImporter.cs",
+              "src/Shop.Web/Services/OrderService.cs",
+              "src/Shop.Web/Services/PricingCalculator.cs",
+              "src/Shop.Web/Shop.Web.csproj",
+              "src/Shop.Web/TagHelpers/CurrencyInputTagHelper.cs",
+              "src/Shop.Web/appsettings.Development.json",
+              "src/Shop.Web/wwwroot/css/site.css",
+              "src/Shop.Web/wwwroot/js/pages/admin-dashboard.charts.js",
+              "src/Shop.Web/wwwroot/js/pages/admin-dashboard.js",
+              "src/Shop.Web/wwwroot/js/pages/invoices-export.js",
+              "src/Shop.Web/wwwroot/js/pages/orders-bulk-edit.js",
+              "src/Shop.Web/wwwroot/js/pages/orders-edit.js",
+              "src/Shop.Web/wwwroot/js/partials/customer-notes.js",
+              "src/Shop.Web/wwwroot/js/partials/order-lines.js",
+              "src/Shop.Web/wwwroot/js/site.js",
+              "tests/Shop.Web.Tests/Pages/BulkEditModelTests.cs",
+              "tests/Shop.Web.Tests/Pages/CustomersEditModelTests.cs",
+              "tests/Shop.Web.Tests/Pages/OrdersEditModelTests.cs",
+              "tests/Shop.Web.Tests/Services/CustomerNoteServiceTests.cs",
+              "tests/Shop.Web.Tests/Services/DashboardServiceTests.cs",
+              "tests/Shop.Web.Tests/Services/InvoiceExportServiceTests.cs",
+              "tests/Shop.Web.Tests/Services/OrderServiceTests.cs"
+            ]
           }
         },
         {
@@ -83,7 +198,48 @@
             "outOfDate": true,
             "slicesTotal": 5,
             "slicesReviewed": 2,
-            "analysedHead": "1111111111111111111111111111111111111111"
+            "analysedHead": "1111111111111111111111111111111111111111",
+            "mechanicalLines": 1300,
+            "boilerplateLines": 245,
+            "slices": [
+              {
+                "id": "s-inbox",
+                "title": "Inbox view",
+                "openLines": 260,
+                "files": 4,
+                "reviewed": true
+              },
+              {
+                "id": "s-tray",
+                "title": "Review tray",
+                "openLines": 190,
+                "files": 3,
+                "reviewed": true
+              },
+              {
+                "id": "s-engine",
+                "title": "Engine inbox",
+                "openLines": 210,
+                "files": 5
+              },
+              {
+                "id": "s-settings",
+                "title": "Settings",
+                "openLines": 150,
+                "files": 2
+              },
+              {
+                "id": "s-tests",
+                "title": "Tests",
+                "openLines": 95,
+                "files": 3
+              }
+            ],
+            "paths": [
+              "src/App/Views/InboxView.axaml",
+              "src/App/ViewModels/InboxViewModel.cs",
+              "src/Engine/Inbox/InboxService.cs"
+            ]
           }
         }
       ]

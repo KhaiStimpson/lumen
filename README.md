@@ -26,8 +26,8 @@ or a restore of the code under review.
 
 | | |
 |---|---|
-| ![A red flag written next to the line it is about](docs/screenshots/readme/red-flag-dark.png) | ![The inbox: review requests, your own pull requests, watched repositories and local branches](docs/screenshots/readme/inbox-dark.png) |
-| A red flag, next to the line it is about | The inbox, with local branches |
+| ![A red flag written next to the line it is about](docs/screenshots/readme/red-flag-dark.png) | ![The inbox workbench: views and saved views on the left, the filtered list, and an inspector showing the selected pull request's lines to read, slices and red flags](docs/screenshots/readme/inbox-dark.png) |
+| A red flag, next to the line it is about | The inbox: filter, saved views and a look inside before opening |
 | ![Peek definition in a card under the line](docs/screenshots/readme/peek-definition-dark.png) | ![Quick info on a method declared in this change](docs/screenshots/readme/quick-info-dark.png) |
 | Peek definition (`Alt+F12`) | Quick info: signature, and whether this change declares it |
 | ![A Razor partial link with a preview of its target](docs/screenshots/readme/razor-link-light.png) | ![Quick info on a removed line, read against the merge-base](docs/screenshots/readme/base-side-dark.png) |
@@ -47,9 +47,11 @@ dotnet build Lumen.slnx
 src/Lumen.App/bin/Debug/net10.0/Lumen.exe --pr https://github.com/owner/repo/pull/123
 ```
 
-Or start `Lumen.exe` with no arguments: the home screen is the **inbox** (review requested, your own, and
-watched repositories, with unread and new-since-your-last-visit marks), refreshed in the background. Paste a pull request URL (or `owner/repo#123`) into the go-to box
-(`Ctrl+K`) to open anything else. A clone's folder opens it as a local branch: `C:\work\shop` (working tree
+Or start `Lumen.exe` with no arguments: the home screen is the **inbox**, a triage workbench: review requested, your
+own, watched repositories and local branches in one list, with unread and new-since-your-last-visit marks, refreshed in
+the background. A filter field narrows it (see [Inbox filters](#inbox-filters)), and the inspector on the right shows
+what is inside the selected pull request before you open it: the lines to read, its slices, red flags and checks.
+Paste a pull request URL (or `owner/repo#123`) into the filter field or the go-to box (`Ctrl+K`) to open anything else. A clone's folder opens it as a local branch: `C:\work\shop` (working tree
 against the default branch), `C:\work\shop@feature/x` or `C:\work\shop@feature/x..develop`; it is read with
 `git show` and a private index, so your working tree and index are never touched. Repositories to watch beyond your own requests are under **Settings → Inbox**.
 
@@ -82,6 +84,32 @@ Global settings live in `%LOCALAPPDATA%\Lumen\settings.json`, a repository's ove
 `%LOCALAPPDATA%\Lumen\review\{owner}\{repo}.json`. Settings from the removed AI features are dropped from
 `settings.json` on start, and the credentials they stored in Windows Credential Manager are deleted. A settings change
 applies to the next analysis: a **Re-analyse** button appears instead of the open pull request re-running on its own.
+
+### Inbox filters
+
+Type into the inbox's filter field, or use the buttons under it, which write the same filters. Terms separated by spaces
+must all match; commas inside a term are alternatives; a leading `-` excludes. Anything else is free text, matched
+against the title, number, branch, author and repository. Filtering runs on the inbox already loaded: nothing is sent.
+
+| Filter | Matches |
+|---|---|
+| `repo:shop`, `repo:contoso/shop`, `repo:contoso/*` | Repository |
+| `author:me`, `-author:dependabot[bot]` | Author |
+| `is:unread` `new` `draft` `mine` `requested` `watched` `local` `stale` `bot` | State |
+| `review:awaiting` `approved` `changes` `none` | Review state |
+| `checks:failing` `pending` `passing` `none` | Checks |
+| `toread:<200`, `changed:>5000`, `toread:100..500` | Lines to read after folding; changed lines |
+| `touches:Orders/` | A changed path or slice title contains it |
+| `flags:any`, `flags:raw-sql` | Has a red flag (of a kind) |
+| `updated:<7d`, `updated:>30d` | Last activity |
+
+`toread:`, `touches:` and `flags:` need an analysis: pull requests not analysed yet are listed under "Can't tell yet"
+rather than hidden. `Ctrl+S` saves the filter as a view in the left rail, with a live count; saved views are kept in
+the engine's settings next to the watched repositories. The filter, grouping and sort are remembered.
+
+Inbox keys: `/` or `Ctrl+F` filter, `Tab` complete a suggestion, `J` / `K` move, `Enter` open, `1`–`9` open at that
+slice, `Ctrl+S` save the view, `Esc` clear (text first, then the whole filter), `Backspace` in an empty field removes
+the last filter.
 
 ### Keyboard
 

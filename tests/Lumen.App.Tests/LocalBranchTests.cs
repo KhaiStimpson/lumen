@@ -52,7 +52,7 @@ public sealed class LocalBranchTests
             Assert.Equal("3,101 changed → 2,342 to read", local[0].ShrinkLabel);
             Assert.Equal("claude/refactor-pricing-rules", local[1].Title);
             Assert.Equal("Not analysed yet", local[1].ShrinkLabel);
-            Assert.True(window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "LocalBranches").IsEffectivelyVisible);
+            Assert.Equal(["feature/ai-change", "claude/refactor-pricing-rules"], vm.Home.VisibleRows.Where(r => r.IsLocal).Select(r => r.Title));
 
             await vm.Home.OpenLocalItemCommand.ExecuteAsync(local[1]);
 

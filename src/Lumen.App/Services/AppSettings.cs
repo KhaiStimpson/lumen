@@ -38,6 +38,13 @@ public sealed class AppSettings
     /// <summary>Wrap long lines in the unified diff (Ctrl+E, W).</summary>
     public bool WordWrap { get; set; }
 
+    /// <summary>The inbox filter, grouping and sort as last left.</summary>
+    public string? InboxQuery { get; set; }
+
+    public string? InboxGroupBy { get; set; }
+
+    public string? InboxSortBy { get; set; }
+
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumen", "app.json");
 

@@ -17,17 +17,28 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
     private readonly IReviewSource _source;
     private readonly Func<string, Task> _open;
     private readonly Func<LocalBranchRef, Task>? _openLocal;
+    private readonly Func<InboxRow, string?, Task>? _openRow;
     private readonly TimeProvider _time;
     private CancellationTokenSource? _watch;
 
-    public InboxViewModel(IReviewSource source, IEnumerable<string> recent, Func<string, Task> open, TimeProvider? time = null, Func<LocalBranchRef, Task>? openLocal = null)
+    /// <param name="openRow">Opens a row, at a slice when one is given (the inspector and the 1–9 keys).</param>
+    public InboxViewModel(
+        IReviewSource source,
+        IEnumerable<string> recent,
+        Func<string, Task> open,
+        TimeProvider? time = null,
+        Func<LocalBranchRef, Task>? openLocal = null,
+        Func<InboxRow, string?, Task>? openRow = null)
     {
         _source = source;
         _open = open;
         _openLocal = openLocal;
+        _openRow = openRow;
         _time = time ?? TimeProvider.System;
         SetRecent(recent);
         Reference = "";
+        CreateFacets();
+        RefreshRail();
     }
 
     // Open by reference -----------------------------------------------------------------------------
@@ -122,7 +133,7 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(HasLocalBranches));
         OnPropertyChanged(nameof(LocalCountLabel));
-        OnPropertyChanged(nameof(IsEmpty));
+        RebuildRows();
     }
 
     // Inbox ----------------------------------------------------------------------------------------
@@ -166,6 +177,7 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
         _watch = new CancellationTokenSource();
         _ = WatchAsync(_watch.Token);
         _ = LoadLocalBranchesAsync();
+        _ = LoadSavedViewsAsync();
     }
 
     public void Stop()
@@ -259,6 +271,7 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
 
         UpdatedLabel = inbox.FetchedAt is { } fetched ? $"Updated {InboxItemViewModel.Age(fetched.ToDateTimeOffset(), now)}" : "";
         IsLoading = false;
+        RebuildRows();
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(AllItems));
         OnPropertyChanged(nameof(UnreadCount));

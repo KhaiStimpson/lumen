@@ -176,6 +176,12 @@ public sealed partial class MainWindow : Window
 
         if (vm.PullRequest is not { } pr)
         {
+            // The inbox workbench's keys: /, J/K, Enter, 1–9, Ctrl+S, Esc and the filter field's own.
+            if (vm.IsHome && this.GetVisualDescendants().OfType<InboxView>().FirstOrDefault() is { } inbox)
+            {
+                e.Handled = await inbox.HandleKeyAsync(e, focused).ConfigureAwait(true);
+            }
+
             return;
         }
 
