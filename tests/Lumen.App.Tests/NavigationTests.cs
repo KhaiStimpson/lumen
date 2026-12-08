@@ -239,6 +239,11 @@ public sealed class NavigationTests
         Assert.False(card.Editor.AllowComments);
         session.Capture("96-peek-definition.png");
 
+        // Its small editor keeps the keyboard (the outer editor doesn't take focus back), so it can be read and scrolled.
+        card.Editor.TextEditor.TextArea.Focus();
+        await Fixture.PumpAsync();
+        Assert.True(card.Editor.TextEditor.TextArea.IsFocused);
+
         await session.PressAsync(PhysicalKey.Escape);
         Assert.Null(pr.Peek);
         Assert.Null(pr.CurrentDiff!.CardLine(PeekViewModel.CardId));

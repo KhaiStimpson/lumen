@@ -1089,8 +1089,10 @@ internal sealed class HostingTextEditor : TextEditor
 
     protected override void OnGotFocus(FocusChangedEventArgs e)
     {
-        // Inputs inside hosted cards (the comment box, buttons) keep their own focus.
-        if (e.Source is TextBox or Button)
+        // Inputs inside hosted cards (the comment box, buttons) keep their own focus, and so does an editor hosted in a
+        // card (peek definition's small editor).
+        if (e.Source is TextBox or Button
+            || (e.Source is Visual source && source.FindAncestorOfType<TextEditor>(includeSelf: true) is { } owner && owner != this))
         {
             return;
         }

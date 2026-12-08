@@ -11,13 +11,11 @@
     <DockPanel>
       <Border DockPanel.Dock="Top" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="10,5,6,5">
         <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
-          <StackPanel Orientation="Horizontal" Spacing="8" ClipToBounds="True">
-            <TextBlock Name="PeekTitle" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" Text="{Binding Title}" FontFamily="{StaticResource CodeFont}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Name="PeekTitle" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" Text="{Binding Title}" FontFamily="{StaticResource CodeFont}" TextTrimming="CharacterEllipsis" />
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" ClipToBounds="True" Margin="0,2,0,0">
             <Border Name="PeekChange" Classes="pill" Classes.changed="{Binding IsChanged}" VerticalAlignment="Center"><TextBlock Text="{Binding ChangeLabel}" /></Border>
-          </StackPanel>
-          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" ClipToBounds="True">
-            <TextBlock Name="PeekPlace" Classes="caption" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding PlaceLabel}" TextTrimming="CharacterEllipsis" />
-            <TextBlock Classes="caption tertiary" Text="{Binding OthersLabel}" IsVisible="{Binding HasOthers}" />
+            <TextBlock Name="PeekPlace" Classes="caption" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding PlaceLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <TextBlock Classes="caption tertiary" Text="{Binding OthersLabel}" IsVisible="{Binding HasOthers}" VerticalAlignment="Center" />
           </StackPanel>
           <Button Name="PeekOpen" Grid.Column="1" Grid.RowSpan="2" VerticalAlignment="Center" Classes="subtle" Padding="8,3" Command="{Binding OpenCommand}" ToolTip.Tip="Open the definition (Enter)">
             <StackPanel Orientation="Horizontal" Spacing="6">
