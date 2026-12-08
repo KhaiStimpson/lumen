@@ -53,6 +53,20 @@
                   <TextBlock Grid.Row="6" Classes="kbdtext" Text="1 – 9" /><TextBlock Grid.Row="6" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Peek at that caller in the Dossier (Enter goes there)" />
                 </Grid>
               </StackPanel>
+
+              <!-- Feedback: the review comments as a queue -->
+              <StackPanel Name="FeedbackKeysSection" Spacing="6">
+                <TextBlock Classes="section" Text="Feedback" />
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+                  <TextBlock Classes="kbdtext" Text="⇧F" /><TextBlock Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Feedback, on the thread at the caret · again: back to Review where you left it" />
+                  <TextBlock Grid.Row="1" Classes="kbdtext" Text="J  K" /><TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" Text="Next / previous comment" />
+                  <TextBlock Grid.Row="2" Classes="kbdtext" Text="R" /><TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Reply (Ctrl+Enter sends; on your own pull request it queues and resolves)" />
+                  <TextBlock Grid.Row="3" Classes="kbdtext" Text="E" /><TextBlock Grid.Row="3" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Resolve (with a reply queued: resolve when it posts)" />
+                  <TextBlock Grid.Row="4" Classes="kbdtext" Text="Enter" /><TextBlock Grid.Row="4" Grid.Column="1" Classes="caption" Text="The comment's line in Review" />
+                  <TextBlock Grid.Row="5" Classes="kbdtext" Text="Ctrl+F" /><TextBlock Grid.Row="5" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Filter: words, reviewer:, label:, file:" />
+                  <TextBlock Grid.Row="6" Classes="kbdtext" Text="Esc" /><TextBlock Grid.Row="6" Grid.Column="1" Classes="caption" Text="Clear the filter" />
+                </Grid>
+              </StackPanel>
             </StackPanel>
 
             <!-- Reading code: Visual Studio's keys -->

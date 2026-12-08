@@ -36,6 +36,15 @@
       </Button>
 
       <StackPanel IsVisible="{Binding !Thread.IsCollapsed}">
+        <!-- Where it stands in Feedback, in words: "Needs you", "Waiting on the author · looks addressed" -->
+        <StackPanel Name="FeedbackState" Orientation="Horizontal" Margin="35,0,14,4" IsVisible="{Binding Thread.HasFeedbackState}">
+          <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Severity.High}" Text="{Binding Thread.FeedbackStateText}"
+                     IsVisible="{Binding Thread.FeedbackNeedsYou}" />
+          <TextBlock Classes="caption" Text="{Binding Thread.FeedbackStateText}" IsVisible="{Binding !Thread.FeedbackNeedsYou}" />
+          <TextBlock Classes="caption" Text=" · " IsVisible="{Binding Thread.HasFeedbackHint}" />
+          <TextBlock Classes="caption" Foreground="{DynamicResource Gauge.Ok}" Text="{Binding Thread.FeedbackHint}" IsVisible="{Binding Thread.HasFeedbackHint}" />
+        </StackPanel>
+
         <!-- Outdated: the code it was written on -->
         <Border IsVisible="{Binding Thread.IsOutdated}" Margin="12,0,12,6" CornerRadius="6" Background="{DynamicResource Surface.Sunken}" Padding="0,4">
           <diff:CodeSnippet Code="{Binding Thread.Model.DiffHunk}" Path="{Binding Thread.Path}" ShowLineNumbers="False" MaxHeight="140" />
@@ -78,7 +87,8 @@
           </Grid>
         </StackPanel>
 
-        <WrapPanel Margin="44,0,14,12" IsVisible="{Binding !Thread.IsReplying}">
+        <Grid ColumnDefinitions="*,Auto" Margin="0,0,14,12" IsVisible="{Binding !Thread.IsReplying}">
+        <WrapPanel Margin="44,0,0,0">
           <Button Name="StartReply" Classes="subtle" Margin="0,0,8,0" Content="Reply" IsVisible="{Binding Thread.CanReply}"
                   Command="{Binding PullRequest.StartReplyCommand}" CommandParameter="{Binding Thread}" />
           <Button Name="Resolve" Classes="ghost" Margin="0,0,8,0" Content="Resolve conversation" IsVisible="{Binding Thread.CanResolve}"
@@ -88,6 +98,15 @@
           <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" Text="{Binding Thread.Error}" VerticalAlignment="Center"
                      IsVisible="{Binding Thread.Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
         </WrapPanel>
+        <!-- The same as Shift+F with the caret on the thread: Feedback, with this comment selected -->
+        <Button Grid.Column="1" Name="OpenInFeedback" Classes="link" VerticalAlignment="Top" Command="{Binding PullRequest.OpenFeedbackAtCommand}"
+                CommandParameter="{Binding Thread}" IsVisible="{Binding Thread.HasFeedbackState}" ToolTip.Tip="This comment in Feedback, with the rest of the review">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="Open in Feedback" VerticalAlignment="Center" />
+            <Border Classes="kbd"><TextBlock Text="Shift+F" /></Border>
+          </StackPanel>
+        </Button>
+        </Grid>
       </StackPanel>
     </StackPanel>
   </Border>

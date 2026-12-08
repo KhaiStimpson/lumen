@@ -41,6 +41,7 @@ internal static class DevCapture
             await DevCaptureCodeArea.ApplyAsync(window, viewModel, steps[i]).ConfigureAwait(true);
             await DevCaptureNavigation.ApplyAsync(window, viewModel, steps[i]).ConfigureAwait(true);
             await DevCaptureReferences.ApplyAsync(window, viewModel, steps[i]).ConfigureAwait(true);
+            await DevCaptureFeedback.ApplyAsync(viewModel, steps[i]).ConfigureAwait(true);
             await Task.Delay(named ? 400 : 900).ConfigureAwait(true);
 
             // "size:" and theme steps only set things up; everything else is a state worth a picture.
@@ -67,7 +68,8 @@ internal static class DevCapture
     /// <c>open</c>, <c>local</c> (open the first local branch), <c>conversation</c>, <c>commits</c>, <c>checks</c>, <c>thread</c>, <c>draft</c>, <c>tray</c> / <c>review</c> (the Review tab), <c>dossier</c> (wait for its callers), <c>dossiercomment</c>, <c>label:MustFix</c>, <c>addcomment</c>, <c>summary:text</c>, <c>submit</c>, <c>keys</c>,
     /// <c>split</c>, <c>find</c>, <c>palette</c>, <c>file:name</c>. Setup: <c>dark</c>, <c>light</c>, <c>size:WxH</c>.
     /// <c>shot:name</c> saves the window as <c>name.png</c>; a script with any shot step saves only at those.
-    /// Code area steps are in <see cref="DevCaptureCodeArea"/> (reading comfort) and <see cref="DevCaptureNavigation"/>.
+    /// Code area steps are in <see cref="DevCaptureCodeArea"/> (reading comfort) and <see cref="DevCaptureNavigation"/>;
+    /// Feedback's in <see cref="DevCaptureFeedback"/>.
     /// </summary>
     private static async Task ApplyAsync(MainWindowViewModel viewModel, string step)
     {
