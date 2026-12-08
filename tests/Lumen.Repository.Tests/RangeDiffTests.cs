@@ -95,4 +95,20 @@ public sealed class RangeDiffTests : IAsyncLifetime
         Assert.Contains("rename to src/Parts/Widget.cs", bothPaths, StringComparison.Ordinal);
         Assert.DoesNotContain("new file mode", bothPaths, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task CommitsAfterAReviewedHeadListOldestFirstAndFilesReadAtAnyOfThem()
+    {
+        var reviewed = remote.HeadSha;
+        var second = await remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n    int Size => 3;\n}\n");
+        var head = await remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n    int Size => 4;\n}\n");
+        var checkout = await new GitRepositoryWorkspace(remote.Options()).CheckoutAsync(TestRemote.Key, remote.BaseSha, head, null, CancellationToken.None);
+
+        var commits = await checkout.ListCommitsAsync(reviewed, head, CancellationToken.None);
+
+        Assert.Equal([second, head], commits.Select(c => c.Sha));
+        Assert.All(commits, c => Assert.Equal("more feature", c.Headline));
+        Assert.Equal("class Widget\n{\n    int Size => 2;\n}\n", await checkout.ReadFileAtAsync(reviewed, "src/Widget.cs", CancellationToken.None));
+        Assert.Null(await checkout.ReadFileAtAsync(reviewed, "src/Missing.cs", CancellationToken.None));
+    }
 }
