@@ -27,6 +27,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
         SplitEditor.LineCommentRequested += (_, request) => _viewModel?.StartLineComment(request.Side, request.Line, request.StartLine);
         Editor.CurrentChangeChanged += (_, index) => _viewModel?.SetCurrentChange(index);
         SplitEditor.Right.CurrentChangeChanged += (_, index) => _viewModel?.SetCurrentChange(index);
+        InitialiseNavigation();
     }
 
     /// <summary>Shows the zoom level for a moment whenever it changes.</summary>
@@ -62,12 +63,12 @@ public sealed partial class PullRequestView : UserControl, IDisposable
     }
 
     /// <summary>Text selected in the code on screen (one line), for find's pre-fill.</summary>
-    public string? CodeSelection => _viewModel?.IsSplitView == true
+    public string? CodeSelection => _viewModel?.ShowsSplit == true
         ? SplitEditor.Right.SelectedText ?? SplitEditor.Left.SelectedText
         : Editor.SelectedText;
 
     /// <summary>The editor on screen that has (or last had) the caret: the base side when it has a selection or focus.</summary>
-    public DiffEditor CaretEditor => _viewModel?.IsSplitView == true && (SplitEditor.Left.IsKeyboardFocusWithin || SplitEditor.Left.SelectedText is not null)
+    public DiffEditor CaretEditor => _viewModel?.ShowsSplit == true && (SplitEditor.Left.IsKeyboardFocusWithin || SplitEditor.Left.SelectedText is not null)
         ? SplitEditor.Left
         : ActiveEditor;
 
@@ -144,9 +145,9 @@ public sealed partial class PullRequestView : UserControl, IDisposable
     }
 
     /// <summary>The editor on screen: unified, or the head side of the split view.</summary>
-    private DiffEditor ActiveEditor => _viewModel?.IsSplitView == true ? SplitEditor.Right : Editor;
+    private DiffEditor ActiveEditor => _viewModel?.ShowsSplit == true ? SplitEditor.Right : Editor;
 
-    private Control? ExistingCard(string id) => _viewModel?.IsSplitView == true ? SplitEditor.CardFor(id) : Editor.CardFor(id);
+    private Control? ExistingCard(string id) => _viewModel?.ShowsSplit == true ? SplitEditor.CardFor(id) : Editor.CardFor(id);
 
     protected override void OnDataContextChanged(EventArgs e)
     {
@@ -162,6 +163,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             _viewModel.GoToLineRequested -= OnGoToLineRequested;
             _viewModel.GoToLineFocusRequested -= OnGoToLineFocusRequested;
             _viewModel.FindFocusRequested -= OnFindFocusRequested;
+            DetachNavigation(_viewModel);
         }
 
         _viewModel = DataContext as PullRequestViewModel;
@@ -176,6 +178,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             _viewModel.GoToLineRequested += OnGoToLineRequested;
             _viewModel.GoToLineFocusRequested += OnGoToLineFocusRequested;
             _viewModel.FindFocusRequested += OnFindFocusRequested;
+            AttachNavigation(_viewModel);
             ApplyRightPane(_viewModel.IsRightPaneOpen);
         }
     }
@@ -183,6 +186,11 @@ public sealed partial class PullRequestView : UserControl, IDisposable
     /// <summary>Folds, red flags, threads and comment drafts each have their own card (plan v2 M3, M4).</summary>
     private Control? CreateCard(string cardId)
     {
+        if (cardId == PeekViewModel.CardId)
+        {
+            return _viewModel?.Peek is { } peek ? new PeekCardView { DataContext = peek } : null;
+        }
+
         if (cardId.StartsWith(Diff.DiffFold.CardPrefix, StringComparison.Ordinal))
         {
             return _viewModel?.ResolveFold(cardId) is { } fold ? new FoldBadgeView { DataContext = fold } : null;
@@ -210,7 +218,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
     private async void OnDraftOpened(object? sender, CommentDraftViewModel draft)
     {
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
-        if (_viewModel?.IsSplitView == true)
+        if (_viewModel?.ShowsSplit == true)
         {
             await SplitEditor.RevealCardAsync(draft.Id, null).ConfigureAwait(true);
         }
@@ -236,7 +244,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
         var motion = App.Motion;
         if (request.CardId is { } card)
         {
-            var found = _viewModel?.IsSplitView == true
+            var found = _viewModel?.ShowsSplit == true
                 ? await SplitEditor.RevealCardAsync(card, motion).ConfigureAwait(true)
                 : await Editor.RevealCardAsync(card, motion).ConfigureAwait(true);
             if (found)
@@ -245,7 +253,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             }
         }
 
-        if (_viewModel?.IsSplitView == true)
+        if (_viewModel?.ShowsSplit == true)
         {
             await SplitEditor.RevealLineAsync(request.Side, request.Line, motion).ConfigureAwait(true);
         }
@@ -282,7 +290,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
     {
         // Let a just-opened full file lay out first.
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-        if (_viewModel?.IsSplitView == true)
+        if (_viewModel?.ShowsSplit == true)
         {
             await SplitEditor.GoToUnifiedLineAsync(request.DocumentLine, request.Side, App.Motion).ConfigureAwait(true);
         }
@@ -310,7 +318,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
 
     private async void OnFindMatchRequested(object? sender, Diff.FindMatch match)
     {
-        if (_viewModel?.IsSplitView == true)
+        if (_viewModel?.ShowsSplit == true)
         {
             await SplitEditor.RevealUnifiedLineAsync(match.DocumentLine, null).ConfigureAwait(true);
         }
@@ -340,7 +348,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
                 : diff.DocumentLineForNewLine(target.Line);
             if (documentLine is { } line)
             {
-                if (_viewModel.IsSplitView)
+                if (_viewModel.ShowsSplit)
                 {
                     await SplitEditor.RevealUnifiedLineAsync(line, App.Motion).ConfigureAwait(true);
                 }

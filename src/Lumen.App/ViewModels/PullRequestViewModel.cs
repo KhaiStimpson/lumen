@@ -43,6 +43,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         Local = request.Local;
         Title = Local is null ? $"{Ref.Owner}/{Ref.Name} #{Ref.Number}" : LocalName(Local);
         Status = "Connecting…";
+        History.Changed += OnHistoryChanged;
     }
 
     private static string LocalName(LocalBranchRef? local) =>
@@ -353,6 +354,8 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         Checks.Clear();
         ResetReviewClientState();
         ResetOverhaulState();
+        ResetNavigation();
+        ResetSymbols();
     }
 
     partial void ResetOverhaulState();
@@ -401,6 +404,15 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     {
         switch (evt.EventCase)
         {
+            case PullRequestEvent.EventOneofCase.Progress when evt.Progress.Stage == SymbolsStage:
+                // Symbols load beside the review; their progress has its own place in the status line.
+                OnSymbolsProgress(evt.Progress.Message);
+                break;
+
+            case PullRequestEvent.EventOneofCase.SymbolsReady:
+                ApplySymbolsReady(evt.SymbolsReady);
+                break;
+
             case PullRequestEvent.EventOneofCase.Progress:
                 Status = evt.Progress.Message;
                 if (evt.Progress.Stage == SlicesStage)
@@ -587,11 +599,24 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
             return;
         }
 
+        // Another file (or leaving a source view) is a jump: Alt+Left comes back to where the reader was.
+        var leaving = SelectedFile?.Path != file.Path || IsSourceView;
+        if (leaving)
+        {
+            RecordJump();
+            Peek = null;
+            HideHover();
+            DefinitionNote = null;
+        }
+
+        var fromSource = IsSourceView;
+        Source = null;
         SelectedFile = file;
         SelectedNode = _nodes.GetValueOrDefault(file.Path);
         var version = ++_diffVersion;
+        _ = LoadSymbolsAsync(file.Path);
         IsDiffLoading = false;
-        if (CurrentDiff?.Path != file.Path)
+        if (CurrentDiff?.Path != file.Path || fromSource)
         {
             CurrentDiff = null;
             Markers = [];
@@ -752,13 +777,20 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     private void RebuildCurrentDiff()
     {
+        if (SourceDocument() is { } source)
+        {
+            CurrentDiff = source;
+            Markers = [];
+            return;
+        }
+
         if (SelectedFile is null || !_diffCache.TryGetValue(DiffKey(SelectedFile.Path), out var diff))
         {
             return;
         }
 
         var path = SelectedFile.Path;
-        var anchors = ScopeEndsAtHead ? CardAnchors(path) : CommitCardAnchors(path);
+        var anchors = (ScopeEndsAtHead ? CardAnchors(path) : CommitCardAnchors(path)).Concat(PeekAnchors(path));
 
         // The full file is the head's; a range that ends earlier shows its hunks only.
         var head = ShowFullFile && ScopeEndsAtHead ? _headCache.GetValueOrDefault(path) : null;

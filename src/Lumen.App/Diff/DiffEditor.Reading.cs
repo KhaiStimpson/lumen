@@ -126,11 +126,13 @@ public sealed partial class DiffEditor
         base.OnAttachedToVisualTree(e);
         CodeAreaSettings.Current.PropertyChanged += OnCodeAreaSettingsChanged;
         _editor.Options.IndentationSize = CodeAreaSettings.Current.TabSize;
+        AttachSymbolKeys(TopLevel.GetTopLevel(this));
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        DetachSymbolKeys();
         CodeAreaSettings.Current.PropertyChanged -= OnCodeAreaSettingsChanged;
     }
 

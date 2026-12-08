@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lumen.App.ViewModels"
+             x:Class="Lumen.App.Views.HoverCardView"
+             x:DataType="vm:HoverCardViewModel"
+             FontFamily="{StaticResource UiFont}">
+  <!-- Quick info (docs/code-area.md, part 3 item 7): signature in the code's colours, kind, the doc comment, where it
+       lives and whether this change declares it. Never takes the pointer: it can't get in the way of the gutter or cards. -->
+  <Border Name="HoverCard" Classes="card" Padding="12,9,12,10" MaxWidth="560" BoxShadow="0 6 18 0 #33000000" IsHitTestVisible="False">
+    <StackPanel Spacing="6">
+      <TextBlock Name="Signature" TextWrapping="Wrap" FontFamily="{StaticResource CodeFont}" FontSize="12.5" />
+      <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasKind}">
+        <Border Classes="pill"><TextBlock Text="{Binding KindLabel}" /></Border>
+        <TextBlock Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="440"
+                   FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding Location}" IsVisible="{Binding HasLocation}" />
+      </StackPanel>
+      <TextBlock Name="Summary" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource Text.Body}" Text="{Binding Summary}" IsVisible="{Binding HasSummary}" />
+      <StackPanel Spacing="2" IsVisible="{Binding HasParameters}">
+        <ItemsControl ItemsSource="{Binding TypeParameters}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:HoverParameterLine">
+              <TextBlock FontSize="12" TextWrapping="Wrap">
+                <Run Text="{Binding Name, Mode=OneWay}" FontFamily="{StaticResource CodeFont}" Foreground="{DynamicResource Code.Syntax.TypeParameter}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Text, Mode=OneWay}" Foreground="{DynamicResource Text.Body}" />
+              </TextBlock>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ItemsControl Name="Parameters" ItemsSource="{Binding Parameters}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:HoverParameterLine">
+              <TextBlock FontSize="12" TextWrapping="Wrap">
+                <Run Text="{Binding Name, Mode=OneWay}" FontFamily="{StaticResource CodeFont}" Foreground="{DynamicResource Code.Syntax.Parameter}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Text, Mode=OneWay}" Foreground="{DynamicResource Text.Body}" />
+              </TextBlock>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+      <TextBlock FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasReturns}">
+        <Run Text="Returns  " FontWeight="SemiBold" Foreground="{DynamicResource Text.Secondary}" /><Run Text="{Binding Returns, Mode=OneWay}" Foreground="{DynamicResource Text.Body}" />
+      </TextBlock>
+      <TextBlock FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasRemarks}">
+        <Run Text="Remarks  " FontWeight="SemiBold" Foreground="{DynamicResource Text.Secondary}" /><Run Text="{Binding Remarks, Mode=OneWay}" Foreground="{DynamicResource Text.Body}" />
+      </TextBlock>
+      <!-- Whether this change declares it: written out; the accent edge only repeats it -->
+      <Border Name="ChangeLine" BorderThickness="2,0,0,0" Padding="7,1,0,1" Margin="0,2,0,0" IsVisible="{Binding HasChange}"
+              BorderBrush="{DynamicResource Border.Strong}" Classes.inchange="{Binding IsInChange}">
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Change}" />
+      </Border>
+    </StackPanel>
+  </Border>
+  <UserControl.Styles>
+    <Style Selector="Border#ChangeLine.inchange">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Border#ChangeLine.inchange > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+  </UserControl.Styles>
+</UserControl>

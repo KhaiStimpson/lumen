@@ -123,6 +123,7 @@ public sealed partial class DiffEditor : UserControl
         };
         ActualThemeVariantChanged += (_, _) => view.Redraw();
         InitialiseReading(codeHost);
+        InitialiseSymbols();
     }
 
     public event EventHandler<string>? MarkerClicked;
@@ -243,12 +244,15 @@ public sealed partial class DiffEditor : UserControl
     {
         base.OnPropertyChanged(change);
         OnReadingPropertyChanged(change);
+        OnSymbolsPropertyChanged(change);
         if (change.Property == DiffProperty)
         {
             var diff = Diff;
             var samePath = change.OldValue is DiffDocument old && old.Path == diff?.Path;
             var anchor = samePath ? TopAnchor() : null;
             _cards.Reset();
+            EndHover();
+            SetLink(null);
 
             // Re-rendering the same file (cards, full-file toggle) keeps the runs, so the reader stays on their change.
             SetCurrentChange(samePath && CurrentChange < (diff?.Changes.Count ?? 0) ? CurrentChange : -1);
@@ -1085,8 +1089,10 @@ internal sealed class HostingTextEditor : TextEditor
 
     protected override void OnGotFocus(FocusChangedEventArgs e)
     {
-        // Inputs inside hosted cards (the comment box, buttons) keep their own focus.
-        if (e.Source is TextBox or Button)
+        // Inputs inside hosted cards (the comment box, buttons) keep their own focus, and so does an editor hosted in a
+        // card (peek definition's small editor).
+        if (e.Source is TextBox or Button
+            || (e.Source is Visual source && source.FindAncestorOfType<TextEditor>(includeSelf: true) is { } owner && owner != this))
         {
             return;
         }

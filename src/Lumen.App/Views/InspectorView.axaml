@@ -146,7 +146,7 @@
       <!-- Reading code: Visual Studio's keys (docs/code-area.md, part 1) -->
       <StackPanel Name="CodeKeysSection" Spacing="6">
         <TextBlock Classes="section" Text="Reading code" />
-        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">
           <TextBlock Classes="kbdtext" Text="Ctrl+  −  0" /><TextBlock Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Zoom in / out / 100% (or Ctrl+wheel)" />
           <TextBlock Grid.Row="1" Classes="kbdtext" Text="Ctrl+F  F3" /><TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Find (the selection) · next, ⇧F3 previous" />
           <TextBlock Grid.Row="2" Classes="kbdtext" Text="Alt+C W E" /><TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Find: match case · whole word · regex" />
@@ -155,6 +155,12 @@
           <TextBlock Grid.Row="5" Classes="kbdtext" Text="Ctrl+⇧↓  ↑" /><TextBlock Grid.Row="5" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Next / previous occurrence of the word" />
           <TextBlock Grid.Row="6" Classes="kbdtext" Text="Ctrl+M, M" /><TextBlock Grid.Row="6" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Collapse / expand here (full file)" />
           <TextBlock Grid.Row="7" Classes="kbdtext" Text="Ctrl+M, L  O" /><TextBlock Grid.Row="7" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Collapse all · to definitions" />
+          <TextBlock Grid.Row="8" Classes="kbdtext" Text="F12" /><TextBlock Grid.Row="8" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Go to definition (or Ctrl+click; Ctrl shows the link)" />
+          <TextBlock Grid.Row="9" Classes="kbdtext" Text="Alt+F12" /><TextBlock Grid.Row="9" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Peek definition (Enter opens, Esc closes)" />
+          <TextBlock Grid.Row="10" Classes="kbdtext" Text="Alt+←  →" /><TextBlock Grid.Row="10" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Navigate back / forward (or the mouse's buttons)" />
+          <TextBlock Grid.Row="11" Classes="kbdtext" Text="Ctrl+K, Ctrl+I" /><TextBlock Grid.Row="11" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Quick info at the caret (or rest the pointer)" />
+          <TextBlock Grid.Row="12" Classes="kbdtext" Text="⇧F10  Menu" /><TextBlock Grid.Row="12" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Code menu (or right-click)" />
+          <TextBlock Grid.Row="13" Classes="kbdtext" Text="Esc" /><TextBlock Grid.Row="13" Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="Close the hover, menu or peek" />
         </Grid>
       </StackPanel>
     </StackPanel>

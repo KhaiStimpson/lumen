@@ -505,6 +505,9 @@ public sealed partial class PullRequestViewModel
         }
 
         OnPropertyChanged(nameof(CurrentSliceFile));
+
+        // The slice may have changed with the file: its reading order decides "File 3 of 7".
+        OnPropertyChanged(nameof(FilePositionLabel));
     }
 
     /// <summary>The selected file as a member of the current slice: its place in the reading order and why it is there.</summary>

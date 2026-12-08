@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lumen.App.ViewModels"
+             xmlns:diff="using:Lumen.App.Diff"
+             x:Class="Lumen.App.Views.PeekCardView"
+             x:DataType="vm:PeekViewModel"
+             FontFamily="{StaticResource UiFont}">
+  <!-- Peek definition (Alt+F12): the definition's file in a small read-only editor with its own line numbers.
+       Open (Enter) goes there; Esc closes. -->
+  <Border Name="PeekCard" Classes="card" BorderBrush="{DynamicResource Accent}" BorderThickness="1,1,1,1" Padding="0" ClipToBounds="True">
+    <DockPanel>
+      <Border DockPanel.Dock="Top" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="10,5,6,5">
+        <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+          <TextBlock Name="PeekTitle" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" Text="{Binding Title}" FontFamily="{StaticResource CodeFont}" TextTrimming="CharacterEllipsis" />
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" ClipToBounds="True" Margin="0,2,0,0">
+            <Border Name="PeekChange" Classes="pill" Classes.changed="{Binding IsChanged}" VerticalAlignment="Center"><TextBlock Text="{Binding ChangeLabel}" /></Border>
+            <TextBlock Name="PeekPlace" Classes="caption" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding PlaceLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <TextBlock Classes="caption tertiary" Text="{Binding OthersLabel}" IsVisible="{Binding HasOthers}" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button Name="PeekOpen" Grid.Column="1" Grid.RowSpan="2" VerticalAlignment="Center" Classes="subtle" Padding="8,3" Command="{Binding OpenCommand}" ToolTip.Tip="Open the definition (Enter)">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="Open" FontSize="12" />
+              <Border Classes="kbd"><TextBlock Text="Enter" /></Border>
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="2" Grid.RowSpan="2" VerticalAlignment="Center" Classes="ghost" Padding="6" Command="{Binding CloseCommand}" ToolTip.Tip="Close (Esc)">
+            <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="10" Height="10" />
+          </Button>
+        </Grid>
+      </Border>
+      <diff:DiffEditor Name="PeekEditor" Height="252" ShowRuler="False" AllowComments="False" ShowCards="False" AllowOutlining="False"
+                       ShowStickyScope="False" NumberSide="Right" />
+    </DockPanel>
+  </Border>
+  <UserControl.Styles>
+    <Style Selector="Border#PeekChange.changed">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Border#PeekChange.changed > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+  </UserControl.Styles>
+</UserControl>

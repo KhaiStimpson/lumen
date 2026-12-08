@@ -108,6 +108,31 @@
       <SolidColorBrush x:Key="Code.Occurrence.Edge" Color="#996B6B6B" />
       <SolidColorBrush x:Key="Code.Occurrence.Mark" Color="#6B6B6B" />
       <SolidColorBrush x:Key="Code.LineNumber" Color="#6B6B6B" />
+      <!-- Semantic code colours (docs/code-area.md, part 3): Visual Studio's light and dark palettes, each darkened or lightened until it is AA (4.5:1) on the pane, the added, removed and focus rows and the word marks -->
+      <SolidColorBrush x:Key="Code.Syntax.Text" Color="#1B1B1B" />
+      <SolidColorBrush x:Key="Code.Syntax.Keyword" Color="#0000FF" />
+      <SolidColorBrush x:Key="Code.Syntax.Control" Color="#8F08C4" />
+      <SolidColorBrush x:Key="Code.Syntax.Type" Color="#1E697B" />
+      <SolidColorBrush x:Key="Code.Syntax.Struct" Color="#1E697B" />
+      <SolidColorBrush x:Key="Code.Syntax.Interface" Color="#1E697B" />
+      <SolidColorBrush x:Key="Code.Syntax.Enum" Color="#1E697B" />
+      <SolidColorBrush x:Key="Code.Syntax.TypeParameter" Color="#1E697B" />
+      <SolidColorBrush x:Key="Code.Syntax.Method" Color="#74531F" />
+      <SolidColorBrush x:Key="Code.Syntax.Property" Color="#1B1B1B" />
+      <SolidColorBrush x:Key="Code.Syntax.Field" Color="#1B1B1B" />
+      <SolidColorBrush x:Key="Code.Syntax.Constant" Color="#1B1B1B" />
+      <SolidColorBrush x:Key="Code.Syntax.EnumMember" Color="#1B1B1B" />
+      <SolidColorBrush x:Key="Code.Syntax.Event" Color="#1B1B1B" />
+      <SolidColorBrush x:Key="Code.Syntax.Local" Color="#1F377F" />
+      <SolidColorBrush x:Key="Code.Syntax.Parameter" Color="#1F377F" />
+      <SolidColorBrush x:Key="Code.Syntax.Namespace" Color="#1B1B1B" />
+      <SolidColorBrush x:Key="Code.Syntax.String" Color="#A31515" />
+      <SolidColorBrush x:Key="Code.Syntax.Number" Color="#1B1B1B" />
+      <SolidColorBrush x:Key="Code.Syntax.Comment" Color="#007100" />
+      <SolidColorBrush x:Key="Code.Syntax.XmlDocTag" Color="#5F5F5F" />
+      <SolidColorBrush x:Key="Code.Syntax.Excluded" Color="#5F5F5F" />
+      <SolidColorBrush x:Key="Code.Syntax.Label" Color="#1B1B1B" />
+      <SolidColorBrush x:Key="Code.Syntax.Punctuation" Color="#1B1B1B" />
       <SolidColorBrush x:Key="Ruler.Thumb" Color="#1C1B1B1B" />
       <SolidColorBrush x:Key="Ruler.ThumbEdge" Color="#521B1B1B" />
 
@@ -240,6 +265,31 @@
       <SolidColorBrush x:Key="Code.Occurrence.Edge" Color="#8CF2F2F2" />
       <SolidColorBrush x:Key="Code.Occurrence.Mark" Color="#C4C4C4" />
       <SolidColorBrush x:Key="Code.LineNumber" Color="#9E9E9E" />
+      <!-- Semantic code colours (docs/code-area.md, part 3): Visual Studio's light and dark palettes, each darkened or lightened until it is AA (4.5:1) on the pane, the added, removed and focus rows and the word marks -->
+      <SolidColorBrush x:Key="Code.Syntax.Text" Color="#DCDCDC" />
+      <SolidColorBrush x:Key="Code.Syntax.Keyword" Color="#86B6E2" />
+      <SolidColorBrush x:Key="Code.Syntax.Control" Color="#D8A0DF" />
+      <SolidColorBrush x:Key="Code.Syntax.Type" Color="#4EC9B0" />
+      <SolidColorBrush x:Key="Code.Syntax.Struct" Color="#86C691" />
+      <SolidColorBrush x:Key="Code.Syntax.Interface" Color="#B8D7A3" />
+      <SolidColorBrush x:Key="Code.Syntax.Enum" Color="#B8D7A3" />
+      <SolidColorBrush x:Key="Code.Syntax.TypeParameter" Color="#B8D7A3" />
+      <SolidColorBrush x:Key="Code.Syntax.Method" Color="#DCDCAA" />
+      <SolidColorBrush x:Key="Code.Syntax.Property" Color="#DCDCDC" />
+      <SolidColorBrush x:Key="Code.Syntax.Field" Color="#DCDCDC" />
+      <SolidColorBrush x:Key="Code.Syntax.Constant" Color="#DCDCDC" />
+      <SolidColorBrush x:Key="Code.Syntax.EnumMember" Color="#DCDCDC" />
+      <SolidColorBrush x:Key="Code.Syntax.Event" Color="#DCDCDC" />
+      <SolidColorBrush x:Key="Code.Syntax.Local" Color="#9CDCFE" />
+      <SolidColorBrush x:Key="Code.Syntax.Parameter" Color="#9CDCFE" />
+      <SolidColorBrush x:Key="Code.Syntax.Namespace" Color="#DCDCDC" />
+      <SolidColorBrush x:Key="Code.Syntax.String" Color="#D9A691" />
+      <SolidColorBrush x:Key="Code.Syntax.Number" Color="#B5CEA8" />
+      <SolidColorBrush x:Key="Code.Syntax.Comment" Color="#78C374" />
+      <SolidColorBrush x:Key="Code.Syntax.XmlDocTag" Color="#B3B3B3" />
+      <SolidColorBrush x:Key="Code.Syntax.Excluded" Color="#B3B3B3" />
+      <SolidColorBrush x:Key="Code.Syntax.Label" Color="#DCDCDC" />
+      <SolidColorBrush x:Key="Code.Syntax.Punctuation" Color="#B4B4B4" />
       <SolidColorBrush x:Key="Ruler.Thumb" Color="#1FF2F2F2" />
       <SolidColorBrush x:Key="Ruler.ThumbEdge" Color="#55F2F2F2" />
 
@@ -296,6 +346,7 @@
   <StreamGeometry x:Key="Icon.ChevronUp">M3,10 L8,5 L13,10</StreamGeometry>
   <StreamGeometry x:Key="Icon.Close">M3.5,3.5 L12.5,12.5 M12.5,3.5 L3.5,12.5</StreamGeometry>
   <StreamGeometry x:Key="Icon.Back">M13,8 L3,8 M7.5,3.5 L3,8 L7.5,12.5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Forward">M3,8 L13,8 M8.5,3.5 L13,8 L8.5,12.5</StreamGeometry>
   <StreamGeometry x:Key="Icon.Search">M7,2 A5,5 0 1 1 6.99,2 Z M10.6,10.6 L14,14</StreamGeometry>
   <StreamGeometry x:Key="Icon.File">M4,1.5 L9.5,1.5 L12.5,4.5 L12.5,14.5 L4,14.5 Z M9.5,1.5 L9.5,4.5 L12.5,4.5</StreamGeometry>
   <StreamGeometry x:Key="Icon.Folder">M1.5,3.5 L6,3.5 L7.5,5 L14.5,5 L14.5,13 L1.5,13 Z</StreamGeometry>

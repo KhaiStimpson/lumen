@@ -19,7 +19,7 @@ public sealed partial class PullRequestViewModel
     public partial bool WordWrap { get; set; }
 
     /// <summary>Wrap is on and the view can show it (the split view keeps rows unwrapped so they stay paired).</summary>
-    public bool IsWordWrapApplied => WordWrap && !IsSplitView;
+    public bool IsWordWrapApplied => WordWrap && !ShowsSplit;
 
     public string WordWrapTip => IsSplitView
         ? "Word wrap applies to the unified view; side by side keeps rows unwrapped so they stay aligned (Ctrl+E, W)"
@@ -29,6 +29,7 @@ public sealed partial class PullRequestViewModel
     {
         OnPropertyChanged(nameof(WordWrapTip));
         OnPropertyChanged(nameof(IsWordWrapApplied));
+        OnPropertyChanged(nameof(ShowsSplit));
     }
 
     [RelayCommand]
@@ -127,7 +128,7 @@ public sealed partial class PullRequestViewModel
         }
 
         // Not among the hunks: the full file has every head line (and, around the changes, the base lines too).
-        if (!diff.Shows(side, line) && !ShowFullFile && ScopeEndsAtHead)
+        if (!diff.Shows(side, line) && !ShowFullFile && ScopeEndsAtHead && !IsSourceView)
         {
             ShowFullFile = true;
             await FullFileLoad.ConfigureAwait(true);
@@ -147,6 +148,7 @@ public sealed partial class PullRequestViewModel
         GoToLineError = null;
         IsGoToLineOpen = false;
         GoToLineText = "";
+        RecordJump();
         GoToLineRequested?.Invoke(this, new GoToLineRequest(side, line, documentLine));
         return true;
     }

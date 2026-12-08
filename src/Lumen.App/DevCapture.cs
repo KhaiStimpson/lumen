@@ -29,10 +29,11 @@ internal static class DevCapture
         {
             await ApplyAsync(viewModel, steps[i]).ConfigureAwait(true);
             await DevCaptureCodeArea.ApplyAsync(window, viewModel, steps[i]).ConfigureAwait(true);
+            await DevCaptureNavigation.ApplyAsync(window, viewModel, steps[i]).ConfigureAwait(true);
             await Task.Delay(900).ConfigureAwait(true);
 
             // "size:" and theme steps only set things up; everything else is a state worth a picture.
-            if (!steps[i].StartsWith("size:", StringComparison.Ordinal) && steps[i] is not ("dark" or "light" or "nocapture"))
+            if (!steps[i].StartsWith("size:", StringComparison.Ordinal) && steps[i] is not ("dark" or "light" or "nocapture" or "symbols"))
             {
                 Save(window, Path.Combine(directory, $"{i + 1:00}-{Sanitise(steps[i])}.png"));
             }
@@ -54,7 +55,7 @@ internal static class DevCapture
     /// the right pane), <c>unlinked</c>, <c>shared</c>, <c>group</c>, <c>supporting</c>, <c>mechanical</c>, <c>testsone</c> / <c>testswith</c> (where tests go). Review client: <c>inbox</c>,
     /// <c>open</c>, <c>local</c> (open the first local branch), <c>conversation</c>, <c>commits</c>, <c>checks</c>, <c>thread</c>, <c>draft</c>, <c>tray</c>,
     /// <c>split</c>, <c>find</c>, <c>palette</c>, <c>file:name</c>. Setup: <c>dark</c>, <c>light</c>, <c>size:WxH</c>.
-    /// Code area (reading comfort) steps are in <see cref="DevCaptureCodeArea"/>.
+    /// Code area steps are in <see cref="DevCaptureCodeArea"/> (reading comfort) and <see cref="DevCaptureNavigation"/>.
     /// </summary>
     private static async Task ApplyAsync(MainWindowViewModel viewModel, string step)
     {
