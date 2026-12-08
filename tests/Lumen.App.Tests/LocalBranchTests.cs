@@ -24,7 +24,7 @@ public sealed class LocalBranchTests
             Assert.Equal((dir, true, "", ""), (tree.ClonePath, tree.WorkingTree, tree.HeadRef, tree.BaseRef));
             Assert.Equal((false, "feature/x", ""), (branch.WorkingTree, branch.HeadRef, branch.BaseRef));
             Assert.Equal(("feature/x", "develop"), (ranged.HeadRef, ranged.BaseRef));
-            Assert.Null(MainWindowViewModel.TryParseLocal("KhaiStimpson/andrew-crm#58"));
+            Assert.Null(MainWindowViewModel.TryParseLocal("contoso/shop#42"));
             Assert.Null(MainWindowViewModel.TryParseLocal(Path.Combine(dir, "missing")));
             Assert.Null(MainWindowViewModel.TryParseLocal("relative/folder"));
         }

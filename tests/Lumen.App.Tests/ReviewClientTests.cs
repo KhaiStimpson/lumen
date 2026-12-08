@@ -14,8 +14,8 @@ namespace Lumen.App.Tests;
 /// <summary>Comment anywhere, threads and submitting a review in the real window.</summary>
 public sealed class ReviewClientTests
 {
-    private const string ProgramPath = "src/AndrewCrm.Web/Program.cs";
-    private const string CatchMeUpPath = "src/AndrewCrm.Web/Services/CatchMeUpService.cs";
+    private const string ProgramPath = "src/Shop.Web/Program.cs";
+    private const string ImporterPath = "src/Shop.Web/Services/LegacyCsvImporter.cs";
 
     private static async Task OpenFileAsync(AppSession session, string path)
     {
@@ -33,8 +33,8 @@ public sealed class ReviewClientTests
         await OpenFileAsync(session, ProgramPath);
         var editor = session.Find<DiffEditor>("Editor");
 
-        // Line 229 (added) in the gutter.
-        var documentLine = editor.Diff!.DocumentLineForNewLine(230)!.Value;
+        // Line 67 (added) in the gutter.
+        var documentLine = editor.Diff!.DocumentLineForNewLine(67)!.Value;
         await editor.RevealDocumentLineAsync(documentLine, null);
         await Fixture.PumpAsync(5);
         editor.TextView.EnsureVisualLines();
@@ -47,7 +47,7 @@ public sealed class ReviewClientTests
         await Fixture.PumpAsync(10);
 
         var draft = Assert.Single(pr.Drafts);
-        Assert.Equal((ProgramPath, LineSide.Right, 230, (int?)null), (draft.Path, draft.Side, draft.Line, draft.StartLine));
+        Assert.Equal((ProgramPath, LineSide.Right, 67, (int?)null), (draft.Path, draft.Side, draft.Line, draft.StartLine));
         var card = session.Window.GetVisualDescendants().OfType<DraftCardView>().Single();
         Assert.Same(card.ComposerBox, session.Window.FocusManager?.GetFocusedElement());
 
@@ -71,12 +71,12 @@ public sealed class ReviewClientTests
         var pr = session.PullRequest;
         await OpenFileAsync(session, ProgramPath);
 
-        // A range, made from the end: the draft spans 228–231 either way round.
-        var range = pr.StartLineComment(LineSide.Right, 231, 228)!;
-        Assert.Equal((228, 231), (range.StartLine!.Value, range.Line));
-        Assert.Equal("Lines 228–231", range.RangeLabel);
+        // A range, made from the end: the draft spans 66–69 either way round.
+        var range = pr.StartLineComment(LineSide.Right, 69, 66)!;
+        Assert.Equal((66, 69), (range.StartLine!.Value, range.Line));
+        Assert.Equal("Lines 66–69", range.RangeLabel);
         PullRequestViewModel.SuggestChange(range);
-        Assert.StartsWith("```suggestion\n// Contact data enrichment", range.Body, StringComparison.Ordinal);
+        Assert.StartsWith("```suggestion\nbuilder.Services.AddScoped(sp => new DashboardService(", range.Body, StringComparison.Ordinal);
         Assert.EndsWith("\n```", range.Body, StringComparison.Ordinal);
 
         // A line outside the diff is refused, as GitHub would.
@@ -84,17 +84,17 @@ public sealed class ReviewClientTests
         Assert.Contains("isn't part of the diff", pr.Toast, StringComparison.Ordinal);
 
         // A deleted line comments on the base side and can't suggest.
-        await OpenFileAsync(session, CatchMeUpPath);
-        var removed = pr.StartLineComment(LineSide.Left, 321)!;
+        await OpenFileAsync(session, ImporterPath);
+        var removed = pr.StartLineComment(LineSide.Left, 32)!;
         Assert.Equal(LineSide.Left, removed.Side);
         Assert.False(removed.CanSuggest);
-        Assert.Equal("Line 321 (before the change)", removed.RangeLabel);
+        Assert.Equal("Line 32 (before the change)", removed.RangeLabel);
         removed.Body = "Why remove this?";
 
         // Post now (no pending review yet): posted on its own, on the LEFT side.
         await pr.PostDraftNowAsync(removed);
         var posted = Assert.Single(session.Source.PostedComments);
-        Assert.Equal((Contracts.DiffSide.Left, 321), (posted.Side, posted.Line));
+        Assert.Equal((Contracts.DiffSide.Left, 32), (posted.Side, posted.Line));
         Assert.Equal("Comment posted to GitHub", pr.Toast);
     }
 
@@ -105,10 +105,10 @@ public sealed class ReviewClientTests
         var pr = session.PullRequest;
         await OpenFileAsync(session, ProgramPath);
 
-        var first = pr.StartLineComment(LineSide.Right, 229)!;
+        var first = pr.StartLineComment(LineSide.Right, 66)!;
         first.Body = "First";
         await pr.AddDraftToReviewAsync(first);
-        var second = pr.StartLineComment(LineSide.Right, 230)!;
+        var second = pr.StartLineComment(LineSide.Right, 67)!;
         second.Body = "Second";
         await pr.PostDraftNowAsync(second);
 
@@ -126,7 +126,7 @@ public sealed class ReviewClientTests
         Assert.Equal(3, pr.Threads.Count);
         Assert.Equal("2 open threads", pr.ThreadsLabel);
         Assert.Equal(1, pr.Files.Single(f => f.Path == ProgramPath).ThreadCount);
-        Assert.Equal(1, pr.Files.Single(f => f.Path == CatchMeUpPath).ThreadCount);
+        Assert.Equal(1, pr.Files.Single(f => f.Path == ImporterPath).ThreadCount);
         Assert.Equal(0, pr.Files.Single(f => f.Path == Fixture.TopPointPath).ThreadCount);
 
         // The resolved thread starts collapsed under its line.
@@ -144,7 +144,7 @@ public sealed class ReviewClientTests
 
         // The outdated thread leads its file.
         await session.PressAsync(PhysicalKey.N);
-        Assert.Equal(CatchMeUpPath, pr.SelectedFile!.Path);
+        Assert.Equal(ImporterPath, pr.SelectedFile!.Path);
         var outdated = pr.CurrentThread!;
         Assert.True(outdated.IsOutdated);
         Assert.Equal(1, session.Find<DiffEditor>("Editor").Diff!.CardLine(outdated.CardId));
@@ -207,11 +207,11 @@ public sealed class ReviewClientTests
     [AvaloniaFact]
     public async Task TheTrayEditsDeletesAndSubmitsAnApproval()
     {
-        await using var session = await AppSession.OpenAsync(viewer: "andrew-reviewer");
+        await using var session = await AppSession.OpenAsync(viewer: "riley-review");
         var pr = session.PullRequest;
         Assert.True(pr.CanApprove);
         await OpenFileAsync(session, ProgramPath);
-        foreach (var (line, body) in new[] { (229, "One"), (230, "Two") })
+        foreach (var (line, body) in new[] { (66, "One"), (67, "Two") })
         {
             var draft = pr.StartLineComment(LineSide.Right, line)!;
             draft.Body = body;
@@ -235,19 +235,19 @@ public sealed class ReviewClientTests
         await pr.JumpToPendingAsync(pr.PendingComments[0]);
         Assert.Equal(ProgramPath, pr.SelectedFile!.Path);
 
-        pr.ReviewSummary = "Looks good once the GUID is in Key Vault.";
+        pr.ReviewSummary = "Looks good once the CORS origin is set.";
         await session.ClickAsync(session.Find<Button>("Approve"));
         await Fixture.WaitUntilAsync(() => session.Source.SubmittedReviews.Count == 1);
 
         var submitted = session.Source.SubmittedReviews.Single();
-        Assert.Equal((ReviewEvent.Approve, "Looks good once the GUID is in Key Vault."), (submitted.Event, submitted.Body));
+        Assert.Equal((ReviewEvent.Approve, "Looks good once the CORS origin is set."), (submitted.Event, submitted.Body));
         await Fixture.WaitUntilAsync(() => !pr.HasPendingReview);
         Assert.Empty(pr.PendingComments);
         Assert.False(pr.IsTrayOpen);
         Assert.Equal("Approved on GitHub", pr.Toast);
 
         // The approval is the new "since last review" baseline: nothing newer to show.
-        await Fixture.WaitUntilAsync(() => pr.Details!.LastReviewedSha == "2baaca76d26ccd0b73159e1e9c11a97dc73c360d");
+        await Fixture.WaitUntilAsync(() => pr.Details!.LastReviewedSha == "63363e3a18632703ac564121ec781e623109464b");
         Assert.False(pr.CanShowSinceLastReview);
     }
 

@@ -6,7 +6,7 @@ using Lumen.Contracts;
 namespace Lumen.App.Tests;
 
 /// <summary>
-/// Guided-review behaviour over the recorded andrew-crm#58 session. These run on the Avalonia dispatcher because the
+/// Guided-review behaviour over the recorded contoso/shop#42 session. These run on the Avalonia dispatcher because the
 /// view model resumes on the captured context (ConfigureAwait(true)); without one, fixture echo events would be applied
 /// on the thread pool concurrently with the test.
 /// </summary>
@@ -77,13 +77,13 @@ public sealed class PullRequestViewModelTests
         var pr = await Fixture.LoadAsync(Fixture.CreateSource());
         try
         {
-            Assert.Equal(60, pr.Files.Count);
-            Assert.Equal(14, pr.GeneratedFiles.Count);
+            Assert.Equal(75, pr.Files.Count);
+            Assert.Equal(6, pr.GeneratedFiles.Count);
             Assert.All(pr.GeneratedFiles, f => Assert.True(f.IsMechanical));
 
             var nodes = pr.Tree.SelectMany(n => n.Descendants().Prepend(n)).ToList();
             var fileNodes = nodes.Where(n => n.File is not null).ToList();
-            Assert.Equal(46, fileNodes.Count);
+            Assert.Equal(69, fileNodes.Count);
             Assert.DoesNotContain(fileNodes, n => n.File!.IsMechanical);
             Assert.Contains(nodes, n => n.IsFolder && n.Name.Contains('/', StringComparison.Ordinal));
         }
@@ -101,12 +101,12 @@ public sealed class PullRequestViewModelTests
         {
             var triage = pr.Triage;
             Assert.NotNull(triage);
-            Assert.Equal((19_743, 15_864), (triage.Summary.TotalLines, triage.Summary.MechanicalLines));
-            Assert.Equal(60, triage.Files.Count);
+            Assert.Equal((3_097, 673), (triage.Summary.TotalLines, triage.Summary.MechanicalLines));
+            Assert.Equal(75, triage.Files.Count);
             Assert.Contains(triage.Hunks, h => h.ChangeClass == ChangeClass.Generated && h.Fold == FoldKind.Mechanical);
-            Assert.Contains(triage.Hunks, h => h.ChangeClass == ChangeClass.ImportsOnly && h.Fold == FoldKind.Mechanical);
+            Assert.Contains(triage.Hunks, h => h.ChangeClass == ChangeClass.Formatting && h.Fold == FoldKind.Mechanical);
             Assert.Equal(triage.Summary.TotalLines, triage.Files.Sum(f => f.FoldLines.Open + f.FoldLines.Mechanical + f.FoldLines.Boilerplate));
-            Assert.Equal("3,879 lines to read of 19,743 changed", pr.ShrinkLabel);
+            Assert.Equal("2,356 lines to read of 3,097 changed", pr.ShrinkLabel);
         }
         finally
         {
@@ -122,20 +122,20 @@ public sealed class PullRequestViewModelTests
         {
             Assert.NotNull(pr.SelectedFile);
             Assert.All(pr.Files, f => Assert.False(f.IsViewed));
-            Assert.Equal("0 / 60 viewed", pr.ViewedSummary);
+            Assert.Equal("0 / 75 viewed", pr.ViewedSummary);
 
             var file = pr.SelectedFile;
             await pr.ToggleViewedCommand.ExecuteAsync(file);
             await Fixture.PumpAsync();
 
             Assert.True(file.IsViewed);
-            Assert.Equal("1 / 60 viewed", pr.ViewedSummary);
+            Assert.Equal("1 / 75 viewed", pr.ViewedSummary);
 
             await pr.ToggleViewedCommand.ExecuteAsync(file);
             await Fixture.PumpAsync();
 
             Assert.False(file.IsViewed);
-            Assert.Equal("0 / 60 viewed", pr.ViewedSummary);
+            Assert.Equal("0 / 75 viewed", pr.ViewedSummary);
         }
         finally
         {
@@ -156,7 +156,7 @@ public sealed class PullRequestViewModelTests
             await pr.ToggleViewedCommand.ExecuteAsync(file);
 
             Assert.False(file.IsViewed);
-            Assert.Equal("0 / 60 viewed", pr.ViewedSummary);
+            Assert.Equal("0 / 75 viewed", pr.ViewedSummary);
             Assert.Contains("Resource not accessible", pr.Toast, StringComparison.Ordinal);
         }
         finally
@@ -176,7 +176,7 @@ public sealed class PullRequestViewModelTests
             await pr.ApplyAsync(new PullRequestEvent { FileViewed = new FileViewed { Path = path, Viewed = true } });
 
             Assert.True(pr.Files[1].IsViewed);
-            Assert.Equal("1 / 60 viewed", pr.ViewedSummary);
+            Assert.Equal("1 / 75 viewed", pr.ViewedSummary);
             Assert.True(new FileEntryViewModel(new ChangedFileSummary { Path = path, IsViewed = true }).IsViewed);
         }
         finally
@@ -247,17 +247,17 @@ public sealed class PullRequestViewModelTests
         var pr = await Fixture.LoadAsync(Fixture.CreateSource());
         try
         {
-            pr.FileFilter = "Enrichment";
+            pr.FileFilter = "Invoice";
 
             var files = pr.Tree.SelectMany(n => n.Descendants().Prepend(n)).Where(n => n.File is not null).ToList();
-            var expected = pr.Files.Count(f => !f.IsMechanical && f.Path.Contains("Enrichment", StringComparison.OrdinalIgnoreCase));
+            var expected = pr.Files.Count(f => !f.IsMechanical && f.Path.Contains("Invoice", StringComparison.OrdinalIgnoreCase));
             Assert.NotEmpty(files);
             Assert.Equal(expected, files.Count);
-            Assert.True(files.Count < 46);
-            Assert.All(files, n => Assert.Contains("Enrichment", n.Path, StringComparison.OrdinalIgnoreCase));
+            Assert.True(files.Count < 69);
+            Assert.All(files, n => Assert.Contains("Invoice", n.Path, StringComparison.OrdinalIgnoreCase));
 
             pr.FileFilter = "";
-            Assert.Equal(46, pr.Tree.SelectMany(n => n.Descendants().Prepend(n)).Count(n => n.File is not null));
+            Assert.Equal(69, pr.Tree.SelectMany(n => n.Descendants().Prepend(n)).Count(n => n.File is not null));
         }
         finally
         {

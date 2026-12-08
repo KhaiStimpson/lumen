@@ -7,8 +7,8 @@ namespace Lumen.App.Tests;
 /// <summary>The open slice's files as a tree in the slice list, and where changed tests go.</summary>
 public sealed class SliceFileTreeTests
 {
-    private const string PageTest = "tests/Crm.Tests/EnrichModelTests.cs";
-    private const string UnlinkedTest = "tests/Crm.Tests/ContactTranslatorTests.cs";
+    private const string PageTest = "tests/Shop.Tests/EditModelTests.cs";
+    private const string UnlinkedTest = "tests/Shop.Tests/CustomerMergerTests.cs";
 
     /// <summary>The slice tests' slicing, with a test in the page slice (listed first) and one beside unlinked code.</summary>
     private static async Task<PullRequestViewModel> LoadAsync()
@@ -16,8 +16,8 @@ public sealed class SliceFileTreeTests
         var source = Fixture.CreateSource();
         var pr = await Fixture.LoadAsync(source);
         var ready = SliceTests.Slices(pr);
-        ready.Slices[0].Files.Insert(0, new SliceFile { Path = PageTest, Order = 0, Why = "`EnrichModelTests` tests `EnrichModel` (constructs it)" });
-        ready.Slices[3].Files.Add(new SliceFile { Path = UnlinkedTest, Order = 0, Why = "`ContactTranslatorTests` tests `ContactTranslator`" });
+        ready.Slices[0].Files.Insert(0, new SliceFile { Path = PageTest, Order = 0, Why = "`EditModelTests` tests `EditModel` (constructs it)" });
+        ready.Slices[3].Files.Add(new SliceFile { Path = UnlinkedTest, Order = 0, Why = "`CustomerMergerTests` tests `CustomerMerger`" });
         source.Publish(new PullRequestEvent { SlicesReady = ready });
         await Fixture.WaitUntilAsync(() => pr.HasSlices && pr.SelectedFile is not null);
         return pr;
@@ -40,7 +40,7 @@ public sealed class SliceFileTreeTests
             await pr.OpenSliceFromListAsync(page);
             Assert.True(page.IsExpanded);
 
-            var other = pr.Slices.Single(s => s.Title == "Contacts / Index");
+            var other = pr.Slices.Single(s => s.Title == "Orders / Index");
             await pr.OpenSliceFromListAsync(other);
             Assert.Same(other, pr.CurrentSlice);
             Assert.True(other.IsExpanded);
@@ -69,7 +69,7 @@ public sealed class SliceFileTreeTests
             // The diff opened on the first file in reading order (the code, not the test), and only its row is current.
             var current = Assert.Single(page.Files, f => f.IsCurrent);
             Assert.Same(page.Files[0], current);
-            Assert.Equal("`EnrichModel` uses `ContactDto`", current.WhyLine);
+            Assert.Equal("`EditModel` uses `OrderSummaryDto`", current.WhyLine);
         }
         finally
         {
@@ -95,11 +95,11 @@ public sealed class SliceFileTreeTests
 
             // Regrouping keeps your place.
             Assert.Equal(reading, pr.SelectedFile!.Path);
-            Assert.Equal("Contacts / Enrich", pr.CurrentSlice!.Title);
+            Assert.Equal("Orders / Edit", pr.CurrentSlice!.Title);
 
             pr.TestsInOneSlice = false;
             Assert.Equal(["Pages", "Shared code", "No changed entry point"], pr.SliceGroups.Select(g => g.Title));
-            Assert.Contains(pr.Slices.Single(s => s.Title == "Contacts / Enrich").Files, f => f.Path == PageTest);
+            Assert.Contains(pr.Slices.Single(s => s.Title == "Orders / Edit").Files, f => f.Path == PageTest);
         }
         finally
         {

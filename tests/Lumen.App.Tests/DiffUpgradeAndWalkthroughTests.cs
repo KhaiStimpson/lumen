@@ -23,7 +23,7 @@ public sealed class DiffUpgradeAndWalkthroughTests
     {
         await using var session = await AppSession.OpenAsync();
         var pr = session.PullRequest;
-        await pr.SelectFileAsync(pr.Files.Single(f => f.Path.EndsWith("CatchMeUpService.cs", StringComparison.Ordinal)));
+        await pr.SelectFileAsync(pr.Files.Single(f => f.Path.EndsWith("LegacyCsvImporter.cs", StringComparison.Ordinal)));
 
         await session.PressAsync(PhysicalKey.S);
         await Fixture.PumpAsync(10);
@@ -38,8 +38,8 @@ public sealed class DiffUpgradeAndWalkthroughTests
         Assert.DoesNotContain(right.Rows, r => r.Kind == DiffRowKind.Removed);
         Assert.Contains(left.Rows, r => r.Kind == DiffRowKind.Filler);
 
-        // Removed line 321 sits beside its replacement.
-        var removedAt = left.DocumentLineForOldLine(321)!.Value;
+        // Removed line 32 sits beside its replacement.
+        var removedAt = left.DocumentLineForOldLine(32)!.Value;
         Assert.Equal(DiffRowKind.Added, right.RowAt(removedAt)!.Kind);
 
         // The outdated thread's card is on the head side with a spacer opposite.
@@ -99,7 +99,7 @@ public sealed class DiffUpgradeAndWalkthroughTests
         Assert.True(pr.IsFindOpen);
         Assert.Same(session.Find<TextBox>("FindBox"), session.Window.FocusManager?.GetFocusedElement());
 
-        session.Window.KeyTextInput("EnrichmentResult");
+        session.Window.KeyTextInput("Dashboard");
         await Fixture.PumpAsync();
         Assert.True(pr.FindMatches.Count > 3);
         Assert.Equal(0, pr.FindIndex);
@@ -114,7 +114,7 @@ public sealed class DiffUpgradeAndWalkthroughTests
 
         // Matches follow the file.
         await pr.SelectFileAsync(pr.Files.Single(f => f.Path.EndsWith("Program.cs", StringComparison.Ordinal)));
-        Assert.All(pr.FindMatches, m => Assert.Contains("EnrichmentResult", pr.CurrentDiff!.Text.Split('\n')[m.DocumentLine - 1], StringComparison.OrdinalIgnoreCase));
+        Assert.All(pr.FindMatches, m => Assert.Contains("Dashboard", pr.CurrentDiff!.Text.Split('\n')[m.DocumentLine - 1], StringComparison.OrdinalIgnoreCase));
 
         await session.PressAsync(PhysicalKey.Escape);
         Assert.False(pr.IsFindOpen);
@@ -131,15 +131,15 @@ public sealed class DiffUpgradeAndWalkthroughTests
         Assert.True(vm.Palette.IsOpen);
         Assert.Same(session.Find<TextBox>("GoToFile"), session.Window.FocusManager?.GetFocusedElement());
 
-        session.Window.KeyTextInput("nzbn");
+        session.Window.KeyTextInput("slug");
         await Fixture.PumpAsync(5);
-        Assert.Equal("NzbnProvider.cs", vm.Palette.Selected!.Title);
+        Assert.Equal("SlugHelper.cs", vm.Palette.Selected!.Title);
         Assert.Equal(PaletteItemKind.File, vm.Palette.Selected.Kind);
         session.Capture("30-palette.png");
         await session.PressAsync(PhysicalKey.Enter);
         await Fixture.PumpAsync(5);
         Assert.False(vm.Palette.IsOpen);
-        Assert.EndsWith("NzbnProvider.cs", pr.SelectedFile!.Path, StringComparison.Ordinal);
+        Assert.EndsWith("SlugHelper.cs", pr.SelectedFile!.Path, StringComparison.Ordinal);
 
         // ">" lists actions, each with its shortcut.
         vm.Palette.Query = ">split";
@@ -150,7 +150,7 @@ public sealed class DiffUpgradeAndWalkthroughTests
 
         // "#" lists pull requests from the inbox.
         vm.Palette.Query = "#timezone";
-        Assert.Equal("#61 Fix timezone handling in recurring jobs", vm.Palette.Items.Single().Title);
+        Assert.Equal("#45 Fix timezone handling in recurring jobs", vm.Palette.Items.Single().Title);
 
         // Arrows move the selection.
         vm.Palette.Query = ">";
@@ -181,7 +181,7 @@ public sealed class DiffUpgradeAndWalkthroughTests
         var app = Application.Current!;
         try
         {
-            await using var session = await AppSession.OpenAsync(viewer: "andrew-reviewer");
+            await using var session = await AppSession.OpenAsync(viewer: "riley-review");
             var pr = session.PullRequest;
             await pr.GoToThreadAsync(pr.Threads.First(t => t.IsOpen));
             pr.IsTrayOpen = true;

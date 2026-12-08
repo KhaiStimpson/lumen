@@ -12,7 +12,7 @@ namespace Lumen.App.Tests;
 /// <summary>Pull request context: header, conversation, commits, since last review, checks.</summary>
 public sealed class ContextTests
 {
-    private const string LastReviewed = "4c8e1a7b2d9f3e6a5b0c7d8e9f1a2b3c4d5e6f70";
+    private const string LastReviewed = "5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7081";
 
     [AvaloniaFact]
     public async Task HeaderShowsMergeabilityLabelsAndReviewers()
@@ -24,7 +24,7 @@ public sealed class ContextTests
         Assert.Equal("pending", pr.MergeabilityKind);
         Assert.Equal(["enhancement", "needs review"], pr.Labels.Select(l => l.Name));
         Assert.Equal("#a2eeef", pr.Labels[0].Color);
-        Assert.Equal(["andrew-reviewer", "sam-ops"], pr.Reviewers.Select(r => r.Login));
+        Assert.Equal(["riley-review", "casey-ops"], pr.Reviewers.Select(r => r.Login));
         Assert.Equal("Requested", pr.Reviewers[0].StateLabel);
         Assert.Equal("Commented", pr.Reviewers[1].StateLabel);
         Assert.True(session.Find<TextBlock>("Mergeability").IsEffectivelyVisible);
@@ -49,11 +49,11 @@ public sealed class ContextTests
 
         var box = session.Find<TextBox>("IssueComment");
         box.Focus();
-        session.Window.KeyTextInput("Thanks — merging after the **ABR GUID** is set.");
+        session.Window.KeyTextInput("Thanks — merging after the **CORS origin** is set.");
         await session.PressAsync(Avalonia.Input.PhysicalKey.Enter, Avalonia.Input.RawInputModifiers.Control);
         await Fixture.WaitUntilAsync(() => pr.Timeline.Count == 4);
 
-        Assert.Equal(["Thanks — merging after the **ABR GUID** is set."], session.Source.IssueComments);
+        Assert.Equal(["Thanks — merging after the **CORS origin** is set."], session.Source.IssueComments);
         Assert.Equal("", pr.IssueCommentDraft);
         Assert.Equal("Comment posted to GitHub", pr.Toast);
     }
@@ -70,25 +70,25 @@ public sealed class ContextTests
         Assert.Equal(PullRequestTab.Files, pr.Tab);
         Assert.True(pr.HasScope);
         Assert.False(pr.ScopeEndsAtHead);
-        Assert.StartsWith("Commit 4c8e1a7 · Enrichment providers", pr.ScopeLabel, StringComparison.Ordinal);
-        Assert.Equal(29, pr.ScopeFiles.Count);
+        Assert.StartsWith("Commit 5e6f708 · Invoice export and bulk order edit", pr.ScopeLabel, StringComparison.Ordinal);
+        Assert.Equal(38, pr.ScopeFiles.Count);
         Assert.DoesNotContain(pr.ScopeFiles, f => f.Path.EndsWith("Program.cs", StringComparison.Ordinal));
         Assert.Empty(pr.Markers);
         var request = session.Source.DiffRequests.Last();
-        Assert.Equal(("9f1e2d3c4b5a69788796a5b4c3d2e1f00a1b2c3d", LastReviewed), (request.Range.FromSha, request.Range.ToSha));
+        Assert.Equal(("1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d", LastReviewed), (request.Range.FromSha, request.Range.ToSha));
         await Fixture.PumpAsync(10);
         Assert.True(session.Find<Border>("ScopeBanner").IsEffectivelyVisible);
         session.Capture("22-commit-scope.png");
 
         // Shift-picks the head: a range ending at the head, so review points come back.
         await pr.SelectCommitAsync(pr.Commits[2], extend: true);
-        Assert.Equal("2 commits · 4c8e1a7…2baaca7", pr.ScopeLabel);
+        Assert.Equal("2 commits · 5e6f708…63363e3", pr.ScopeLabel);
         Assert.True(pr.ScopeEndsAtHead);
         Assert.True(pr.Commits[1].IsSelected && pr.Commits[2].IsSelected && !pr.Commits[0].IsSelected);
 
         await pr.ClearScopeAsync();
         Assert.False(pr.HasScope);
-        Assert.Equal(60, pr.Files.Count);
+        Assert.Equal(75, pr.Files.Count);
         Assert.All(pr.Commits, c => Assert.False(c.IsSelected));
     }
 
@@ -98,14 +98,14 @@ public sealed class ContextTests
         await using var session = await AppSession.OpenAsync();
         var pr = session.PullRequest;
         Assert.True(pr.CanShowSinceLastReview);
-        Assert.Equal("Since your last review (4c8e1a7)", pr.LastReviewedLabel);
+        Assert.Equal("Since your last review (5e6f708)", pr.LastReviewedLabel);
 
         await session.ClickAsync(session.Find<Avalonia.Controls.Primitives.ToggleButton>("SinceLastReview"));
         await Fixture.WaitUntilAsync(() => pr.HasScope);
 
         Assert.True(pr.ShowSinceLastReview);
         Assert.True(pr.Scope!.IsSinceLastReview);
-        Assert.Equal(27, pr.ScopeFiles.Count);
+        Assert.Equal(21, pr.ScopeFiles.Count);
         Assert.Equal(LastReviewed, pr.Scope.FromSha);
         await Fixture.PumpAsync(10);
         session.Capture("23-since-last-review.png");
@@ -138,10 +138,10 @@ public sealed class ContextTests
         await using var session = await AppSession.OpenAsync();
         var pr = session.PullRequest;
 
-        await pr.ApplyAsync(new PullRequestEvent { HeadChanged = new HeadChanged { OldSha = "2baaca76d26ccd0b", NewSha = "77aa11ee22ff3344" } });
+        await pr.ApplyAsync(new PullRequestEvent { HeadChanged = new HeadChanged { OldSha = "63363e3a18632703", NewSha = "77aa11ee22ff3344" } });
         await Fixture.PumpAsync();
 
-        Assert.Equal("New commits were pushed (2baaca7 → 77aa11e). Reload to review them.", pr.NewHeadLabel);
+        Assert.Equal("New commits were pushed (63363e3 → 77aa11e). Reload to review them.", pr.NewHeadLabel);
         Assert.True(session.Find<Border>("NewHeadBanner").IsEffectivelyVisible);
     }
 
@@ -151,7 +151,7 @@ public sealed class ContextTests
         var blocks = MarkdownParser.Parse("""
             ## What it does
 
-            Adds **providers** and `IEnrichmentProvider`, see [docs](https://x.io).
+            Adds **providers** and `IInvoiceExportService`, see [docs](https://x.io).
 
             - one
             - [x] done
@@ -173,7 +173,7 @@ public sealed class ContextTests
         Assert.Equal(2, ((HeadingBlock)blocks[0]).Level);
         var paragraph = Assert.IsType<ParagraphBlock>(blocks[1]);
         Assert.Contains(MarkdownParser.Inlines(paragraph.Text), i => i.Bold && i.Text == "providers");
-        Assert.Contains(MarkdownParser.Inlines(paragraph.Text), i => i.Code && i.Text == "IEnrichmentProvider");
+        Assert.Contains(MarkdownParser.Inlines(paragraph.Text), i => i.Code && i.Text == "IInvoiceExportService");
         Assert.Contains(MarkdownParser.Inlines(paragraph.Text), i => i.Link == "https://x.io" && i.Text == "docs");
         var list = Assert.IsType<ListBlock>(blocks[2]);
         Assert.Equal(["one", "done"], list.Items);

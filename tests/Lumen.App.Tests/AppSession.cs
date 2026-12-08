@@ -10,7 +10,7 @@ using Lumen.App.Views;
 
 namespace Lumen.App.Tests;
 
-/// <summary>The real window with andrew-crm#58 open and analysed, for the v2 review client's tests.</summary>
+/// <summary>The real window with contoso/shop#42 open and analysed, for the review client's tests.</summary>
 internal sealed class AppSession : IAsyncDisposable
 {
     private AppSession(MainWindow window, MainWindowViewModel viewModel, PullRequestViewModel pullRequest, FixtureReviewSource source, string settingsPath)

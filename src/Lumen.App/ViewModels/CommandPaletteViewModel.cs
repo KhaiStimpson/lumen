@@ -258,7 +258,7 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
             return 40;
         }
 
-        // Subsequence ("abrprov" → "AbrAbnProvider.cs").
+        // Subsequence ("invexp" → "InvoiceExportService.cs").
         var position = 0;
         foreach (var c in title)
         {

@@ -86,7 +86,7 @@ public sealed class MainWindowTests
         Assert.True(file.IsViewed);
         Assert.True(box.IsChecked);
         Assert.Same(selected, pr.SelectedFile);
-        Assert.Equal("1 / 60 viewed", pr.ViewedSummary);
+        Assert.Equal("1 / 75 viewed", pr.ViewedSummary);
         Capture(session.Window, "12-viewed-checkbox.png");
 
         await ClickAsync();
@@ -106,7 +106,7 @@ public sealed class MainWindowTests
         Assert.True(changes.IsChecked);
 
         // A modified file with several hunks, so there is unchanged code between them to bring back.
-        await pr.SelectFileAsync(pr.Files.First(f => f.Path == "src/AndrewCrm.Web/Program.cs"));
+        await pr.SelectFileAsync(pr.Files.First(f => f.Path == "src/Shop.Web/Program.cs"));
         await Fixture.PumpAsync();
         var hunks = editor.Diff!;
         Assert.Contains(hunks.Rows, r => r.Kind == Diff.DiffRowKind.HunkHeader);
@@ -272,7 +272,7 @@ public sealed class MainWindowTests
         frame.Save(Path.Combine(ScreensDirectory, name), new PngBitmapEncoderOptions());
     }
 
-    /// <summary>A shown main window with andrew-crm#58 open and analysed.</summary>
+    /// <summary>A shown main window with contoso/shop#42 open and analysed.</summary>
     private sealed class Session : IAsyncDisposable
     {
         private readonly string _settingsPath;
