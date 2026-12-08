@@ -1,10 +1,10 @@
-<p align="center"><img src="docs/brand/kelpie-lockup.svg" alt="Kelpie" width="280"></p>
+<p align="center"><img src="docs/brand/sagaro-lockup.svg" alt="Sagaro" width="300"></p>
 
-# Kelpie Review
+# Sagaro Review
 
 **Shrink a big pull request to what you actually have to read**, and present it as feature slices, inline in the diff.
 
-Kelpie Review (formerly Lumen) is a desktop pull-request review tool for large, often AI-generated changes. It folds
+Sagaro Review is a desktop pull-request review tool for large, often AI-generated changes. It folds
 what it can *prove* is mechanical, summarises a short list of boilerplate shapes, groups the rest by the entry point it
 belongs to (a Razor page, a controller, a hosted service), and writes deterministic red flags next to the line they are
 about. There are no rankings, scores or AI services: the analysis is static and runs on your machine. The code,
@@ -229,11 +229,7 @@ git push origin v0.1.0
 ```
 
 [.github/workflows/release.yml](.github/workflows/release.yml) publishes the app and its engine
-self-contained for Windows x64 (no .NET install needed), and attaches the portable `KelpieReview-<version>-win-x64-portable.zip` to a
+self-contained for Windows x64 (no .NET install needed), and attaches the portable `SagaroReview-<version>-win-x64-portable.zip` to a
 GitHub release named after the tag, with notes generated from the merged pull requests. A tag with a suffix
 (`v0.2.0-beta.1`) makes a prerelease; a tag on a commit that is not on `main` fails before anything is built. Unzip
 it anywhere and run `Lumen.exe`; Git and a signed-in GitHub CLI are still needed, as above.
-
-## Part of Kelpie
-
-Kelpie is a family of developer tools that read the hard stuff and tell you plainly: Dumps · Plans · SQL · Review · Recon.

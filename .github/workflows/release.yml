@@ -62,7 +62,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $out = Join-Path $env:RUNNER_TEMP 'publish'
-          $app = Join-Path $out 'KelpieReview'
+          $app = Join-Path $out 'SagaroReview'
           $engine = Join-Path $out 'engine'
 
           dotnet publish src/Lumen.App -c Release -r win-x64 --self-contained -p:Version=$env:VERSION -o $app
@@ -81,7 +81,7 @@ jobs:
           if (-not (Test-Path (Join-Path $app 'Lumen.exe'))) { throw 'Lumen.exe missing from the publish output' }
           if (-not (Test-Path (Join-Path $app 'engine/Lumen.Engine.exe'))) { throw 'engine/Lumen.Engine.exe missing from the publish output' }
 
-          $zip = Join-Path $out "KelpieReview-$env:VERSION-win-x64-portable.zip"
+          $zip = Join-Path $out "SagaroReview-$env:VERSION-win-x64-portable.zip"
           Compress-Archive -Path $app -DestinationPath $zip -CompressionLevel Optimal
           "ZIP=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
@@ -90,6 +90,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flags=(--title "Kelpie Review $GITHUB_REF_NAME" --generate-notes --verify-tag)
+          flags=(--title "Sagaro Review $GITHUB_REF_NAME" --generate-notes --verify-tag)
           if [[ "${{ steps.version.outputs.prerelease }}" == "true" ]]; then flags+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" "$ZIP" "${flags[@]}"
