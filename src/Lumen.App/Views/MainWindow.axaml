@@ -39,6 +39,17 @@
                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
       </StackPanel>
 
+      <!-- A downloaded update (docs/updates.md): applied only when the reviewer clicks, since restarting closes the review. -->
+      <Button Name="RestartToUpdate" Grid.Column="2" Classes="subtle" Padding="10,4" Margin="0,0,12,0" HorizontalAlignment="Right"
+              VerticalAlignment="Center" IsVisible="{Binding Updates.IsReady}" Command="{Binding Updates.RestartCommand}"
+              ToolTip.Tip="Closes the open review, installs the new version and starts it again"
+              WindowDecorationProperties.ElementRole="User">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent.Default}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding Updates.RestartLabel}" FontSize="12.5" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+
       <!-- Command palette (Ctrl+K, TDD §30): go to file, go to pull request, actions with their shortcuts -->
       <Panel Name="PalettePanel" Grid.Column="3" Width="340" Margin="0,0,12,0" VerticalAlignment="Center"
              WindowDecorationProperties.ElementRole="User">

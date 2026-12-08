@@ -14,6 +14,7 @@ public enum SettingsSection
     Inbox,
     Files,
     Appearance,
+    Updates,
 }
 
 public sealed partial class MainWindowViewModel : ObservableObject
@@ -22,11 +23,21 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly AppSettings _settings;
     private readonly string _settingsPath;
 
-    public MainWindowViewModel(IReviewSource source, AppSettings settings, string settingsPath)
+    public MainWindowViewModel(IReviewSource source, AppSettings settings, string settingsPath, IUpdateService? updates = null)
     {
         _source = source;
         _settings = settings;
         _settingsPath = settingsPath;
+        Updates = new UpdatesViewModel(updates ?? new NoUpdateService(), settings, settingsPath, async () =>
+        {
+            // Stops the engine (and closes the open review) before the update replaces their files.
+            if (PullRequest is { } open)
+            {
+                await open.DisposeAsync().ConfigureAwait(true);
+            }
+
+            await _source.DisposeAsync().ConfigureAwait(true);
+        });
         Home = new InboxViewModel(source, settings.RecentPullRequests, OpenAsync, openLocal: OpenLocalAsync);
         InboxSettings = new InboxSettingsViewModel(source);
         InboxSettings.Saved += async (_, _) => await Home.RefreshAsync().ConfigureAwait(true);
@@ -58,6 +69,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     }
 
     public InboxViewModel Home { get; }
+
+    /// <summary>New versions from GitHub releases (docs/updates.md).</summary>
+    public UpdatesViewModel Updates { get; }
 
     public InboxSettingsViewModel InboxSettings { get; }
 
@@ -220,6 +234,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
         items.Add(Action("Settings: Inbox", "", () => OpenSettingsAsync(SettingsSection.Inbox)));
         items.Add(Action("Settings: Files", "", OpenReviewSettingsAsync));
         items.Add(Action("Toggle light / dark", "", () => Do(ToggleTheme)));
+        if (Updates.IsReady)
+        {
+            items.Add(Action(Updates.RestartLabel, "", Updates.RestartAsync, "Closes the open review"));
+        }
+        else if (Updates.CanUpdate)
+        {
+            items.Add(Action("Check for updates", "", () => Updates.CheckAsync(), Updates.VersionLabel));
+        }
+
+        items.Add(Action("Settings: Updates", "", () => OpenSettingsAsync(SettingsSection.Updates)));
         return items;
     }
 

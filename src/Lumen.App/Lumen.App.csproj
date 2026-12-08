@@ -27,6 +27,8 @@
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="TextMateSharp.Grammars" Version="2.0.4" />
+    <!-- Keep in step with the vpk tool version in .github/workflows/release.yml. -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
   <ItemGroup>

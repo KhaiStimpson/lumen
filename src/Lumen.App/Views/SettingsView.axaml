@@ -30,6 +30,9 @@
           <Button Name="NavAppearance" Classes="row nav" Content="Appearance"
                   Classes.current="{Binding Section, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Appearance}"
                   Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.Appearance}" />
+          <Button Name="NavUpdates" Classes="row nav" Content="Updates"
+                  Classes.current="{Binding Section, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Updates}"
+                  Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.Updates}" />
         </StackPanel>
       </Border>
 
@@ -41,6 +44,8 @@
                                    IsVisible="{Binding $parent[views:SettingsView].((vm:MainWindowViewModel)DataContext).Section, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Files, FallbackValue=False}" />
           <views:AppearanceView DataContext="{Binding Appearance}"
                                 IsVisible="{Binding $parent[views:SettingsView].((vm:MainWindowViewModel)DataContext).Section, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Appearance, FallbackValue=False}" />
+          <views:UpdatesView DataContext="{Binding Updates}"
+                             IsVisible="{Binding $parent[views:SettingsView].((vm:MainWindowViewModel)DataContext).Section, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Updates, FallbackValue=False}" />
         </Panel>
       </ScrollViewer>
     </Grid>

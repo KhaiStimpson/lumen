@@ -43,7 +43,12 @@ public sealed class App : Application
             ? new FixtureReviewSource(fixture)
             : new EngineReviewSource(new EngineLauncher(EngineEndpoint.DefaultName));
 
-        var viewModel = new MainWindowViewModel(source, settings, settingsPath);
+        // Fixture replays and capture runs are development aids: they never look for or apply updates.
+        IUpdateService updates = Options.FixtureDirectory is null && Options.CapturePath is null
+            ? VelopackUpdateService.Create()
+            : new NoUpdateService();
+        var viewModel = new MainWindowViewModel(source, settings, settingsPath, updates);
+        _ = viewModel.Updates.StartAsync();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

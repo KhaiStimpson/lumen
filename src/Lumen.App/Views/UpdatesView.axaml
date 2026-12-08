@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lumen.App.ViewModels"
+             x:Class="Lumen.App.Views.UpdatesView"
+             x:DataType="vm:UpdatesViewModel">
+  <!-- New versions from GitHub releases (docs/updates.md). Saved to app.json. -->
+  <StackPanel Spacing="20">
+    <StackPanel Spacing="2">
+      <TextBlock Classes="h3" Text="Updates" />
+      <TextBlock Classes="caption secondary" TextWrapping="Wrap"
+                 Text="New versions come from the project's GitHub releases. Nothing is installed until you restart." />
+    </StackPanel>
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="2" VerticalAlignment="Center">
+        <TextBlock Name="UpdatesVersion" Classes="body" Text="{Binding VersionLabel}" />
+        <TextBlock Name="UpdatesStatus" Classes="caption tertiary" TextWrapping="Wrap" Text="{Binding StatusText}"
+                   IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <ProgressBar Name="UpdatesProgress" Minimum="0" Maximum="100" Value="{Binding Progress}" Height="3" MinHeight="3"
+                     Margin="0,6,0,0" IsVisible="{Binding IsDownloading}" />
+      </StackPanel>
+      <Panel Grid.Column="1" VerticalAlignment="Center">
+        <Button Name="CheckForUpdates" Classes="subtle" Content="Check now" Command="{Binding CheckCommand}"
+                IsVisible="{Binding !IsReady}" />
+        <Button Name="RestartToUpdateSettings" Classes="primary" Content="Restart now" Command="{Binding RestartCommand}"
+                IsVisible="{Binding IsReady}" ToolTip.Tip="Closes the open review" />
+      </Panel>
+    </Grid>
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" IsEnabled="{Binding CanUpdate}">
+      <StackPanel Spacing="2" VerticalAlignment="Center">
+        <TextBlock Classes="body" Text="Check at start" />
+        <TextBlock Classes="caption tertiary" TextWrapping="Wrap"
+                   Text="Look for a new release each time the app opens and download it in the background." />
+      </StackPanel>
+      <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <RadioButton Name="CheckOnStartOn" Classes="segment" GroupName="CheckOnStart" Content="On" IsChecked="{Binding CheckOnStart}" />
+          <RadioButton Name="CheckOnStartOff" Classes="segment" GroupName="CheckOnStart" Content="Off" IsChecked="{Binding !CheckOnStart}" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" IsEnabled="{Binding CanUpdate}">
+      <StackPanel Spacing="2" VerticalAlignment="Center">
+        <TextBlock Classes="body" Text="Channel" />
+        <TextBlock Classes="caption tertiary" TextWrapping="Wrap"
+                   Text="Prereleases get new versions first (tags like v0.4.0-beta.1). Going back to Stable waits for the next stable release." />
+      </StackPanel>
+      <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <RadioButton Name="ChannelStable" Classes="segment" GroupName="UpdateChannel" Content="Stable" IsChecked="{Binding !IncludePrereleases}" />
+          <RadioButton Name="ChannelPrerelease" Classes="segment" GroupName="UpdateChannel" Content="Prereleases" IsChecked="{Binding IncludePrereleases}" />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </StackPanel>
+</UserControl>
