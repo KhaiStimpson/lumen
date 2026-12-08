@@ -315,7 +315,7 @@
                 </Button.Flyout>
               </Button>
               <Button Name="SliceMarkReviewed" Grid.Column="2" Classes="subtle" VerticalAlignment="Center" Command="{Binding MarkSliceReviewedCommand}"
-                      Classes.primary="{Binding MarkReviewed.IsArmed}" IsVisible="{Binding !IsRightPaneOpen}" ToolTip.Tip="Mark the slice reviewed (M)">
+                      Classes.primary="{Binding MarkReviewed.IsArmed}" ToolTip.Tip="Mark the slice reviewed (M)">
                 <TextBlock Text="{Binding MarkReviewed.Label}" />
               </Button>
             </Grid>
@@ -633,18 +633,48 @@
         </Grid>
       </Grid>
 
-      <!-- ===================== Right: why these files, flags in this slice, keys (collapsible) ===================== -->
+      <!-- ===================== Right: the Dossier and the Review tab (I closes it) ===================== -->
       <Border Grid.Column="4" Name="RightPane" Classes="pane" BorderThickness="1,0,0,0" IsVisible="{Binding IsRightPaneOpen}">
-        <Grid RowDefinitions="*,Auto">
-        <views:InspectorView Name="Inspector" />
-        <views:ReviewTrayView Grid.Row="1" Name="ReviewTray" IsVisible="{Binding CanPost}" />
-        </Grid>
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Name="PaneTabs" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1"
+                  Padding="6,4,6,0">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <RadioButton Name="DossierTab" Classes="panetab" GroupName="PaneTab" IsChecked="{Binding IsDossierTab, Mode=OneWay}" Command="{Binding ShowDossierCommand}"
+                           ToolTip.Tip="What the member at the caret touches (D)">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <TextBlock Classes="label" Text="Dossier" VerticalAlignment="Center" />
+                  <Border Classes="kbd"><TextBlock Text="D" /></Border>
+                </StackPanel>
+              </RadioButton>
+              <RadioButton Name="ReviewTab" Classes="panetab" GroupName="PaneTab" IsChecked="{Binding IsReviewTab, Mode=OneWay}" Command="{Binding ShowReviewCommand}"
+                           IsVisible="{Binding CanPost}" ToolTip.Tip="Your comments, what's still open, and Submit (R)">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <TextBlock Classes="label" Text="Review" VerticalAlignment="Center" />
+                  <Border Background="{DynamicResource Surface.Active}" CornerRadius="8" Padding="6,0" VerticalAlignment="Center" IsVisible="{Binding HasPendingComments}">
+                    <TextBlock Name="PendingCount" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="{Binding PendingCountLabel}" />
+                  </Border>
+                  <Border Classes="kbd"><TextBlock Text="R" /></Border>
+                </StackPanel>
+              </RadioButton>
+            </StackPanel>
+          </Border>
+          <Panel>
+            <views:InspectorView Name="Inspector" IsVisible="{Binding IsDossierTab}" />
+            <views:ReviewPaneView Name="ReviewPane" IsVisible="{Binding IsReviewTab}" />
+          </Panel>
+        </DockPanel>
       </Border>
 
       <GridSplitter Name="LeftSplitter" Grid.Column="1" Width="5" Background="Transparent" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Cursor="SizeWestEast" />
       <GridSplitter Name="RightSplitter" Grid.Column="3" Width="5" Background="Transparent" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Cursor="SizeWestEast" IsVisible="{Binding IsRightPaneOpen}" />
     </Grid>
     </DockPanel>
+
+    <!-- Every key (? or F1) -->
+    <views:KeysOverlayView Name="KeysOverlay" IsVisible="{Binding IsKeysOpen}" />
+
+    <!-- Submit (Ctrl+Enter) -->
+    <views:SubmitDialogView Name="SubmitOverlay" IsVisible="{Binding IsSubmitOpen}" />
 
     <!-- Quiet toast -->
     <Border Name="ToastHost" Classes="card" Padding="14,9" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,24"

@@ -721,5 +721,6 @@ public sealed partial class PullRequestViewModel
         ResetReferences();
         ResetOutline();
         ResetLenses();
+        ResetDossier();
     }
 }

@@ -53,7 +53,8 @@ internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbo
     /// part of the change and its added lines the changed lines, as the engine would mark them.
     /// </summary>
     /// <param name="withBase">Also answer the base side from <see cref="FixtureBase"/>, with the diff's removed lines marked.</param>
-    public static async Task<SymbolReviewSource> CreateForFixtureAsync(string fixtureDirectory, bool withBase = false)
+    /// <param name="headDirectory">The head's code in place of <see cref="FixtureHead"/> (a copy a test edited), same line numbers.</param>
+    public static async Task<SymbolReviewSource> CreateForFixtureAsync(string fixtureDirectory, bool withBase = false, string? headDirectory = null)
     {
         var inner = new FixtureReviewSource(fixtureDirectory);
         var pullRequest = new PullRequestRef { Owner = "contoso", Name = "shop", Number = 42 };
@@ -73,9 +74,12 @@ internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbo
         }
 
         return withBase
-            ? await CreateAsync(inner, FixtureHead, changed, FixtureBase, removed)
-            : await CreateAsync(inner, FixtureHead, changed);
+            ? await CreateAsync(inner, headDirectory ?? FixtureHead, changed, FixtureBase, removed)
+            : await CreateAsync(inner, headDirectory ?? FixtureHead, changed);
     }
+
+    /// <summary>The source everything but symbols goes to (the fixture, with its pending review and submissions).</summary>
+    public IReviewSource Inner => inner;
 
     public string Description => inner.Description;
 

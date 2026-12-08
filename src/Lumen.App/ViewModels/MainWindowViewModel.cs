@@ -147,12 +147,19 @@ public sealed partial class MainWindowViewModel : ObservableObject
             items.Add(Action("Previous open thread", "Shift+N", pr.PreviousThreadAsync));
             items.Add(Action("Next change", "]", () => Do(pr.NextChange)));
             items.Add(Action("Previous change", "[", () => Do(pr.PreviousChange)));
-            items.Add(Action("Open the review tray", "R", () => Do(() => pr.IsTrayOpen = true)));
-            items.Add(Action("Submit review: Comment", "", pr.SubmitCommentAsync));
-            if (pr.CanApprove)
+            items.Add(Action("Dossier: what the member at the caret touches", "D", () => Do(pr.ShowDossier)));
+            items.Add(Action(pr.IsDossierPinned ? "Unpin the Dossier" : "Pin the Dossier to this member", "P", () => Do(pr.ToggleDossierPin)));
+            items.Add(Action("All keys", "?", () => Do(() => pr.IsKeysOpen = true)));
+            if (pr.CanPost)
             {
-                items.Add(Action("Submit review: Approve", "", pr.ApproveAsync));
-                items.Add(Action("Submit review: Request changes", "", pr.RequestChangesAsync));
+                items.Add(Action("Review tab: your comments and what's open", "R", () => Do(() => pr.IsTrayOpen = true)));
+                items.Add(Action("Submit review…", "Ctrl+Enter", () => Do(() => pr.OpenSubmit()), "Check the review, then post it"));
+                items.Add(Action("Submit review: Comment…", "", () => Do(() => pr.OpenSubmit(Lumen.Contracts.ReviewEvent.Comment))));
+                if (pr.CanApprove)
+                {
+                    items.Add(Action("Submit review: Approve…", "", () => Do(() => pr.OpenSubmit(Lumen.Contracts.ReviewEvent.Approve))));
+                    items.Add(Action("Submit review: Request changes…", "", () => Do(() => pr.OpenSubmit(Lumen.Contracts.ReviewEvent.RequestChanges))));
+                }
             }
 
             items.Add(Action(pr.IsSplitView ? "Unified view" : "Split view (side by side)", "S", () => Do(pr.ToggleSplitView)));

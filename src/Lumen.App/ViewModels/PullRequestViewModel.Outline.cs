@@ -301,6 +301,7 @@ public sealed partial class PullRequestViewModel
     {
         UpdateCurrentMember();
         OnPropertyChanged(nameof(CurrentMemberLabel));
+        RefreshDossierSignature();
         OnLensSymbolsChanged(value);
     }
 

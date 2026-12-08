@@ -490,3 +490,5 @@ $RECYCLE.BIN/
 
 # Code area screenshots: rendered locally by scripts/capture-code-area.sh, never committed
 docs/screenshots/code-area/
+# Dossier and review screenshots: rendered locally (real engine, and the app tests' screens), never committed
+docs/screenshots/dossier/

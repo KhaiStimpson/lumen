@@ -233,6 +233,9 @@ public sealed partial class MainWindow : Window
                 case Key.O:
                     pr.OpenSliceFolds();
                     break;
+                case Key.OemQuestion:
+                    pr.ToggleKeys();
+                    break;
                 default:
                     e.Handled = false;
                     break;
@@ -241,8 +244,43 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // Ctrl+Enter outside a text box: Submit… (the dialog), or in the dialog, submit.
+        if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Control && pr.CanPost)
+        {
+            e.Handled = true;
+            if (pr.IsSubmitOpen)
+            {
+                await pr.ConfirmSubmitCommand.ExecuteAsync(null).ConfigureAwait(true);
+            }
+            else
+            {
+                pr.OpenSubmit();
+            }
+
+            return;
+        }
+
         if (e.KeyModifiers != KeyModifiers.None)
         {
+            return;
+        }
+
+        // Over the review, the dialog and the key list take Esc first and keep the review's own keys from acting under them.
+        if (pr.IsSubmitOpen)
+        {
+            if (e.Key == Key.Escape)
+            {
+                pr.CloseSubmit();
+                e.Handled = true;
+            }
+
+            return;
+        }
+
+        if (pr.IsKeysOpen && e.Key is Key.Escape or Key.F1)
+        {
+            pr.IsKeysOpen = false;
+            e.Handled = true;
             return;
         }
 
@@ -289,7 +327,16 @@ public sealed partial class MainWindow : Window
                 pr.CloseFind();
                 break;
             case Key.Escape when pr.IsTrayOpen:
-                pr.IsTrayOpen = false;
+                pr.ShowDossier();
+                break;
+            case Key.F1:
+                pr.ToggleKeys();
+                break;
+            case Key.D:
+                pr.ShowDossier();
+                break;
+            case Key.P:
+                pr.ToggleDossierPin();
                 break;
             case Key.C:
                 pr.CommentOnCurrentChange();
@@ -312,11 +359,6 @@ public sealed partial class MainWindow : Window
                 break;
             case Key.R when pr.CanPost:
                 pr.ToggleTray();
-                if (pr.IsTrayOpen)
-                {
-                    FocusNamed("ReviewSummary");
-                }
-
                 break;
             case Key.S:
                 pr.ToggleSplitView();
@@ -400,6 +442,38 @@ public sealed partial class MainWindow : Window
             }
         }
 
+        // The submit dialog's summary: Ctrl+Enter submits, Esc goes back to the code.
+        if (box.Name == "SubmitSummary" && (ctrlEnter || e.Key == Key.Escape))
+        {
+            if (ctrlEnter)
+            {
+                await pr.ConfirmSubmitCommand.ExecuteAsync(null).ConfigureAwait(true);
+            }
+            else
+            {
+                pr.CloseSubmit();
+                Focus();
+            }
+
+            return true;
+        }
+
+        // The Dossier's composer: Ctrl+Enter adds to the review, Esc discards.
+        if (box.Name == "DossierComposer" && (ctrlEnter || e.Key == Key.Escape))
+        {
+            if (ctrlEnter)
+            {
+                await pr.AddDossierCommentAsync().ConfigureAwait(true);
+            }
+            else
+            {
+                pr.CancelDossierComment();
+            }
+
+            Focus();
+            return true;
+        }
+
         if (e.Key == Key.Escape)
         {
             switch (context)
@@ -439,7 +513,7 @@ public sealed partial class MainWindow : Window
 
         if (box.Name == "ReviewSummary")
         {
-            await pr.SubmitCommentAsync().ConfigureAwait(true);
+            pr.OpenSubmit();
             return true;
         }
 
@@ -649,11 +723,6 @@ public sealed partial class MainWindow : Window
         ViewModel?.Palette.Open();
         this.FindControl<TextBox>("GoToFile")?.Focus();
     }
-
-    private void FocusNamed(string name) =>
-        Avalonia.Threading.Dispatcher.UIThread.Post(
-            () => this.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.Name == name && t.IsEffectivelyVisible)?.Focus(),
-            Avalonia.Threading.DispatcherPriority.Background);
 
     private void FocusComposer() =>
         Avalonia.Threading.Dispatcher.UIThread.Post(

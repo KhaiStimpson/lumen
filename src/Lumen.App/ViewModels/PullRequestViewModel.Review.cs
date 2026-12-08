@@ -29,6 +29,38 @@ public sealed partial class PendingCommentViewModel(PendingComment comment) : Ob
 
     public string Body => Model.Body;
 
+    /// <summary>Nit, Question or Must fix, read from the start of the comment.</summary>
+    public ReviewLabel Label => ReviewLabels.Read(Model.Body).Label;
+
+    public string LabelText => ReviewLabels.Text(Label);
+
+    public bool HasLabel => Label != ReviewLabel.None;
+
+    public bool IsMustFix => Label == ReviewLabel.MustFix;
+
+    public bool IsQuestion => Label == ReviewLabel.Question;
+
+    public bool IsNit => Label == ReviewLabel.Nit;
+
+    /// <summary>The comment without its label, which the pill already shows.</summary>
+    public string Text => ReviewLabels.Read(Model.Body).Remainder;
+
+    /// <summary>The first line of the comment, for one-line lists.</summary>
+    public string Headline => Text.Split('\n', 2)[0].Trim() is { Length: > 0 } first ? first : LocationLabel;
+
+    /// <summary>The code line it is on ("+ var payload = …"), when that file's diff is loaded; empty otherwise.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasQuote), nameof(IsAddedQuote))]
+    public partial string Quote { get; set; } = "";
+
+    public bool HasQuote => Quote.Length > 0;
+
+    public bool IsAddedQuote => Quote.StartsWith('+');
+
+    /// <summary>The caret is in the member (or on the line) it is on.</summary>
+    [ObservableProperty]
+    public partial bool IsAtCaret { get; set; }
+
     [ObservableProperty]
     public partial bool IsEditing { get; set; }
 
@@ -39,7 +71,11 @@ public sealed partial class PendingCommentViewModel(PendingComment comment) : Ob
     public partial bool IsBusy { get; set; }
 }
 
-/// <summary>Submit a review: the pending review on GitHub, its tray, and Comment / Approve / Request changes.</summary>
+/// <summary>
+/// Submit a review: the pending review on GitHub, the right pane's Review tab, and Comment / Approve / Request changes.
+/// Submitting goes through the submit dialog (PullRequestViewModel.ReviewPane.cs); the commands here post at once and
+/// stay for the palette and the tests.
+/// </summary>
 public sealed partial class PullRequestViewModel
 {
     public ObservableCollection<PendingCommentViewModel> PendingComments { get; } = [];
@@ -57,24 +93,52 @@ public sealed partial class PullRequestViewModel
         var n => string.Create(CultureInfo.InvariantCulture, $"Review · {n} pending"),
     };
 
-    [ObservableProperty]
-    public partial bool IsTrayOpen { get; set; }
+    /// <summary>The pending comments' count for the Review tab's badge.</summary>
+    public string PendingCountLabel => PendingComments.Count.ToString(CultureInfo.InvariantCulture);
+
+    public bool HasPendingComments => PendingComments.Count > 0;
+
+    /// <summary>
+    /// The Review tab is showing (R). Setting it opens the right pane on the Review tab; clearing it goes back to the
+    /// Dossier.
+    /// </summary>
+    public bool IsTrayOpen
+    {
+        get => IsRightPaneOpen && PaneTab == PaneTab.Review;
+        set
+        {
+            if (value)
+            {
+                IsRightPaneOpen = true;
+                PaneTab = PaneTab.Review;
+            }
+            else if (PaneTab == PaneTab.Review)
+            {
+                PaneTab = PaneTab.Dossier;
+            }
+        }
+    }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SummaryMarkdown), nameof(HasSummary))]
     public partial string ReviewSummary { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SubmitCommentCommand), nameof(ApproveCommand), nameof(RequestChangesCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SubmitCommentCommand), nameof(ApproveCommand), nameof(RequestChangesCommand), nameof(ConfirmSubmitCommand))]
     public partial bool IsSubmitting { get; private set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSubmitError))]
     public partial string? SubmitError { get; private set; }
+
+    public bool HasSubmitError => SubmitError is not null;
 
     /// <summary>As on GitHub, an author can only comment on their own pull request.</summary>
     public bool CanApprove => !ViewerIsAuthor;
 
     public string ApproveHint => ViewerIsAuthor ? "You can't approve or request changes on your own pull request." : "";
 
+    /// <summary>R: the Review tab, or back to the Dossier when it is already showing.</summary>
     [RelayCommand]
     public void ToggleTray() => IsTrayOpen = !IsTrayOpen;
 
@@ -101,6 +165,9 @@ public sealed partial class PullRequestViewModel
         }
 
         OnPropertyChanged(nameof(TrayLabel));
+        OnPropertyChanged(nameof(PendingCountLabel));
+        OnPropertyChanged(nameof(HasPendingComments));
+        RefreshReviewPane();
     }
 
     [RelayCommand]
@@ -185,13 +252,13 @@ public sealed partial class PullRequestViewModel
 
     private bool CanSubmit() => !IsSubmitting;
 
-    /// <summary>Submits the pending review. Only ever on an explicit click.</summary>
-    private async Task SubmitAsync(ReviewEvent reviewEvent)
+    /// <summary>Submits the pending review. Only ever on an explicit choice; a failure leaves everything in place.</summary>
+    private async Task<bool> SubmitAsync(ReviewEvent reviewEvent)
     {
         if (reviewEvent != ReviewEvent.Comment && ViewerIsAuthor)
         {
             SubmitError = ApproveHint;
-            return;
+            return false;
         }
 
         IsSubmitting = true;
@@ -203,6 +270,7 @@ public sealed partial class PullRequestViewModel
                 _lifetime.Token).ConfigureAwait(true);
             ReviewSummary = "";
             ApplyPendingReview(new PendingReview());
+            IsSubmitOpen = false;
             IsTrayOpen = false;
             Toast = reviewEvent switch
             {
@@ -219,10 +287,13 @@ public sealed partial class PullRequestViewModel
             catch (RpcException)
             {
             }
+
+            return true;
         }
         catch (RpcException ex)
         {
             SubmitError = ex.Status.Detail;
+            return false;
         }
         finally
         {
@@ -237,6 +308,10 @@ public sealed partial class PullRequestViewModel
         CurrentThread = null;
         PendingComments.Clear();
         PendingReviewId = "";
+        IsSubmitOpen = false;
         OnPropertyChanged(nameof(TrayLabel));
+        OnPropertyChanged(nameof(PendingCountLabel));
+        OnPropertyChanged(nameof(HasPendingComments));
+        RefreshReviewPane();
     }
 }

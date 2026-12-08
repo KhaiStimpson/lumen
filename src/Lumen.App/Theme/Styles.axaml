@@ -110,6 +110,88 @@
     <Setter Property="Foreground" Value="{DynamicResource Diff.Added.Sign}" />
   </Style>
   <!-- Key hint: Gauge g-kbd -->
+  <!-- A written state or label ("Check", "Not changed", "Must fix"): the word carries the meaning, the colour repeats it. -->
+  <Style Selector="Border.tag">
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="5,0" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Border.Strong}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.tag > TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+  </Style>
+  <Style Selector="Border.tag.crit">
+    <Setter Property="BorderBrush" Value="{DynamicResource Gauge.Crit}" />
+  </Style>
+  <Style Selector="Border.tag.crit > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource Gauge.Crit}" />
+  </Style>
+  <Style Selector="Border.tag.warn">
+    <Setter Property="BorderBrush" Value="{DynamicResource Gauge.Warn}" />
+  </Style>
+  <Style Selector="Border.tag.warn > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource Gauge.Warn}" />
+  </Style>
+  <Style Selector="Border.tag.ok">
+    <Setter Property="BorderBrush" Value="{DynamicResource Gauge.Ok}" />
+  </Style>
+  <Style Selector="Border.tag.ok > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource Gauge.Ok}" />
+  </Style>
+  <Style Selector="Border.tag.acc">
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+  </Style>
+  <Style Selector="Border.tag.acc > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+  </Style>
+  <!-- A pending comment on the member at the caret: the selection's leading edge. -->
+  <Style Selector="Border.card.current">
+    <Setter Property="BorderBrush" Value="{DynamicResource Selection.Edge}" />
+    <Setter Property="BorderThickness" Value="2,1,1,1" />
+  </Style>
+  <!-- A quoted code line under a comment: a thin rule on the left, green when the line was added. -->
+  <Style Selector="Border.quote">
+    <Setter Property="BorderThickness" Value="2,0,0,0" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Border.Strong}" />
+    <Setter Property="Padding" Value="8,1,0,1" />
+  </Style>
+  <Style Selector="Border.quote.add">
+    <Setter Property="BorderBrush" Value="{DynamicResource Diff.Added.Sign}" />
+  </Style>
+  <Style Selector="Border.quote > TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource CodeFont}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <!-- The right pane's two tabs (Dossier, Review). -->
+  <Style Selector="RadioButton.panetab">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="Root" Background="Transparent" BorderThickness="0,0,0,2" BorderBrush="Transparent" Padding="12,8,12,7">
+          <ContentPresenter Content="{TemplateBinding Content}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="RadioButton.panetab TextBlock.label">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+  </Style>
+  <Style Selector="RadioButton.panetab:pointerover /template/ Border#Root">
+    <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
+  </Style>
+  <Style Selector="RadioButton.panetab:checked /template/ Border#Root">
+    <Setter Property="BorderBrush" Value="{DynamicResource Selection.Edge}" />
+  </Style>
+  <Style Selector="RadioButton.panetab:checked TextBlock.label">
+    <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+  </Style>
   <Style Selector="Border.kbd">
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="5,0" />

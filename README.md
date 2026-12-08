@@ -13,8 +13,9 @@ about. There are no rankings, scores or AI services: the analysis is static and 
 solution and executable keep the `Lumen` name for now.
 
 It is also a whole review client: an **inbox** of the pull requests waiting on you, the PR's conversation, commits and
-checks, comments on any line (single or multi-line, with suggestions) gathered into a **pending review** you submit as
-Comment / Approve / Request changes, existing threads inline in the diff, split view, whitespace toggle and find in
+checks, comments on any line (single or multi-line, with suggestions) gathered into a **pending review** you check and
+submit as Comment / Approve / Request changes, a **Dossier** beside the code that shows what the member at the caret
+touches (its callers, and whether this change touched them), existing threads inline in the diff, split view, whitespace toggle and find in
 diff. Local branches (an agent's output before there is a pull request) open the same way, read-only.
 
 The centre code area reads like Visual Studio: C# coloured by real symbols, go to definition, peek, quick info, find
@@ -124,12 +125,16 @@ the last filter.
 | `U` | Since my last look |
 | `T` | Slices or the file tree |
 | `I` | Show or hide the right pane |
+| `D` | The Dossier: what the member at the caret touches |
+| `P` | Pin the Dossier to the member it is on (again to let it follow the caret) |
+| `?`, `F1` | Every key, grouped |
 | `C` | Comment on the current change (`Ctrl+Enter` adds to the review, `Ctrl+Shift+Enter` posts now) |
 | Gutter `+`, drag or shift-click | Comment on a line or a range of lines ("Suggest change" pre-fills a suggestion) |
-| `Esc` | Cancel a comment, close find or the tray |
+| `Esc` | Cancel a comment, close find, the submit dialog or the key list, or go from the Review tab back to the Dossier |
 | `N` / `Shift+N` | Next / previous review thread |
 | `]` / `[` | Next / previous change in the file, then on into the next / previous file |
-| `R` | Review tray: pending comments, summary, Comment / Approve / Request changes (pull requests only) |
+| `R` | The Review tab: what's still open, your pending comments by slice, the summary (pull requests only) |
+| `Ctrl+Enter` | Outside a text box: Submit… (the submit dialog); in it, submit |
 | `S` | Split / unified diff |
 | `W` | Ignore whitespace |
 | `X` | Full file / diff only |
@@ -188,6 +193,24 @@ sticky header names the type and member you are reading.
 
 Posting anything always requires an explicit click or key; nothing is sent to GitHub otherwise, and a review stays
 pending until you submit it.
+
+### The right pane: Dossier and Review
+
+The **Dossier** (`D`) follows the member the caret is in. It shows how the member's signature compares with the base
+(changed, unchanged, or new here / renamed), lists its callers (calls through an interface it implements included),
+and says for each whether this pull request changed that call's line, left it alone in a changed file, or is outside it
+entirely. When the signature changed and some callers weren't touched, it leads with a **Check** and the call sites;
+"Comment with this evidence" opens a composer in the pane that quotes them. Label a comment `Nit`, `Question` or
+`Must fix`: the label is written into the comment as bold text, so it reads the same on GitHub. Your pending comments
+on the member are listed under it. Between members, or in a view or script, the Dossier shows the slice: its lines to
+read, flags, and why its files are together. `P` pins it to a member while you look elsewhere. The keys that work
+where you are sit at the bottom; `?` lists them all.
+
+The **Review** tab (`R`) lists what's still open (slices not marked reviewed, flags with no comment near them, Dossier
+checks no comment answers), every pending comment grouped by slice in reading order with the code line it is on, and
+the summary. `Ctrl+Enter` opens the submit dialog: the open checks again, your summary (with "Insert list of
+comments"), the review exactly as it will post, and the verdict. The verdict starts on a suggestion (Request changes
+when a comment is marked Must fix, otherwise Comment) and is always yours to choose; `Esc` goes back with nothing lost.
 
 ### How a change is grouped
 

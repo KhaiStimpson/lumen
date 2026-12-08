@@ -46,10 +46,11 @@ internal sealed class NavigationSession : IAsyncDisposable
 
     /// <param name="withBase">The base side answers too (removed lines have symbols).</param>
     /// <param name="width">The window's width (1280 for the narrow layouts).</param>
-    public static async Task<NavigationSession> OpenAsync(string? file = ExportService, bool withBase = false, double width = 1400)
+    /// <param name="headDirectory">The head's code for the symbols, in place of the fixture's (a copy a test edited).</param>
+    public static async Task<NavigationSession> OpenAsync(string? file = ExportService, bool withBase = false, double width = 1400, string? headDirectory = null)
     {
         var settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
-        var source = await SymbolReviewSource.CreateForFixtureAsync(FixtureDirectory, withBase);
+        var source = await SymbolReviewSource.CreateForFixtureAsync(FixtureDirectory, withBase, headDirectory);
         var viewModel = new MainWindowViewModel(source, new AppSettings(), settingsPath);
         var window = new MainWindow { DataContext = viewModel, Width = width, Height = 900 };
         window.Show();
@@ -111,6 +112,20 @@ internal sealed class NavigationSession : IAsyncDisposable
         await Fixture.PumpAsync(5);
         var rect = Editor.TokenRect(at.Line, at.Column, 1);
         return Editor.TranslatePoint(rect.Center, Window)!.Value;
+    }
+
+    /// <summary>The named control in the window (it must exist).</summary>
+    public T Find<T>(string name)
+        where T : Avalonia.Controls.Control =>
+        Window.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name) ?? throw new InvalidOperationException($"No {typeof(T).Name} named {name}.");
+
+    /// <summary>A real click in the middle of <paramref name="control"/>.</summary>
+    public async Task ClickAsync(Avalonia.Controls.Control control)
+    {
+        var centre = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), Window)!.Value;
+        Window.MouseDown(centre, MouseButton.Left);
+        Window.MouseUp(centre, MouseButton.Left);
+        await Fixture.PumpAsync();
     }
 
     public async Task PressAsync(PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None)
