@@ -24,7 +24,10 @@ public sealed class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        var settings = AppSettings.Load(AppSettings.DefaultPath);
+        // Capture mode renders screenshots unattended: it starts from default preferences in a throwaway file, so nothing
+        // it changes (zoom, split view, pane widths, recent pull requests) reaches the user's own app.json.
+        var settingsPath = Options.CapturePath is null ? AppSettings.DefaultPath : CaptureSettingsPath();
+        var settings = AppSettings.Load(settingsPath);
         RequestedThemeVariant = (Options.Theme ?? settings.Theme) switch
         {
             "Light" => ThemeVariant.Light,
@@ -40,7 +43,7 @@ public sealed class App : Application
             ? new FixtureReviewSource(fixture)
             : new EngineReviewSource(new EngineLauncher(EngineEndpoint.DefaultName));
 
-        var viewModel = new MainWindowViewModel(source, settings, AppSettings.DefaultPath);
+        var viewModel = new MainWindowViewModel(source, settings, settingsPath);
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -74,6 +77,10 @@ public sealed class App : Application
 
         base.OnFrameworkInitializationCompleted();
     }
+
+    /// <summary>A settings file of capture mode's own, under the temp folder: never the user's.</summary>
+    internal static string CaptureSettingsPath() =>
+        Path.Combine(Path.GetTempPath(), "lumen-capture", Guid.NewGuid().ToString("N"), "app.json");
 }
 
 public sealed record LaunchOptions

@@ -13,7 +13,7 @@ namespace Lumen.App.Tests;
 /// await using var source = await SymbolReviewSource.CreateAsync(new FixtureReviewSource(dir), SymbolReviewSource.FixtureHead);
 /// </code>
 /// </summary>
-internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbols) : IReviewSource
+internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbols, string? headDirectory = null) : IReviewSource
 {
     /// <summary>tests/fixtures/razor-pages-app/head: the code the razor-pages-app-pr and -local fixtures review.</summary>
     public static string FixtureHead => Path.Combine(Lumen.TestSupport.FixtureRepository.FixtureDirectory, "head");
@@ -26,7 +26,31 @@ internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbo
     {
         var workspace = await CodeWorkspace.BuildAsync(CodeFiles.FromDirectory(directory));
         var change = changedLines is null ? SymbolChange.None : SymbolChange.Of(changedLines);
-        return new SymbolReviewSource(inner, SymbolSource.Ready(workspace, change));
+        return new SymbolReviewSource(inner, SymbolSource.Ready(workspace, change), directory);
+    }
+
+    /// <summary>
+    /// A recorded fixture (e.g. razor-pages-app-pr) over <see cref="FixtureHead"/>, with every file of the fixture's diff
+    /// part of the change and its added lines the changed lines, as the engine would mark them.
+    /// </summary>
+    public static async Task<SymbolReviewSource> CreateForFixtureAsync(string fixtureDirectory)
+    {
+        var inner = new FixtureReviewSource(fixtureDirectory);
+        var pullRequest = new PullRequestRef { Owner = "contoso", Name = "shop", Number = 42 };
+        var changed = new Dictionary<string, IEnumerable<int>>(StringComparer.Ordinal);
+        foreach (var line in await File.ReadAllLinesAsync(Path.Combine(fixtureDirectory, "diffs.jsonl")))
+        {
+            if (line.Trim().Length == 0)
+            {
+                continue;
+            }
+
+            var path = System.Text.Json.JsonDocument.Parse(line).RootElement.GetProperty("path").GetString()!;
+            var diff = await inner.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = pullRequest, Path = path }, CancellationToken.None);
+            changed[path] = [.. diff.Hunks.SelectMany(h => h.Lines).Where(l => l.Kind == DiffLineKind.Added).Select(l => l.NewNumber)];
+        }
+
+        return await CreateAsync(inner, FixtureHead, changed);
     }
 
     public string Description => inner.Description;
@@ -63,8 +87,16 @@ internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbo
 
     public Task<FileDiff> GetFileDiffAsync(GetFileDiffRequest request, CancellationToken cancellationToken) => inner.GetFileDiffAsync(request, cancellationToken);
 
-    public Task<SourceFile> GetSourceFileAsync(PullRequestRef pullRequest, string path, CancellationToken cancellationToken, bool fromBase = false) =>
-        inner.GetSourceFileAsync(pullRequest, path, cancellationToken, fromBase);
+    /// <summary>Head text comes from the workspace's own directory (every file, changed or not), as the engine reads the checkout.</summary>
+    public Task<SourceFile> GetSourceFileAsync(PullRequestRef pullRequest, string path, CancellationToken cancellationToken, bool fromBase = false)
+    {
+        if (!fromBase && headDirectory is not null && Path.Combine(headDirectory, path) is var file && File.Exists(file))
+        {
+            return Task.FromResult(new SourceFile { Path = path, Text = File.ReadAllText(file), Exists = true });
+        }
+
+        return inner.GetSourceFileAsync(pullRequest, path, cancellationToken, fromBase);
+    }
 
     public Task<PostReviewCommentReply> PostCommentAsync(PostReviewCommentRequest request, CancellationToken cancellationToken) => inner.PostCommentAsync(request, cancellationToken);
 
