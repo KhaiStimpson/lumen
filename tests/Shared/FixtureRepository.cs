@@ -36,10 +36,38 @@ public sealed class FixtureRepository : IDisposable
         }
     }
 
+    /// <summary>Built once per test run; each test gets its own copy of the folder, which is far cheaper than git.</summary>
+    private static readonly Lazy<FixtureRepository> Template = new(
+        () =>
+        {
+            var template = Build(NewRoot());
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => template.Dispose();
+            return template;
+        },
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
     public static FixtureRepository Create(bool checkoutHead = true)
+    {
+        var template = Template.Value;
+        var repo = new FixtureRepository(NewRoot()) { BaseSha = template.BaseSha, HeadSha = template.HeadSha };
+        CopyTree(template.Root, repo.Root);
+        if (!checkoutHead)
+        {
+            repo.Git("checkout", "-q", "main");
+        }
+
+        return repo;
+    }
+
+    private static string NewRoot()
     {
         var root = Path.Combine(Path.GetTempPath(), "lumen-fixture-repos", Guid.NewGuid().ToString("N")[..12]);
         Directory.CreateDirectory(root);
+        return root;
+    }
+
+    private static FixtureRepository Build(string root)
+    {
         var repo = new FixtureRepository(root);
         repo.Git("init", "-q", "-b", "main");
         repo.Git("config", "core.autocrlf", "false");
@@ -55,11 +83,6 @@ public sealed class FixtureRepository : IDisposable
         repo.Git("add", "-A");
         repo.Git("commit", "-q", "-m", "AI change: invoices, notes, bulk edit, dashboard");
         repo.HeadSha = repo.Git("rev-parse", "HEAD").Trim();
-        if (!checkoutHead)
-        {
-            repo.Git("checkout", "-q", "main");
-        }
-
         return repo;
     }
 
@@ -128,6 +151,11 @@ public sealed class FixtureRepository : IDisposable
 
     private static void CopyTree(string from, string to)
     {
+        foreach (var dir in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, dir)));
+        }
+
         foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
         {
             var target = Path.Combine(to, Path.GetRelativePath(from, file));

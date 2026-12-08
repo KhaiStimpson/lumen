@@ -20,7 +20,7 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
 
     private readonly string _pipe = $"lumen-test-{Guid.NewGuid():N}";
     private readonly string _dataDir = Path.Combine(Path.GetTempPath(), $"lumen-test-{Guid.NewGuid():N}");
-    private readonly FixtureRepository _repo = FixtureRepository.Create();
+    private readonly Lazy<FixtureRepository> _repo = new(() => FixtureRepository.Create());
     private Microsoft.AspNetCore.Builder.WebApplication? _engine;
     private Grpc.Net.Client.GrpcChannel? _channel;
 
@@ -54,7 +54,10 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
         }
 
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        _repo.Dispose();
+        if (_repo.IsValueCreated)
+        {
+            _repo.Value.Dispose();
+        }
         try
         {
             Directory.Delete(_dataDir, recursive: true);
@@ -67,7 +70,7 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     [Fact]
     public async Task ALocalBranchAnswersEverySymbolCall()
     {
-        var (pr, events) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
+        var (pr, events) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
 
         // Loaded under its own stage, after the snapshot, without failing anything.
         var ready = Assert.Single(events, e => e.SymbolsReady is not null).SymbolsReady;
@@ -128,7 +131,7 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     [Fact]
     public async Task OtherFilesMissingFilesAndEmptyPositionsSayWhyInsteadOfFailing()
     {
-        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
+        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
 
         var readme = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "README.md" });
         Assert.Equal(SymbolStatus.UnsupportedFile, readme.Status);
@@ -153,7 +156,7 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     [Fact]
     public async Task TheBaseSideIsBuiltOnTheFirstBaseRequestAndAnswersLikeHead()
     {
-        var request = new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } };
+        var request = new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } };
         var (pr, events) = await OpenAsync(request);
         Assert.DoesNotContain(events, e => e.Progress is { Stage: "symbols" } p && p.Message.Contains("base", StringComparison.OrdinalIgnoreCase));
 
@@ -184,7 +187,7 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     [Fact]
     public async Task ViewsScriptsAndStylesheetsAnswerThroughTheSameRpcs()
     {
-        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
+        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
         const string view = "src/Shop.Web/Pages/Orders/Edit.cshtml";
         const string editModel = "src/Shop.Web/Pages/Orders/Edit.cshtml.cs";
 
@@ -239,7 +242,7 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     [Fact]
     public async Task CancellingAUsageSearchStopsIt()
     {
-        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
+        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
         using var cts = new CancellationTokenSource();
         using var call = Client.FindUsages(new FindUsagesRequest { PullRequest = pr, Path = ExportService, Line = 61, Column = 40 }, cancellationToken: cts.Token);
 
@@ -257,8 +260,8 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     [Fact]
     public async Task AWorkingTreesUncommittedCodeNavigates()
     {
-        _repo.Write("src/Shop.Web/Services/Scratch.cs", "namespace Shop.Web.Services;\n\npublic class Scratch(InvoiceService invoices)\n{\n    public object Use() => invoices.GetInvoicesForPeriodAsync(default, default, false);\n}\n");
-        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", WorkingTree = true } });
+        _repo.Value.Write("src/Shop.Web/Services/Scratch.cs", "namespace Shop.Web.Services;\n\npublic class Scratch(InvoiceService invoices)\n{\n    public object Use() => invoices.GetInvoicesForPeriodAsync(default, default, false);\n}\n");
+        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", WorkingTree = true } });
 
         var definition = await Client.GetDefinitionAsync(At(pr, "src/Shop.Web/Services/Scratch.cs", 5, 40));
         Assert.Equal(InvoiceService, Assert.Single(definition.Definitions).Location.Path);
@@ -292,7 +295,7 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     [Fact]
     public async Task TheSlicingReportCarriesSymbolFigures()
     {
-        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
+        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
 
         var reply = await Client.GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = pr });
 
