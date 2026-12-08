@@ -103,6 +103,7 @@ public sealed class RangeDiffTests : IAsyncLifetime
         var second = await remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n    int Size => 3;\n}\n");
         var head = await remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n    int Size => 4;\n}\n");
         var checkout = await new GitRepositoryWorkspace(remote.Options()).CheckoutAsync(TestRemote.Key, remote.BaseSha, head, null, CancellationToken.None);
+        await checkout.WhenWorkingTreeReadyAsync(CancellationToken.None);
 
         var commits = await checkout.ListCommitsAsync(reviewed, head, CancellationToken.None);
 
