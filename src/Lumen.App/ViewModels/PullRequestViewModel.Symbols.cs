@@ -120,14 +120,23 @@ public sealed partial class PullRequestViewModel
     /// <summary>Starts loading the shown file's symbols (head, then base when the diff has removed lines); the diff is already up.</summary>
     private async Task LoadSymbolsAsync(string path)
     {
-        if (_symbolsLoad is { } previous)
+        // No await before this load is the current one: two selections in a row (the first file chosen on open, then the
+        // reader's) would otherwise each wait on the same cancellation and resume in either order, and the older one
+        // could clear the newer one's symbols after they arrived.
+        var previous = _symbolsLoad;
+        var load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, _watchCts.Token);
+        _symbolsLoad = load;
+        var token = load.Token;
+        if (previous is not null)
         {
             await previous.CancelAsync().ConfigureAwait(true);
             previous.Dispose();
+            if (_symbolsLoad != load || ShownPath != path)
+            {
+                return;
+            }
         }
 
-        var load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, _watchCts.Token);
-        _symbolsLoad = load;
         if (CurrentSymbols.Path != path)
         {
             CurrentSymbols = CodeSymbols.None;
@@ -136,8 +145,8 @@ public sealed partial class PullRequestViewModel
 
         try
         {
-            var headTask = GetFileSymbolsAsync(path, CodeSide.Head, load.Token);
-            var baseTask = GetFileSymbolsAsync(path, CodeSide.Base, load.Token);
+            var headTask = GetFileSymbolsAsync(path, CodeSide.Head, token);
+            var baseTask = GetFileSymbolsAsync(path, CodeSide.Base, token);
             var head = await headTask.ConfigureAwait(true);
             if (load.IsCancellationRequested || ShownPath != path)
             {

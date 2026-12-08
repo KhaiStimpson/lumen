@@ -24,13 +24,18 @@ internal sealed class SemanticColorizer(DiffEditor owner) : DocumentColorizingTr
             return;
         }
 
-        var plain = owner.Brush(SyntaxToken.Text);
-        ChangeLinePart(line.Offset, line.EndOffset, element =>
+        // Only C# is classified token by token. A view has classifications for its C# alone and a script or stylesheet
+        // has none (their answers carry links, an outline and folds), so there TextMate stays and the C# is laid over it.
+        if (symbols.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
         {
-            element.TextRunProperties.SetForegroundBrush(plain);
-            var typeface = element.TextRunProperties.Typeface;
-            element.TextRunProperties.SetTypeface(new Typeface(typeface.FontFamily));
-        });
+            var plain = owner.Brush(SyntaxToken.Text);
+            ChangeLinePart(line.Offset, line.EndOffset, element =>
+            {
+                element.TextRunProperties.SetForegroundBrush(plain);
+                var typeface = element.TextRunProperties.Typeface;
+                element.TextRunProperties.SetTypeface(new Typeface(typeface.FontFamily));
+            });
+        }
 
         foreach (var span in symbols.ClassificationsOn(position.Side, position.Line))
         {

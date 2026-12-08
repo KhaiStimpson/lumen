@@ -47,8 +47,13 @@ public sealed class NavigationTests
         Assert.Equal(Token(editor, SyntaxToken.Keyword), ForegroundAt(editor, session.Find("private")));
         session.Capture("90-semantic-colours.png");
 
-        // A file the engine can't classify keeps TextMate, and the status line says why.
+        // A script has links but no classifications: its symbols are ready and TextMate still colours it.
         await session.SelectAsync("src/Shop.Web/wwwroot/js/site.js");
+        Assert.True(pr.CurrentSymbols.IsReady(LineSide.Right));
+        Assert.NotEqual(Token(editor, SyntaxToken.Text), ForegroundAt(editor, session.Find("function")));
+
+        // A file the engine can't classify keeps TextMate, and the status line says why.
+        await session.SelectAsync("src/Shop.Web/appsettings.Development.json");
         Assert.False(pr.CurrentSymbols.IsReady(LineSide.Right));
         Assert.NotNull(pr.FileSymbolsNote);
         Assert.Contains(pr.FileSymbolsNote!, pr.SymbolsStatusLabel, StringComparison.Ordinal);
