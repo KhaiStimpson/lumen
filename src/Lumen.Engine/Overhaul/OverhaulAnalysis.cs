@@ -48,8 +48,21 @@ public sealed partial class OverhaulAnalysis(
         IPullRequestCheckout checkout,
         ReviewSettings settings,
         TriageResult? triage,
+        CancellationToken cancellationToken) =>
+        await RunAsync(session, snapshot, checkout, settings, Task.FromResult(triage), cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Starts slicing at once (reading and linking the repository) and gives it triage when triage is done.</summary>
+    public async Task RunAsync(
+        PullRequestSession session,
+        Domain.PullRequestSnapshot snapshot,
+        IPullRequestCheckout checkout,
+        ReviewSettings settings,
+        Task<TriageResult?> triageTask,
         CancellationToken cancellationToken)
     {
+        var slicing = SliceAsync(session, snapshot, checkout, triageTask, cancellationToken);
+        var triage = await triageTask.ConfigureAwait(false);
+
         // Flags come from triage and marks from storage: neither waits on slicing, which can take minutes on a big change.
         session.Flags = triage?.Flags ?? [];
         var flags = new FlagsReady();
@@ -57,9 +70,10 @@ public sealed partial class OverhaulAnalysis(
         session.Publish(new PullRequestEvent { FlagsReady = flags });
         await PublishMarksAsync(session, cancellationToken).ConfigureAwait(false);
 
-        var slices = await SliceAsync(session, snapshot, checkout, triage, cancellationToken).ConfigureAwait(false);
+        var slices = await slicing.ConfigureAwait(false);
         session.Slices = slices.FellBack ? null : slices;
-        session.Units = Units(snapshot, triage, slices.FellBack ? null : session.Index, options.MemberUnitLines);
+        var index = slices.FellBack ? null : session.Index ?? await MemberIndexAsync(snapshot, checkout, options.MemberUnitLines, cancellationToken).ConfigureAwait(false);
+        session.Units = Units(snapshot, triage, index, options.MemberUnitLines);
         session.Publish(new PullRequestEvent { SlicesReady = ToProto(slices, session.Units.Values) });
         await tracking.RememberAsync(session, snapshot.HeadSha, cancellationToken).ConfigureAwait(false);
         await SaveSummaryAsync(session, snapshot, triage, cancellationToken).ConfigureAwait(false);
@@ -67,8 +81,9 @@ public sealed partial class OverhaulAnalysis(
 
     public static string CacheKey(ReviewTarget target, string head, string mergeBase) => $"slices:{Slicer.Version}:{target.Key}:{head}:{mergeBase}";
 
-    private async Task<SliceResult> SliceAsync(PullRequestSession session, Domain.PullRequestSnapshot snapshot, IPullRequestCheckout checkout, TriageResult? triage, CancellationToken ct)
+    private async Task<SliceResult> SliceAsync(PullRequestSession session, Domain.PullRequestSnapshot snapshot, IPullRequestCheckout checkout, Task<TriageResult?> triageTask, CancellationToken ct)
     {
+        await Task.Yield();
         var stopwatch = Stopwatch.StartNew();
         var step = Stopwatch.StartNew();
         var stage = "reading the repository";
@@ -80,11 +95,8 @@ public sealed partial class OverhaulAnalysis(
         {
             // Each step says how much it has to do and how long the last one took, so a slow repository shows where
             // the time goes in the app itself (no log needed).
-            SliceProgress(session, "Building feature slices: reading the repository…");
-            var index = await BuildIndexAsync(checkout, budget.Token).ConfigureAwait(false);
-            var indexed = index.CSharp.Count + index.Razor.Count + index.Scripts.Count + index.WebForms.Count;
-            session.Index = index;
-            times = times with { Index = step.Elapsed };
+            // A head sliced before needs neither the working tree nor the repository's index: the slicing report
+            // builds the index when it is asked for.
             var key = CacheKey(session.Target, snapshot.HeadSha, snapshot.MergeBaseSha);
             if (await cache.GetCacheAsync(key, ct).ConfigureAwait(false) is { } cached && JsonSerializer.Deserialize<SliceResult>(cached, Json) is { } hit)
             {
@@ -92,13 +104,21 @@ public sealed partial class OverhaulAnalysis(
                 return hit;
             }
 
+            SliceProgress(session, "Building feature slices: reading the repository…");
+            var index = await BuildIndexAsync(checkout, budget.Token).ConfigureAwait(false);
+            var indexed = index.CSharp.Count + index.Razor.Count + index.Scripts.Count + index.WebForms.Count;
+            session.Index = index;
+            times = times with { Index = step.Elapsed };
+
             stage = "linking files";
             SliceProgress(session, string.Create(CultureInfo.InvariantCulture, $"Building feature slices: linking {indexed:N0} files (read in {Describe(step.Elapsed)})…"));
             step.Restart();
             graph = await Task.Run(() => LinkResolver.Build(index), budget.Token).ConfigureAwait(false);
             times = times with { Links = step.Elapsed };
+            stage = "waiting for triage";
+            var triage = await triageTask.WaitAsync(budget.Token).ConfigureAwait(false);
             stage = "grouping changes";
-            SliceProgress(session, string.Create(CultureInfo.InvariantCulture, $"Building feature slices: grouping {snapshot.Files.Count:N0} changed files (linked in {Describe(step.Elapsed)})…"));
+            SliceProgress(session, string.Create(CultureInfo.InvariantCulture, $"Building feature slices: grouping {snapshot.Files.Count:N0} changed files (linked in {Describe(times.Links)})…"));
             step.Restart();
             var result = await Task.Run(() => Slicer.Slice(graph, Slicer.Facts(snapshot, triage), options.Slicer, budget.Token), budget.Token).ConfigureAwait(false);
             result = result with { Duration = stopwatch.Elapsed };
@@ -141,6 +161,17 @@ public sealed partial class OverhaulAnalysis(
         var texts = await checkout.ReadHeadFilesAsync(indexed, ct).ConfigureAwait(false);
         var files = paths.Select(p => new KeyValuePair<string, string>(p, texts.GetValueOrDefault(p) ?? ""));
         return RepositoryIndex.Build(files, Parsed);
+    }
+
+    /// <summary>
+    /// Just the files <see cref="Units"/> splits by member (large changed C# files), for a head whose slices came from the
+    /// cache. Each file is parsed on its own, so their entries are the same as in the whole repository's index.
+    /// </summary>
+    public static async Task<RepositoryIndex> MemberIndexAsync(Domain.PullRequestSnapshot snapshot, IPullRequestCheckout checkout, int memberUnitLines, CancellationToken ct)
+    {
+        List<string> large = [.. snapshot.Files.Where(f => f.Kind != Domain.FileChangeKind.Deleted && f.Additions + f.Deletions > memberUnitLines).Select(f => f.Path)];
+        var texts = large.Count == 0 ? new Dictionary<string, string>() : await checkout.ReadHeadFilesAsync(large, ct).ConfigureAwait(false);
+        return RepositoryIndex.Build(texts, Parsed);
     }
 
     // ---------------------------------------------------------------- units

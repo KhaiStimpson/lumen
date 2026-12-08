@@ -32,10 +32,13 @@ public static class SlicingReports
 {
     public static async Task<SlicingReportReply> ExportAsync(PullRequestSession session, CancellationToken cancellationToken)
     {
-        if (session.Snapshot is not { } snapshot || session.Index is not { } index || session.SliceRun is not { } run)
+        if (session.Snapshot is not { } snapshot || session.SliceRun is not { } run || (session.Index is null && session.Checkout is null))
         {
             throw new RpcException(new Status(StatusCode.FailedPrecondition, "The slices aren't ready yet: export the report once slicing has finished."));
         }
+
+        // Slices from the cache came without reading the repository: read it now.
+        var index = session.Index ??= await OverhaulAnalysis.BuildIndexAsync(session.Checkout!, cancellationToken).ConfigureAwait(false);
 
         // A cached result has no graph with it: build it again from the index (no slicing, no git).
         var graph = run.Graph ?? await Task.Run(() => LinkResolver.Build(index), cancellationToken).ConfigureAwait(false);

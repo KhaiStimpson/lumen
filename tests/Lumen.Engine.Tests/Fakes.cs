@@ -237,6 +237,14 @@ internal sealed class FakeWorkspace(IPullRequestCheckout checkout) : IRepository
         progress?.Report("Using test checkout");
         return Task.FromResult(checkout);
     }
+
+    public ConcurrentQueue<(PullRequestKey Key, string BaseSha, string HeadSha)> Prefetched { get; } = new();
+
+    public Task PrefetchAsync(PullRequestKey key, string baseSha, string headSha, CancellationToken cancellationToken)
+    {
+        Prefetched.Enqueue((key, baseSha, headSha));
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>A directory on disk standing in for a checkout; the "diff" is every file under /new/ as an added file.</summary>

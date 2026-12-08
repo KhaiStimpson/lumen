@@ -17,7 +17,8 @@ public sealed partial class ReviewEngineService(
     IPullRequestVisitStore visits,
     Overhaul.Tracking tracking,
     Overhaul.ReviewProgressReader progress,
-    ILocalRepositories localRepositories) : ReviewEngine.ReviewEngineBase
+    ILocalRepositories localRepositories,
+    PullRequestPrefetcher prefetcher) : ReviewEngine.ReviewEngineBase
 {
     private static readonly string Version =
         typeof(ReviewEngineService).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
@@ -57,6 +58,20 @@ public sealed partial class ReviewEngineService(
         {
             await responseStream.WriteAsync(evt, context.CancellationToken).ConfigureAwait(false);
         }
+    }
+
+    public override Task<PreparePullRequestReply> PreparePullRequest(PreparePullRequestRequest request, ServerCallContext context)
+    {
+        if (request.PullRequest is { Owner.Length: > 0, Name.Length: > 0, Number: > 0 } pullRequest)
+        {
+            var key = ProtoMapper.ToKey(pullRequest);
+            if (sessions.Find(key) is null)
+            {
+                prefetcher.Prepare(key);
+            }
+        }
+
+        return Task.FromResult(new PreparePullRequestReply());
     }
 
     public override async Task<FileDiff> GetFileDiff(GetFileDiffRequest request, ServerCallContext context)

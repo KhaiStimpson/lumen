@@ -100,6 +100,12 @@ public interface IPullRequestCheckout
 
     string MergeBaseSha { get; }
 
+    /// <summary>
+    /// Completes once the head's working tree is on disk under <see cref="RootPath"/>. The diff and single file reads work
+    /// before then; anything that walks the whole working tree (triage, slicing, symbols) waits for this first.
+    /// </summary>
+    Task WhenWorkingTreeReadyAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
     /// <summary>Unified diff between merge-base and head (what GitHub shows for the PR).</summary>
     Task<string> GetDiffAsync(CancellationToken cancellationToken);
 
@@ -206,6 +212,9 @@ public interface IRepositoryWorkspace
         string headSha,
         IProgress<string>? progress,
         CancellationToken cancellationToken);
+
+    /// <summary>Fetches the commits and the diff's file contents ahead of an open, without a working tree; best effort.</summary>
+    Task PrefetchAsync(PullRequestKey key, string baseSha, string headSha, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 /// <summary>Small JSON values cached between runs (the last copy of a pull request, for offline opening).</summary>

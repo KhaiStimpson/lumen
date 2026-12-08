@@ -71,6 +71,15 @@ public sealed partial class FixtureReviewSource : IReviewSource
     /// <summary>Every file diff request, so tests can see ranges and whitespace flags.</summary>
     public List<GetFileDiffRequest> DiffRequests { get; } = [];
 
+    /// <summary>Pull requests the inbox asked the engine to warm, in order.</summary>
+    public List<PullRequestRef> Prepared { get; } = [];
+
+    public Task PreparePullRequestAsync(PullRequestRef pullRequest, CancellationToken cancellationToken)
+    {
+        Prepared.Add(pullRequest);
+        return Task.CompletedTask;
+    }
+
     public Task<FileDiff> GetFileDiffAsync(GetFileDiffRequest request, CancellationToken cancellationToken)
     {
         lock (DiffRequests)

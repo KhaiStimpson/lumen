@@ -119,16 +119,19 @@ public static class CSharpReader
     {
         var tree = CSharpSyntaxTree.ParseText(text, Options, path);
         var root = tree.GetCompilationUnitRoot();
+
+        // Every query below reads this one walk of the tree instead of walking it again.
+        var walk = new SyntaxWalk(root);
         var fileNamespace = root.Members.OfType<FileScopedNamespaceDeclarationSyntax>().FirstOrDefault()?.Name.ToString()
-            ?? root.DescendantNodes().OfType<NamespaceDeclarationSyntax>().FirstOrDefault()?.Name.ToString()
+            ?? walk.Namespaces.FirstOrDefault()?.Name.ToString()
             ?? "";
-        var usings = root.DescendantNodes().OfType<UsingDirectiveSyntax>()
+        var usings = walk.Usings
             .Where(u => u.Alias is null && u.StaticKeyword.IsKind(SyntaxKind.None) && u.Name is not null)
             .Select(u => u.Name!.ToString())
             .ToList();
 
         // `using static A.B.C;` and `using X = A.B.C;` make namespace A.B's type visible too (and A.B.C, if it is a namespace).
-        foreach (var other in root.DescendantNodes().OfType<UsingDirectiveSyntax>().Where(u => u.Alias is not null || !u.StaticKeyword.IsKind(SyntaxKind.None)))
+        foreach (var other in walk.Usings.Where(u => u.Alias is not null || !u.StaticKeyword.IsKind(SyntaxKind.None)))
         {
             var target = other.NamespaceOrType.ToString();
             usings.Add(target);
@@ -142,12 +145,12 @@ public static class CSharpReader
         var globals = root.Usings.Where(u => u.GlobalKeyword.IsKind(SyntaxKind.GlobalKeyword) && u.Name is not null).Select(u => u.Name!.ToString()).ToList();
 
         var types = new List<TypeInfo>();
-        foreach (var type in root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
+        foreach (var type in walk.Types)
         {
-            types.Add(ReadType(tree, type, NamespaceOf(type) ?? fileNamespace));
+            types.Add(ReadType(tree, walk, type, NamespaceOf(type) ?? fileNamespace));
         }
 
-        foreach (var del in root.DescendantNodes().OfType<DelegateDeclarationSyntax>())
+        foreach (var del in walk.Delegates)
         {
             var span = tree.GetLineSpan(del.Span);
             types.Add(new TypeInfo(del.Identifier.ValueText, NamespaceOf(del) ?? fileNamespace, path, "delegate", span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1));
@@ -160,7 +163,7 @@ public static class CSharpReader
             .ToList();
 
         var topLevel = root.Members.OfType<GlobalStatementSyntax>().ToList();
-        var topNames = topLevel.SelectMany(g => g.DescendantNodes().OfType<SimpleNameSyntax>()).Select(n => n.Identifier.ValueText).ToHashSet(StringComparer.Ordinal);
+        var topNames = topLevel.SelectMany(g => walk.Within(g, walk.SimpleNames)).Select(n => n.Identifier.ValueText).ToHashSet(StringComparer.Ordinal);
 
         return new CSharpFile(path, fileNamespace, usings, types)
         {
@@ -168,9 +171,9 @@ public static class CSharpReader
             GlobalUsings = globals,
             PathLiterals = literals,
             TopLevelNames = topNames,
-            Registrations = Registrations(tree, root),
-            RequestPaths = RequestPaths(root),
-            MinimalApis = MinimalApis(tree, root),
+            Registrations = Registrations(tree, walk),
+            RequestPaths = RequestPaths(walk),
+            MinimalApis = MinimalApis(tree, walk),
         };
     }
 
@@ -186,7 +189,7 @@ public static class CSharpReader
         return parts.Count == 0 ? null : string.Join('.', parts);
     }
 
-    private static TypeInfo ReadType(SyntaxTree tree, BaseTypeDeclarationSyntax type, string ns)
+    private static TypeInfo ReadType(SyntaxTree tree, SyntaxWalk walk, BaseTypeDeclarationSyntax type, string ns)
     {
         var span = tree.GetLineSpan(type.Span);
         var kind = type switch
@@ -252,13 +255,13 @@ public static class CSharpReader
             }
         }
 
-        var declared = Declared(type);
+        var declared = Declared(walk, type);
         if (type is TypeDeclarationSyntax withMembers)
         {
-            members.AddRange(withMembers.Members.Where(m => m is not BaseTypeDeclarationSyntax).Select(m => ReadMember(tree, m, declared, memberTypes)));
+            members.AddRange(withMembers.Members.Where(m => m is not BaseTypeDeclarationSyntax).Select(m => ReadMember(tree, walk, m, declared, memberTypes)));
         }
 
-        var allNames = TypeNames(type, declared, null);
+        var allNames = TypeNames(walk, type, declared, null);
         allNames.Remove(name);
         return new TypeInfo(outer.Count == 0 ? name : string.Join('.', outer) + "." + name, ns, tree.FilePath, kind, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1)
         {
@@ -270,18 +273,29 @@ public static class CSharpReader
             Members = members,
             DbSets = dbSets,
             Names = allNames,
-            Constructed = Constructed(type),
-            Accessed = Accessed(type),
+            Constructed = Constructed(walk, type),
+            Accessed = Accessed(walk, type),
         };
     }
 
     /// <summary>Names the type declares for something that is not a type: members, parameters, locals, range and pattern variables.</summary>
-    private static HashSet<string> Declared(SyntaxNode type)
+    private static HashSet<string> Declared(SyntaxWalk walk, SyntaxNode type)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var node in type.DescendantNodes())
+        foreach (var node in walk.Within(type, walk.Declarations))
         {
-            var token = node switch
+            var token = DeclaredIdentifier(node);
+            if (token.ValueText.Length > 0)
+            {
+                names.Add(token.ValueText);
+            }
+        }
+
+        return names;
+    }
+
+    /// <summary>The identifier a node declares for something that is not a type; default when it declares none.</summary>
+    internal static SyntaxToken DeclaredIdentifier(SyntaxNode node) => node switch
             {
                 VariableDeclaratorSyntax v => v.Identifier,
                 ParameterSyntax p => p.Identifier,
@@ -300,23 +314,15 @@ public static class CSharpReader
                 TypeParameterSyntax t => t.Identifier,
                 _ => default,
             };
-            if (token.ValueText.Length > 0)
-            {
-                names.Add(token.ValueText);
-            }
-        }
-
-        return names;
-    }
 
     /// <summary>
     /// The simple names in <paramref name="scope"/> that can name a type. With <paramref name="fields"/>, the type's
     /// own fields, properties and constructor parameters used there are kept too, so a handler's calls can be traced.
     /// </summary>
-    private static HashSet<string> TypeNames(SyntaxNode scope, HashSet<string> declared, Dictionary<string, TypeRef>? fields)
+    private static HashSet<string> TypeNames(SyntaxWalk walk, SyntaxNode scope, HashSet<string> declared, Dictionary<string, TypeRef>? fields)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var name in scope.DescendantNodes().OfType<SimpleNameSyntax>())
+        foreach (var name in walk.Within(scope, walk.SimpleNames))
         {
             var text = name.Identifier.ValueText;
             if (InTypePosition(name))
@@ -399,7 +405,7 @@ public static class CSharpReader
         return false;
     }
 
-    private static MemberInfo ReadMember(SyntaxTree tree, MemberDeclarationSyntax member, HashSet<string> declared, Dictionary<string, TypeRef> fields)
+    private static MemberInfo ReadMember(SyntaxTree tree, SyntaxWalk walk, MemberDeclarationSyntax member, HashSet<string> declared, Dictionary<string, TypeRef> fields)
     {
         var span = tree.GetLineSpan(member.Span);
         var name = member switch
@@ -432,19 +438,19 @@ public static class CSharpReader
         return new MemberInfo(name, kind, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1)
         {
             IsPublic = member.Modifiers.Any(m => m.IsKind(SyntaxKind.PublicKeyword)),
-            Names = TypeNames(member, declared, fields),
+            Names = TypeNames(walk, member, declared, fields),
             Attributes = [.. member.AttributeLists.SelectMany(l => l.Attributes).Select(a => TrimAttribute(a.Name.ToString()))],
             FromServices = fromServices,
-            Constructed = Constructed(member),
-            Accessed = Accessed(member),
+            Constructed = Constructed(walk, member),
+            Accessed = Accessed(walk, member),
         };
     }
 
     /// <summary>Types constructed with <c>new T(...)</c>, and target-typed <c>new(...)</c> where the target type is written.</summary>
-    private static HashSet<string> Constructed(SyntaxNode node)
+    private static HashSet<string> Constructed(SyntaxWalk walk, SyntaxNode node)
     {
-        var names = node.DescendantNodes().OfType<ObjectCreationExpressionSyntax>().Select(o => Ref(o.Type).Name).ToHashSet(StringComparer.Ordinal);
-        foreach (var implicitNew in node.DescendantNodes().OfType<ImplicitObjectCreationExpressionSyntax>())
+        var names = walk.Within(node, walk.ObjectCreations).Select(o => Ref(o.Type).Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var implicitNew in walk.Within(node, walk.ImplicitCreations))
         {
             var target = implicitNew.Parent switch
             {
@@ -464,8 +470,8 @@ public static class CSharpReader
         return names;
     }
 
-    private static HashSet<string> Accessed(SyntaxNode node) =>
-        node.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Select(m => m.Name.Identifier.ValueText).ToHashSet(StringComparer.Ordinal);
+    private static HashSet<string> Accessed(SyntaxWalk walk, SyntaxNode node) =>
+        walk.Within(node, walk.MemberAccesses).Select(m => m.Name.Identifier.ValueText).ToHashSet(StringComparer.Ordinal);
 
     public static TypeRef Ref(TypeSyntax type) => type switch
     {
@@ -486,10 +492,10 @@ public static class CSharpReader
     }
 
     /// <summary><c>AddScoped&lt;IOrderService, OrderService&gt;()</c> and <c>AddScoped&lt;OrderService&gt;()</c>.</summary>
-    private static List<(string, string, int)> Registrations(SyntaxTree tree, CompilationUnitSyntax root)
+    private static List<(string, string, int)> Registrations(SyntaxTree tree, SyntaxWalk walk)
     {
         var found = new List<(string, string, int)>();
-        foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        foreach (var call in walk.Invocations)
         {
             if (call.Expression is MemberAccessExpressionSyntax { Name: GenericNameSyntax g }
                 && g.Identifier.ValueText is "AddScoped" or "AddTransient" or "AddSingleton" or "TryAddScoped" or "TryAddTransient" or "TryAddSingleton")
@@ -511,7 +517,7 @@ public static class CSharpReader
     }
 
     /// <summary>The first string argument of <c>GetAsync</c>, <c>PostAsync</c>… and of <c>new HttpRequestMessage(method, "…")</c>, when it is a rooted path.</summary>
-    private static List<string> RequestPaths(CompilationUnitSyntax root)
+    private static List<string> RequestPaths(SyntaxWalk walk)
     {
         var found = new List<string>();
         void Take(ArgumentListSyntax? arguments)
@@ -531,7 +537,7 @@ public static class CSharpReader
             }
         }
 
-        foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        foreach (var call in walk.Invocations)
         {
             if (call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: var name }
                 && (name.StartsWith("Get", StringComparison.Ordinal) || name.StartsWith("Post", StringComparison.Ordinal) || name.StartsWith("Put", StringComparison.Ordinal)
@@ -542,7 +548,7 @@ public static class CSharpReader
             }
         }
 
-        foreach (var created in root.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
+        foreach (var created in walk.Creations)
         {
             if (created is ImplicitObjectCreationExpressionSyntax || created is ObjectCreationExpressionSyntax { Type: var type } && Ref(type).Name == "HttpRequestMessage")
             {
@@ -556,11 +562,159 @@ public static class CSharpReader
         return [.. found.Distinct(StringComparer.Ordinal)];
     }
 
-    private static List<(string, int)> MinimalApis(SyntaxTree tree, CompilationUnitSyntax root) =>
+    private static List<(string, int)> MinimalApis(SyntaxTree tree, SyntaxWalk walk) =>
     [
-        .. root.DescendantNodes().OfType<InvocationExpressionSyntax>()
+        .. walk.Invocations
             .Where(c => c.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "MapGet" or "MapPost" or "MapPut" or "MapDelete" or "MapPatch" or "MapMethods" })
             .Select(c => (c.ArgumentList.Arguments.FirstOrDefault()?.Expression is LiteralExpressionSyntax lit ? lit.Token.ValueText : "?",
                 tree.GetLineSpan(c.Span).StartLinePosition.Line + 1)),
     ];
+}
+
+/// <summary>
+/// One preorder walk of a file's syntax tree (the order <c>DescendantNodes</c> gives), with each node's subtree as a
+/// range of the walk and the nodes the reader asks about listed by kind. "Every X under this node" is then a slice of a
+/// list instead of another walk of the subtree, and the answers come out in the same order.
+/// </summary>
+internal sealed class SyntaxWalk
+{
+    private readonly Dictionary<SyntaxNode, (int Start, int End)> _ranges = new(ReferenceEqualityComparer.Instance);
+    private int _next;
+
+    public SyntaxWalk(SyntaxNode root)
+    {
+        // An explicit stack: a long chain of `+` or calls nests deeper than recursion safely goes.
+        var stack = new Stack<(SyntaxNode Node, int Start, ChildSyntaxList.Enumerator Children)>();
+        stack.Push((root, Visit(root), root.ChildNodesAndTokens().GetEnumerator()));
+        while (stack.Count > 0)
+        {
+            var (node, start, children) = stack.Pop();
+            var descended = false;
+            while (children.MoveNext())
+            {
+                if (children.Current.AsNode() is { } child)
+                {
+                    stack.Push((node, start, children));
+                    stack.Push((child, Visit(child), child.ChildNodesAndTokens().GetEnumerator()));
+                    descended = true;
+                    break;
+                }
+            }
+
+            // Only members (types, methods, top-level statements…) are ever asked for their subtree.
+            if (!descended && node is MemberDeclarationSyntax)
+            {
+                _ranges[node] = (start, _next);
+            }
+        }
+    }
+
+    public List<NamespaceDeclarationSyntax> Namespaces { get; } = [];
+
+    public List<UsingDirectiveSyntax> Usings { get; } = [];
+
+    public List<BaseTypeDeclarationSyntax> Types { get; } = [];
+
+    public List<DelegateDeclarationSyntax> Delegates { get; } = [];
+
+    public List<InvocationExpressionSyntax> Invocations { get; } = [];
+
+    public List<BaseObjectCreationExpressionSyntax> Creations { get; } = [];
+
+    public Ranked<SimpleNameSyntax> SimpleNames { get; } = new();
+
+    public Ranked<ObjectCreationExpressionSyntax> ObjectCreations { get; } = new();
+
+    public Ranked<ImplicitObjectCreationExpressionSyntax> ImplicitCreations { get; } = new();
+
+    public Ranked<MemberAccessExpressionSyntax> MemberAccesses { get; } = new();
+
+    /// <summary>Nodes that declare a name for something that is not a type (see <see cref="CSharpReader"/>'s Declared).</summary>
+    public Ranked<SyntaxNode> Declarations { get; } = new();
+
+    /// <summary>The nodes of <paramref name="list"/> under <paramref name="scope"/>, not counting the scope itself, in walk order.</summary>
+    public IEnumerable<T> Within<T>(SyntaxNode scope, Ranked<T> list)
+        where T : SyntaxNode
+    {
+        var (start, end) = _ranges[scope];
+        for (var i = list.FirstAtOrAfter(start + 1); i < list.Count && list.Rank(i) < end; i++)
+        {
+            yield return list[i];
+        }
+    }
+
+    private int Visit(SyntaxNode node)
+    {
+        var rank = _next++;
+        switch (node)
+        {
+            case NamespaceDeclarationSyntax ns:
+                Namespaces.Add(ns);
+                break;
+            case UsingDirectiveSyntax u:
+                Usings.Add(u);
+                break;
+            case BaseTypeDeclarationSyntax t:
+                Types.Add(t);
+                break;
+            case DelegateDeclarationSyntax d:
+                Delegates.Add(d);
+                break;
+            case InvocationExpressionSyntax call:
+                Invocations.Add(call);
+                break;
+            case SimpleNameSyntax name:
+                SimpleNames.Add(rank, name);
+                break;
+            case MemberAccessExpressionSyntax access:
+                MemberAccesses.Add(rank, access);
+                break;
+        }
+
+        if (node is BaseObjectCreationExpressionSyntax created)
+        {
+            Creations.Add(created);
+            if (created is ObjectCreationExpressionSyntax explicitNew)
+            {
+                ObjectCreations.Add(rank, explicitNew);
+            }
+            else if (created is ImplicitObjectCreationExpressionSyntax implicitNew)
+            {
+                ImplicitCreations.Add(rank, implicitNew);
+            }
+        }
+
+        if (CSharpReader.DeclaredIdentifier(node).ValueText.Length > 0)
+        {
+            Declarations.Add(rank, node);
+        }
+
+        return rank;
+    }
+
+    /// <summary>Nodes of one kind with their place in the walk, in walk order.</summary>
+    internal sealed class Ranked<T>
+        where T : SyntaxNode
+    {
+        private readonly List<int> _ranks = [];
+        private readonly List<T> _nodes = [];
+
+        public int Count => _nodes.Count;
+
+        public T this[int index] => _nodes[index];
+
+        public int Rank(int index) => _ranks[index];
+
+        public void Add(int rank, T node)
+        {
+            _ranks.Add(rank);
+            _nodes.Add(node);
+        }
+
+        public int FirstAtOrAfter(int rank)
+        {
+            var found = _ranks.BinarySearch(rank);
+            return found >= 0 ? found : ~found;
+        }
+    }
 }
