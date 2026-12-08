@@ -1,3 +1,5 @@
+[![Proudly Vibe Coded - Neon Flame](https://vibecoded.fyi/badges/flat/main/proudly-vibe-coded-neon-flame.svg)](https://vibecoded.fyi/)
+
 <p align="center"><img src="docs/brand/sagaro-lockup.svg" alt="Sagaro" width="300"></p>
 
 # Sagaro Review
