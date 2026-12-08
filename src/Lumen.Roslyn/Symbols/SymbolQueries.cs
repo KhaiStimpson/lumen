@@ -504,7 +504,10 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
             inView ? "" : symbol.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : "",
             places.Count == 0 ? AssemblyOf(standIn) : "",
             places.Count == 0,
-            places);
+            places)
+        {
+            SignatureParts = SignatureParts(symbol, signature),
+        };
     }
 
     // ---------------------------------------------------------------- usages
@@ -926,6 +929,71 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
         : IsProjectionClass(symbol.ContainingType)
             ? symbol.ToDisplayString(SignatureFormat).Replace(symbol.ContainingType!.ToDisplayString(SignatureFormat) + ".", "", StringComparison.Ordinal)
             : symbol.ToDisplayString(SignatureFormat);
+
+    /// <summary>
+    /// <paramref name="signature"/> (from <see cref="Signature(ISymbol)"/>, perhaps with words appended) as classified runs
+    /// from Roslyn's display parts, so the app colours it like the code. Empty when the parts don't spell it.
+    /// </summary>
+    public static IReadOnlyList<SignaturePiece> SignatureParts(ISymbol symbol, string signature)
+    {
+        var format = symbol is INamedTypeSymbol or INamespaceSymbol
+            ? TypeSignatureFormat
+            : IsProjectionClass(symbol.ContainingType) ? SignatureFormat.RemoveMemberOptions(SymbolDisplayMemberOptions.IncludeContainingType) : SignatureFormat;
+        var pieces = new List<SignaturePiece>();
+        foreach (var part in symbol.ToDisplayParts(format))
+        {
+            var text = part.ToString();
+            if (text.Length > 0)
+            {
+                pieces.Add(new SignaturePiece(text, ClassificationOf(part)));
+            }
+        }
+
+        var spelled = string.Concat(pieces.Select(p => p.Text));
+        if (!signature.StartsWith(spelled, StringComparison.Ordinal) || spelled.Length == 0)
+        {
+            return [];
+        }
+
+        if (signature.Length > spelled.Length)
+        {
+            pieces.Add(new SignaturePiece(signature[spelled.Length..], ""));
+        }
+
+        return pieces;
+    }
+
+    /// <summary>The Roslyn classification name for a display part (what <c>ClassifiedSpan.classification</c> carries).</summary>
+    private static string ClassificationOf(SymbolDisplayPart part) => part.Kind switch
+    {
+        SymbolDisplayPartKind.Keyword => ClassificationTypeNames.Keyword,
+        SymbolDisplayPartKind.ClassName => part.Symbol is INamedTypeSymbol { IsRecord: true } ? ClassificationTypeNames.RecordClassName : ClassificationTypeNames.ClassName,
+        SymbolDisplayPartKind.RecordClassName => ClassificationTypeNames.RecordClassName,
+        SymbolDisplayPartKind.StructName => part.Symbol is INamedTypeSymbol { IsRecord: true } ? ClassificationTypeNames.RecordStructName : ClassificationTypeNames.StructName,
+        SymbolDisplayPartKind.RecordStructName => ClassificationTypeNames.RecordStructName,
+        SymbolDisplayPartKind.InterfaceName => ClassificationTypeNames.InterfaceName,
+        SymbolDisplayPartKind.EnumName => ClassificationTypeNames.EnumName,
+        SymbolDisplayPartKind.DelegateName => ClassificationTypeNames.DelegateName,
+        SymbolDisplayPartKind.TypeParameterName => ClassificationTypeNames.TypeParameterName,
+        SymbolDisplayPartKind.NamespaceName => ClassificationTypeNames.NamespaceName,
+        SymbolDisplayPartKind.MethodName => part.Symbol is IMethodSymbol { IsExtensionMethod: true } ? ClassificationTypeNames.ExtensionMethodName : ClassificationTypeNames.MethodName,
+        SymbolDisplayPartKind.ExtensionMethodName => ClassificationTypeNames.ExtensionMethodName,
+        SymbolDisplayPartKind.PropertyName => ClassificationTypeNames.PropertyName,
+        SymbolDisplayPartKind.FieldName => ClassificationTypeNames.FieldName,
+        SymbolDisplayPartKind.ConstantName => ClassificationTypeNames.ConstantName,
+        SymbolDisplayPartKind.EnumMemberName => ClassificationTypeNames.EnumMemberName,
+        SymbolDisplayPartKind.EventName => ClassificationTypeNames.EventName,
+        SymbolDisplayPartKind.LocalName => ClassificationTypeNames.LocalName,
+        SymbolDisplayPartKind.ParameterName => ClassificationTypeNames.ParameterName,
+        SymbolDisplayPartKind.LabelName => ClassificationTypeNames.LabelName,
+        SymbolDisplayPartKind.NumericLiteral => ClassificationTypeNames.NumericLiteral,
+        SymbolDisplayPartKind.StringLiteral => ClassificationTypeNames.StringLiteral,
+        SymbolDisplayPartKind.Operator => ClassificationTypeNames.Operator,
+        SymbolDisplayPartKind.Punctuation => ClassificationTypeNames.Punctuation,
+        SymbolDisplayPartKind.ErrorTypeName => ClassificationTypeNames.Identifier,
+        SymbolDisplayPartKind.AliasName or SymbolDisplayPartKind.AssemblyName or SymbolDisplayPartKind.ModuleName => ClassificationTypeNames.Identifier,
+        _ => "",
+    };
 
     /// <summary>The class a view's projection declares (never shown).</summary>
     private static bool IsProjectionClass(INamedTypeSymbol? type) => type is not null && type.Name.StartsWith("__LumenView_", StringComparison.Ordinal);

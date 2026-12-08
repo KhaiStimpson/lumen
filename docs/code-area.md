@@ -1,6 +1,7 @@
 # Code area: Visual Studio-style reading and navigation
 
-Status: in progress on branch `code-area` (December 2026). This is the spec every part of the work reads first.
+Status: all six parts built on branch `code-area` (December 2026); proof (screenshots, pull request) is the last step.
+This is the spec every part of the work reads first.
 
 ## Goal
 
@@ -111,19 +112,20 @@ replace TextMate where the engine provides them.
 
 | Feature | Key | Where |
 |---|---|---|
-| Symbols for the shown file, head and base (base answers `SIDE_NOT_AVAILABLE` until part 6 and degrades quietly), cached per file and side, fetched beside the diff and cancelled when the file changes; the status line shows the `symbols` progress stage, `SymbolsReady` (notes and skipped projects in its tooltip) and why the shown file has none | none | `ViewModels/PullRequestViewModel.Symbols.cs` |
+| Symbols for the shown file, head and base (the base side is built on the first request since part 6; when it can't be, it answers `SIDE_NOT_AVAILABLE` and removed rows keep TextMate), cached per file and side, fetched beside the diff and cancelled when the file changes; the status line shows the `symbols` progress stage, `SymbolsReady` (notes and skipped projects in its tooltip) and why the shown file has none | none | `ViewModels/PullRequestViewModel.Symbols.cs` |
 | Semantic colours: READY classifications repaint their rows (removed rows from the base side, the rest from head); rows or files without them keep TextMate; arriving colours only recolour (no re-layout). Tokens `Code.Syntax.*` are Visual Studio's palettes, each adjusted until 4.5:1 on the pane, added, removed, focus and word-mark backgrounds | none | `Diff/Symbols/SemanticColorizer.cs`, `Diff/Symbols/CodeSymbols.cs`, `Theme/Tokens.axaml` |
-| Go to definition: Ctrl over a navigable name draws it as an accent underlined link with the hand cursor; Ctrl+click or F12 at the caret goes there. Several definitions open a picker; a framework or package symbol says which assembly it is in; `NAVIGATION_KIND_LINK` spans go to their target and show their `reason` as the note | `F12`, `Ctrl+click` | `Diff/DiffEditor.Symbols.cs`, `ViewModels/PullRequestViewModel.Navigation.cs` |
-| Where it opens: a file in the change is selected the normal way (slice and reading order follow; the full file opens when the line is outside the hunks) with a quiet note when `on_changed_line`; anything else opens at head as a read-only source view ("Not part of this change" banner, one line-number column, no comment affordances) where zoom, find, go to line, wrap, occurrences, collapse, the sticky header, symbols and navigation all work. The name gets the caret and its line is lit while it springs into view | none | same, `Views/PullRequestView.Navigation.cs` |
+| Go to definition: Ctrl over a navigable name draws it as an accent underlined link with the hand cursor; Ctrl+click or F12 at the caret goes there. Several definitions open a picker; a framework or package symbol says which assembly it is in; `NAVIGATION_KIND_LINK` spans ask `GetDefinition` too (part 4: it lists every target, so a view component's class and view open the picker), fall back to the span's own target, and show their `reason` as the note | `F12`, `Ctrl+click` | `Diff/DiffEditor.Symbols.cs`, `ViewModels/PullRequestViewModel.Navigation.cs` |
+| Where it opens: a file in the change is selected the normal way (slice and reading order follow; the full file opens when the line is outside the hunks) with a quiet note when `on_changed_line`; anything else opens as a read-only source view (one line-number column, no comment affordances) where zoom, find, go to line, wrap, occurrences, collapse, the sticky header, symbols and navigation all work: at head with a "Not part of this change" banner, or, for a base-side location, from the merge-base's text with the pill "Base · not part of this change" and the banner "The base side · read-only, as the file was at the merge-base, before this change". The name gets the caret and its line is lit while it springs into view | none | same, `Views/PullRequestView.Navigation.cs` |
 | Back and forward over jumps (definitions, peek's Open, go to line, another file), restoring the exact scroll, caret and full-file choice; toolbar arrows name the destination | `Alt+Left` / `Alt+Right`, mouse back / forward | `ViewModels/NavigationHistory.cs` |
 | Peek definition: an inline card under the line (hosted like review cards, unified and split) with a small read-only editor, real line numbers, semantic colours and the change marked; header names the symbol, `path:line` and "Changed in this change" | `Alt+F12`; `Enter` opens, `Esc` closes | `Views/PeekCardView.axaml` |
-| Quick info after the pointer rests 450 ms on a name: signature in the code's colours, kind, summary, parameters, returns, remarks, containing type and namespace or assembly, and whether this change declares it. Not hit-testable, so it never covers the gutter's "+" or a card's buttons; goes on scroll, `Esc` or the pointer leaving | `Ctrl+K`, `Ctrl+I` (Ctrl+K opens the palette, Ctrl+I then turns it into quick info) | `Views/HoverCardView.axaml` |
+| Quick info after the pointer rests 450 ms on a name: signature in the code's colours (the engine's classified `signature_parts` since part 4; the word-based guess only when a reply has none), a markup link's reason and the first lines of its target, kind, summary, parameters, returns, remarks, containing type and namespace or assembly, and whether this change declares it. Not hit-testable, so it never covers the gutter's "+" or a card's buttons; goes on scroll, `Esc` or the pointer leaving | `Ctrl+K`, `Ctrl+I` (Ctrl+K opens the palette, Ctrl+I then turns it into quick info) | `Views/HoverCardView.axaml` |
 | Structure from the engine: outline names and spans, folds for regions, comments and usings; brace reader otherwise | `Ctrl+M`, … | `Diff/Symbols/SymbolStructureProvider.cs` (the editor's default `StructureProvider`) |
-| Code menu: Go to definition, Peek definition, Quick info, Copy, Go to line, then part 4's commands under a rule | right-click, `Shift+F10`, `Menu` | `CodeMenuExtensions` |
+| Code menu: Go to definition, Peek definition, Quick info, Copy, Go to line, then part 4's commands (Find all references, Go to implementation, Find callers, Go to base) under a rule | right-click, `Shift+F10`, `Menu` | `CodeMenuExtensions` |
 
 The hover card, code menu and picker are drawn in the window (a canvas over the code), not as popups, so they never
 outlive the view and they show in captures. Capture mode now starts from default preferences in a throwaway
-`app.json` under `%TEMP%\lumen-capture\…`, so screenshots never change the user's settings.
+`app.json` under `%TEMP%\lumen-capture\…`, so screenshots never change the user's settings (part 4: the run deletes
+its folder when the app exits, and sweeps folders older than an hour that a killed run left behind).
 
 **For part 4** (see the note at the top of `ViewModels/PullRequestViewModel.Navigation.cs`):
 `PullRequestViewModel.NavigateToAsync(SymbolLocation, note)` is the one way to go somewhere (history, changed file or
@@ -143,6 +145,63 @@ Screenshots (real engine on `scripts/fixture-repo.sh`, dark and light at 1280): 
 Find all references (Shift+F12) in a results panel grouped by file, each marked in or outside the change. Go to
 implementation (Ctrl+F12). Callers. Go to symbol (Ctrl+T) in the command palette. File outline. A lens line above
 each changed member: "N references, M outside this change".
+
+#### Part 4 as built
+
+| Feature | Key | Where |
+|---|---|---|
+| Find all references: a results panel docked under the code (Visual Studio's Find All References window), resizable by its splitter, at most two thirds of the code area, its height kept while closed. Header: the heading, the symbol's signature, "N references, M outside this change" (definitions aren't counted). Results grouped by file: definitions' files first, then changed files, then the rest; each file says "in this change" / "outside this change" in a pill, not only a colour. Each row: line number, the line with the name bold on a tint, the member around it (or the markup link's reason) and the kind in words (definition, reference, call, implementation, override, derived type, base, renders, posts to / calls / links to, model of, used as tag helper, selects, loads, used in markup). Filter all / in this change / outside, each with its count. It streams while the engine searches ("Searching… searched X of Y files", a Cancel that keeps what was found, a line saying the list is provisional); the final list replaces the streamed one. A new search replaces the old one and cancels it | `Shift+F12`; in the panel arrows, `PageUp` / `PageDown`, `Home` / `End`, `Enter`; `Esc` closes | `ViewModels/ReferencesViewModel.cs`, `ViewModels/PullRequestViewModel.References.cs`, `Views/ReferencesView.axaml`, `Views/PullRequestView.References.cs` |
+| Opening a result: `NavigateToAsync` with a note saying what it is ("Reference of Order in OrderRepository.GetByIdAsync(int, CancellationToken).", or the markup reason); the panel stays open and keeps the keyboard. F8 / Shift+F8 step to the next / previous result from anywhere, wrapping. Each result opened adds one place to back / forward; opening the one you are on again adds none | `F8`, `Shift+F8` | same |
+| Go to implementation, callers, bases: the search runs to the end; one answer goes straight there (a framework base says which assembly it is in), several open the same panel headed Implementations / Callers / Bases, none says so | `Ctrl+F12`; `Ctrl+K`, `Ctrl+T` (Visual Studio's call hierarchy chord); `Alt+Home` (Visual Studio's go to base) | same; keys in `Views/MainWindow.References.cs` |
+| All four in the code menu under a rule, with their keys, and in the command palette | right-click, `Shift+F10`, `Menu` | `CodeMenuExtensions` |
+| Go to symbol: the command palette's `@` mode (Ctrl+T types the `@`), debounced 150 ms and cancelled as the query changes; each result shows its kind, name, container and `path:line`, with "changed in this change" / "in a changed file" as a pill; `Enter` goes there with history. The palette's hint says how to switch between files, actions (`>`), pull requests (`#`) and symbols (`@`); a second line says "Searching…", "No symbols match" or the engine's reason | `Ctrl+T` | `ViewModels/CommandPaletteViewModel.cs`, `PullRequestViewModel.SearchSymbolsAsync` |
+| File outline: Visual Studio's navigation bar, as a drop-down from a button at the start of the file header's option row (and in the source view's header). The button names where the reader is ("InvoiceService › GetInvoicesForPeriodAsync": the caret when it is on screen, else the top line, following the scroll); the list shows every type and member from `FileSymbols.outline` indented by depth, with its kind, "changed" and "you are here" written out; typing filters (a substring of the name or signature, or its capitals: `GIFP`); arrows and `Enter` go. Views (sections, code blocks, forms), scripts (functions, classes, namespaces) and stylesheets (rules, at-rules, mixins) have outlines too | `Ctrl+F2` (Visual Studio's "move to navigation bar"); `Esc` closes | `ViewModels/PullRequestViewModel.Outline.cs`, `Views/OutlineView.axaml` |
+| Member lenses: a quiet line above each changed C# type or member in a changed file's diff, lined up with its code: "N references, M outside this change" ("0 references" when there are none, in the same quiet tone). A member whose declaration the diff doesn't show gets its lens above the first of its lines it does show, naming it ("GetInvoicesForPeriodAsync · …"). Click it, or `Alt+2` with the caret in the member, to open the references panel. A setting turns them off (Settings › Appearance › Member lenses, or the palette) | click, `Alt+2` (Visual Studio's CodeLens references key) | `ViewModels/PullRequestViewModel.Lenses.cs`, `Views/LensView.axaml` |
+
+**Where things live, and why.** The results panel docks under the code inside the centre column, so it never takes
+the right pane's place (which holds the review tray for pull requests) and the code above it keeps its full width; Esc
+closes it (after find or go to line, which close first), and so does its ×. The outline is a drop-down from the file
+header rather than a section of the right pane: the right pane is closed by default below 1400 px, and the button's
+label already says where the reader is.
+
+**Lens rendering.** A lens is a one-line card row (`CardAnchor.Before`, a `lens:` card id) that `DiffDocument.Build`
+puts above its line; in the split view it stays on the head side, above its added line, with a spacer opposite. Its
+row is *reserved* as soon as the file's head outline arrives (with the semantic colours, normally before reading
+starts, and at once on a revisit, from the cache); the counts from `GetMemberLenses` then only change the row's text.
+When rows come or go the document is rebuilt and the editor keeps the line at the top of the view where it was on
+screen. That needed a fix: re-rendering a file read the top line through the *new* document's rows while the lines on
+screen were still the old document's, so anything inserted above the top moved the code by a line (arriving review
+cards too); the anchor is now read through the document being replaced, and corrected once more after new rows are
+measured. Lenses work in the changes view, the full file (collapsing included), split view and at any zoom (their
+indentation follows the font). Views, scripts and stylesheets get no lens rows (the engine counts C# members only).
+
+**Integration fixes (parts 3, 5 and 6 together).**
+- Hover signatures are classified by the engine (`SymbolHover.signature_parts`: Roslyn display parts mapped to
+  classification names, extension methods as such) and drawn in the code's colours; a link's reason and the first
+  lines of its target show in the card.
+- Views, scripts and stylesheets were checked against the real engine: TextMate stays on markup with the view's C#
+  laid over it on both diff backgrounds; Ctrl+click / F12 on a partial, tag helper, `asp-page-handler`, `<script src>`,
+  `?handler=` URL, `#id` selector and `@Model.X` go to the right place, and Find all references on a page handler lists
+  the form that posts to it and the script that calls it.
+- `GetDefinition` resolves link spans (every target); the app now asks it for links instead of taking the span's first
+  target.
+- The base side: removed lines colour, hover, find references (base locations) and go to definition; a base location
+  outside the change opens as a base source view that says it is the base. The status line's loading dot no longer
+  stays on after "Base symbols ready…".
+- Peek in split view: cards no longer have a 320 px minimum width, so the peek fits the narrow side at 1280.
+- The lens setting's segmented control used a negated two-way binding that flipped the setting back when it changed
+  elsewhere; it is one way plus a command now.
+
+Screenshots (real engine on `scripts/fixture-repo.sh`, dark and light at 1280 × 800, rendered by
+`scripts/capture-code-area.sh`): `find-references`, `find-references-streaming`, `find-references-outside-filter`,
+`go-to-implementation`, `callers`, `go-to-symbol`, `file-outline`, `member-lenses`, `razor-links`, `razor-csharp`,
+`hover-link`, `script-navigation`, `style-links`, `handler-usages-from-markup`, `base-side-navigation`,
+`base-side-hover`, `base-side-references`, `peek-definition-split`, and `dark-1920-find-references-right-pane`. Parts 1
+and 3's sets were re-rendered in the same run with the real engine (the file header now carries the outline button,
+and the full-file shots no longer show the recorded fixture's blank lines). Capture steps are in
+`src/Lumen.App/DevCaptureReferences.cs`; a `shot:name` step saves a picture under that name, and a script with any
+`shot:` steps saves only at them. The command palette is a popup, so a capture draws it into the picture (kept inside
+the window's edge).
 
 ### 5. Razor, scripts and styles (engine, shown through parts 3 and 4)
 
@@ -280,7 +339,12 @@ is that symbol's hover (signature, documentation), otherwise `signature` is the 
 "link". On a script or stylesheet name `signature` is "function render", "(parameter) lines", ".line-total in
 site.css"… with `kind_label` "function", "variable", "parameter", "element", "style", and `preview` its first lines.
 Members only a view's projection declares (`Model`, `Html`, `ViewData`, `Url`) hover as themselves without a
-containing type and navigate to their type (`Model` to the `@model` class).
+containing type and navigate to their type (`Model` to the `@model` class). `signature_parts` (18, added in part 4) is
+`signature` in runs, `SignaturePart {text, classification}`, concatenating to it exactly: Roslyn's display parts with
+`classification` a `ClassificationTypeNames` value as in `ClassifiedSpan` (`keyword`, `class name`, `method name`,
+`extension method name`, `parameter name`, `punctuation`…; empty for spaces and appended words such as
+`(+1 other candidate)`). A script or markup declaration's runs are its kind word as `keyword` and its name; a link to a
+file is the file name. Empty when the engine can't split the signature; the app then colours it by its words.
 
 **`FindUsages`** — `search` is `USAGE_SEARCH_REFERENCES` (0), `IMPLEMENTATIONS` (interface → implementations and
 derived interfaces; abstract, virtual or override member → overrides; class → derived classes; a concrete member with
@@ -484,7 +548,10 @@ layout, id selector and namespace link, and every identifier in its 21 views' C#
 
   Without `changedLines` nothing counts as in the change. Views, scripts and stylesheets are ready when it returns.
   Pass `baseDirectory: SymbolReviewSource.FixtureBase` (and `removedLines`) to answer the base side too; without it
-  base calls answer SIDE_NOT_AVAILABLE. The test project references `Lumen.Engine` and `Lumen.Roslyn` for this; the
+  base calls answer SIDE_NOT_AVAILABLE; with it, base text for source views comes from that directory.
+  `CreateForFixtureAsync(dir, withBase: true)` does that for a recorded fixture, `NavigationSession.OpenAsync(file,
+  withBase, width)` opens the real window on it, and `UsagesOverride` replaces the FindUsages stream (to hold a search
+  open). The test project references `Lumen.Engine` and `Lumen.Roslyn` for this; the
   app never does.
 - **Capture mode with the real engine:** `--local-repo <path>` opens a local clone on start through the real engine:
   `<path>` is its current branch and working tree against the default base, `<path>@branch` a branch, and
@@ -543,3 +610,7 @@ covers the section like the rest.
 - Stylesheets: Less mixin calls (`.mixin();`) and Sass placeholders (`%x`, `@extend`) don't link.
 - MSBuild property functions (`$([MSBuild]::…)`), item functions and conditions beyond simple comparisons aren't
   evaluated (conditions count as true).
+- App (part 4): lens rows for a file appear once, when its outline first arrives; the code below a lens inside the view
+  moves down by a row at that moment (the top line stays put). The results panel shows the engine's final list as it
+  is (no paging); Callers lists direct call sites, not a hierarchy. The outline has no namespaces (the engine's outline
+  has none). Go to symbol searches the head side only.

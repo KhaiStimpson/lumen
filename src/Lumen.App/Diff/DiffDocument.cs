@@ -29,9 +29,14 @@ public enum LineSide
 
 /// <summary>
 /// Something shown under a line: a review card, a thread, a comment draft. Line 0 puts it at the top of the file
-/// (e.g. outdated threads whose line no longer exists).
+/// (e.g. outdated threads whose line no longer exists). <see cref="Before"/> puts it above a head line instead (a member
+/// lens above its declaration).
 /// </summary>
-public sealed record CardAnchor(string Id, LineSide Side, int Line);
+public sealed record CardAnchor(string Id, LineSide Side, int Line)
+{
+    /// <summary>Above the head line rather than under it.</summary>
+    public bool Before { get; init; }
+}
 
 /// <summary>A find-in-file hit: document line (1-based), column and length.</summary>
 public sealed record FindMatch(int DocumentLine, int Column, int Length);
@@ -224,8 +229,12 @@ public sealed class DiffDocument
         folds ??= [];
         var shownFolds = new HashSet<string>(StringComparer.Ordinal);
         var anchors = cards.ToList();
+        var cardsBeforeLine = anchors
+            .Where(c => c.Side == LineSide.Right && c.Line > 0 && c.Before)
+            .GroupBy(c => c.Line)
+            .ToDictionary(g => g.Key, g => g.Select(c => c.Id).ToList());
         var cardsByLine = anchors
-            .Where(c => c.Side == LineSide.Right && c.Line > 0)
+            .Where(c => c.Side == LineSide.Right && c.Line > 0 && !c.Before)
             .GroupBy(c => c.Line)
             .ToDictionary(g => g.Key, g => g.Select(c => c.Id).ToList());
         var cardsByOldLine = anchors
@@ -257,6 +266,12 @@ public sealed class DiffDocument
 
         void AppendCode(DiffRowKind kind, int oldNumber, int newNumber, string content, bool outsideDiff = false)
         {
+            // A lens stands above its member's first shown head line.
+            if (newNumber > 0 && kind != DiffRowKind.Removed && cardsBeforeLine.Remove(newNumber, out var beforeIds))
+            {
+                AppendCards(beforeIds);
+            }
+
             // Tabs stay tabs: the editor draws them to tab stops, and a tab is still one column for anything that maps
             // editor offsets to file columns (find, navigation).
             Append(new DiffRow(kind, oldNumber, newNumber, IsOutsideDiff: outsideDiff), content);
@@ -406,13 +421,30 @@ public sealed class DiffDocument
             {
                 var removed = new List<(DiffRow Row, string Text, int Unified, List<(string, int)> Cards)>();
                 var added = new List<(DiffRow Row, string Text, int Unified, List<(string, int)> Cards)>();
+                var above = new Dictionary<int, List<(string, int)>>();
+                var lenses = new List<(string, int)>();
                 while (i < Rows.Count && Rows[i].Kind is DiffRowKind.Removed or DiffRowKind.Added)
                 {
                     var current = Rows[i];
                     var unified = i + 1;
                     var text = lines[i];
                     i++;
+                    if (current.Kind == DiffRowKind.Added && lenses.Count > 0)
+                    {
+                        above[added.Count] = lenses;
+                        lenses = [];
+                    }
+
                     var cards = CardsAfter(ref i);
+
+                    // A head-side lens before the next added row stands above that row, not under this one.
+                    var nextIsAdded = i < Rows.Count && Rows[i].Kind == DiffRowKind.Added;
+                    if (nextIsAdded)
+                    {
+                        lenses.AddRange(cards.Where(c => IsLens(c.Item1)));
+                        cards.RemoveAll(c => IsLens(c.Item1));
+                    }
+
                     (current.Kind == DiffRowKind.Removed ? removed : added).Add((current, text, unified, cards));
                 }
 
@@ -420,10 +452,16 @@ public sealed class DiffDocument
                 {
                     (DiffRow, string, int)? l = k < removed.Count ? (removed[k].Row, removed[k].Text, removed[k].Unified) : null;
                     (DiffRow, string, int)? r = k < added.Count ? (added[k].Row, added[k].Text, added[k].Unified) : null;
+                    if (above.Remove(k, out var lensCards))
+                    {
+                        Cards(lensCards, onLeft: false);
+                    }
+
                     Pair(l, r);
                     if (k < removed.Count)
                     {
-                        Cards(removed[k].Cards, onLeft: true);
+                        Cards(removed[k].Cards.Where(c => !IsLens(c.Item1)), onLeft: true);
+                        Cards(removed[k].Cards.Where(c => IsLens(c.Item1)), onLeft: false);
                     }
 
                     if (k < added.Count)
@@ -464,6 +502,9 @@ public sealed class DiffDocument
             leftMap,
             rightMap);
     }
+
+    /// <summary>Member lenses (<c>lens:</c> cards) belong to the head side.</summary>
+    private static bool IsLens(string id) => id.StartsWith("lens:", StringComparison.Ordinal);
 
     private static List<DiffChange> FindChanges(IReadOnlyList<DiffRow> rows)
     {

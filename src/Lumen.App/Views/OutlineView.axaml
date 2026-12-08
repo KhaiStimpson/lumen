@@ -1,0 +1,51 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lumen.App.ViewModels"
+             x:Class="Lumen.App.Views.OutlineView"
+             x:DataType="vm:FileOutlineViewModel"
+             FontFamily="{StaticResource UiFont}">
+  <!-- The file outline (docs/code-area.md, part 4), dropped down from the header's outline button like Visual Studio's
+       navigation bar (Ctrl+F2): type to filter, arrows move, Enter goes, Esc closes. Changed members and the one the
+       reader is in are written out, not only marked. -->
+  <Border Name="OutlineCard" Classes="card" Padding="4" Width="460" MaxHeight="420" BoxShadow="0 8 24 0 #40000000">
+    <Grid RowDefinitions="Auto,Auto,*">
+      <Grid ColumnDefinitions="*,Auto" Margin="8,4,6,4">
+        <TextBlock Classes="caption" FontWeight="SemiBold" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Classes="caption tertiary" Text="{Binding Summary}" VerticalAlignment="Center" />
+      </Grid>
+      <TextBox Grid.Row="1" Name="OutlineFilter" Classes="find" Margin="4,0,4,4" MinHeight="28" PlaceholderText="Filter types and members"
+               Text="{Binding Filter}" />
+      <Panel Grid.Row="2">
+        <ScrollViewer Name="OutlineScroll" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl Name="OutlineItems" ItemsSource="{Binding Items}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:OutlineEntryViewModel">
+                <Button Classes="row outlinerow" Classes.current="{Binding IsSelected}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                        Padding="8,3" Focusable="False" ToolTip.Tip="{Binding Detail}"
+                        Command="{Binding $parent[UserControl].((vm:FileOutlineViewModel)DataContext).OpenCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="{Binding Indent}">
+                    <StackPanel Orientation="Horizontal" Spacing="6" ClipToBounds="True">
+                      <TextBlock Classes="caption tertiary" Text="{Binding KindLabel}" VerticalAlignment="Center" MinWidth="52" />
+                      <TextBlock FontFamily="{StaticResource CodeFont}" FontSize="12" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                 Classes.here="{Binding IsCurrent}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" Text="you are here"
+                               IsVisible="{Binding IsCurrent}" VerticalAlignment="Center" />
+                    <Border Grid.Column="2" Classes="pill" IsVisible="{Binding IsChanged}" VerticalAlignment="Center"><TextBlock Text="changed" /></Border>
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <TextBlock Classes="caption" Margin="10,6" Text="{Binding EmptyLabel}" IsVisible="{Binding IsEmpty}" />
+      </Panel>
+    </Grid>
+  </Border>
+  <UserControl.Styles>
+    <Style Selector="TextBlock.here">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+    </Style>
+  </UserControl.Styles>
+</UserControl>

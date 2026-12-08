@@ -32,6 +32,9 @@ public sealed class AppSettings
     /// <summary>Columns per tab stop in code.</summary>
     public int TabSize { get; set; } = 4;
 
+    /// <summary>Member lenses above changed types and members in the diff.</summary>
+    public bool MemberLenses { get; set; } = true;
+
     /// <summary>Wrap long lines in the unified diff (Ctrl+E, W).</summary>
     public bool WordWrap { get; set; }
 

@@ -25,15 +25,26 @@ internal static class DevCapture
 
         await Task.Delay(900).ConfigureAwait(true);
         var steps = (script ?? "files").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        // A script with "shot:name" steps saves only those, under their names (the screenshot set is one script).
+        var named = steps.Any(s => s.StartsWith("shot:", StringComparison.Ordinal));
         for (var i = 0; i < steps.Length; i++)
         {
+            if (steps[i].StartsWith("shot:", StringComparison.Ordinal))
+            {
+                await Task.Delay(300).ConfigureAwait(true);
+                Save(window, Path.Combine(directory, $"{Sanitise(steps[i]["shot:".Length..])}.png"));
+                continue;
+            }
+
             await ApplyAsync(viewModel, steps[i]).ConfigureAwait(true);
             await DevCaptureCodeArea.ApplyAsync(window, viewModel, steps[i]).ConfigureAwait(true);
             await DevCaptureNavigation.ApplyAsync(window, viewModel, steps[i]).ConfigureAwait(true);
-            await Task.Delay(900).ConfigureAwait(true);
+            await DevCaptureReferences.ApplyAsync(window, viewModel, steps[i]).ConfigureAwait(true);
+            await Task.Delay(named ? 400 : 900).ConfigureAwait(true);
 
             // "size:" and theme steps only set things up; everything else is a state worth a picture.
-            if (!steps[i].StartsWith("size:", StringComparison.Ordinal) && steps[i] is not ("dark" or "light" or "nocapture" or "symbols"))
+            if (!named && !steps[i].StartsWith("size:", StringComparison.Ordinal) && steps[i] is not ("dark" or "light" or "nocapture" or "symbols"))
             {
                 Save(window, Path.Combine(directory, $"{i + 1:00}-{Sanitise(steps[i])}.png"));
             }
@@ -55,6 +66,7 @@ internal static class DevCapture
     /// the right pane), <c>unlinked</c>, <c>shared</c>, <c>group</c>, <c>supporting</c>, <c>mechanical</c>, <c>testsone</c> / <c>testswith</c> (where tests go). Review client: <c>inbox</c>,
     /// <c>open</c>, <c>local</c> (open the first local branch), <c>conversation</c>, <c>commits</c>, <c>checks</c>, <c>thread</c>, <c>draft</c>, <c>tray</c>,
     /// <c>split</c>, <c>find</c>, <c>palette</c>, <c>file:name</c>. Setup: <c>dark</c>, <c>light</c>, <c>size:WxH</c>.
+    /// <c>shot:name</c> saves the window as <c>name.png</c>; a script with any shot step saves only at those.
     /// Code area steps are in <see cref="DevCaptureCodeArea"/> (reading comfort) and <see cref="DevCaptureNavigation"/>.
     /// </summary>
     private static async Task ApplyAsync(MainWindowViewModel viewModel, string step)
@@ -214,10 +226,31 @@ internal static class DevCapture
     {
         var size = control.Bounds.Size;
         var scale = TopLevel.GetTopLevel(control)?.RenderScaling ?? 1;
-        using var bitmap = new RenderTargetBitmap(
-            new PixelSize((int)(size.Width * scale), (int)(size.Height * scale)),
-            new Vector(96 * scale, 96 * scale));
+        var pixels = new PixelSize((int)(size.Width * scale), (int)(size.Height * scale));
+        var dpi = new Vector(96 * scale, 96 * scale);
+        using var bitmap = new RenderTargetBitmap(pixels, dpi);
         bitmap.Render(control);
+
+        // The command palette is a popup (its own top level), which rendering the window leaves out: draw it on top
+        // where it stands, so Ctrl+T and the palette show in a capture.
+        if (control is Window window && window.FindControl<Avalonia.Controls.Primitives.Popup>("PalettePopup") is { IsOpen: true, Child: { } child, PlacementTarget: { } target }
+            && target.TranslatePoint(new Point(0, target.Bounds.Height + 6), window) is { } below && child.Bounds.Width > 0)
+        {
+            // On screen the popup may run past the window's edge; in a picture it is kept inside it.
+            var at = new Point(Math.Max(8, Math.Min(below.X, size.Width - child.Bounds.Width - 8)), below.Y);
+            using var popup = new RenderTargetBitmap(new PixelSize((int)(child.Bounds.Width * scale), (int)(child.Bounds.Height * scale)), dpi);
+            popup.Render(child);
+            using var composed = new RenderTargetBitmap(pixels, dpi);
+            using (var context = composed.CreateDrawingContext())
+            {
+                context.DrawImage(bitmap, new Rect(size));
+                context.DrawImage(popup, new Rect(at, child.Bounds.Size));
+            }
+
+            composed.Save(path, new PngBitmapEncoderOptions());
+            return;
+        }
+
         bitmap.Save(path, new PngBitmapEncoderOptions());
     }
 }

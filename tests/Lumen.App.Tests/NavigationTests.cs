@@ -329,8 +329,11 @@ public sealed class NavigationTests
         session.Window.MouseUp(point, MouseButton.Right);
         await Fixture.PumpAsync();
         var menu = pr.CodeMenu!;
-        Assert.Equal(["Go to definition", "Peek definition", "Quick info", "Copy", "Go to line…", "Find all references"], menu.Items.Select(i => i.Title));
-        Assert.True(menu.Items[^1].SeparatorBefore);
+        Assert.Equal(
+            ["Go to definition", "Peek definition", "Quick info", "Copy", "Go to line…", "Find all references", "Go to implementation", "Find callers", "Go to base", "Find all references"],
+            menu.Items.Select(i => i.Title));
+        Assert.True(menu.Items[5].SeparatorBefore);
+        Assert.Equal("Shift+F12", menu.Items[5].Shortcut);
         Assert.Equal("F12", menu.Items[0].Shortcut);
         Assert.True(Avalonia.Controls.ControlExtensions.FindControl<CodeListView>(session.View, "CodeMenuHost")!.IsEffectivelyVisible);
         session.Capture("98-context-menu.png");
@@ -428,6 +431,32 @@ public sealed class NavigationTests
         Assert.StartsWith(Path.GetTempPath(), path, StringComparison.OrdinalIgnoreCase);
         Assert.NotEqual(Services.AppSettings.DefaultPath, path);
         Assert.NotEqual(App.CaptureSettingsPath(), path);
+    }
+
+    [Fact]
+    public void CaptureRunsRemoveTheirSettingsFolderAndEarlierLeftovers()
+    {
+        var mine = App.CaptureSettingsPath();
+        var leftover = App.CaptureSettingsPath();
+        var recent = App.CaptureSettingsPath();
+        foreach (var path in new[] { mine, leftover, recent })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "{}");
+        }
+
+        Directory.SetLastWriteTimeUtc(Path.GetDirectoryName(leftover)!, DateTime.UtcNow.AddDays(-2));
+        CaptureSettings.CleanUp(mine);
+
+        Assert.False(Directory.Exists(Path.GetDirectoryName(mine)));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(leftover)));
+        Assert.True(Directory.Exists(Path.GetDirectoryName(recent)), "another run that may still be going keeps its folder");
+        CaptureSettings.CleanUp(recent);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(recent)));
+
+        // Never anything outside the capture folder.
+        CaptureSettings.CleanUp(Path.Combine(Path.GetTempPath(), "app.json"));
+        Assert.True(Directory.Exists(Path.GetTempPath()));
     }
 
     [Fact]

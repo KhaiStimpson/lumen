@@ -44,12 +44,14 @@ internal sealed class NavigationSession : IAsyncDisposable
 
     public DiffEditor Editor => View.Editor;
 
-    public static async Task<NavigationSession> OpenAsync(string? file = ExportService)
+    /// <param name="withBase">The base side answers too (removed lines have symbols).</param>
+    /// <param name="width">The window's width (1280 for the narrow layouts).</param>
+    public static async Task<NavigationSession> OpenAsync(string? file = ExportService, bool withBase = false, double width = 1400)
     {
         var settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
-        var source = await SymbolReviewSource.CreateForFixtureAsync(FixtureDirectory);
+        var source = await SymbolReviewSource.CreateForFixtureAsync(FixtureDirectory, withBase);
         var viewModel = new MainWindowViewModel(source, new AppSettings(), settingsPath);
-        var window = new MainWindow { DataContext = viewModel, Width = 1400, Height = 900 };
+        var window = new MainWindow { DataContext = viewModel, Width = width, Height = 900 };
         window.Show();
         await viewModel.OpenAsync("contoso/shop#42");
         var pr = viewModel.PullRequest!;

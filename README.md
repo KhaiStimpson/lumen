@@ -63,7 +63,7 @@ The **Settings** overlay (sliders button in the title bar):
 - **Inbox**: repositories to watch, whose open pull requests join the inbox.
 - **Files**: paths treated as mechanical (folded as proven, like generated code) and paths that never raise a red
   flag, for all repositories or the open pull request's repository.
-- **Appearance**: theme and motion.
+- **Appearance**: theme, motion, code zoom, tab width, member lenses (on or off) and where tests go in the slice list.
 
 Global settings live in `%LOCALAPPDATA%\Lumen\settings.json`, a repository's overrides in
 `%LOCALAPPDATA%\Lumen\review\{owner}\{repo}.json`. Settings from the removed AI features are dropped from
@@ -105,13 +105,38 @@ The overhaul's keys were checked against the bindings that already existed (`F`,
 | `Alt+F12` | Peek definition in a card under the line (`Enter` opens it, `Esc` closes) |
 | `Alt+Left` / `Alt+Right`, mouse back / forward | Navigate back / forward through jumps (definitions, go to line, files) |
 | `Ctrl+K`, `Ctrl+I`, or rest the pointer | Quick info: signature, documentation, and whether this change declares it |
-| `Shift+F10`, `Menu`, right-click | Code menu: go to / peek definition, quick info, copy, go to line |
-| `Ctrl+K`, `F` | Command palette: files, pull requests, actions |
+| `Shift+F10`, `Menu`, right-click | Code menu: go to / peek definition, quick info, copy, go to line, find all references, go to implementation, callers, go to base |
+| `Shift+F12` | Find all references: a panel under the code, grouped by file (changed files first), filtered all / in this change / outside it |
+| `F8` / `Shift+F8` | Next / previous result, from anywhere (arrows and `Enter` in the panel; `Esc` closes it) |
+| `Ctrl+F12` | Go to implementation (one goes straight there, several open the panel) |
+| `Ctrl+K`, `Ctrl+T` | Callers of the symbol at the caret |
+| `Alt+Home` | Go to base (base types, interfaces, overridden and implemented members) |
+| `Ctrl+T` | Go to symbol: the palette's `@` mode searches the review's types and members (camel humps: `GIFP`) |
+| `Ctrl+F2` | File outline under the header's outline button (type to filter; `Enter` goes) |
+| `Alt+2` | References of the changed member at the caret (its lens) |
+| `Ctrl+K`, `F` | Command palette: files, pull requests, actions (`>` actions, `#` pull requests, `@` symbols) |
 
 C# is coloured by the engine's symbols (types, methods, parameters, locals… as Visual Studio colours them) once they
 load; until then, and for other files, TextMate colours it. A definition outside the change opens read-only in the
 centre with a "Not part of this change" banner; one inside it opens on its diff, and says so when this change edits it.
 The status line says how far symbols have loaded, or why a file has none.
+
+Views, scripts and stylesheets navigate too: a partial, tag helper, `asp-page` / `asp-page-handler`, `<script src>`,
+`?handler=` URL, `#id` selector or Sass name goes where it links (hovering says why and shows the target's first lines),
+and the C# in a view (`@Model.Order.Number`) is C#. Removed lines are read against the merge-base: their names colour,
+hover, find references and go to definition on the base side, and a base location outside the change opens read-only
+with a banner saying it is the base.
+
+Find all references lists every use with the line, the kind of use in words (reference, call, renders, posts to, model
+of, used as tag helper, selects, loads…) and the member around it; a page handler lists the forms and AJAX calls that
+reach it. Above each changed type or member a quiet lens says "N references, M outside this change" (click it, or
+`Alt+2`); its row is reserved when the file's outline arrives, so the code under the reader doesn't move. The outline
+button above the code names the member you are in.
+
+![Find all references under the code, with the right pane open](docs/screenshots/code-area/dark-1920-find-references-right-pane.png)
+
+Code area screenshots, dark and light: [docs/screenshots/code-area](docs/screenshots/code-area) (rendered by
+`scripts/capture-code-area.sh` with the real engine; how the code area is built: [docs/code-area.md](docs/code-area.md)).
 
 The diff's scrollbar is a map of the file: removed lines on the left, added lines on the right, flags, threads, drafts
 and find matches on top. Click a mark to jump to it; hover it to see its lines. A file that was only moved or renamed

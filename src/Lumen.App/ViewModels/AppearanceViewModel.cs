@@ -47,6 +47,7 @@ public sealed partial class AppearanceViewModel : ObservableObject
         var code = Diff.CodeAreaSettings.Current;
         code.Zoom = Math.Clamp(settings.CodeZoom, Diff.CodeAreaSettings.MinZoom, Diff.CodeAreaSettings.MaxZoom);
         code.TabSize = settings.TabSize is >= 1 and <= 16 ? settings.TabSize : Diff.CodeAreaSettings.DefaultTabSize;
+        code.MemberLenses = settings.MemberLenses;
         code.Apply();
         code.PropertyChanged += (_, e) =>
         {
@@ -55,6 +56,12 @@ public sealed partial class AppearanceViewModel : ObservableObject
                 _settings.CodeZoom = code.Zoom;
                 _settings.Save(_settingsPath);
                 OnPropertyChanged(nameof(CodeZoom));
+            }
+            else if (e.PropertyName == nameof(Diff.CodeAreaSettings.MemberLenses) && _settings.MemberLenses != code.MemberLenses)
+            {
+                _settings.MemberLenses = code.MemberLenses;
+                _settings.Save(_settingsPath);
+                OnPropertyChanged(nameof(MemberLenses));
             }
             else if (e.PropertyName == nameof(Diff.CodeAreaSettings.TabSize) && _settings.TabSize != code.TabSize)
             {
@@ -92,6 +99,23 @@ public sealed partial class AppearanceViewModel : ObservableObject
             }
         }
     }
+
+    /// <summary>Lenses above changed types and members ("3 references, 1 outside this change").</summary>
+    public bool MemberLenses
+    {
+        get => Diff.CodeAreaSettings.Current.MemberLenses;
+        set
+        {
+            if (value != Diff.CodeAreaSettings.Current.MemberLenses)
+            {
+                Diff.CodeAreaSettings.Current.MemberLenses = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    public void SetMemberLenses(string on) => MemberLenses = bool.Parse(on);
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     public void ResetZoom() => CodeZoom = 100;

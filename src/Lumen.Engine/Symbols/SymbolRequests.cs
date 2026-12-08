@@ -140,6 +140,7 @@ public static class SymbolRequests
         reply.Definitions.AddRange(hover.Definitions.Select(d => Location(d, request.Side)));
         reply.LinkReason = hover.Link?.Reason ?? "";
         reply.Preview = hover.Link?.Preview ?? "";
+        reply.SignatureParts.AddRange(hover.SignatureParts.Select(p => new SignaturePart { Text = p.Text, Classification = p.Classification }));
         return reply;
     }
 

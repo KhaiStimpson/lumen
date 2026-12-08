@@ -114,7 +114,13 @@ public sealed record HoverResult(
 {
     /// <summary>For a markup link: why it goes where it does, and the first lines of its target.</summary>
     public LinkHover? Link { get; init; }
+
+    /// <summary><see cref="Signature"/> in classified runs (Roslyn's display parts), concatenating to it; empty when unknown.</summary>
+    public IReadOnlyList<SignaturePiece> SignatureParts { get; init; } = [];
 }
+
+/// <summary>A run of a hover signature and its Roslyn classification name ("class name", "keyword"; empty for spaces).</summary>
+public sealed record SignaturePiece(string Text, string Classification);
 
 public enum UsageSearch
 {

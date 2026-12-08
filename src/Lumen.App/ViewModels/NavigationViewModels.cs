@@ -121,8 +121,10 @@ public sealed class HoverCardViewModel
     public HoverCardViewModel(SymbolHover hover, SymbolPointer at)
     {
         At = at;
-        Signature = SignatureColours.Runs(hover.Signature, hover.Kind);
+        Signature = hover.SignatureParts.Count > 0 ? SignatureColours.FromParts(hover.SignatureParts) : SignatureColours.Runs(hover.Signature, hover.Kind);
         SignatureText = hover.Signature;
+        LinkReason = hover.LinkReason.Trim();
+        Preview = hover.Preview.TrimEnd();
         KindLabel = hover.KindLabel;
         Summary = hover.Summary.Trim();
         Parameters = [.. hover.Parameters.Where(p => p.Text.Length > 0).Select(p => new HoverParameterLine(p.Name, p.Text.Trim()))];
@@ -163,6 +165,16 @@ public sealed class HoverCardViewModel
     public string KindLabel { get; }
 
     public bool HasKind => KindLabel.Length > 0;
+
+    /// <summary>A markup link's reason in words ("`Edit.cshtml` posts to handler `Save` on page `Orders/Edit`").</summary>
+    public string LinkReason { get; }
+
+    public bool HasLinkReason => LinkReason.Length > 0;
+
+    /// <summary>The first lines of a link's target (or of a script or stylesheet declaration).</summary>
+    public string Preview { get; }
+
+    public bool HasPreview => Preview.Length > 0;
 
     public string Summary { get; }
 
@@ -257,6 +269,11 @@ public static class SignatureColours
         "var", "default", "required", "init", "get", "set", "scoped", "nint", "nuint", "unmanaged", "notnull", "where",
     };
 
+    /// <summary>The engine's classified signature (Roslyn display parts), each run in its classification's colour.</summary>
+    public static IReadOnlyList<SignatureRun> FromParts(IEnumerable<SignaturePart> parts) =>
+        Merge([.. parts.Select(p => new SignatureRun(p.Text, p.Classification.Length == 0 ? SyntaxToken.Punctuation : SyntaxToken.For(p.Classification) ?? SyntaxToken.Text))]);
+
+    /// <summary>A guess from the words, for a signature the engine sent without parts.</summary>
     public static IReadOnlyList<SignatureRun> Runs(string signature, CodeSymbolKind kind)
     {
         var runs = new List<SignatureRun>();
