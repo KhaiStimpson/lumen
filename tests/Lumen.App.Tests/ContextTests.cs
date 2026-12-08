@@ -146,6 +146,26 @@ public sealed class ContextTests
     }
 
     [Fact]
+    public void MarkdownHidesTheHtmlGitHubHidesAndKeepsTheText()
+    {
+        var blocks = MarkdownParser.Parse("""
+            <!-- coderabbit-ai-generated:v1 -->
+
+            <picture><img src="https://x.io/amber.svg" width="16"></picture> Minor · Quick win
+
+            <details><summary>Prompt</summary> See <a href="https://x.io/f">the finding</a></details>
+
+            ```html
+            <!-- kept in code -->
+            ```
+            """);
+
+        var text = string.Join("|", blocks.Select(b => b switch { ParagraphBlock p => p.Text, CodeBlock c => c.Code, _ => "" }));
+        Assert.Equal("Minor · Quick win|Prompt See [the finding](https://x.io/f)|<!-- kept in code -->", text);
+        Assert.Equal("Minor", MarkdownText.Plain("<!-- generated -->\n\nMinor <img src=\"a.svg\">").Trim());
+    }
+
+    [Fact]
     public void MarkdownParsesTheBlocksReviewsUse()
     {
         var blocks = MarkdownParser.Parse("""

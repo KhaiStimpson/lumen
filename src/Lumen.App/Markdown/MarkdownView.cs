@@ -31,7 +31,7 @@ public static partial class MarkdownParser
     public static IReadOnlyList<MarkdownBlock> Parse(string? markdown)
     {
         var blocks = new List<MarkdownBlock>();
-        var lines = (markdown ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var lines = WithoutHtml(markdown ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var paragraph = new StringBuilder();
 
         void FlushParagraph()
@@ -184,6 +184,49 @@ public static partial class MarkdownParser
     /// <summary>The text of the first <c>```suggestion</c> block, if the comment has one.</summary>
     public static string? Suggestion(string? markdown) =>
         Parse(markdown).OfType<CodeBlock>().FirstOrDefault(c => c.Language == "suggestion")?.Code;
+
+    /// <summary>
+    /// GitHub renders the HTML that bots and templates put in comments; this parser doesn't. Outside code fences, drop
+    /// what GitHub hides (comments, images) and keep the text inside other tags, links as Markdown links.
+    /// </summary>
+    internal static string WithoutHtml(string markdown)
+    {
+        if (!markdown.Contains('<', StringComparison.Ordinal))
+        {
+            return markdown;
+        }
+
+        // Split keeps the captured fenced blocks at the odd indexes.
+        var parts = FencedCode().Split(markdown);
+        for (var i = 0; i < parts.Length; i += 2)
+        {
+            var text = HtmlComment().Replace(parts[i], "");
+            text = HtmlMedia().Replace(text, "");
+            text = HtmlLink().Replace(text, m => $"[{m.Groups["text"].Value.Trim()}]({m.Groups["url"].Value})");
+            text = HtmlBreak().Replace(text, "\n");
+            parts[i] = HtmlTag().Replace(text, "");
+        }
+
+        return string.Concat(parts);
+    }
+
+    [GeneratedRegex(@"(^[ \t]*(?:```|~~~)[\s\S]*?^[ \t]*(?:```|~~~)[^\n]*$)", RegexOptions.Multiline)]
+    private static partial Regex FencedCode();
+
+    [GeneratedRegex(@"<!--[\s\S]*?(?:-->|$(?![\s\S]))")]
+    private static partial Regex HtmlComment();
+
+    [GeneratedRegex(@"<picture\b[\s\S]*?</picture>|<(?:img|source)\b[^>]*>", RegexOptions.IgnoreCase)]
+    private static partial Regex HtmlMedia();
+
+    [GeneratedRegex(@"<a\b[^>]*\bhref=""(?<url>[^""]+)""[^>]*>(?<text>[\s\S]*?)</a>", RegexOptions.IgnoreCase)]
+    private static partial Regex HtmlLink();
+
+    [GeneratedRegex(@"<br\s*/?>", RegexOptions.IgnoreCase)]
+    private static partial Regex HtmlBreak();
+
+    [GeneratedRegex(@"</?(?:details|summary|sub|sup|dl|dd|dt|ol|ul|li|p|div|span|b|i|strong|em|code|kbd|table|thead|tbody|tr|td|th|h[1-6]|blockquote|a)\b[^>]*>", RegexOptions.IgnoreCase)]
+    private static partial Regex HtmlTag();
 
     [GeneratedRegex(@"^(#{1,6})\s+(.*)$")]
     private static partial Regex Heading();

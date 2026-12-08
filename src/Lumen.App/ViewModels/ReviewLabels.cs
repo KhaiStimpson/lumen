@@ -67,7 +67,7 @@ public static partial class MarkdownText
             return "";
         }
 
-        var text = LinkPattern().Replace(markdown, "$1");
+        var text = LinkPattern().Replace(Lumen.App.Markdown.MarkdownParser.WithoutHtml(markdown), "$1");
         text = EmphasisPattern().Replace(text, "$2");
         text = text.Replace("`", "", StringComparison.Ordinal);
         return ListPattern().Replace(text, "• ");
