@@ -271,6 +271,29 @@ public sealed class GitHubReviewClientTests : IDisposable
     }
 
     [Fact]
+    public async Task RequestingReviewersPostsTheirLoginsToTheRequestedReviewersEndpoint()
+    {
+        _handler.Respond(HttpStatusCode.Created, """{"number":42,"requested_reviewers":[{"login":"mona"}]}""");
+
+        await _client.RequestReviewersAsync(Key, ["mona", "hubot"], CancellationToken.None);
+
+        Assert.Equal(HttpMethod.Post, _handler.Requests[0].Method);
+        Assert.Equal("https://api.github.com/repos/octo/widgets/pulls/42/requested_reviewers", _handler.Requests[0].Uri.ToString());
+        Assert.Equal("""{"reviewers":["mona","hubot"]}""", _handler.Requests[0].Body);
+    }
+
+    [Fact]
+    public async Task ARefusedReviewerRequestKeepsGitHubsStatusAndMessage()
+    {
+        _handler.Respond(HttpStatusCode.UnprocessableEntity, """{"message":"Reviews may only be requested from collaborators."}""");
+
+        var ex = await Assert.ThrowsAsync<GitHubApiException>(() => _client.RequestReviewersAsync(Key, ["stranger"], CancellationToken.None));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, ex.StatusCode);
+        Assert.Equal("Reviews may only be requested from collaborators.", ex.GitHubMessage);
+    }
+
+    [Fact]
     public async Task GraphQlErrorsBecomeExceptions()
     {
         _handler.Respond(HttpStatusCode.OK, """{"data":null,"errors":[{"message":"Something broke"}]}""");

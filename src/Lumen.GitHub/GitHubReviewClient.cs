@@ -528,6 +528,24 @@ public sealed partial class GitHubRestClient
         return GraphQlNodeAsync(mutation, new JsonObject { ["threadId"] = threadId }, cancellationToken);
     }
 
+    public async Task RequestReviewersAsync(PullRequestKey key, IReadOnlyList<string> logins, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(logins);
+
+        var reviewers = new JsonArray();
+        foreach (var login in logins)
+        {
+            reviewers.Add(login);
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, PullRequestUri(key, "/requested_reviewers"))
+        {
+            Content = new StringContent(new JsonObject { ["reviewers"] = reviewers }.ToJsonString(), Encoding.UTF8, "application/json"),
+        };
+        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<string> StartPendingReviewAsync(PullRequestKey key, string commitSha, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);

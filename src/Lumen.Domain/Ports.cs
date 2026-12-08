@@ -57,6 +57,10 @@ public interface IGitHubClient
 
     Task SetThreadResolvedAsync(string threadId, bool resolved, CancellationToken cancellationToken);
 
+    /// <summary>Asks users to review (again): adds them to the pull request's requested reviewers.</summary>
+    Task RequestReviewersAsync(PullRequestKey key, IReadOnlyList<string> logins, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This GitHub client can't request reviewers.");
+
     /// <summary>Starts a pending review at <paramref name="commitSha"/> and returns its id.</summary>
     Task<string> StartPendingReviewAsync(PullRequestKey key, string commitSha, CancellationToken cancellationToken);
 
