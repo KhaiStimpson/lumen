@@ -20,6 +20,9 @@ public sealed partial class MainWindow : Window
         // Tunnel so review shortcuts win over the read-only editor, but never over text input.
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
 
+        // The mouse's back and forward buttons walk the navigation history, as in Visual Studio and browsers.
+        AddHandler(PointerPressedEvent, OnPreviewPointerPressed, RoutingStrategies.Tunnel);
+
         // Dragging, double-click to maximise and snapping come from the system: the title bar has the TitleBar role.
 
         // Back in the foreground: the inbox refreshes (plan v2 M1: polled, and on focus).
@@ -117,12 +120,32 @@ public sealed partial class MainWindow : Window
         var focused = FocusManager?.GetFocusedElement() as TextBox;
         if (e.Key == Key.K && e.KeyModifiers == KeyModifiers.Control)
         {
+            _paletteChord = DateTime.UtcNow;
             OpenPalette();
             e.Handled = true;
             return;
         }
 
+        // Part 4's keys (MainWindow.References.cs): Ctrl+T, Ctrl+K Ctrl+T, the outline box, Shift+F12, Ctrl+F12, F8…
+        if (await OnStructureKeyAsync(vm, focused, e).ConfigureAwait(true))
+        {
+            e.Handled = true;
+            return;
+        }
+
         // The palette's box: arrows pick, Enter runs, Escape leaves.
+        // Ctrl+K, Ctrl+I (Visual Studio's quick info): the palette opened by Ctrl+K gives way to the hover card at the caret.
+        if (focused?.Name == "GoToFile" && e.Key == Key.I && e.KeyModifiers.HasFlag(KeyModifiers.Control) && _paletteChord is { } opened
+            && DateTime.UtcNow - opened <= ChordTimeout && vm.Palette.Query.Length == 0 && vm.PullRequest is { } chordPr)
+        {
+            _paletteChord = null;
+            vm.Palette.Close();
+            Focus();
+            e.Handled = true;
+            await chordPr.ShowHoverAtCaretAsync().ConfigureAwait(true);
+            return;
+        }
+
         if (focused?.Name == "GoToFile")
         {
             e.Handled = true;
@@ -158,8 +181,16 @@ public sealed partial class MainWindow : Window
 
         if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
         {
+            // Visual Studio pre-fills find with the selected text.
+            var selection = focused is null ? CodeView?.CodeSelection : null;
             pr.ShowTab(ViewModels.PullRequestTab.Files);
-            pr.OpenFind();
+            pr.OpenFindWith(selection);
+            e.Handled = true;
+            return;
+        }
+
+        if (OnCodeAreaKey(pr, e))
+        {
             e.Handled = true;
             return;
         }
@@ -167,6 +198,18 @@ public sealed partial class MainWindow : Window
         if (focused is not null)
         {
             e.Handled = await OnTypingKeyAsync(pr, focused, e).ConfigureAwait(true);
+            return;
+        }
+
+        if (await OnNavigationKeyAsync(pr, e).ConfigureAwait(true))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        if (OnChordKey(pr, e))
+        {
+            e.Handled = true;
             return;
         }
 
@@ -233,6 +276,9 @@ public sealed partial class MainWindow : Window
             case Key.I:
                 pr.ToggleRightPane();
                 break;
+            case Key.Escape when pr.IsGoToLineOpen:
+                pr.CloseGoToLine();
+                break;
             case Key.Escape when pr.IsFindOpen:
                 pr.CloseFind();
                 break;
@@ -289,8 +335,48 @@ public sealed partial class MainWindow : Window
         var ctrlEnter = e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Control;
         var ctrlShiftEnter = e.Key == Key.Enter && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift);
 
+        if (box.Name == "GoToLineBox")
+        {
+            switch (e.Key)
+            {
+                case Key.Enter:
+                    if (await pr.GoToLineAsync().ConfigureAwait(true))
+                    {
+                        Focus();
+                    }
+
+                    return true;
+                case Key.Escape:
+                    pr.CloseGoToLine();
+                    Focus();
+                    return true;
+                case Key.B when e.KeyModifiers == KeyModifiers.Alt:
+                    pr.ToggleGoToLineSide();
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         if (box.Name == "FindBox")
         {
+            // Visual Studio's find options: Alt+C match case, Alt+W whole word, Alt+E regular expressions.
+            if (e.KeyModifiers == KeyModifiers.Alt)
+            {
+                switch (e.Key)
+                {
+                    case Key.C:
+                        pr.ToggleFindMatchCase();
+                        return true;
+                    case Key.W:
+                        pr.ToggleFindWholeWord();
+                        return true;
+                    case Key.E:
+                        pr.ToggleFindUseRegex();
+                        return true;
+                }
+            }
+
             switch (e.Key)
             {
                 case Key.Enter when e.KeyModifiers == KeyModifiers.Shift:
@@ -353,6 +439,204 @@ public sealed partial class MainWindow : Window
 
         return false;
     }
+
+    /// <summary>The review view on screen, for the code area's editors.</summary>
+    private PullRequestView? CodeView => this.GetVisualDescendants().OfType<PullRequestView>().FirstOrDefault();
+
+    /// <summary>The first key of a two-key chord (Ctrl+M, … and Ctrl+E, …), while it waits for the second.</summary>
+    private (Key First, DateTime At)? _chord;
+
+    private static readonly TimeSpan ChordTimeout = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Code area keys that work even from a text box (Visual Studio's): zoom with Ctrl+plus / minus / 0, go to line
+    /// with Ctrl+G, find next / previous with F3 / Shift+F3.
+    /// </summary>
+    private static bool OnCodeAreaKey(ViewModels.PullRequestViewModel pr, KeyEventArgs e)
+    {
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+        if (ctrl && e.Key is Key.OemPlus or Key.Add)
+        {
+            Diff.CodeAreaSettings.Current.ZoomIn();
+            return true;
+        }
+
+        if (ctrl && e.Key is Key.OemMinus or Key.Subtract)
+        {
+            Diff.CodeAreaSettings.Current.ZoomOut();
+            return true;
+        }
+
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.D0 or Key.NumPad0)
+        {
+            Diff.CodeAreaSettings.Current.ResetZoom();
+            return true;
+        }
+
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.G)
+        {
+            pr.ShowTab(ViewModels.PullRequestTab.Files);
+            pr.OpenGoToLine();
+            return true;
+        }
+
+        if (e.Key == Key.F3 && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
+        {
+            pr.ShowTab(ViewModels.PullRequestTab.Files);
+            pr.FindAgain(e.KeyModifiers == KeyModifiers.Shift ? -1 : +1);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Keys with the code focused or nothing focused: Ctrl+Shift+Down / Up walk the highlighted word's occurrences, and
+    /// the chords Ctrl+M, M (collapse or expand here), Ctrl+M, L (all), Ctrl+M, O (to definitions) and Ctrl+E, W (word
+    /// wrap). The second key of a chord may be pressed with or without Ctrl.
+    /// </summary>
+    private bool OnChordKey(ViewModels.PullRequestViewModel pr, KeyEventArgs e)
+    {
+        if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt)
+        {
+            return false;
+        }
+
+        if (_chord is { } chord)
+        {
+            _chord = null;
+            if (DateTime.UtcNow - chord.At <= ChordTimeout && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Control)
+            {
+                var editor = CodeView?.CaretEditor;
+                switch (chord.First, e.Key)
+                {
+                    case (Key.M, Key.M):
+                        Outline(editor?.ToggleOutliningAtCaret());
+                        return true;
+                    case (Key.M, Key.L):
+                        Outline(editor?.ToggleAllOutlining());
+                        return true;
+                    case (Key.M, Key.O):
+                        Outline(editor?.CollapseToDefinitions());
+                        return true;
+                    case (Key.E, Key.W):
+                        pr.ToggleWordWrap();
+                        return true;
+                }
+            }
+
+            // Any other second key ends the chord and is swallowed, as in Visual Studio.
+            return true;
+        }
+
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.M or Key.E)
+        {
+            _chord = (e.Key, DateTime.UtcNow);
+            return true;
+        }
+
+        if (e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && e.Key is Key.Down or Key.Up)
+        {
+            CodeView?.CaretEditor.StepOccurrence(e.Key == Key.Down ? +1 : -1);
+            return true;
+        }
+
+        return false;
+
+        void Outline(bool? done)
+        {
+            if (done != true)
+            {
+                pr.Toast = pr.ShowFullFile ? "Nothing to collapse in this file." : "Collapsing works in the full-file view (X).";
+            }
+        }
+    }
+
+    /// <summary>When Ctrl+K last opened the palette, so a following Ctrl+I can mean quick info instead.</summary>
+    private DateTime? _paletteChord;
+
+    /// <summary>
+    /// Navigation keys (docs/code-area.md, part 3), Visual Studio's: F12 go to definition, Alt+F12 peek, Alt+Left /
+    /// Alt+Right back and forward, Shift+F10 or the Menu key for the code menu; with the menu or the definition picker
+    /// open, arrows move and Enter runs; with peek open, Enter opens it; Esc closes the topmost of them.
+    /// </summary>
+    private async Task<bool> OnNavigationKeyAsync(ViewModels.PullRequestViewModel pr, KeyEventArgs e)
+    {
+        if (pr.OpenCodeList is { } list)
+        {
+            switch (e.Key)
+            {
+                case Key.Down:
+                    list.Move(+1);
+                    return true;
+                case Key.Up:
+                    list.Move(-1);
+                    return true;
+                case Key.Enter:
+                    await list.RunAsync(null).ConfigureAwait(true);
+                    return true;
+                case Key.Escape:
+                    list.Close();
+                    return true;
+            }
+        }
+
+        switch (e.Key, e.KeyModifiers)
+        {
+            case (Key.F12, KeyModifiers.None):
+                pr.ShowTab(ViewModels.PullRequestTab.Files);
+                await pr.GoToDefinitionAtCaretAsync().ConfigureAwait(true);
+                return true;
+            case (Key.F12, KeyModifiers.Alt):
+                pr.ShowTab(ViewModels.PullRequestTab.Files);
+                await pr.PeekDefinitionAtCaretAsync().ConfigureAwait(true);
+                return true;
+            case (Key.Left, KeyModifiers.Alt):
+                await pr.GoBackAsync().ConfigureAwait(true);
+                return true;
+            case (Key.Right, KeyModifiers.Alt):
+                await pr.GoForwardAsync().ConfigureAwait(true);
+                return true;
+            case (Key.Apps, KeyModifiers.None) or (Key.F10, KeyModifiers.Shift):
+                CodeView?.OpenCodeMenuAtCaret();
+                return true;
+            case (Key.Enter, KeyModifiers.None) when pr.IsPeekOpen:
+                await pr.OpenPeekedDefinitionAsync().ConfigureAwait(true);
+                return true;
+            case (Key.Escape, KeyModifiers.None) when pr.CloseNavigationSurface():
+                return true;
+        }
+
+        return false;
+    }
+
+    private async void OnPreviewPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (ViewModel?.PullRequest is not { } pr)
+        {
+            return;
+        }
+
+        var properties = e.GetCurrentPoint(this).Properties;
+        if (properties.IsXButton1Pressed)
+        {
+            e.Handled = true;
+            await pr.GoBackAsync().ConfigureAwait(true);
+        }
+        else if (properties.IsXButton2Pressed)
+        {
+            e.Handled = true;
+            await pr.GoForwardAsync().ConfigureAwait(true);
+        }
+        else if (pr.IsCodeListOpen && e.Source is Visual source && !IsWithinCodeList(source))
+        {
+            // A click elsewhere closes the menu or picker (and still does what it was for).
+            pr.CloseCodeLists();
+        }
+    }
+
+    private static bool IsWithinCodeList(Visual source) =>
+        source.FindAncestorOfType<CodeListView>(includeSelf: true) is not null;
 
     private void OpenPalette()
     {

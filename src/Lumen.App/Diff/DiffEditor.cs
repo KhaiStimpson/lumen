@@ -23,7 +23,7 @@ public sealed record LineCommentRequest(LineSide Side, int Line, int? StartLine)
 /// Read-only unified diff built on AvaloniaEdit (TDD §27): virtualised, syntax highlighted, selectable, with a
 /// custom gutter, diff backgrounds, a focus range and inline review cards hosted on placeholder lines.
 /// </summary>
-public sealed class DiffEditor : UserControl
+public sealed partial class DiffEditor : UserControl
 {
     public static readonly StyledProperty<DiffDocument?> DiffProperty =
         AvaloniaProperty.Register<DiffEditor, DiffDocument?>(nameof(Diff));
@@ -101,7 +101,9 @@ public sealed class DiffEditor : UserControl
         _syntax = SyntaxThemes.Install(_editor, null);
         _ruler = new DiffOverviewRuler(this);
         var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        layout.Children.Add(_editor);
+        var codeHost = new Panel();
+        codeHost.Children.Add(_editor);
+        layout.Children.Add(codeHost);
         Grid.SetColumn(_ruler, 1);
         layout.Children.Add(_ruler);
         Content = layout;
@@ -120,6 +122,8 @@ public sealed class DiffEditor : UserControl
             ApplyPendingReveal();
         };
         ActualThemeVariantChanged += (_, _) => view.Redraw();
+        InitialiseReading(codeHost);
+        InitialiseSymbols();
     }
 
     public event EventHandler<string>? MarkerClicked;
@@ -239,16 +243,25 @@ public sealed class DiffEditor : UserControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        OnReadingPropertyChanged(change);
+        OnSymbolsPropertyChanged(change);
         if (change.Property == DiffProperty)
         {
             var diff = Diff;
-            var samePath = change.OldValue is DiffDocument old && old.Path == diff?.Path;
-            var anchor = samePath ? TopAnchor() : null;
+            var old = change.OldValue as DiffDocument;
+            var samePath = old is not null && old.Path == diff?.Path;
+
+            // The lines on screen are still the old document's: read the anchor through its rows, not the new one's.
+            var anchor = samePath ? TopAnchor(old!) : null;
             _cards.Reset();
+            EndHover();
+            SetLink(null);
 
             // Re-rendering the same file (cards, full-file toggle) keeps the runs, so the reader stays on their change.
             SetCurrentChange(samePath && CurrentChange < (diff?.Changes.Count ?? 0) ? CurrentChange : -1);
+            OnDocumentReplacing();
             _editor.Document = new TextDocument(diff?.Text ?? "");
+            OnDocumentReplaced();
             SyntaxThemes.SetLanguage(_syntax, diff?.Path);
             SetVerticalOffset(0);
             if (anchor is null)
@@ -366,8 +379,15 @@ public sealed class DiffEditor : UserControl
     }
 
     /// <summary>The first head-side line on screen and how far below the top it sits.</summary>
-    private (int NewLine, double ScreenY)? TopAnchor()
+    private (int NewLine, double ScreenY)? TopAnchor(DiffDocument shown)
     {
+        // A redraw just asked for (symbols arriving, a card resized) leaves the lines invalid until the next layout; the
+        // reader's place is still where they were, so build them now rather than lose it.
+        if (!TextView.VisualLinesValid && TextView.Bounds.Height > 0)
+        {
+            TextView.EnsureVisualLines();
+        }
+
         if (!TextView.VisualLinesValid)
         {
             return null;
@@ -375,7 +395,7 @@ public sealed class DiffEditor : UserControl
 
         foreach (var line in TextView.VisualLines)
         {
-            if (RowAt(line.FirstDocumentLine.LineNumber) is { NewNumber: > 0 } row)
+            if (shown.RowAt(line.FirstDocumentLine.LineNumber) is { NewNumber: > 0 } row)
             {
                 return (row.NewNumber, line.VisualTop - TextView.VerticalOffset);
             }
@@ -395,16 +415,24 @@ public sealed class DiffEditor : UserControl
             return;
         }
 
+        // Twice: the first pass measures rows that just arrived (cards, lenses) with estimated heights; the second, after
+        // they are laid out, corrects by what they really take.
         Avalonia.Threading.Dispatcher.UIThread.Post(
             () =>
             {
-                if (_pendingNewLine is null && Diff?.DocumentLineForNewLine(a.NewLine) is { } documentLine)
-                {
-                    TextView.EnsureVisualLines();
-                    SetVerticalOffset(TextView.GetVisualTopByDocumentLine(documentLine) - a.ScreenY);
-                }
+                Restore();
+                Avalonia.Threading.Dispatcher.UIThread.Post(Restore, Avalonia.Threading.DispatcherPriority.Background);
             },
             Avalonia.Threading.DispatcherPriority.Background);
+
+        void Restore()
+        {
+            if (_pendingNewLine is null && Diff?.DocumentLineForNewLine(a.NewLine) is { } documentLine)
+            {
+                TextView.EnsureVisualLines();
+                SetVerticalOffset(TextView.GetVisualTopByDocumentLine(documentLine) - a.ScreenY);
+            }
+        }
     }
 
     /// <summary>Applies a remembered reveal after the current layout pass, when positions are measurable.</summary>
@@ -427,17 +455,26 @@ public sealed class DiffEditor : UserControl
             Avalonia.Threading.DispatcherPriority.Background);
     }
 
-    public async Task RevealDocumentLineAsync(int documentLine, IMotionService? motion, CancellationToken cancellationToken = default)
+    public Task RevealDocumentLineAsync(int documentLine, IMotionService? motion, CancellationToken cancellationToken = default) =>
+        RevealDocumentLineAsync(documentLine, motion, alignTop: false, cancellationToken);
+
+    /// <summary>Scrolls so <paramref name="documentLine"/> is the first line in view (the sticky header's names).</summary>
+    public Task RevealDocumentLineAtTopAsync(int documentLine, IMotionService? motion) =>
+        RevealDocumentLineAsync(documentLine, motion, alignTop: true, CancellationToken.None);
+
+    private async Task RevealDocumentLineAsync(int documentLine, IMotionService? motion, bool alignTop, CancellationToken cancellationToken)
     {
         _scroll?.Cancel();
         _scroll = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var token = _scroll.Token;
 
+        // A line inside a folded range opens it first.
+        _outlining.Unfold(documentLine);
         TextView.EnsureVisualLines();
         var top = TextView.GetVisualTopByDocumentLine(Math.Clamp(documentLine, 1, Math.Max(1, _editor.Document.LineCount)));
         var viewport = TextView.Bounds.Height > 0 ? TextView.Bounds.Height : Bounds.Height;
         var max = Math.Max(0, TextView.DocumentHeight - viewport);
-        var target = Math.Clamp(top - (viewport * 0.22), 0, max);
+        var target = Math.Clamp(alignTop ? top : top - (viewport * 0.22), 0, max);
 
         if (motion is null)
         {
@@ -524,6 +561,8 @@ public sealed class DiffEditor : UserControl
                     drawingContext.FillRectangle(brush, rect);
                 }
             }
+
+            owner.DrawFlash(textView, drawingContext);
         }
     }
 
@@ -986,7 +1025,8 @@ internal sealed class ReviewCardGenerator(DiffEditor owner) : VisualLineElementG
 
     public void UpdateWidths(double viewWidth)
     {
-        var width = Math.Max(320, viewWidth - 28);
+        // Cards fill the code's width; on a narrow split side they shrink with it rather than overflow.
+        var width = Math.Max(160, viewWidth - 28);
         if (Math.Abs(width - _width) < 0.5)
         {
             return;
@@ -1043,7 +1083,9 @@ internal sealed class ReviewCardGenerator(DiffEditor owner) : VisualLineElementG
             }
 
             card.Width = _width;
-            card.Margin = new Thickness(0, 6, 0, 10);
+
+            // A member lens is a line of its own, not a card: no gap around it.
+            card.Margin = card.Classes.Contains("inline-line") ? default : new Thickness(0, 6, 0, 10);
             card.SizeChanged += (_, e) =>
             {
                 if (Math.Abs(e.PreviousSize.Height - e.NewSize.Height) > 0.5)
@@ -1068,8 +1110,10 @@ internal sealed class HostingTextEditor : TextEditor
 
     protected override void OnGotFocus(FocusChangedEventArgs e)
     {
-        // Inputs inside hosted cards (the comment box, buttons) keep their own focus.
-        if (e.Source is TextBox or Button)
+        // Inputs inside hosted cards (the comment box, buttons) keep their own focus, and so does an editor hosted in a
+        // card (peek definition's small editor).
+        if (e.Source is TextBox or Button
+            || (e.Source is Visual source && source.FindAncestorOfType<TextEditor>(includeSelf: true) is { } owner && owner != this))
         {
             return;
         }

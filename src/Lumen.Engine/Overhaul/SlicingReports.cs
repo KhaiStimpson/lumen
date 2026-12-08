@@ -53,11 +53,14 @@ public static class SlicingReports
             }
         }
 
+        var (symbolsStatus, survey) = await SurveySymbolsAsync(session, cancellationToken).ConfigureAwait(false);
         var input = new SlicingReportInput(graph, facts, run.Result)
         {
             Target = session.Target is LocalBranchTarget ? "LocalBranch" : "PullRequest",
             Times = run.Times,
             ViewTexts = views,
+            Symbols = survey,
+            SymbolsStatus = symbolsStatus,
         };
         var export = await Task.Run(() => SlicingReportWriter.Export(input, NamesOutsideTheIndex(session)), cancellationToken).ConfigureAwait(false);
         var reply = new SlicingReportReply
@@ -74,6 +77,35 @@ public static class SlicingReports
         }
 
         return reply;
+    }
+
+    /// <summary>How long binding every file may take before the report's symbol figures are a sample.</summary>
+    public static TimeSpan SymbolSurveyBudget { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// Symbol resolution figures when the workspace is built: every file is bound (within a budget) only now, when the
+    /// user asks for the report, so loading symbols stays lazy. Not waited for when it is still loading.
+    /// </summary>
+    private static async Task<(string Status, Roslyn.Symbols.ResolutionSurvey? Survey)> SurveySymbolsAsync(PullRequestSession session, CancellationToken ct)
+    {
+        if (session.Symbols is not { } symbols || !symbols.Completion.IsCompleted)
+        {
+            return ("NotLoaded", null);
+        }
+
+        if (await symbols.Completion.ConfigureAwait(false) is not { } workspace)
+        {
+            return ("NotAvailable", null);
+        }
+
+        try
+        {
+            return ("Ready", await Roslyn.Symbols.ResolutionSurvey.RunAsync(workspace, SymbolSurveyBudget, ct).ConfigureAwait(false));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return ("NotAvailable", null);
+        }
     }
 
     /// <summary>Names the index doesn't hold that must not appear either: repository, branches, title, authors, clone path.</summary>

@@ -30,7 +30,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Home = new InboxViewModel(source, settings.RecentPullRequests, OpenAsync, openLocal: OpenLocalAsync);
         InboxSettings = new InboxSettingsViewModel(source);
         InboxSettings.Saved += async (_, _) => await Home.RefreshAsync().ConfigureAwait(true);
-        Palette = new CommandPaletteViewModel(PaletteSources);
+        Palette = new CommandPaletteViewModel(PaletteSources)
+        {
+            // Ctrl+T: the open review's symbols (docs/code-area.md, part 4).
+            SymbolSearch = (text, ct) => PullRequest is { } review
+                ? review.SearchSymbolsAsync(text, ct)
+                : Task.FromResult<(IReadOnlyList<PaletteItemViewModel>, string?)>(([], "Open a review to search its symbols.")),
+        };
         Review = new ReviewSettingsViewModel(source);
         Appearance = new AppearanceViewModel(settings, settingsPath);
         Appearance.PropertyChanged += (_, e) =>
@@ -153,6 +159,36 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
             items.Add(Action(pr.ShowFullFile ? "Show only the changes" : "Show the full file", "X", () => Do(() => pr.ShowFullFile = !pr.ShowFullFile)));
             items.Add(Action("Find in file", "Ctrl+F", () => Do(pr.OpenFind)));
+            items.Add(Action("Go to line", "Ctrl+G", () => Do(pr.OpenGoToLine)));
+            items.Add(Action(pr.WordWrap ? "Stop wrapping long lines" : "Wrap long lines", "Ctrl+E, W", () => Do(pr.ToggleWordWrap)));
+            items.Add(Action("Go to definition", "F12", pr.GoToDefinitionAtCaretAsync, "The symbol at the caret; Ctrl+click works too"));
+            items.Add(Action("Peek definition", "Alt+F12", pr.PeekDefinitionAtCaretAsync, "Inline, under the line"));
+            items.Add(Action("Quick info", "Ctrl+K, Ctrl+I", pr.ShowHoverAtCaretAsync, "Signature and documentation of the symbol at the caret"));
+            items.Add(Action("Find all references", "Shift+F12", pr.FindAllReferencesAtCaretAsync, "Of the symbol at the caret, grouped by file, changed files first"));
+            items.Add(Action("Go to implementation", "Ctrl+F12", pr.GoToImplementationAtCaretAsync));
+            items.Add(Action("Find callers", "Ctrl+K, Ctrl+T", pr.FindCallersAtCaretAsync));
+            items.Add(Action("Go to base", "Alt+Home", pr.GoToBaseAtCaretAsync, "Base types, interfaces, overridden and implemented members"));
+            items.Add(Action("Go to symbol", "Ctrl+T", () => Do(Palette.OpenSymbols), "Types and members in this review"));
+            items.Add(Action("File outline", "Ctrl+F2", () => Do(pr.OpenOutline), "Types and members of the shown file"));
+            if (pr.IsReferencesOpen)
+            {
+                items.Add(Action("Next result", "F8", () => pr.StepReferenceAsync(+1)));
+                items.Add(Action("Previous result", "Shift+F8", () => pr.StepReferenceAsync(-1)));
+                items.Add(Action("Close the results", "Esc", () => Do(pr.CloseReferencesPanel)));
+            }
+
+            items.Add(Action(Diff.CodeAreaSettings.Current.MemberLenses ? "Hide member lenses" : "Show member lenses", "",
+                () => Do(() => Diff.CodeAreaSettings.Current.MemberLenses = !Diff.CodeAreaSettings.Current.MemberLenses), "Reference counts above changed members"));
+            items.Add(Action("Navigate back", "Alt+Left", pr.GoBackAsync, pr.History.BackTarget?.Label ?? "Nothing yet"));
+            items.Add(Action("Navigate forward", "Alt+Right", pr.GoForwardAsync, pr.History.ForwardTarget?.Label ?? "Nothing yet"));
+            if (pr.IsSourceView)
+            {
+                items.Add(Action("Back to the change", "", pr.CloseSourceAsync, "Leave the read-only source view"));
+            }
+
+            items.Add(Action("Zoom in", "Ctrl++", () => Do(Diff.CodeAreaSettings.Current.ZoomIn)));
+            items.Add(Action("Zoom out", "Ctrl+−", () => Do(Diff.CodeAreaSettings.Current.ZoomOut)));
+            items.Add(Action("Reset zoom to 100%", "Ctrl+0", () => Do(Diff.CodeAreaSettings.Current.ResetZoom)));
             items.Add(Action("Files", "", () => Do(() => pr.ShowTab(PullRequestTab.Files))));
             items.Add(Action("Conversation", "", () => Do(() => pr.ShowTab(PullRequestTab.Conversation))));
             items.Add(Action("Commits", "", () => Do(() => pr.ShowTab(PullRequestTab.Commits))));
@@ -235,6 +271,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Where tests go is one setting: the review starts with it, and the slice list's menu changes it for every review.</summary>
     private void FollowTestsSetting(PullRequestViewModel review)
     {
+        // Word wrap is remembered per user like the split view.
+        review.WordWrap = _settings.WordWrap;
+        review.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PullRequestViewModel.WordWrap) && _settings.WordWrap != review.WordWrap)
+            {
+                _settings.WordWrap = review.WordWrap;
+                _settings.Save(_settingsPath);
+            }
+        };
+
         review.TestsInOneSlice = Appearance.TestsInOneSlice;
         review.PropertyChanged += (_, e) =>
         {

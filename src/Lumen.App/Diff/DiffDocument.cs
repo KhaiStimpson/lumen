@@ -29,9 +29,14 @@ public enum LineSide
 
 /// <summary>
 /// Something shown under a line: a review card, a thread, a comment draft. Line 0 puts it at the top of the file
-/// (e.g. outdated threads whose line no longer exists).
+/// (e.g. outdated threads whose line no longer exists). <see cref="Before"/> puts it above a head line instead (a member
+/// lens above its declaration).
 /// </summary>
-public sealed record CardAnchor(string Id, LineSide Side, int Line);
+public sealed record CardAnchor(string Id, LineSide Side, int Line)
+{
+    /// <summary>Above the head line rather than under it.</summary>
+    public bool Before { get; init; }
+}
 
 /// <summary>A find-in-file hit: document line (1-based), column and length.</summary>
 public sealed record FindMatch(int DocumentLine, int Column, int Length);
@@ -74,12 +79,15 @@ public sealed class DiffDocument
     private readonly Dictionary<int, int> _newLineToDocumentLine = [];
     private readonly Dictionary<int, int> _oldLineToDocumentLine = [];
     private readonly Dictionary<string, int> _cardLines = new(StringComparer.Ordinal);
+    private IReadOnlyDictionary<int, IReadOnlyList<LineSpan>>? _wordChanges;
 
-    private DiffDocument(string path, string text, IReadOnlyList<DiffRow> rows)
+    private DiffDocument(string path, string text, IReadOnlyList<DiffRow> rows, bool isFullFile = false, IReadOnlyDictionary<int, IReadOnlyList<LineSpan>>? wordChanges = null)
     {
         Path = path;
         Text = text;
         Rows = rows;
+        IsFullFile = isFullFile;
+        _wordChanges = wordChanges;
         Changes = FindChanges(rows);
         for (var i = 0; i < rows.Count; i++)
         {
@@ -112,6 +120,55 @@ public sealed class DiffDocument
     public int Deletions => Rows.Count(r => r.Kind == DiffRowKind.Removed);
 
     public bool IsEmpty => Rows.Count == 0;
+
+    /// <summary>The whole head file is shown with the changes in place (full-file view): every head line has a row.</summary>
+    public bool IsFullFile { get; }
+
+    /// <summary>
+    /// Word-level highlights: for a removed or added line paired with its counterpart in a replaced run, the segments
+    /// that changed. Empty for any other line, and for pairs too different to mark (see <see cref="WordDiff"/>).
+    /// </summary>
+    public IReadOnlyList<LineSpan> WordChangesAt(int documentLine) =>
+        (_wordChanges ??= FindWordChanges()).TryGetValue(documentLine, out var segments) ? segments : [];
+
+    /// <summary>
+    /// The head file's text rebuilt from the rows (meaningful when <see cref="IsFullFile"/>), and the document line
+    /// showing each head line (index = head line - 1). Lines the document leaves out (behind a collapsed mechanical
+    /// fold badge) come back blank, mapped to the next row shown, so line numbers still match the file.
+    /// </summary>
+    public (string Text, IReadOnlyList<int> DocumentLines) HeadText()
+    {
+        var count = Rows.Where(r => r.Kind is DiffRowKind.Context or DiffRowKind.Added).Select(r => r.NewNumber).DefaultIfEmpty(0).Max();
+        var text = new string[count];
+        var documentLines = new int[count];
+        var lines = Text.Split('\n');
+        for (var i = 0; i < Rows.Count; i++)
+        {
+            if (Rows[i] is { NewNumber: > 0, Kind: DiffRowKind.Context or DiffRowKind.Added } row && documentLines[row.NewNumber - 1] == 0)
+            {
+                text[row.NewNumber - 1] = lines[i];
+                documentLines[row.NewNumber - 1] = i + 1;
+            }
+        }
+
+        for (var line = count - 1; line >= 0; line--)
+        {
+            if (documentLines[line] == 0)
+            {
+                documentLines[line] = line + 1 < count ? documentLines[line + 1] : Rows.Count;
+            }
+        }
+
+        return (string.Join('\n', text.Select(t => t ?? "")), documentLines);
+    }
+
+    /// <summary>The document shows exactly this line on <paramref name="side"/> (go to line: no nearest-line fallback).</summary>
+    public bool Shows(LineSide side, int line) =>
+        side == LineSide.Left ? _oldLineToDocumentLine.ContainsKey(line) : _newLineToDocumentLine.ContainsKey(line);
+
+    /// <summary>The highest line number on <paramref name="side"/> this document shows.</summary>
+    public int LastLine(LineSide side) =>
+        (side == LineSide.Left ? _oldLineToDocumentLine.Keys : _newLineToDocumentLine.Keys).DefaultIfEmpty(0).Max();
 
     /// <summary>Each run of added, removed (or, split, filler) rows, top to bottom: what the ruler and [ / ] step through.</summary>
     public IReadOnlyList<DiffChange> Changes { get; }
@@ -172,8 +229,12 @@ public sealed class DiffDocument
         folds ??= [];
         var shownFolds = new HashSet<string>(StringComparer.Ordinal);
         var anchors = cards.ToList();
+        var cardsBeforeLine = anchors
+            .Where(c => c.Side == LineSide.Right && c.Line > 0 && c.Before)
+            .GroupBy(c => c.Line)
+            .ToDictionary(g => g.Key, g => g.Select(c => c.Id).ToList());
         var cardsByLine = anchors
-            .Where(c => c.Side == LineSide.Right && c.Line > 0)
+            .Where(c => c.Side == LineSide.Right && c.Line > 0 && !c.Before)
             .GroupBy(c => c.Line)
             .ToDictionary(g => g.Key, g => g.Select(c => c.Id).ToList());
         var cardsByOldLine = anchors
@@ -205,7 +266,15 @@ public sealed class DiffDocument
 
         void AppendCode(DiffRowKind kind, int oldNumber, int newNumber, string content, bool outsideDiff = false)
         {
-            Append(new DiffRow(kind, oldNumber, newNumber, IsOutsideDiff: outsideDiff), content.Replace('\t', ' '));
+            // A lens stands above its member's first shown head line.
+            if (newNumber > 0 && kind != DiffRowKind.Removed && cardsBeforeLine.Remove(newNumber, out var beforeIds))
+            {
+                AppendCards(beforeIds);
+            }
+
+            // Tabs stay tabs: the editor draws them to tab stops, and a tab is still one column for anything that maps
+            // editor offsets to file columns (find, navigation).
+            Append(new DiffRow(kind, oldNumber, newNumber, IsOutsideDiff: outsideDiff), content);
 
             // A base-side card sits under the removed (or unchanged) line it was written on.
             if (oldNumber > 0 && kind != DiffRowKind.Added && cardsByOldLine.Remove(oldNumber, out var oldIds))
@@ -288,7 +357,7 @@ public sealed class DiffDocument
             }
         }
 
-        return new DiffDocument(diff.Path, text.ToString(), rows);
+        return new DiffDocument(diff.Path, text.ToString(), rows, isFullFile: head is not null);
     }
 
     /// <summary>
@@ -352,13 +421,30 @@ public sealed class DiffDocument
             {
                 var removed = new List<(DiffRow Row, string Text, int Unified, List<(string, int)> Cards)>();
                 var added = new List<(DiffRow Row, string Text, int Unified, List<(string, int)> Cards)>();
+                var above = new Dictionary<int, List<(string, int)>>();
+                var lenses = new List<(string, int)>();
                 while (i < Rows.Count && Rows[i].Kind is DiffRowKind.Removed or DiffRowKind.Added)
                 {
                     var current = Rows[i];
                     var unified = i + 1;
                     var text = lines[i];
                     i++;
+                    if (current.Kind == DiffRowKind.Added && lenses.Count > 0)
+                    {
+                        above[added.Count] = lenses;
+                        lenses = [];
+                    }
+
                     var cards = CardsAfter(ref i);
+
+                    // A head-side lens before the next added row stands above that row, not under this one.
+                    var nextIsAdded = i < Rows.Count && Rows[i].Kind == DiffRowKind.Added;
+                    if (nextIsAdded)
+                    {
+                        lenses.AddRange(cards.Where(c => IsLens(c.Item1)));
+                        cards.RemoveAll(c => IsLens(c.Item1));
+                    }
+
                     (current.Kind == DiffRowKind.Removed ? removed : added).Add((current, text, unified, cards));
                 }
 
@@ -366,10 +452,16 @@ public sealed class DiffDocument
                 {
                     (DiffRow, string, int)? l = k < removed.Count ? (removed[k].Row, removed[k].Text, removed[k].Unified) : null;
                     (DiffRow, string, int)? r = k < added.Count ? (added[k].Row, added[k].Text, added[k].Unified) : null;
+                    if (above.Remove(k, out var lensCards))
+                    {
+                        Cards(lensCards, onLeft: false);
+                    }
+
                     Pair(l, r);
                     if (k < removed.Count)
                     {
-                        Cards(removed[k].Cards, onLeft: true);
+                        Cards(removed[k].Cards.Where(c => !IsLens(c.Item1)), onLeft: true);
+                        Cards(removed[k].Cards.Where(c => IsLens(c.Item1)), onLeft: false);
                     }
 
                     if (k < added.Count)
@@ -389,12 +481,30 @@ public sealed class DiffDocument
             Cards(CardsAfter(ref i), onLeft: false);
         }
 
+        // Word highlights are found once on the unified rows and follow each line to its side.
+        Dictionary<int, IReadOnlyList<LineSpan>> MapWords(int[] map)
+        {
+            var mapped = new Dictionary<int, IReadOnlyList<LineSpan>>();
+            foreach (var (line, segments) in _wordChanges ??= FindWordChanges())
+            {
+                if (map[line] > 0)
+                {
+                    mapped[map[line]] = segments;
+                }
+            }
+
+            return mapped;
+        }
+
         return new SplitDocument(
-            Build(Path, left.Select(x => x.Row).ToList(), left.Select(x => x.Text)),
-            Build(Path, right.Select(x => x.Row).ToList(), right.Select(x => x.Text)),
+            Build(Path, left.Select(x => x.Row).ToList(), left.Select(x => x.Text), IsFullFile, MapWords(leftMap)),
+            Build(Path, right.Select(x => x.Row).ToList(), right.Select(x => x.Text), IsFullFile, MapWords(rightMap)),
             leftMap,
             rightMap);
     }
+
+    /// <summary>Member lenses (<c>lens:</c> cards) belong to the head side.</summary>
+    private static bool IsLens(string id) => id.StartsWith("lens:", StringComparison.Ordinal);
 
     private static List<DiffChange> FindChanges(IReadOnlyList<DiffRow> rows)
     {
@@ -435,8 +545,68 @@ public sealed class DiffDocument
         return changes;
     }
 
-    private static DiffDocument Build(string path, IReadOnlyList<DiffRow> rows, IEnumerable<string> text) =>
-        new(path, string.Join('\n', text), rows);
+    private static DiffDocument Build(string path, IReadOnlyList<DiffRow> rows, IEnumerable<string> text, bool isFullFile, IReadOnlyDictionary<int, IReadOnlyList<LineSpan>> words) =>
+        new(path, string.Join('\n', text), rows, isFullFile, words);
+
+    /// <summary>
+    /// Pairs each replaced run's removed lines with its added lines in order (as <see cref="Split"/> does; cards inside
+    /// the run don't break it) and keeps the word-level differences of each pair.
+    /// </summary>
+    private Dictionary<int, IReadOnlyList<LineSpan>> FindWordChanges()
+    {
+        var result = new Dictionary<int, IReadOnlyList<LineSpan>>();
+        if (Rows.Count == 0)
+        {
+            return result;
+        }
+
+        var lines = Text.Split('\n');
+        var i = 0;
+        while (i < Rows.Count)
+        {
+            if (Rows[i].Kind is not (DiffRowKind.Removed or DiffRowKind.Added))
+            {
+                i++;
+                continue;
+            }
+
+            var removed = new List<int>();
+            var added = new List<int>();
+            while (i < Rows.Count && Rows[i].Kind is DiffRowKind.Removed or DiffRowKind.Added or DiffRowKind.Card)
+            {
+                if (Rows[i].Kind == DiffRowKind.Removed)
+                {
+                    removed.Add(i);
+                }
+                else if (Rows[i].Kind == DiffRowKind.Added)
+                {
+                    added.Add(i);
+                }
+
+                i++;
+            }
+
+            for (var k = 0; k < Math.Min(removed.Count, added.Count); k++)
+            {
+                if (WordDiff.Compare(lines[removed[k]], lines[added[k]]) is not { } words)
+                {
+                    continue;
+                }
+
+                if (words.Removed.Count > 0)
+                {
+                    result[removed[k] + 1] = words.Removed;
+                }
+
+                if (words.Added.Count > 0)
+                {
+                    result[added[k] + 1] = words.Added;
+                }
+            }
+        }
+
+        return result;
+    }
 
     private static string[] SplitLines(string text)
     {

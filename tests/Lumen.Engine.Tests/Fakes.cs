@@ -269,6 +269,10 @@ internal sealed class DirectoryCheckout(string root, IReadOnlyDictionary<string,
     public Task<string?> ReadBaseFileAsync(string path, CancellationToken cancellationToken) =>
         Task.FromResult<string?>(addedFiles.ContainsKey(path) ? null : File.ReadAllText(Path.Combine(root, path)));
 
+    /// <summary>The base is the directory without the added files (read one at a time, through the port's default).</summary>
+    public async Task<IReadOnlyList<string>?> ListBaseFilesAsync(CancellationToken cancellationToken) =>
+        [.. (await ((IPullRequestCheckout)this).ListHeadFilesAsync(cancellationToken)).Where(p => !addedFiles.ContainsKey(p))];
+
     public Task<string?> ReadHeadFileAsync(string path, CancellationToken cancellationToken)
     {
         var full = Path.Combine(root, path);

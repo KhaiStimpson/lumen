@@ -77,6 +77,12 @@ public sealed partial class PullRequestViewModel
     /// </summary>
     public CommentDraftViewModel? StartLineComment(LineSide side, int line, int? startLine = null)
     {
+        if (IsSourceView)
+        {
+            Toast = "This file isn't part of the change, so there's nothing to comment on here.";
+            return null;
+        }
+
         if (SelectedFile is not { } file || CurrentDiff is not { } diff || !ScopeEndsAtHead)
         {
             Toast = !ScopeEndsAtHead ? "Comments attach to the latest commit: show all changes or a range ending at the head first." : null;

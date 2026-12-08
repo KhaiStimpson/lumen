@@ -28,8 +28,14 @@ public sealed class SplitDiffView : UserControl
     public static readonly StyledProperty<FindMatch?> CurrentFindMatchProperty =
         AvaloniaProperty.Register<SplitDiffView, FindMatch?>(nameof(CurrentFindMatch));
 
-    private readonly DiffEditor _left = new() { NumberSide = LineSide.Left, Name = "SplitLeft", ShowRuler = false };
-    private readonly DiffEditor _right = new() { NumberSide = LineSide.Right, Name = "SplitRight" };
+    /// <summary>The file's symbols: each side colours and navigates its own rows (removed lines from the base).</summary>
+    public static readonly StyledProperty<Lumen.App.Diff.Symbols.CodeSymbols> SymbolsProperty =
+        AvaloniaProperty.Register<SplitDiffView, Lumen.App.Diff.Symbols.CodeSymbols>(nameof(Symbols), Lumen.App.Diff.Symbols.CodeSymbols.None);
+
+    // Rows must stay paired across the two sides, so neither side folds or wraps (docs/code-area.md, part 1: word wrap
+    // applies to the unified view). The sticky scope header names the head side's scopes only.
+    private readonly DiffEditor _left = new() { NumberSide = LineSide.Left, Name = "SplitLeft", ShowRuler = false, AllowOutlining = false, ShowStickyScope = false };
+    private readonly DiffEditor _right = new() { NumberSide = LineSide.Right, Name = "SplitRight", AllowOutlining = false };
     private readonly Dictionary<string, double> _heights = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Border> _spacers = new(StringComparer.Ordinal);
     private SplitDocument? _split;
@@ -74,6 +80,28 @@ public sealed class SplitDiffView : UserControl
         _right.MarkerClicked += (_, id) => MarkerClicked?.Invoke(this, id);
         _left.LineCommentRequested += (_, r) => LineCommentRequested?.Invoke(this, r);
         _right.LineCommentRequested += (_, r) => LineCommentRequested?.Invoke(this, r);
+        foreach (var side in new[] { _left, _right })
+        {
+            side.SymbolNavigateRequested += (s, e) => SymbolNavigateRequested?.Invoke(s, e);
+            side.SymbolHoverRequested += (s, e) => SymbolHoverRequested?.Invoke(s, e);
+            side.SymbolHoverEnded += (s, e) => SymbolHoverEnded?.Invoke(s, e);
+            side.CodeMenuRequested += (s, e) => CodeMenuRequested?.Invoke(s, e);
+        }
+    }
+
+    /// <summary>Raised with the side's <see cref="DiffEditor"/> as sender, like the unified editor's own events.</summary>
+    public event EventHandler<SymbolPointer>? SymbolNavigateRequested;
+
+    public event EventHandler<SymbolPointer>? SymbolHoverRequested;
+
+    public event EventHandler? SymbolHoverEnded;
+
+    public event EventHandler<CodeMenuRequest>? CodeMenuRequested;
+
+    public Lumen.App.Diff.Symbols.CodeSymbols Symbols
+    {
+        get => GetValue(SymbolsProperty);
+        set => SetValue(SymbolsProperty, value);
     }
 
     public event EventHandler<string>? MarkerClicked;
@@ -140,6 +168,35 @@ public sealed class SplitDiffView : UserControl
             : _split.LeftLines[unifiedLine] is > 0 and var left ? _left.RevealDocumentLineAsync(left, motion) : Task.CompletedTask;
     }
 
+    /// <summary>Go to definition: lands on a name on the side that shows its line (base lines on the left).</summary>
+    public Task RevealSymbolAsync(LineSide side, int line, int column, int length, IMotionService? motion)
+    {
+        if (_split is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return side == LineSide.Left && _split.Left.DocumentLineForOldLine(line) is { } left
+            ? _left.RevealSymbolAsync(left, column, length, motion)
+            : _split.Right.DocumentLineForNewLine(line) is { } right ? _right.RevealSymbolAsync(right, column, length, motion) : Task.CompletedTask;
+    }
+
+    /// <summary>Go to line: a unified document line on the side that shows it (base lines on the left).</summary>
+    public Task GoToUnifiedLineAsync(int unifiedLine, LineSide side, IMotionService? motion)
+    {
+        if (_split is null || unifiedLine >= _split.RightLines.Count)
+        {
+            return Task.CompletedTask;
+        }
+
+        var right = _split.RightLines[unifiedLine];
+        var left = _split.LeftLines[unifiedLine];
+        return side == LineSide.Left && left > 0 ? _left.GoToDocumentLineAsync(left, motion)
+            : right > 0 ? _right.GoToDocumentLineAsync(right, motion)
+            : left > 0 ? _left.GoToDocumentLineAsync(left, motion)
+            : Task.CompletedTask;
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -155,6 +212,11 @@ public sealed class SplitDiffView : UserControl
         {
             // Markers are head-line based: they belong to the right side.
             _right.Markers = Markers;
+        }
+        else if (change.Property == SymbolsProperty)
+        {
+            _left.Symbols = Symbols;
+            _right.Symbols = Symbols;
         }
         else if (change.Property == FocusRangeProperty)
         {

@@ -63,7 +63,7 @@ The **Settings** overlay (sliders button in the title bar):
 - **Inbox**: repositories to watch, whose open pull requests join the inbox.
 - **Files**: paths treated as mechanical (folded as proven, like generated code) and paths that never raise a red
   flag, for all repositories or the open pull request's repository.
-- **Appearance**: theme and motion.
+- **Appearance**: theme, motion, code zoom, tab width, member lenses (on or off) and where tests go in the slice list.
 
 Global settings live in `%LOCALAPPDATA%\Lumen\settings.json`, a repository's overrides in
 `%LOCALAPPDATA%\Lumen\review\{owner}\{repo}.json`. Settings from the removed AI features are dropped from
@@ -94,12 +94,58 @@ The overhaul's keys were checked against the bindings that already existed (`F`,
 | `S` | Split / unified diff |
 | `W` | Ignore whitespace |
 | `X` | Full file / diff only |
-| `Ctrl+F` | Find in diff (`Enter` / `Shift+Enter` next / previous) |
-| `Ctrl+K`, `F` | Command palette: files, pull requests, actions |
+| `Ctrl+F` | Find in diff, starting from the selected text (`Enter` / `Shift+Enter` or `F3` / `Shift+F3` next / previous) |
+| `Alt+C` / `Alt+W` / `Alt+E` | In find: match case / whole word / regular expressions |
+| `Ctrl+G` | Go to line (head side; `b120` or the Base toggle for the base side); opens the full file when needed |
+| `Ctrl+wheel`, `Ctrl+plus` / `Ctrl+minus` / `Ctrl+0` | Zoom the code (50%–300%, remembered; also in Settings) |
+| `Ctrl+E`, `W` | Wrap long lines (unified view) |
+| `Ctrl+Shift+Down` / `Ctrl+Shift+Up` | Next / previous occurrence of the word at the caret |
+| `Ctrl+M`, `M` / `Ctrl+M`, `L` / `Ctrl+M`, `O` | Full file: collapse or expand here / everything / to definitions |
+| `F12`, `Ctrl+click` | Go to definition (holding `Ctrl` underlines what can be followed); several definitions open a picker; a framework or package symbol says which assembly it is in |
+| `Alt+F12` | Peek definition in a card under the line (`Enter` opens it, `Esc` closes) |
+| `Alt+Left` / `Alt+Right`, mouse back / forward | Navigate back / forward through jumps (definitions, go to line, files) |
+| `Ctrl+K`, `Ctrl+I`, or rest the pointer | Quick info: signature, documentation, and whether this change declares it |
+| `Shift+F10`, `Menu`, right-click | Code menu: go to / peek definition, quick info, copy, go to line, find all references, go to implementation, callers, go to base |
+| `Shift+F12` | Find all references: a panel under the code, grouped by file (changed files first), filtered all / in this change / outside it |
+| `F8` / `Shift+F8` | Next / previous result, from anywhere (arrows and `Enter` in the panel; `Esc` closes it) |
+| `Ctrl+F12` | Go to implementation (one goes straight there, several open the panel) |
+| `Ctrl+K`, `Ctrl+T` | Callers of the symbol at the caret |
+| `Alt+Home` | Go to base (base types, interfaces, overridden and implemented members) |
+| `Ctrl+T` | Go to symbol: the palette's `@` mode searches the review's types and members (camel humps: `GIFP`) |
+| `Ctrl+F2` | File outline under the header's outline button (type to filter; `Enter` goes) |
+| `Alt+2` | References of the changed member at the caret (its lens) |
+| `Ctrl+K`, `F` | Command palette: files, pull requests, actions (`>` actions, `#` pull requests, `@` symbols) |
+
+C# is coloured by the engine's symbols (types, methods, parameters, locals… as Visual Studio colours them) once they
+load; until then, and for other files, TextMate colours it. A definition outside the change opens read-only in the
+centre with a "Not part of this change" banner; one inside it opens on its diff, and says so when this change edits it.
+The status line says how far symbols have loaded, or why a file has none.
+
+Views, scripts and stylesheets navigate too: a partial, tag helper, `asp-page` / `asp-page-handler`, `<script src>`,
+`?handler=` URL, `#id` selector or Sass name goes where it links (hovering says why and shows the target's first lines),
+and the C# in a view (`@Model.Order.Number`) is C#. Removed lines are read against the merge-base: their names colour,
+hover, find references and go to definition on the base side, and a base location outside the change opens read-only
+with a banner saying it is the base.
+
+Find all references lists every use with the line, the kind of use in words (reference, call, renders, posts to, model
+of, used as tag helper, selects, loads…) and the member around it; a page handler lists the forms and AJAX calls that
+reach it. Above each changed type or member a quiet lens says "N references, M outside this change" (click it, or
+`Alt+2`); its row is reserved when the file's outline arrives, so the code under the reader doesn't move. The outline
+button above the code names the member you are in.
+
+Code area screenshots are not kept in the repository: `scripts/capture-code-area.sh` renders them, dark and light,
+with the real engine into `docs/screenshots/code-area/` (ignored by git). How the code area is built:
+[docs/code-area.md](docs/code-area.md).
 
 The diff's scrollbar is a map of the file: removed lines on the left, added lines on the right, flags, threads, drafts
 and find matches on top. Click a mark to jump to it; hover it to see its lines. A file that was only moved or renamed
 shows the path change ("Moved without changes") instead of a diff; a rename with edits shows just the edits.
+
+Inside a replaced line the words that changed are marked (a stronger background and an underline); a line rewritten
+end to end is left whole. Tabs are drawn to tab stops (width in Settings). Selecting a word, or resting the caret on
+one, outlines its other uses in the file and on the scrollbar map. In the full-file view the chevrons beside the line
+numbers collapse types, members, blocks, regions and comments (unrelated to the mechanical-change fold badges), and a
+sticky header names the type and member you are reading.
 
 Posting anything always requires an explicit click or key; nothing is sent to GitHub otherwise, and a review stays
 pending until you submit it.

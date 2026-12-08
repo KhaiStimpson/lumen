@@ -48,7 +48,20 @@ public sealed class CodeSnippet : UserControl
             Padding = new Thickness(0, 6),
         };
         _editor.Bind(TextEditor.FontFamilyProperty, this.GetResourceObservable("CodeFont"));
-        _editor.FontSize = 11.5;
+        // Zoom (Ctrl+wheel, Ctrl+plus / minus) scales snippets with the diff.
+        _editor.Bind(TextEditor.FontSizeProperty, this.GetResourceObservable("CodeSnippetFontSize"));
+        _editor.Options.IndentationSize = CodeAreaSettings.Current.TabSize;
+        _editor.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextEditor.FontSizeProperty)
+            {
+                // As in DiffEditor: AvaloniaEdit re-measures its default line height only when an option changes.
+                var factor = _editor.Options.LineHeightFactor;
+                _editor.Options.LineHeightFactor = factor + 0.001;
+                _editor.Options.LineHeightFactor = factor;
+                _numbers?.InvalidateMeasure();
+            }
+        };
         _editor.Options.HighlightCurrentLine = false;
         _editor.Options.EnableHyperlinks = false;
         _editor.TextArea.TextView.Margin = new Thickness(8, 0, 8, 0);
@@ -141,7 +154,13 @@ public sealed class CodeSnippet : UserControl
 
     private sealed class NumberMargin(CodeSnippet owner) : AbstractMargin
     {
-        protected override Size MeasureOverride(Size availableSize) => new(36, 0);
+        private double FontSize => Math.Max(6, owner._editor.FontSize - 1);
+
+        private Typeface Typeface => new(owner.TryFindResource("CodeFont", owner.ActualThemeVariant, out var f) && f is FontFamily family ? family : FontFamily.Default);
+
+        /// <summary>Wide enough for four digits at the current zoom.</summary>
+        protected override Size MeasureOverride(Size availableSize) =>
+            new(new FormattedText("0000", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface, FontSize, Brushes.Black).Width + 10, 0);
 
         protected override void OnTextViewChanged(TextView? oldTextView, TextView? newTextView)
         {
@@ -161,11 +180,11 @@ public sealed class CodeSnippet : UserControl
             }
 
             var brush = ThemeResources.Brush(owner, "Code.LineNumber");
-            var typeface = new Typeface(owner.TryFindResource("CodeFont", owner.ActualThemeVariant, out var f) && f is FontFamily family ? family : FontFamily.Default);
+            var typeface = Typeface;
             foreach (var line in view.VisualLines)
             {
                 var number = (line.FirstDocumentLine.LineNumber + owner.StartLine - 1).ToString(CultureInfo.InvariantCulture);
-                var text = new FormattedText(number, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 10.5, brush);
+                var text = new FormattedText(number, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, FontSize, brush);
                 context.DrawText(text, new Point(Bounds.Width - text.Width - 6, line.VisualTop - view.VerticalOffset + 1));
             }
         }

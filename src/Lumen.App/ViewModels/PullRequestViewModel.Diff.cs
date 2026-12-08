@@ -59,8 +59,72 @@ public sealed partial class PullRequestViewModel
 
     public FindMatch? CurrentFindMatch => FindIndex >= 0 && FindIndex < FindMatches.Count ? FindMatches[FindIndex] : null;
 
-    public string FindStatus => FindQuery.Length == 0 ? "" : FindMatches.Count == 0 ? "No matches"
+    public string FindStatus => FindQuery.Length == 0 || FindError is not null ? "" : FindMatches.Count == 0 ? "No matches"
         : string.Create(CultureInfo.InvariantCulture, $"{FindIndex + 1} of {FindMatches.Count}");
+
+    /// <summary>Match case (Alt+C).</summary>
+    [ObservableProperty]
+    public partial bool FindMatchCase { get; set; }
+
+    /// <summary>Match whole word (Alt+W).</summary>
+    [ObservableProperty]
+    public partial bool FindWholeWord { get; set; }
+
+    /// <summary>Use regular expressions (Alt+E).</summary>
+    [ObservableProperty]
+    public partial bool FindUseRegex { get; set; }
+
+    /// <summary>Why the query can't run (an invalid regular expression), written out; null when it can.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FindStatus), nameof(HasFindError))]
+    public partial string? FindError { get; private set; }
+
+    public bool HasFindError => FindError is not null;
+
+    partial void OnFindMatchCaseChanged(bool value) => RunFind(keepPosition: true);
+
+    partial void OnFindWholeWordChanged(bool value) => RunFind(keepPosition: true);
+
+    partial void OnFindUseRegexChanged(bool value) => RunFind(keepPosition: true);
+
+    [RelayCommand]
+    public void ToggleFindMatchCase() => FindMatchCase = !FindMatchCase;
+
+    [RelayCommand]
+    public void ToggleFindWholeWord() => FindWholeWord = !FindWholeWord;
+
+    [RelayCommand]
+    public void ToggleFindUseRegex() => FindUseRegex = !FindUseRegex;
+
+    /// <summary>
+    /// Ctrl+F with text selected in the code: find opens with that text (escaped when regular expressions are on).
+    /// Without a selection the last query stays.
+    /// </summary>
+    public void OpenFindWith(string? selection)
+    {
+        if (!string.IsNullOrEmpty(selection))
+        {
+            FindQuery = FindUseRegex ? System.Text.RegularExpressions.Regex.Escape(selection) : selection;
+        }
+
+        IsFindOpen = true;
+        FindFocusRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Asks the view to focus (and select) the find box, even when find is already open.</summary>
+    public event EventHandler? FindFocusRequested;
+
+    /// <summary>F3 / Shift+F3: the next or previous match; with no query yet, opens find.</summary>
+    public void FindAgain(int direction)
+    {
+        if (FindQuery.Length == 0)
+        {
+            OpenFindWith(null);
+            return;
+        }
+
+        StepFind(direction);
+    }
 
     /// <summary>Asks the view to show the current match.</summary>
     public event EventHandler<FindMatch>? FindMatchRequested;
@@ -104,32 +168,21 @@ public sealed partial class PullRequestViewModel
         FindMatchRequested?.Invoke(this, FindMatches[FindIndex]);
     }
 
-    /// <summary>Searches the shown text (diff or full file), case-insensitively, skipping card placeholders.</summary>
+    /// <summary>Searches the shown text (diff or full file) with the chosen options, skipping card placeholders.</summary>
     private void RunFind(bool keepPosition)
     {
         var query = FindQuery;
         if (query.Length == 0 || CurrentDiff is not { } diff)
         {
+            FindError = null;
             FindMatches = [];
             FindIndex = -1;
             return;
         }
 
-        var matches = new List<FindMatch>();
-        var lines = diff.Text.Split('\n');
-        for (var i = 0; i < lines.Length; i++)
-        {
-            if (diff.RowAt(i + 1)?.Kind == Diff.DiffRowKind.Card)
-            {
-                continue;
-            }
-
-            for (var at = lines[i].IndexOf(query, StringComparison.OrdinalIgnoreCase); at >= 0; at = lines[i].IndexOf(query, at + query.Length, StringComparison.OrdinalIgnoreCase))
-            {
-                matches.Add(new FindMatch(i + 1, at, query.Length));
-            }
-        }
-
+        var result = TextSearch.Search(diff, query, new SearchOptions(FindMatchCase, FindWholeWord, FindUseRegex));
+        FindError = result.Error;
+        var matches = result.Matches.ToList();
         var previous = CurrentFindMatch;
         FindMatches = matches;
         FindIndex = matches.Count == 0 ? -1

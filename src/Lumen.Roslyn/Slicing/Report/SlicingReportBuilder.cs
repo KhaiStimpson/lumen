@@ -36,6 +36,12 @@ public sealed record SlicingReportInput(LinkGraph Graph, IReadOnlyList<ChangedFi
 
     /// <summary>A feature slice with more files than this is counted as oversize (docs/overhaul.md: a slice of at most 15 files).</summary>
     public int OversizeFiles { get; init; } = 15;
+
+    /// <summary>Symbol resolution figures for the head's code workspace; null when there are none.</summary>
+    public Symbols.ResolutionSurvey? Symbols { get; init; }
+
+    /// <summary>Ready, NotAvailable or NotLoaded (see <see cref="ReportSymbols.Status"/>).</summary>
+    public string SymbolsStatus { get; init; } = "NotLoaded";
 }
 
 /// <summary>A built report and the stand-ins it handed out (which the leak check knows are not names).</summary>
@@ -58,12 +64,16 @@ public static partial class SlicingReportBuilder
         "NoEntryPoint", "OverBudget", "Failed", "Index", "Links", "Slicing", "PullRequest", "LocalBranch",
         "SeveralImplementations", "InjectedCollection", "PageLinkBuiltAtRunTime", "UrlBuiltAtRunTime", "IdInManyViews",
         "IdInFewViews", "UnresolvedHandlerUrl", "Page", "other", "none", "kelpie", "slicing", "report", "slicer",
+        "Ready", "NotAvailable", "NotLoaded", "Plain", "Web", "Razor", "Worker", "BlazorWebAssembly", "Legacy", "Fallback",
+        "NetCore", "NetStandard", "NetFramework", "Unknown", "InvalidXml", "Unreadable", "FrameworkStandIn", "PackMissing", "NoProject",
+        "Partial", "ViewComponent", "TagHelper", "PageLink", "Handler", "Ajax", "Script", "Bundle", "Layout", "IdSelector", "ClassSelector",
+        "Class", "ClassUse", "Import", "StyleImport", "StyleName", "Global", "CodeBehind", "Inherits", "MasterPage", "Control", "Model", "Inject",
     ];
 
     /// <summary>The fixed lines of the summary; numbers and report words are filled in.</summary>
     internal static readonly string[] SummaryTemplates =
     [
-        "Anonymized slicing report. Every name is a stand-in: F file, S slice, d folder, H handler section, V other value; numbers are random per report.",
+        "Anonymized slicing report. Every name is a stand-in: F file, S slice, d folder, H handler section, P project, V other value; numbers are random per report.",
         "Change: {0} files, {1} changed lines, {2} open lines to read, {3} folded.",
         "Outcome: {0} slices, {1} of them feature slices.",
         "Outcome: fell back to the file list ({0}).",
@@ -76,6 +86,9 @@ public static partial class SlicingReportBuilder
         "Timings: index {0} ms, links {1} ms, slicing {2} ms, total {3} ms{4}.",
         " (slices from cache)",
         "Repository: {0} files; {1} pages, {2} partials, {3} view components, {4} tag helpers, {5} layouts, {6} areas, {7} scripts.",
+        "Symbols: {0} projects, {1} files; identifiers to source {2} percent, to metadata {3} percent, unresolved {4} percent ({5} percent of repository names unresolved); packages found {6}, missing {7}.",
+        "Symbols: {0}.",
+        "Markup: {0} views ({1} with C#), {2} scripts, {3} stylesheets; links resolved {4}, ambiguous {5}, unresolved {6}; Razor identifiers to source {7} percent, to metadata {8} percent, unresolved {9} percent.",
     ];
 
     private static readonly HashSet<string> Wrappers = new(StringComparer.Ordinal)
@@ -162,6 +175,7 @@ public static partial class SlicingReportBuilder
             Diagnostics = DiagnosticsOf(graph, result, ordered.Select(o => o.Slice).ToList(), slices, facts, names, input.OversizeFiles),
             Slices = slices,
             Edges = EdgesOf(graph, result, facts, names),
+            Symbols = SymbolsOf(input, names, random),
         };
 
         return new BuiltReport(report with { Summary = SummaryOf(report) }, names.Assigned);
@@ -730,7 +744,110 @@ public static partial class SlicingReportBuilder
         lines.Add(Line(10, r.Timings.IndexMs, r.Timings.LinksMs, r.Timings.SlicingMs, r.Timings.TotalMs, r.Timings.FromCache ? SummaryTemplates[11] : ""));
         var c = r.Conventions;
         lines.Add(Line(12, r.Repository.Files, c.Pages, c.Partials, c.ViewComponentClasses + c.ViewComponentViews, c.TagHelperClasses, c.Layouts, c.Areas, c.Scripts.Scripts));
+        var s = r.Symbols;
+        lines.Add(s.Status == "Ready"
+            ? Line(13, s.Projects, s.Files, s.All.SourcePercent, s.All.MetadataPercent, s.All.UnresolvedPercent, s.RepositoryNamed.UnresolvedPercent, s.PackagesFound, s.PackagesMissing)
+            : Line(14, s.Status));
+        if (s.Markup.Status == "Ready")
+        {
+            var m = s.Markup;
+            lines.Add(Line(15, m.Views, m.ViewsProjected, m.Scripts, m.Stylesheets, m.Links.Sum(l => l.Resolved), m.Links.Sum(l => l.Ambiguous), m.Links.Sum(l => l.Unresolved),
+                m.RazorIdentifiers.SourcePercent, m.RazorIdentifiers.MetadataPercent, m.RazorIdentifiers.UnresolvedPercent));
+        }
+
         return lines;
+    }
+
+    // ---------------------------------------------------------------- symbols
+
+    private static ReportSymbols SymbolsOf(SlicingReportInput input, Pseudonyms names, Random random)
+    {
+        if (input.Symbols is not { } survey)
+        {
+            return new ReportSymbols { Status = input.SymbolsStatus is "NotAvailable" ? "NotAvailable" : "NotLoaded" };
+        }
+
+        static ReportResolution Resolution(Symbols.ResolutionCounts c) => new()
+        {
+            Identifiers = c.Identifiers,
+            SourcePercent = Math.Round(c.SourceShare * 100, 1),
+            MetadataPercent = Math.Round(c.MetadataShare * 100, 1),
+            UnresolvedPercent = Math.Round(c.UnresolvedShare * 100, 1),
+        };
+
+        static string NoteClass(string note) => note switch
+        {
+            _ when note.Contains("stand", StringComparison.Ordinal) => "FrameworkStandIn",
+            _ when note.Contains("isn't installed", StringComparison.Ordinal) => "PackMissing",
+            _ when note.Contains("under no project", StringComparison.Ordinal) => "NoProject",
+            _ => "Other",
+        };
+
+        // Stand-ins in a shuffled order, so the numbering says nothing about the projects' names or paths.
+        var numbers = Enumerable.Range(1, survey.Projects.Count + survey.Skipped.Count).OrderBy(_ => random.Next()).ToList();
+        var projects = survey.Projects.Select((p, i) => new ReportSymbolProject
+        {
+            Project = names.Add($"P{numbers[i]}"),
+            Kind = p.Project.IsFallback ? "Fallback" : p.Project.File.Sdk.ToString(),
+            Framework = p.Project.File.Framework.Family.ToString(),
+            FrameworkVersion = p.Project.File.Framework.IsKnown ? p.Project.File.Framework.Version.ToString(p.Project.File.Framework.Version.Build > 0 ? 3 : 2) : "",
+            Files = p.Project.Documents,
+            FilesBound = p.FilesBound,
+            ProjectReferences = p.Project.ProjectReferences,
+            PackageReferences = p.Project.File.Packages.Count,
+            PackagesFound = p.Project.PackagesFound.Count,
+            PackagesMissing = p.Project.PackagesMissing.Count,
+            PackagesOtherVersion = p.Project.PackagesOtherVersion.Count,
+            Assemblies = p.Project.AssembliesFound,
+            AssembliesMissing = p.Project.AssembliesMissing.Count,
+            Notes = [.. p.Project.Notes.Select(NoteClass).Distinct(StringComparer.Ordinal)],
+            All = Resolution(p.All),
+            RepositoryNamed = Resolution(p.RepositoryNamed),
+            BindMs = (long)p.BindTime.TotalMilliseconds,
+        }).OrderBy(p => Number(p.Project)).ToList();
+        var skipped = survey.Skipped.Select((s, i) => new ReportSkippedProject
+        {
+            Project = names.Add($"P{numbers[survey.Projects.Count + i]}"),
+            Reason = s.Reason.Contains("valid XML", StringComparison.Ordinal) ? "InvalidXml" : s.Reason.Contains("couldn't be read", StringComparison.Ordinal) ? "Unreadable" : "Other",
+        }).OrderBy(p => Number(p.Project)).ToList();
+
+        var times = survey.FileBindMilliseconds;
+        return new ReportSymbols
+        {
+            Status = "Ready",
+            BuildMs = (long)survey.Stats.Total.TotalMilliseconds,
+            ReadMs = (long)survey.Stats.ReadTime.TotalMilliseconds,
+            SurveyMs = (long)survey.Total.TotalMilliseconds,
+            Sampled = survey.Sampled,
+            Files = survey.Stats.Files,
+            FilesBound = survey.Projects.Sum(p => p.FilesBound),
+            SkippedLargeFiles = survey.Stats.SkippedLargeFiles,
+            Projects = survey.Projects.Count,
+            PackagesFound = survey.Stats.PackagesFound,
+            PackagesMissing = survey.Stats.PackagesMissing,
+            FileBindMedianMs = times.Count == 0 ? 0 : Math.Round(times[times.Count / 2], 1),
+            FileBindP95Ms = times.Count == 0 ? 0 : Math.Round(times[Math.Min(times.Count - 1, (int)(times.Count * 0.95))], 1),
+            FileBindMaxMs = times.Count == 0 ? 0 : Math.Round(times[^1], 1),
+            All = Resolution(survey.All),
+            RepositoryNamed = Resolution(survey.RepositoryNamed),
+            ProjectList = projects,
+            Skipped = skipped,
+            Markup = survey.Markup is { } markup ? new ReportMarkup
+            {
+                Status = "Ready",
+                BuildMs = (long)markup.Links.BuildTime.TotalMilliseconds,
+                SurveyMs = (long)markup.SurveyTime.TotalMilliseconds,
+                Views = markup.Links.Views,
+                ViewsProjected = markup.Links.ViewsProjected,
+                Scripts = markup.Links.Scripts,
+                ScriptsParsed = markup.Links.ScriptsParsed,
+                Stylesheets = markup.Links.Stylesheets,
+                Unreadable = markup.Links.Problems.Count,
+                Links = [.. markup.Links.Links.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                    .Select(kv => new ReportLinkKind { Kind = kv.Key, Resolved = kv.Value.Resolved, Ambiguous = kv.Value.Ambiguous, Unresolved = kv.Value.Unresolved })],
+                RazorIdentifiers = Resolution(markup.RazorIdentifiers),
+            } : new ReportMarkup(),
+        };
     }
 
     // ---------------------------------------------------------------- helpers

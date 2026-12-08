@@ -34,6 +34,23 @@ public sealed class GitLocalRepositoriesTests : IDisposable
     }
 
     [Fact]
+    public async Task TheMergeBaseIsListedAndReadFromTheObjectDatabase()
+    {
+        var review = await Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.Branch, FixtureRepository.HeadBranch), CancellationToken.None);
+        const string onlyAtHead = "src/Shop.Web/Pages/Orders/BulkEdit.cshtml";
+        const string program = "src/Shop.Web/Program.cs";
+
+        var listed = await review.Checkout.ListBaseFilesAsync(CancellationToken.None);
+        Assert.NotNull(listed);
+        Assert.Contains(program, listed);
+        Assert.DoesNotContain(onlyAtHead, listed);
+
+        var texts = await review.Checkout.ReadBaseFilesAsync([program, onlyAtHead, "src"], CancellationToken.None);
+        Assert.Equal([program], texts.Keys);
+        Assert.Equal(File.ReadAllText(Path.Combine(FixtureRepository.FixtureDirectory, "base", "src", "Shop.Web", "Program.cs")), texts[program]);
+    }
+
+    [Fact]
     public async Task ABranchIsReadEvenWhenAnotherBranchIsCheckedOut()
     {
         _repo.Git("checkout", "-q", "main");
