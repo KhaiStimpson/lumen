@@ -35,7 +35,7 @@ public sealed partial class GitHubRestClient
     private const string InboxFields = """
         fragment InboxPullRequest on PullRequest {
           number title url isDraft createdAt updatedAt additions deletions changedFiles headRefOid reviewDecision
-          author { login }
+          author { __typename login }
           repository { name owner { login } }
           commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
         }
@@ -118,17 +118,17 @@ public sealed partial class GitHubRestClient
             pullRequest(number: $number) {
               id title body url state isDraft merged createdAt mergeable mergeStateStatus
               baseRefName headRefName headRefOid
-              author { login }
+              author { __typename login }
               labels(first: 30) { nodes { name color } }
               reviewRequests(first: 30) {
                 nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug organization { login } } } }
               }
-              latestOpinionatedReviews(first: 30) { nodes { author { login } state commit { oid } } }
+              latestOpinionatedReviews(first: 30) { nodes { author { __typename login } state commit { oid } } }
               timelineItems(last: 100, itemTypes: [ISSUE_COMMENT, PULL_REQUEST_REVIEW]) {
                 nodes {
                   __typename
-                  ... on IssueComment { id author { login } body createdAt url }
-                  ... on PullRequestReview { id author { login } body state createdAt submittedAt url commit { oid } comments { totalCount } }
+                  ... on IssueComment { id author { __typename login } body createdAt url }
+                  ... on PullRequestReview { id author { __typename login } body state createdAt submittedAt url commit { oid } comments { totalCount } }
                 }
               }
               commits(last: 100) {
@@ -352,7 +352,7 @@ public sealed partial class GitHubRestClient
                   id path diffSide startDiffSide line startLine originalLine originalStartLine isResolved isOutdated
                   viewerCanReply viewerCanResolve viewerCanUnresolve
                   comments(first: 100) {
-                    nodes { id databaseId author { login } body createdAt url diffHunk originalCommit { oid } pullRequestReview { id state } }
+                    nodes { id databaseId author { __typename login } body createdAt url diffHunk originalCommit { oid } pullRequestReview { id state } }
                   }
                 }
               }
@@ -498,7 +498,7 @@ public sealed partial class GitHubRestClient
             """
             mutation($input: AddPullRequestReviewThreadReplyInput!) {
               addPullRequestReviewThreadReply(input: $input) {
-                comment { id databaseId author { login } body createdAt url pullRequestReview { id state } }
+                comment { id databaseId author { __typename login } body createdAt url pullRequestReview { id state } }
               }
             }
             """,
@@ -760,7 +760,13 @@ public sealed partial class GitHubRestClient
     private static string Str(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<string>(out var text) ? text : "";
 
-    private static string Login(JsonNode? actor) => Str(actor?["login"]) is { Length: > 0 } login ? login : DeletedUser;
+    // GraphQL names a bot "coderabbitai" where REST and github.com say "coderabbitai[bot]"; use the suffix so the app can tell.
+    private static string Login(JsonNode? actor) => Str(actor?["login"]) switch
+    {
+        { Length: 0 } => DeletedUser,
+        var login when Str(actor?["__typename"]) == "Bot" && !login.EndsWith("[bot]", StringComparison.OrdinalIgnoreCase) => login + "[bot]",
+        var login => login,
+    };
 
     private static int Int(JsonNode? node) => IntOrNull(node) ?? 0;
 

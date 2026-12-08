@@ -243,6 +243,18 @@ public sealed class GitHubReviewClientTests : IDisposable
     }
 
     [Fact]
+    public async Task ABotAuthorGetsTheBotSuffixGitHubShowsElsewhere()
+    {
+        _handler.Respond(HttpStatusCode.OK, """
+            {"data":{"addPullRequestReviewThreadReply":{"comment":{"id":"C_r","databaseId":7,"author":{"__typename":"Bot","login":"coderabbitai"},"body":"Yes","createdAt":"2026-10-05T00:00:00Z","url":"u","pullRequestReview":{"id":"PRR_1","state":"COMMENTED"}}}}}
+            """);
+
+        var reply = await _client.ReplyToThreadAsync("T_1", "Yes", null, CancellationToken.None);
+
+        Assert.Equal("coderabbitai[bot]", reply.Author);
+    }
+
+    [Fact]
     public async Task ResolveAndUnresolveUseTheirMutations()
     {
         _handler
