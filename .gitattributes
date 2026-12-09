@@ -1,5 +1,22 @@
-# Test sources hold raw string literals that the tests compare line by line: keep them LF on every platform.
-tests/**/*.cs text eol=lf
+# Every text file is LF in the repository and in every checkout, on every platform. Test sources hold raw string
+# literals that the tests compare line by line, and shell scripts run under bash: neither may become CRLF.
+* text=auto eol=lf
 
-# Shell scripts run under bash on every platform.
-*.sh text eol=lf
+# Binary files: never converted, never diffed as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.zip binary
+*.dll binary
+*.exe binary
+*.pdb binary
+
+# SVG is XML: text, diffed as text.
+*.svg text eol=lf
