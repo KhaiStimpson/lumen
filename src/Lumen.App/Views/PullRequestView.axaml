@@ -44,24 +44,24 @@
             <Run Text="{Binding NumberLabel, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" · " /><Run Text="{Binding StateLabel, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Author, Mode=OneWay}" />
           </TextBlock>
           <!-- Review | Feedback (Shift+F): reading the change, or reading what reviewers said. Pull requests only. -->
-          <Border Name="ModeSwitch" Classes="segmented" Margin="3,0,3,8" IsVisible="{Binding HasFeedbackMode}">
+          <Border Name="ModeSwitch" Classes="segmented" Margin="3,0,3,8" IsVisible="{Binding Feedback.HasFeedbackMode}">
             <Grid ColumnDefinitions="Auto,*">
-              <RadioButton Name="ModeReview" Classes="segment" GroupName="ReviewMode" HorizontalAlignment="Stretch" IsChecked="{Binding IsReviewMode, Mode=OneWay}"
-                           Command="{Binding ShowReviewModeCommand}" ToolTip.Tip="Read the change (Shift+F)">
+              <RadioButton Name="ModeReview" Classes="segment" GroupName="ReviewMode" HorizontalAlignment="Stretch" IsChecked="{Binding Feedback.IsReviewMode, Mode=OneWay}"
+                           Command="{Binding Feedback.ShowReviewModeCommand}" ToolTip.Tip="Read the change (Shift+F)">
                 <TextBlock Text="Review" HorizontalAlignment="Center" />
               </RadioButton>
-              <RadioButton Grid.Column="1" Name="ModeFeedback" Classes="segment" GroupName="ReviewMode" HorizontalAlignment="Stretch" IsChecked="{Binding IsFeedbackMode, Mode=OneWay}"
-                           Command="{Binding ShowFeedbackModeCommand}" ToolTip.Tip="{Binding FeedbackSwitchTip}">
+              <RadioButton Grid.Column="1" Name="ModeFeedback" Classes="segment" GroupName="ReviewMode" HorizontalAlignment="Stretch" IsChecked="{Binding Feedback.IsFeedbackMode, Mode=OneWay}"
+                           Command="{Binding Feedback.ShowFeedbackModeCommand}" ToolTip.Tip="{Binding Feedback.FeedbackSwitchTip}">
                 <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center">
                   <TextBlock Text="Feedback" />
-                  <TextBlock Name="FeedbackCount" Text="{Binding FeedbackCountLabel}" FontWeight="SemiBold"
-                             Foreground="{DynamicResource Severity.High}" IsVisible="{Binding FeedbackCountNeedsYou}" />
-                  <TextBlock Text="{Binding FeedbackCountLabel}" Foreground="{DynamicResource Text.Tertiary}" IsVisible="{Binding !FeedbackCountNeedsYou}" />
+                  <TextBlock Name="FeedbackCount" Text="{Binding Feedback.FeedbackCountLabel}" FontWeight="SemiBold"
+                             Foreground="{DynamicResource Severity.High}" IsVisible="{Binding Feedback.FeedbackCountNeedsYou}" />
+                  <TextBlock Text="{Binding Feedback.FeedbackCountLabel}" Foreground="{DynamicResource Text.Tertiary}" IsVisible="{Binding !Feedback.FeedbackCountNeedsYou}" />
                 </StackPanel>
               </RadioButton>
             </Grid>
           </Border>
-          <StackPanel Name="ReviewRail" Spacing="2" IsVisible="{Binding !IsFeedbackMode}">
+          <StackPanel Name="ReviewRail" Spacing="2" IsVisible="{Binding !Feedback.IsFeedbackMode}">
           <RadioButton Name="NavSlices" Classes="navitem" GroupName="PrTab" IsChecked="{Binding IsSlicesNav, Mode=OneWay}"
                        Command="{Binding ShowSlicesCommand}" ToolTip.Tip="The change as feature slices">
             <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
@@ -105,25 +105,25 @@
           </StackPanel>
 
           <!-- Feedback's pages, then who reviewed (a click groups by reviewer and goes to them) -->
-          <StackPanel Name="FeedbackRail" Spacing="2" IsVisible="{Binding IsFeedbackMode}">
+          <StackPanel Name="FeedbackRail" Spacing="2" IsVisible="{Binding Feedback.IsFeedbackMode}">
             <RadioButton Name="FeedbackComments" Classes="navitem" GroupName="FeedbackPage"
-                         IsChecked="{Binding FeedbackPage, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Comments}" ToolTip.Tip="Every review comment, as a queue">
+                         IsChecked="{Binding Feedback.FeedbackPage, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Comments}" ToolTip.Tip="Every review comment, as a queue">
               <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
                 <Path Data="{StaticResource Icon.Comment}" Classes="stroke" Width="13" Height="13" />
                 <TextBlock Grid.Column="1" Text="Comments" />
-                <TextBlock Grid.Column="2" Classes="count" Classes.crit="{Binding FeedbackCountNeedsYou}" Text="{Binding FeedbackCountLabel}" />
+                <TextBlock Grid.Column="2" Classes="count" Classes.crit="{Binding Feedback.FeedbackCountNeedsYou}" Text="{Binding Feedback.FeedbackCountLabel}" />
               </Grid>
             </RadioButton>
             <RadioButton Name="FeedbackSince" Classes="navitem" GroupName="FeedbackPage"
-                         IsChecked="{Binding FeedbackPage, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=SinceReview}" ToolTip.Tip="{Binding SinceReviewTip}">
+                         IsChecked="{Binding Feedback.FeedbackPage, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=SinceReview}" ToolTip.Tip="{Binding Feedback.SinceReviewTip}">
               <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
                 <Path Data="{StaticResource Icon.Commit}" Classes="stroke" Width="13" Height="13" />
                 <TextBlock Grid.Column="1" Text="Since review" />
-                <TextBlock Grid.Column="2" Classes="count" Text="{Binding SinceReviewCountLabel}" />
+                <TextBlock Grid.Column="2" Classes="count" Text="{Binding Feedback.SinceReviewCountLabel}" />
               </Grid>
             </RadioButton>
             <RadioButton Name="FeedbackConversationNav" Classes="navitem" GroupName="FeedbackPage"
-                         IsChecked="{Binding FeedbackPage, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Conversation}">
+                         IsChecked="{Binding Feedback.FeedbackPage, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Conversation}">
               <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
                 <Path Data="{StaticResource Icon.Book}" Classes="stroke" Width="13" Height="13" />
                 <TextBlock Grid.Column="1" Text="Conversation" />
@@ -131,19 +131,19 @@
               </Grid>
             </RadioButton>
             <RadioButton Name="FeedbackChecksNav" Classes="navitem" GroupName="FeedbackPage"
-                         IsChecked="{Binding FeedbackPage, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Checks}">
+                         IsChecked="{Binding Feedback.FeedbackPage, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Checks}">
               <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
                 <Path Data="{StaticResource Icon.Verified}" Classes="stroke" Width="13" Height="13" />
                 <TextBlock Grid.Column="1" Text="Checks" />
                 <TextBlock Grid.Column="2" Classes="count" Classes.crit="{Binding ChecksFailing}" Text="{Binding ChecksCount}" />
               </Grid>
             </RadioButton>
-            <TextBlock Classes="caption tertiary" Text="Reviewers" Margin="9,12,9,4" IsVisible="{Binding FeedbackReviewers.Count, Converter={x:Static views:Converters.IsPositive}}" />
-            <ItemsControl Name="FeedbackReviewerList" ItemsSource="{Binding FeedbackReviewers}">
+            <TextBlock Classes="caption tertiary" Text="Reviewers" Margin="9,12,9,4" IsVisible="{Binding Feedback.FeedbackReviewers.Count, Converter={x:Static views:Converters.IsPositive}}" />
+            <ItemsControl Name="FeedbackReviewerList" ItemsSource="{Binding Feedback.FeedbackReviewers}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:FeedbackReviewerViewModel">
                   <Button Classes="row nav" Padding="9,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                          Command="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).ShowReviewerFeedbackCommand, FallbackValue={x:Null}}"
+                          Command="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).Feedback.ShowReviewerFeedbackCommand, FallbackValue={x:Null}}"
                           CommandParameter="{Binding}" ToolTip.Tip="{Binding VerdictText}">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                       <TextBlock Text="{Binding Login}" TextTrimming="CharacterEllipsis" />
@@ -159,9 +159,9 @@
       </Border>
 
     <Panel>
-    <views:FeedbackView Name="Feedback" IsVisible="{Binding IsFeedbackMode}" />
+    <views:FeedbackView Name="Feedback" IsVisible="{Binding Feedback.IsFeedbackMode}" />
 
-    <Grid Name="Layout" IsVisible="{Binding !IsFeedbackMode}">
+    <Grid Name="Layout" IsVisible="{Binding !Feedback.IsFeedbackMode}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="284" />
         <ColumnDefinition Width="Auto" />
@@ -785,7 +785,7 @@
               <RadioButton Name="ReviewTab" Classes="panetab" GroupName="PaneTab" IsChecked="{Binding IsReviewTab, Mode=OneWay}" Command="{Binding ShowReviewCommand}"
                            IsVisible="{Binding CanPost}" ToolTip.Tip="Your comments, what's still open, and Submit (R)">
                 <StackPanel Orientation="Horizontal" Spacing="7">
-                  <TextBlock Classes="label" Text="{Binding ReviewTabTitle}" VerticalAlignment="Center" />
+                  <TextBlock Classes="label" Text="{Binding Feedback.ReviewTabTitle}" VerticalAlignment="Center" />
                   <Border Background="{DynamicResource Surface.Active}" CornerRadius="8" Padding="6,0" VerticalAlignment="Center" IsVisible="{Binding HasPendingComments}">
                     <TextBlock Name="PendingCount" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="{Binding PendingCountLabel}" />
                   </Border>

@@ -145,7 +145,7 @@ public sealed partial class PullRequestViewModel
     [RelayCommand]
     public void ToggleTray() => IsTrayOpen = !IsTrayOpen;
 
-    private void ApplyPendingReview(PendingReview review)
+    internal void ApplyPendingReview(PendingReview review)
     {
         PendingReviewId = review.Id;
         Dictionary<string, string> editing = PendingComments.Where(c => c.IsEditing).ToDictionary(c => c.Id, c => c.EditBody, StringComparer.Ordinal);
@@ -171,7 +171,7 @@ public sealed partial class PullRequestViewModel
         OnPropertyChanged(nameof(PendingCountLabel));
         OnPropertyChanged(nameof(HasPendingComments));
         RefreshReviewPane();
-        RefreshFeedback();
+        Feedback.RefreshFeedback();
     }
 
     [RelayCommand]
@@ -257,7 +257,7 @@ public sealed partial class PullRequestViewModel
     private bool CanSubmit() => !IsSubmitting;
 
     /// <summary>Submits the pending review. Only ever on an explicit choice; a failure leaves everything in place.</summary>
-    private async Task<bool> SubmitAsync(ReviewEvent reviewEvent, IReadOnlyList<string>? requestReviewers = null)
+    internal async Task<bool> SubmitAsync(ReviewEvent reviewEvent, IReadOnlyList<string>? requestReviewers = null)
     {
         if (reviewEvent != ReviewEvent.Comment && ViewerIsAuthor)
         {
@@ -267,17 +267,17 @@ public sealed partial class PullRequestViewModel
 
         IsSubmitting = true;
         SubmitError = null;
-        FollowUpError = null;
+        Feedback.FollowUpError = null;
         try
         {
             // Replies queued "and resolve" resolve after the review posts; reviewers are asked after that.
             SubmitReviewRequest request = new() { PullRequest = Ref, Event = reviewEvent, Body = ReviewSummary.Trim() };
-            request.ResolveThreadIds.AddRange(QueuedResolves());
+            request.ResolveThreadIds.AddRange(Feedback.QueuedResolves());
             request.RequestReviewers.AddRange(requestReviewers ?? []);
-            int replies = QueuedReplyCount;
+            int replies = Feedback.QueuedReplyCount;
             SubmitReviewReply reply = await _source.SubmitReviewAsync(request, _lifetime.Token).ConfigureAwait(true);
             ReviewSummary = "";
-            _resolveIntents.Clear();
+            Feedback.ClearResolveIntents();
             ApplyPendingReview(new PendingReview());
             IsSubmitOpen = false;
             IsTrayOpen = false;
@@ -285,14 +285,14 @@ public sealed partial class PullRequestViewModel
             {
                 ReviewEvent.Approve => "Approved on GitHub",
                 ReviewEvent.RequestChanges => "Changes requested on GitHub",
-                _ when ViewerIsAuthor && request.RequestReviewers.Count > 0 => $"{RepliesWord(replies)} posted; asked {Names([.. request.RequestReviewers])} to review again",
-                _ when ViewerIsAuthor && replies > 0 => $"{RepliesWord(replies)} posted to GitHub",
+                _ when ViewerIsAuthor && request.RequestReviewers.Count > 0 => $"{FeedbackViewModel.RepliesWord(replies)} posted; asked {FeedbackViewModel.Names([.. request.RequestReviewers])} to review again",
+                _ when ViewerIsAuthor && replies > 0 => $"{FeedbackViewModel.RepliesWord(replies)} posted to GitHub",
                 _ => "Review submitted to GitHub",
             };
             if (reply.FollowUpError.Length > 0)
             {
-                FollowUpError = $"The review posted, but then: {reply.FollowUpError}";
-                Toast = FollowUpError;
+                Feedback.FollowUpError = $"The review posted, but then: {reply.FollowUpError}";
+                Toast = Feedback.FollowUpError;
             }
 
             // The review is now "since last review"'s baseline.

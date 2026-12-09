@@ -23,71 +23,71 @@ internal static class DevCaptureFeedback
         switch (step)
         {
             case "feedback":
-                pr.OpenFeedback(null);
+                pr.Feedback.OpenFeedback(null);
                 break;
             case "reviewmode":
-                await pr.ReturnToReviewAsync(chosen: true).ConfigureAwait(true);
+                await pr.Feedback.ReturnToReviewAsync(chosen: true).ConfigureAwait(true);
                 break;
             case var s when s.StartsWith("fbgroup:", StringComparison.Ordinal)
                             && Enum.TryParse<FeedbackGrouping>(s["fbgroup:".Length..], ignoreCase: true, out FeedbackGrouping grouping):
-                pr.FeedbackGrouping = grouping;
+                pr.Feedback.FeedbackGrouping = grouping;
                 break;
             case "fbnext":
-                pr.MoveFeedback(+1);
+                pr.Feedback.MoveFeedback(+1);
                 break;
             case "fbprev":
-                pr.MoveFeedback(-1);
+                pr.Feedback.MoveFeedback(-1);
                 break;
             case var s when s.StartsWith("fbselect:", StringComparison.Ordinal):
                 string[] at = s["fbselect:".Length..].Split(':');
-                FeedbackItemViewModel? match = pr.FeedbackItems.FirstOrDefault(i => i.FileName == at[0] && (at.Length < 2 || i.Line.ToString(System.Globalization.CultureInfo.InvariantCulture) == at[1]));
+                FeedbackItemViewModel? match = pr.Feedback.FeedbackItems.FirstOrDefault(i => i.FileName == at[0] && (at.Length < 2 || i.Line.ToString(System.Globalization.CultureInfo.InvariantCulture) == at[1]));
                 if (match is not null)
                 {
-                    pr.OpenFeedbackAt(match.Thread);
+                    pr.Feedback.OpenFeedbackAt(match.Thread);
                 }
 
                 break;
             case var s when s.StartsWith("fbfilter:", StringComparison.Ordinal):
-                pr.FeedbackFilterText = s["fbfilter:".Length..].Replace('_', ' ');
+                pr.Feedback.FeedbackFilterText = s["fbfilter:".Length..].Replace('_', ' ');
                 break;
-            case var s when s.StartsWith("fbreply:", StringComparison.Ordinal) && pr.SelectedFeedback is { } selected:
+            case var s when s.StartsWith("fbreply:", StringComparison.Ordinal) && pr.Feedback.SelectedFeedback is { } selected:
                 string text = s["fbreply:".Length..].Replace('_', ' ').Replace(';', ',');
                 selected.Thread.ReplyDraft = selected.Thread.ReplyDraft.StartsWith("Fixed in", StringComparison.Ordinal) ? selected.Thread.ReplyDraft + text : text;
                 break;
             case "fbqueue":
-                await pr.QueueFeedbackReplyAsync(resolve: true).ConfigureAwait(true);
+                await pr.Feedback.QueueFeedbackReplyAsync(resolve: true).ConfigureAwait(true);
                 break;
             case "fbqueueonly":
-                await pr.QueueFeedbackReplyAsync(resolve: false).ConfigureAwait(true);
+                await pr.Feedback.QueueFeedbackReplyAsync(resolve: false).ConfigureAwait(true);
                 break;
             case "sincereview":
-                pr.FeedbackPage = FeedbackPage.SinceReview;
-                await pr.LoadSinceAsync().ConfigureAwait(true);
+                pr.Feedback.FeedbackPage = FeedbackPage.SinceReview;
+                await pr.Feedback.LoadSinceAsync().ConfigureAwait(true);
                 break;
             case var s when s.StartsWith("sincereview:", StringComparison.Ordinal):
-                pr.ShowSinceReview(s["sincereview:".Length..]);
-                await pr.LoadSinceAsync().ConfigureAwait(true);
+                pr.Feedback.ShowSinceReview(s["sincereview:".Length..]);
+                await pr.Feedback.LoadSinceAsync().ConfigureAwait(true);
                 break;
             case "fbcomments":
-                pr.FeedbackPage = FeedbackPage.Comments;
+                pr.Feedback.FeedbackPage = FeedbackPage.Comments;
                 break;
             case "fbconversation":
-                pr.FeedbackPage = FeedbackPage.Conversation;
+                pr.Feedback.FeedbackPage = FeedbackPage.Conversation;
                 break;
             case "fbchecks":
-                pr.FeedbackPage = FeedbackPage.Checks;
+                pr.Feedback.FeedbackPage = FeedbackPage.Checks;
                 break;
             case var s when s.StartsWith("fbreviewer:", StringComparison.Ordinal):
-                pr.ShowReviewerFeedback(pr.FeedbackReviewers.FirstOrDefault(r => r.Login == s["fbreviewer:".Length..]));
+                pr.Feedback.ShowReviewerFeedback(pr.Feedback.FeedbackReviewers.FirstOrDefault(r => r.Login == s["fbreviewer:".Length..]));
                 break;
             case "fbcard":
-                if (pr.IsFeedbackMode)
+                if (pr.Feedback.IsFeedbackMode)
                 {
-                    await pr.ReturnToReviewAsync(chosen: true).ConfigureAwait(true);
+                    await pr.Feedback.ReturnToReviewAsync(chosen: true).ConfigureAwait(true);
                 }
 
-                FeedbackItemViewModel? waiting = pr.FeedbackItems.FirstOrDefault(i => i.State == FeedbackState.WaitingOnAuthor && !i.IsOutdated && i.LooksAddressed)
-                              ?? pr.FeedbackItems.FirstOrDefault(i => i.State == FeedbackState.WaitingOnAuthor && !i.IsOutdated);
+                FeedbackItemViewModel? waiting = pr.Feedback.FeedbackItems.FirstOrDefault(i => i.State == FeedbackState.WaitingOnAuthor && !i.IsOutdated && i.LooksAddressed)
+                              ?? pr.Feedback.FeedbackItems.FirstOrDefault(i => i.State == FeedbackState.WaitingOnAuthor && !i.IsOutdated);
                 if (waiting is not null)
                 {
                     await pr.GoToThreadAsync(waiting.Thread).ConfigureAwait(true);

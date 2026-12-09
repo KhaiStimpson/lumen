@@ -187,7 +187,7 @@ public sealed partial class MainWindow : Window
         }
 
         // Feedback has its own keys (J / K, R, E, Enter, Esc, Shift+F); Review's never act under it.
-        if (pr.IsFeedbackMode)
+        if (pr.Feedback.IsFeedbackMode)
         {
             e.Handled = await OnFeedbackKeyAsync(pr, focused, e).ConfigureAwait(true);
             return;
@@ -244,9 +244,9 @@ public sealed partial class MainWindow : Window
                 case Key.OemQuestion:
                     pr.ToggleKeys();
                     break;
-                case Key.F when pr.HasFeedbackMode:
+                case Key.F when pr.Feedback.HasFeedbackMode:
                     // Shift+F: Feedback, on the thread at the caret if there is one (Ctrl+Shift+F stays Visual Studio's find in files).
-                    await pr.ToggleFeedbackAsync().ConfigureAwait(true);
+                    await pr.Feedback.ToggleFeedbackAsync().ConfigureAwait(true);
                     break;
                 default:
                     e.Handled = false;
@@ -403,11 +403,11 @@ public sealed partial class MainWindow : Window
             switch (focused.Name)
             {
                 case "FeedbackReply" when e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Control:
-                    await pr.SendFeedbackReplyAsync().ConfigureAwait(true);
+                    await pr.Feedback.SendFeedbackReplyAsync().ConfigureAwait(true);
                     Focus();
                     return true;
                 case "FeedbackFilter" when e.Key == Key.Escape:
-                    pr.ClearFeedbackFilter();
+                    pr.Feedback.ClearFeedbackFilter();
                     Focus();
                     return true;
                 case "FeedbackFilter" when plain && e.Key is Key.Enter or Key.Down:
@@ -435,11 +435,11 @@ public sealed partial class MainWindow : Window
         switch (e.Key)
         {
             case Key.F when e.KeyModifiers == KeyModifiers.Shift:
-                await pr.ToggleFeedbackAsync().ConfigureAwait(true);
+                await pr.Feedback.ToggleFeedbackAsync().ConfigureAwait(true);
                 return true;
             case Key.F when e.KeyModifiers == KeyModifiers.Control:
-                pr.FeedbackPage = ViewModels.FeedbackPage.Comments;
-                pr.FocusFeedbackFilter();
+                pr.Feedback.FeedbackPage = ViewModels.FeedbackPage.Comments;
+                pr.Feedback.FocusFeedbackFilter();
                 return true;
             case Key.OemQuestion when e.KeyModifiers == KeyModifiers.Shift:
                 pr.ToggleKeys();
@@ -459,23 +459,23 @@ public sealed partial class MainWindow : Window
             case Key.F1:
                 pr.ToggleKeys();
                 return true;
-            case Key.J when pr.IsFeedbackComments:
-                pr.MoveFeedback(+1);
+            case Key.J when pr.Feedback.IsFeedbackComments:
+                pr.Feedback.MoveFeedback(+1);
                 return true;
-            case Key.K when pr.IsFeedbackComments:
-                pr.MoveFeedback(-1);
+            case Key.K when pr.Feedback.IsFeedbackComments:
+                pr.Feedback.MoveFeedback(-1);
                 return true;
-            case Key.R when pr.IsFeedbackComments:
-                pr.FocusFeedbackReply();
+            case Key.R when pr.Feedback.IsFeedbackComments:
+                pr.Feedback.FocusFeedbackReply();
                 return true;
-            case Key.E when pr.IsFeedbackComments:
-                await pr.ResolveFeedbackAsync().ConfigureAwait(true);
+            case Key.E when pr.Feedback.IsFeedbackComments:
+                await pr.Feedback.ResolveFeedbackAsync().ConfigureAwait(true);
                 return true;
-            case Key.Enter when pr.IsFeedbackComments && pr.HasSelectedFeedback:
-                await pr.OpenFeedbackInReviewAsync(null).ConfigureAwait(true);
+            case Key.Enter when pr.Feedback.IsFeedbackComments && pr.Feedback.HasSelectedFeedback:
+                await pr.Feedback.OpenFeedbackInReviewAsync(null).ConfigureAwait(true);
                 return true;
-            case Key.Escape when pr.HasFeedbackFilter:
-                pr.ClearFeedbackFilter();
+            case Key.Escape when pr.Feedback.HasFeedbackFilter:
+                pr.Feedback.ClearFeedbackFilter();
                 return true;
             default:
                 return false;

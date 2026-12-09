@@ -99,7 +99,7 @@
                      IsVisible="{Binding Thread.Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
         </WrapPanel>
         <!-- The same as Shift+F with the caret on the thread: Feedback, with this comment selected -->
-        <Button Grid.Column="1" Name="OpenInFeedback" Classes="link" VerticalAlignment="Center" Command="{Binding PullRequest.OpenFeedbackAtCommand}"
+        <Button Grid.Column="1" Name="OpenInFeedback" Classes="link" VerticalAlignment="Center" Command="{Binding PullRequest.Feedback.OpenFeedbackAtCommand}"
                 CommandParameter="{Binding Thread}" IsVisible="{Binding Thread.HasFeedbackState}" ToolTip.Tip="This comment in Feedback, with the rest of the review">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <TextBlock Text="Open in Feedback" VerticalAlignment="Center" />

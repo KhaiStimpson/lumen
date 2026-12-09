@@ -11,7 +11,7 @@ namespace Lumen.App.ViewModels;
 
 /// <summary>
 /// One open review: a GitHub pull request or a local branch. Its files and diff, folds, threads and the pending review;
-/// slices, flags and marks are <see cref="Slices"/>, find in file is <see cref="Find"/>.
+/// slices, flags and marks are <see cref="Slices"/>, Feedback is <see cref="Feedback"/>, find in file is <see cref="Find"/>.
 /// </summary>
 public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDisposable
 {
@@ -39,6 +39,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     {
         _time = time ?? TimeProvider.System;
         _source = source;
+        Feedback = new FeedbackViewModel(this, source, _lifetime.Token);
         _watchRequest = request.Clone();
         _watchRequest.Refresh = false;
         Ref = request.PullRequest ?? new PullRequestRef { Owner = "local", Name = LocalName(request.Local) };
@@ -51,6 +52,9 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         InitialiseReferences();
         InitialiseDossier();
     }
+
+    /// <summary>The pull request's second mode: its review comments as a queue, and Since review.</summary>
+    public FeedbackViewModel Feedback { get; }
 
     /// <summary>Feature slices, red flags, reviewed marks and since-my-last-look.</summary>
     public SlicesViewModel Slices { get; }
@@ -71,8 +75,10 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>Set when reviewing a local branch: posting controls are hidden and nothing goes to GitHub.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsLocal), nameof(CanPost), nameof(NumberLabel), nameof(RepositoryLabel), nameof(LocalLabel), nameof(IsDossierTab), nameof(IsReviewTab), nameof(HasFeedbackMode))]
+    [NotifyPropertyChangedFor(nameof(IsLocal), nameof(CanPost), nameof(NumberLabel), nameof(RepositoryLabel), nameof(LocalLabel), nameof(IsDossierTab), nameof(IsReviewTab))]
     public partial LocalBranchRef? Local { get; private set; }
+
+    partial void OnLocalChanged(LocalBranchRef? value) => Feedback.Raise(nameof(FeedbackViewModel.HasFeedbackMode));
 
     public bool IsLocal => Local is not null;
 
@@ -418,7 +424,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         ResetReviewClientState();
         Slices.Reset();
         _openedFolds.Clear();
-        ResetFeedback();
+        Feedback.Reset();
         ResetNavigation();
         ResetSymbols();
     }
@@ -581,8 +587,8 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         OnPropertyChanged(nameof(ViewerIsAuthor));
         OnPropertyChanged(nameof(CanApprove));
         OnPropertyChanged(nameof(ApproveHint));
-        OnPropertyChanged(nameof(FeedbackPrimaryLabel));
-        RefreshFeedback();
+        Feedback.Raise(nameof(FeedbackViewModel.FeedbackPrimaryLabel));
+        Feedback.RefreshFeedback();
         if (!IsLocal)
         {
             _ = LoadDetailsAsync();

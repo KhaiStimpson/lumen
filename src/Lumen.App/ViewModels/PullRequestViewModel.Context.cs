@@ -11,7 +11,7 @@ namespace Lumen.App.ViewModels;
 /// <summary>Pull request context: conversation, commits, checks, and limiting the diff to a range.</summary>
 public sealed partial class PullRequestViewModel
 {
-    private DateTimeOffset Now => _time.GetUtcNow();
+    internal DateTimeOffset Now => _time.GetUtcNow();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFilesTab), nameof(IsConversationTab), nameof(IsCommitsTab), nameof(IsChecksTab),
@@ -167,7 +167,7 @@ public sealed partial class PullRequestViewModel
 
         OnPropertyChanged(nameof(ConversationLabel));
         OnPropertyChanged(nameof(ConversationCount));
-        RefreshFeedback();
+        Feedback.RefreshFeedback();
     }
 
     /// <summary>Nav rail count: the number of conversation items, or nothing.</summary>
@@ -409,7 +409,7 @@ public sealed partial class PullRequestViewModel
         OnPropertyChanged(nameof(ChecksSummaryKind));
         OnPropertyChanged(nameof(ChecksCount));
         OnPropertyChanged(nameof(ChecksFailing));
-        OnPropertyChanged(nameof(ChecksSummaryLabel));
+        Feedback.Raise(nameof(FeedbackViewModel.ChecksSummaryLabel));
     }
 
     // New commits ----------------------------------------------------------------------------------
@@ -420,10 +420,7 @@ public sealed partial class PullRequestViewModel
     private void ApplyHeadChanged(HeadChanged changed)
     {
         NewHeadLabel = $"New commits were pushed ({Short(changed.OldSha)} → {Short(changed.NewSha)}). Reload to review them.";
-
-        // What changed since each comment is worked out against the head: ask again.
-        _changesSignature = "";
-        RequestThreadChanges();
+        Feedback.RecheckThreadChanges();
     }
 
     // Loading --------------------------------------------------------------------------------------
@@ -483,9 +480,8 @@ public sealed partial class PullRequestViewModel
             ApplyChecks(details.Checks);
         }
 
-        _reviewerModels = [.. details.Reviewers];
-        RefreshFeedback();
-        ApplyInitialMode();
+        Feedback.RefreshFeedback();
+        Feedback.ApplyInitialMode();
     }
 
     internal static string Short(string sha) => sha.Length > 7 ? sha[..7] : sha;

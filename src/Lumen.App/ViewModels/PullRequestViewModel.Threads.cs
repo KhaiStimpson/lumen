@@ -211,8 +211,8 @@ public sealed partial class PullRequestViewModel
 
         OnPropertyChanged(nameof(OpenThreads));
         OnPropertyChanged(nameof(ThreadsLabel));
-        RefreshFeedback();
-        RequestThreadChanges();
+        Feedback.RefreshFeedback();
+        Feedback.RequestThreadChanges();
         if (SelectedFile is { } selected && (incoming.Any(t => t.Path == selected.Path) || byId.Values.Any(t => t.Path == selected.Path)))
         {
             RebuildCurrentDiff();

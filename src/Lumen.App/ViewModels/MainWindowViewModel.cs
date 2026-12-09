@@ -145,7 +145,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 }));
             }
 
-            if (pr.HasFeedbackMode)
+            if (pr.Feedback.HasFeedbackMode)
             {
                 FeedbackActions(pr, items);
             }
@@ -248,25 +248,25 @@ public sealed partial class MainWindowViewModel : ObservableObject
         static PaletteItemViewModel Action(string title, string shortcut, Func<Task> run, string detail = "") =>
             new(PaletteItemKind.Action, title, detail, shortcut, run);
 
-        items.Add(pr.IsFeedbackMode
-            ? Action("Feedback: back to Review", "Shift+F", pr.ToggleFeedbackAsync, "Where you left it")
-            : Action("Feedback: open", "Shift+F", pr.ToggleFeedbackAsync, "On the thread at the caret, if there is one"));
-        List<string> reviewers = pr.FeedbackReviewers.Where(r => !r.IsBot).Select(r => r.Login).ToList();
-        int bots = pr.FeedbackItems.Where(i => i.IsBot).Select(i => i.Reviewer).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        items.Add(pr.Feedback.IsFeedbackMode
+            ? Action("Feedback: back to Review", "Shift+F", pr.Feedback.ToggleFeedbackAsync, "Where you left it")
+            : Action("Feedback: open", "Shift+F", pr.Feedback.ToggleFeedbackAsync, "On the thread at the caret, if there is one"));
+        List<string> reviewers = pr.Feedback.FeedbackReviewers.Where(r => !r.IsBot).Select(r => r.Login).ToList();
+        int bots = pr.Feedback.FeedbackItems.Where(i => i.IsBot).Select(i => i.Reviewer).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         string who = string.Join(", ", reviewers) + (bots == 0 ? "" : bots == 1 ? ", 1 bot" : $", {bots} bots");
         items.Add(Action("Feedback: group by reviewer", "", () =>
         {
-            pr.OpenFeedback(null);
-            pr.FeedbackGrouping = FeedbackGrouping.Reviewer;
+            pr.Feedback.OpenFeedback(null);
+            pr.Feedback.FeedbackGrouping = FeedbackGrouping.Reviewer;
             return Task.CompletedTask;
         }, who.TrimStart(',', ' ')));
-        foreach ((string login, string sha) in pr.SinceBases())
+        foreach ((string login, string sha) in pr.Feedback.SinceBases())
         {
             bool mine = FeedbackRules.SameLogin(login, pr.ViewerLogin);
             int commits = pr.Commits.ToList().FindIndex(c => c.Model.Sha == sha) is >= 0 and var index ? pr.Commits.Count - index - 1 : -1;
             items.Add(Action(mine ? "Feedback: changes since my review" : $"Feedback: changes since {login}'s review", "", () =>
             {
-                pr.ShowSinceReview(login);
+                pr.Feedback.ShowSinceReview(login);
                 return Task.CompletedTask;
             }, commits switch { < 0 => FeedbackRules.ShortSha(sha), 1 => "1 commit", _ => $"{commits} commits" }));
         }
@@ -360,15 +360,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// </summary>
     private void FollowFeedbackSettings(PullRequestViewModel review, string reference)
     {
-        review.ChooseModeOnOpen = true;
-        review.RememberedMode = _settings.PullRequestModes.TryGetValue(reference, out string? mode) && Enum.TryParse<ReviewMode>(mode, out ReviewMode parsed) ? parsed : null;
-        review.FeedbackSeen = _settings.FeedbackSeen.Contains(reference, StringComparer.OrdinalIgnoreCase);
-        review.ModeChosen += (_, chosen) =>
+        review.Feedback.ChooseModeOnOpen = true;
+        review.Feedback.RememberedMode = _settings.PullRequestModes.TryGetValue(reference, out string? mode) && Enum.TryParse<ReviewMode>(mode, out ReviewMode parsed) ? parsed : null;
+        review.Feedback.FeedbackSeen = _settings.FeedbackSeen.Contains(reference, StringComparer.OrdinalIgnoreCase);
+        review.Feedback.ModeChosen += (_, chosen) =>
         {
             _settings.RememberMode(reference, chosen.ToString());
             _settings.Save(_settingsPath);
         };
-        review.FeedbackOpened += (_, _) =>
+        review.Feedback.FeedbackOpened += (_, _) =>
         {
             _settings.RememberFeedbackSeen(reference);
             _settings.Save(_settingsPath);

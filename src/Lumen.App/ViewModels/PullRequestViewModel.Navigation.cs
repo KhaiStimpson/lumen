@@ -343,6 +343,8 @@ public sealed partial class PullRequestViewModel
     /// <summary>Asks the view to put the reader back exactly where a place says (file already shown).</summary>
     public event EventHandler<NavigationPlace>? PlaceRestoreRequested;
 
+    internal void RequestPlaceRestore(NavigationPlace place) => PlaceRestoreRequested?.Invoke(this, place);
+
     public bool CanGoBack => History.CanGoBack;
 
     public bool CanGoForward => History.CanGoForward;
