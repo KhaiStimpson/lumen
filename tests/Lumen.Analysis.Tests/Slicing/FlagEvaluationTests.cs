@@ -27,14 +27,14 @@ public sealed class FlagEvaluationTests(ITestOutputHelper output)
         List<(string Path, DiffSide Side, int Line)> nearMisses = root.GetProperty("notFlagged").EnumerateArray().Select(e => (Path: e.GetProperty("path").GetString()!, Side: Side(e), Line: e.GetProperty("line").GetInt32())).ToList();
         List<(string Path, DiffSide Side, int Line)> debatable = root.GetProperty("debatableFlags").EnumerateArray().Select(e => (Path: e.GetProperty("path").GetString()!, Side: Side(e), Line: e.GetProperty("line").GetInt32())).ToList();
 
-        bool Matches(RedFlag f, Expected e) => f.Kind == e.Kind && f.Path == e.Path && f.Side == e.Side && f.Line == e.Line;
+        static bool Matches(RedFlag f, Expected e) => f.Kind == e.Kind && f.Path == e.Path && f.Side == e.Side && f.Line == e.Line;
         List<Expected> found = planted.Where(e => flags.Any(f => Matches(f, e))).ToList();
         List<Expected> missed = planted.Except(found).ToList();
         List<RedFlag> scored = flags.Where(f => !debatable.Any(d => d.Path == f.Path && d.Side == f.Side && d.Line == f.Line)).ToList();
         List<RedFlag> extra = scored.Where(f => !planted.Any(e => Matches(f, e))).ToList();
         List<RedFlag> nearMissFlagged = flags.Where(f => nearMisses.Any(n => n.Path == f.Path && n.Side == f.Side && n.Line == f.Line)).ToList();
 
-        StringBuilder text = new StringBuilder();
+        StringBuilder text = new();
         text.AppendLine(CultureInfo.InvariantCulture, $"Flags: {flags.Count}; planted found {found.Count} of {planted.Count} (recall {(double)found.Count / planted.Count:P1}); precision {(double)(scored.Count - extra.Count) / Math.Max(1, scored.Count):P1} ({scored.Count - extra.Count} of {scored.Count} scored); near-misses flagged {nearMissFlagged.Count} of {nearMisses.Count}");
         foreach (Expected e in missed)
         {

@@ -32,7 +32,7 @@ internal static class Fixture
     /// <summary>Starts a view model over the fixture and waits for the analysis to complete.</summary>
     public static async Task<PullRequestViewModel> LoadAsync(IReviewSource source)
     {
-        PullRequestViewModel pr = new PullRequestViewModel(source, PullRequest);
+        PullRequestViewModel pr = new(source, PullRequest);
         pr.Start();
         await WaitUntilAsync(() => !pr.IsAnalysing);
         Assert.Null(pr.Error);

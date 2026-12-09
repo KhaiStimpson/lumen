@@ -63,7 +63,7 @@ public static class PathPattern
             body += "**";
         }
 
-        StringBuilder regex = new System.Text.StringBuilder(anchored ? "^" : "(^|/)");
+        StringBuilder regex = new(anchored ? "^" : "(^|/)");
         for (int i = 0; i < body.Length; i++)
         {
             char c = body[i];

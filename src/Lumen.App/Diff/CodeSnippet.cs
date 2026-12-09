@@ -184,7 +184,7 @@ public sealed class CodeSnippet : UserControl
             foreach (VisualLine line in view.VisualLines)
             {
                 string number = (line.FirstDocumentLine.LineNumber + owner.StartLine - 1).ToString(CultureInfo.InvariantCulture);
-                FormattedText text = new FormattedText(number, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, FontSize, brush);
+                FormattedText text = new(number, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, FontSize, brush);
                 context.DrawText(text, new Point(Bounds.Width - text.Width - 6, line.VisualTop - view.VerticalOffset + 1));
             }
         }

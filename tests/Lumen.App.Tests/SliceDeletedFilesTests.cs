@@ -16,7 +16,7 @@ public sealed class SliceDeletedFilesTests
         SlicesReady ready = SliceTests.Slices(pr);
         HashSet<string> taken = ready.Slices.SelectMany(s => s.Files).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         string path = pr.Files.First(f => f.Model.Additions + f.Model.Deletions > 0 && !taken.Contains(f.Path)).Path;
-        Slice deleted = new Slice { Id = "s-deleted", Title = "Deleted files", Kind = SliceKind.Deleted };
+        Slice deleted = new() { Id = "s-deleted", Title = "Deleted files", Kind = SliceKind.Deleted };
         deleted.Files.Add(new SliceFile { Path = path, Order = 2, Why = "removed in this change" });
         ready.Slices.Add(deleted);
         ready.Units.Add(new UnitFingerprint { Unit = path, Path = path, Fingerprint = "fp-deleted", OpenLines = 12 });
@@ -73,10 +73,10 @@ public sealed class SliceDeletedFilesTests
     [Fact]
     public void GatheringTestsLeavesADeletedTestInTheDeletedSlice()
     {
-        Slice page = new Slice { Id = "s-p", Title = "Orders / Index", Kind = SliceKind.Feature };
+        Slice page = new() { Id = "s-p", Title = "Orders / Index", Kind = SliceKind.Feature };
         page.Files.Add(new SliceFile { Path = "Pages/Orders/Index.cshtml" });
         page.Files.Add(new SliceFile { Path = "tests/IndexModelTests.cs" });
-        Slice deleted = new Slice { Id = "s-d", Title = "Deleted files", Kind = SliceKind.Deleted };
+        Slice deleted = new() { Id = "s-d", Title = "Deleted files", Kind = SliceKind.Deleted };
         deleted.Files.Add(new SliceFile { Path = "Services/Legacy.cs" });
         deleted.Files.Add(new SliceFile { Path = "tests/LegacyTests.cs" });
 

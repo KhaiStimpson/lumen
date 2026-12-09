@@ -45,7 +45,7 @@ public sealed partial class FixtureReviewSource
     public Task<ThreadChanges> GetThreadChangesAsync(PullRequestRef pullRequest, CancellationToken cancellationToken)
     {
         ThreadChangeRequests++;
-        ThreadChanges reply = new ThreadChanges { HeadSha = _details.HeadSha };
+        ThreadChanges reply = new() { HeadSha = _details.HeadSha };
         lock (_threads)
         {
             foreach (ReviewThread thread in _threads)
@@ -66,7 +66,7 @@ public sealed partial class FixtureReviewSource
         List<string> order = _details.Commits.Select(c => c.Sha).ToList();
         int from = order.IndexOf(thread.OriginalCommitSha);
         List<string> later = from < 0 ? [] : order.Skip(from + 1).Where(sha => _commitFiles.GetValueOrDefault(sha)?.Contains(thread.Path) == true).ToList();
-        ThreadChange change = new ThreadChange { ThreadId = thread.Id, Changed = later.Count > 0 };
+        ThreadChange change = new() { ThreadId = thread.Id, Changed = later.Count > 0 };
         if (later.Count > 0)
         {
             change.CommitSha = later[0];

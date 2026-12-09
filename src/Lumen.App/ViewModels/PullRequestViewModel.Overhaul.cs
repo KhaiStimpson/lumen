@@ -200,7 +200,7 @@ public sealed partial class PullRequestViewModel
                 .Select((f, i) => new SliceFileViewModel(f, Files.FirstOrDefault(e => e.Path == f.Path), i + 1))
                 .ToList();
             HashSet<string> paths = files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-            SliceViewModel vm = new SliceViewModel(slice, files, [.. edges.Where(e => paths.Contains(PathOf(e.Model.From)) && paths.Contains(PathOf(e.Model.To)) && !e.IsPossible)]);
+            SliceViewModel vm = new(slice, files, [.. edges.Where(e => paths.Contains(PathOf(e.Model.From)) && paths.Contains(PathOf(e.Model.To)) && !e.IsPossible)]);
             foreach (SliceFileViewModel file in files)
             {
                 vm.Units.AddRange(UnitsOf(file));
@@ -247,8 +247,8 @@ public sealed partial class PullRequestViewModel
     /// </summary>
     internal static List<Slice> GatherTests(IEnumerable<Slice> slices)
     {
-        List<Slice> result = new List<Slice>();
-        Slice tests = new Slice { Id = TestsSliceId, Title = "Tests", Kind = SliceKind.Feature };
+        List<Slice> result = new();
+        Slice tests = new() { Id = TestsSliceId, Title = "Tests", Kind = SliceKind.Feature };
         foreach (Slice slice in slices)
         {
             if (slice.Kind is SliceKind.MechanicalOnly or SliceKind.Deleted || !slice.Files.Any(f => Domain.TestPaths.IsTest(f.Path)))
@@ -608,7 +608,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>Flags in reading order: the slice order, then each file's order, then the line.</summary>
     private IEnumerable<FlagViewModel> FlagOrder()
     {
-        Dictionary<string, int> rank = new Dictionary<string, int>(StringComparer.Ordinal);
+        Dictionary<string, int> rank = new(StringComparer.Ordinal);
         int i = 0;
         foreach (SliceFileViewModel file in SliceOrder().SelectMany(s => s.Files))
         {
@@ -782,7 +782,7 @@ public sealed partial class PullRequestViewModel
 
     private async Task SetMarkedAsync(IEnumerable<string> units, bool marked)
     {
-        SetMarkedRequest request = new SetMarkedRequest { PullRequest = Ref, Marked = marked };
+        SetMarkedRequest request = new() { PullRequest = Ref, Marked = marked };
         request.Units.AddRange(units);
         try
         {
@@ -902,7 +902,7 @@ public sealed partial class PullRequestViewModel
 
         // The diff shows each file reduced to its range diff, from the engine's per-file comparison.
         string key = $"since:{since.OldHeadSha}..{since.NewHeadSha}";
-        DiffScope scope = new DiffScope(since.OldHeadSha, since.NewHeadSha, SinceLookLabel, IsSinceLastReview: true) { Note = SinceLookNote, KeyOverride = key };
+        DiffScope scope = new(since.OldHeadSha, since.NewHeadSha, SinceLookLabel, IsSinceLastReview: true) { Note = SinceLookNote, KeyOverride = key };
         foreach (FileDiff file in since.Files)
         {
             _diffCache[$"{key}|{(IgnoreWhitespace ? "w" : "")}|{file.Path}"] = file;

@@ -44,8 +44,8 @@ public sealed class GitHubRestClientTests : IDisposable
     public async Task UnauthorizedInvalidatesTheCachedTokenWithoutRetryingTheWrite()
     {
         string token = "expired-token";
-        using GhCliTokenSource source = new GhCliTokenSource(_ => token, "unused-gh");
-        GitHubRestClient client = new GitHubRestClient(_http, source);
+        using GhCliTokenSource source = new(_ => token, "unused-gh");
+        GitHubRestClient client = new(_http, source);
         _handler.Respond(HttpStatusCode.Unauthorized, """{"message":"Bad credentials"}""");
 
         await Assert.ThrowsAsync<GitHubApiException>(() => client.PostReviewCommentAsync(
@@ -158,7 +158,7 @@ public sealed class GitHubRestClientTests : IDisposable
     [Fact]
     public void ConstructorKeepsExistingBaseAddress()
     {
-        using HttpClient http = new HttpClient(_handler, disposeHandler: false) { BaseAddress = new Uri("https://ghe.example/api/v3/") };
+        using HttpClient http = new(_handler, disposeHandler: false) { BaseAddress = new Uri("https://ghe.example/api/v3/") };
 
         _ = new GitHubRestClient(http, new StaticTokenSource("x"));
 

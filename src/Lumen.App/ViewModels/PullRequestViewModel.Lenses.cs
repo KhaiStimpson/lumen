@@ -136,7 +136,7 @@ public sealed partial class PullRequestViewModel
             ? null
             : diff.Hunks.SelectMany(h => h.Lines).Where(l => l.Kind != DiffLineKind.Removed && l.NewNumber > 0).Select(l => l.NewNumber).ToHashSet();
         string[]? lines = headText?.Split('\n');
-        List<CardAnchor> anchors = new List<CardAnchor>();
+        List<CardAnchor> anchors = new();
         foreach (OutlineItem member in head.Outline.Where(m => HasLens(path, m)))
         {
             int line = shown is null || shown.Contains(member.Line)
@@ -149,7 +149,7 @@ public sealed partial class PullRequestViewModel
 
             string text = lines is not null && member.Line <= lines.Length ? lines[member.Line - 1]
                 : diff.Hunks.SelectMany(h => h.Lines).FirstOrDefault(l => l.NewNumber == line && l.Kind != DiffLineKind.Removed)?.Text ?? "";
-            MemberLensViewModel lens = new MemberLensViewModel(path, member, displaced: line != member.Line, Indent(text), OpenLensAsync);
+            MemberLensViewModel lens = new(path, member, displaced: line != member.Line, Indent(text), OpenLensAsync);
             if (_lenses.TryGetValue(lens.Id, out MemberLensViewModel? existing) && existing.IsDisplaced == lens.IsDisplaced)
             {
                 lens = existing;

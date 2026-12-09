@@ -93,7 +93,7 @@ public static partial class ReportAllowlist
 
     private static HashSet<string> BuildTokens()
     {
-        HashSet<string> tokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> tokens = new(StringComparer.OrdinalIgnoreCase);
         foreach (string name in FolderNames.Concat(FileNames).Concat(FrameworkNames).Concat(Extensions))
         {
             tokens.UnionWith(TokensOf(name));

@@ -38,10 +38,10 @@ public sealed class LocalBranchTests
     [AvaloniaFact]
     public async Task TheInboxListsLocalBranchesAndOpensOneReadOnly()
     {
-        GrpcLikeReviewSource source = new GrpcLikeReviewSource(Fixture.CreateSource());
+        GrpcLikeReviewSource source = new(Fixture.CreateSource());
         string settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
-        MainWindowViewModel vm = new MainWindowViewModel(source, new AppSettings(), settingsPath);
-        MainWindow window = new MainWindow { DataContext = vm };
+        MainWindowViewModel vm = new(source, new AppSettings(), settingsPath);
+        MainWindow window = new() { DataContext = vm };
         window.Show();
         try
         {
@@ -72,9 +72,9 @@ public sealed class LocalBranchTests
     [AvaloniaFact]
     public async Task TheRecordedLocalReviewShowsSlicesFlagsAndWhatChangedSinceTheLastLook()
     {
-        FixtureReviewSource source = new FixtureReviewSource(Path.Combine(AppContext.BaseDirectory, "fixtures", "razor-pages-app-local"));
-        LocalBranchRef local = new LocalBranchRef { ClonePath = "C:/work/contoso-shop", BaseRef = "main", HeadRef = "feature/ai-change" };
-        PullRequestViewModel pr = new PullRequestViewModel(source, new WatchPullRequestRequest { Local = local });
+        FixtureReviewSource source = new(Path.Combine(AppContext.BaseDirectory, "fixtures", "razor-pages-app-local"));
+        LocalBranchRef local = new() { ClonePath = "C:/work/contoso-shop", BaseRef = "main", HeadRef = "feature/ai-change" };
+        PullRequestViewModel pr = new(source, new WatchPullRequestRequest { Local = local });
         pr.Start();
         try
         {
@@ -111,12 +111,12 @@ public sealed class LocalBranchTests
     public async Task ALocalSnapshotHidesPostingAndUsesTheEnginesRef()
     {
         FixtureReviewSource source = Fixture.CreateSource();
-        LocalBranchRef local = new LocalBranchRef { ClonePath = "C:/Dev/work/contoso-shop", BaseRef = "main", WorkingTree = true };
-        PullRequestViewModel pr = new PullRequestViewModel(source, new WatchPullRequestRequest { Local = local });
+        LocalBranchRef local = new() { ClonePath = "C:/Dev/work/contoso-shop", BaseRef = "main", WorkingTree = true };
+        PullRequestViewModel pr = new(source, new WatchPullRequestRequest { Local = local });
         try
         {
             Assert.Equal("working tree vs main", pr.Title);
-            PullRequestRef synthetic = new PullRequestRef { Owner = "local", Name = "contoso-shop-1a2b3c4d", Number = 0 };
+            PullRequestRef synthetic = new() { Owner = "local", Name = "contoso-shop-1a2b3c4d", Number = 0 };
             await pr.ApplyAsync(new PullRequestEvent
             {
                 Snapshot = new PullRequestSnapshot

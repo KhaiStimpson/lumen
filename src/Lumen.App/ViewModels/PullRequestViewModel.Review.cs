@@ -152,7 +152,7 @@ public sealed partial class PullRequestViewModel
         PendingComments.Clear();
         foreach (PendingComment comment in review.Comments)
         {
-            PendingCommentViewModel item = new PendingCommentViewModel(comment);
+            PendingCommentViewModel item = new(comment);
             if (editing.TryGetValue(comment.Id, out string? body))
             {
                 item.IsEditing = true;
@@ -271,7 +271,7 @@ public sealed partial class PullRequestViewModel
         try
         {
             // Replies queued "and resolve" resolve after the review posts; reviewers are asked after that.
-            SubmitReviewRequest request = new SubmitReviewRequest { PullRequest = Ref, Event = reviewEvent, Body = ReviewSummary.Trim() };
+            SubmitReviewRequest request = new() { PullRequest = Ref, Event = reviewEvent, Body = ReviewSummary.Trim() };
             request.ResolveThreadIds.AddRange(QueuedResolves());
             request.RequestReviewers.AddRange(requestReviewers ?? []);
             int replies = QueuedReplyCount;

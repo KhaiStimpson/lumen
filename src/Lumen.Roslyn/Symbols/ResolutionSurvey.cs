@@ -60,9 +60,9 @@ public sealed record ResolutionSurvey(
         Stopwatch total = Stopwatch.StartNew();
         Solution solution = workspace.Solution;
         HashSet<string> declared = await DeclaredNamesAsync(solution, cancellationToken).ConfigureAwait(false);
-        List<ProjectResolution> results = new List<ProjectResolution>();
-        ConcurrentBag<double> times = new ConcurrentBag<double>();
-        ConcurrentDictionary<string, int> lost = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
+        List<ProjectResolution> results = new();
+        ConcurrentBag<double> times = new();
+        ConcurrentDictionary<string, int> lost = new(StringComparer.Ordinal);
         bool sampled = false;
         foreach (WorkspaceProject project in workspace.Projects)
         {
@@ -209,7 +209,7 @@ public sealed record ResolutionSurvey(
     /// <summary>Names of every type and member the repository declares.</summary>
     private static async Task<HashSet<string>> DeclaredNamesAsync(Solution solution, CancellationToken ct)
     {
-        HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> names = new(StringComparer.Ordinal);
         foreach (Document document in solution.Projects.SelectMany(p => p.Documents).Where(d => !IsGenerated(d)))
         {
             if (await document.GetSyntaxRootAsync(ct).ConfigureAwait(false) is not { } root)

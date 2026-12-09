@@ -204,7 +204,7 @@ public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
         Easing easing,
         CancellationToken cancellationToken)
     {
-        Animation animation = new Animation
+        Animation animation = new()
         {
             Duration = duration,
             Easing = easing,

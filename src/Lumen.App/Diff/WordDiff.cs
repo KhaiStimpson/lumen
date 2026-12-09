@@ -55,7 +55,7 @@ public static class WordDiff
 
     internal static List<Token> Tokenize(string text)
     {
-        List<Token> tokens = new List<Token>();
+        List<Token> tokens = new();
         int i = 0;
         while (i < text.Length)
         {
@@ -150,7 +150,7 @@ public static class WordDiff
     /// <summary>Adjacent changed tokens merge into one segment; a whitespace run between two changes joins them.</summary>
     private static List<LineSpan> Segments(List<Token> tokens, bool[] keep, bool includeWhitespace)
     {
-        List<LineSpan> segments = new List<LineSpan>();
+        List<LineSpan> segments = new();
         int start = -1, end = -1;
         for (int i = 0; i < tokens.Count; i++)
         {

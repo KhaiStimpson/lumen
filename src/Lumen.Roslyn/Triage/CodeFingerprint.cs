@@ -41,9 +41,9 @@ public sealed partial class CodeFingerprint
             return null;
         }
 
-        List<SyntaxToken> tokens = new List<SyntaxToken>();
-        List<string> comments = new List<string>();
-        List<string> structure = new List<string>();
+        List<SyntaxToken> tokens = new();
+        List<string> comments = new();
+        List<string> structure = new();
         foreach (SyntaxToken token in root.DescendantTokens(descendIntoTrivia: false))
         {
             Collect(token.LeadingTrivia, comments, structure);

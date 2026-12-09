@@ -95,7 +95,7 @@ public sealed class ReferenceLocator
 
     private FrameworkAssemblies NetCore(TargetFramework framework, List<string> frameworkNames)
     {
-        List<string> paths = new List<string>();
+        List<string> paths = new();
         string? note = null;
         foreach (string name in frameworkNames.Prepend("Microsoft.NETCore.App").Distinct(StringComparer.OrdinalIgnoreCase))
         {

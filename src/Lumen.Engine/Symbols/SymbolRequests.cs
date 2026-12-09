@@ -24,7 +24,7 @@ public static class SymbolRequests
 
     public static async Task<FileSymbols> GetFileSymbolsAsync(SymbolSource source, FileSymbolsRequest request, CancellationToken ct)
     {
-        FileSymbols reply = new FileSymbols { Path = request.Path, Side = request.Side };
+        FileSymbols reply = new() { Path = request.Path, Side = request.Side };
         (SymbolQueries? queries, SymbolStatus status, string? message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
         if (queries is null)
         {
@@ -45,7 +45,7 @@ public static class SymbolRequests
         reply.Project = file.Project;
         reply.Classifications.AddRange(file.Classifications.Select(c =>
         {
-            ClassifiedSpan span = new ClassifiedSpan { Line = c.Line, Column = c.Column, Length = c.Length, Classification = c.Classification };
+            ClassifiedSpan span = new() { Line = c.Line, Column = c.Column, Length = c.Length, Classification = c.Classification };
             span.Modifiers.AddRange(c.Modifiers);
             return span;
         }));
@@ -83,7 +83,7 @@ public static class SymbolRequests
 
     public static async Task<SymbolDefinitions> GetDefinitionAsync(SymbolSource source, SymbolAtRequest request, CancellationToken ct)
     {
-        SymbolDefinitions reply = new SymbolDefinitions();
+        SymbolDefinitions reply = new();
         (SymbolQueries? queries, SymbolStatus status, string? message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
         if (queries is null)
         {
@@ -108,7 +108,7 @@ public static class SymbolRequests
 
     public static async Task<SymbolHover> GetHoverAsync(SymbolSource source, SymbolAtRequest request, CancellationToken ct)
     {
-        SymbolHover reply = new SymbolHover();
+        SymbolHover reply = new();
         (SymbolQueries? queries, SymbolStatus status, string? message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
         if (queries is null)
         {
@@ -173,9 +173,9 @@ public static class SymbolRequests
         };
 
         Channel<UsagesUpdate> channel = Channel.CreateUnbounded<UsagesUpdate>(new UnboundedChannelOptions { SingleReader = true });
-        SyncProgress<UsageProgress> progress = new SyncProgress<UsageProgress>(p =>
+        SyncProgress<UsageProgress> progress = new(p =>
         {
-            UsagesUpdate update = new UsagesUpdate { Status = SymbolStatus.Ready, SearchedDocuments = p.Searched, TotalDocuments = p.Total };
+            UsagesUpdate update = new() { Status = SymbolStatus.Ready, SearchedDocuments = p.Searched, TotalDocuments = p.Total };
             update.Usages.AddRange(p.Found.Select(u => Usage(u, request.Side)));
             channel.Writer.TryWrite(update);
         });
@@ -192,7 +192,7 @@ public static class SymbolRequests
                 try
                 {
                     IReadOnlyList<Usage> result = await queries.UsagesAsync(subject, search, progress, ct).ConfigureAwait(false);
-                    UsagesUpdate last = new UsagesUpdate { Status = SymbolStatus.Ready, Done = true };
+                    UsagesUpdate last = new() { Status = SymbolStatus.Ready, Done = true };
                     last.FinalUsages.AddRange(result.Select(u => Usage(u, request.Side)));
                     last.SearchedDocuments = last.TotalDocuments = queries.Workspace.Stats.Files;
                     channel.Writer.TryWrite(last);
@@ -215,7 +215,7 @@ public static class SymbolRequests
 
     public static async Task<SymbolSearchResults> SearchSymbolsAsync(SymbolSource source, SearchSymbolsRequest request, CancellationToken ct)
     {
-        SymbolSearchResults reply = new SymbolSearchResults();
+        SymbolSearchResults reply = new();
         (SymbolQueries? queries, SymbolStatus status, string? message) = await SideAsync(source, request.Side, ct).ConfigureAwait(false);
         if (queries is null)
         {
@@ -232,7 +232,7 @@ public static class SymbolRequests
 
     public static async Task<MemberLenses> GetMemberLensesAsync(SymbolSource source, MemberLensesRequest request, CancellationToken ct)
     {
-        MemberLenses reply = new MemberLenses();
+        MemberLenses reply = new();
         (SymbolQueries? queries, SymbolStatus status, string? message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
         if (queries is null)
         {
@@ -281,7 +281,7 @@ public static class SymbolRequests
         }
 
         WorkspaceStats stats = workspace.Stats;
-        SymbolsReady ready = new SymbolsReady
+        SymbolsReady ready = new()
         {
             Status = SymbolStatus.Ready,
             Message = ReadyMessage(stats, duration),

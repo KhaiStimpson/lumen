@@ -89,8 +89,8 @@ public sealed class SymbolQueryTests
     public async Task ReferencesStreamWithProgressAndCarryTheChange()
     {
         SymbolQueries queries = await QueriesAsync();
-        List<UsageProgress> reports = new List<UsageProgress>();
-        Collect progress = new Collect(reports);
+        List<UsageProgress> reports = new();
+        Collect progress = new(reports);
 
         (Microsoft.CodeAnalysis.ISymbol Symbol, IReadOnlyList<Usage> Usages) found = (await queries.FindUsagesAsync(ExportInterface, 5, 20, UsageSearch.References, progress))!.Value;
 

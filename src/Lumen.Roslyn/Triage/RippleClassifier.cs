@@ -30,7 +30,7 @@ public sealed class RippleClassifier : IHunkClassifier
     /// <summary>The hunk that changes a signature: still a behaviour change, but it says what changed and how far it reaches.</summary>
     private static HunkVerdict? DeclarationChange(CSharpHunkProof proof, SignatureIndex index)
     {
-        List<string> reasons = new List<string>();
+        List<string> reasons = new();
         foreach (ParameterChange change in index.ParameterChanges.Values)
         {
             if (DeclarationsOf(proof.Before.Root, change.Name).Select(ParameterText).FirstOrDefault() is { } before &&
@@ -111,7 +111,7 @@ public sealed class RippleClassifier : IHunkClassifier
 
     private static List<(string From, string To, bool IsDeclaration)> DifferingIdentifiers(CSharpHunkProof proof)
     {
-        List<(string, string, bool)> result = new List<(string, string, bool)>();
+        List<(string, string, bool)> result = new();
         if (proof.Before.Tokens.Count != proof.After.Tokens.Count)
         {
             return result;
@@ -225,9 +225,9 @@ internal sealed class SignatureIndex
 
     private SignatureIndex(HunkContext context)
     {
-        Dictionary<string, int> declaredNames = new Dictionary<string, int>(StringComparer.Ordinal);
-        Dictionary<string, CodeFingerprint> bases = new Dictionary<string, CodeFingerprint>(StringComparer.Ordinal);
-        Dictionary<string, CodeFingerprint> heads = new Dictionary<string, CodeFingerprint>(StringComparer.Ordinal);
+        Dictionary<string, int> declaredNames = new(StringComparer.Ordinal);
+        Dictionary<string, CodeFingerprint> bases = new(StringComparer.Ordinal);
+        Dictionary<string, CodeFingerprint> heads = new(StringComparer.Ordinal);
         foreach (string path in context.Sources.Paths.Where(CSharpHunkProof.IsCSharp))
         {
             if (context.Sources.Base(path) is { } b && context.Workspace.GetOrAdd("fingerprint:base:" + path, () => CodeFingerprint.Of(b)) is { } before)

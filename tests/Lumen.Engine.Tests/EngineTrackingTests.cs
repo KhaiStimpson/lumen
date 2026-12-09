@@ -216,7 +216,7 @@ public sealed class EngineTrackingTests : IAsyncLifetime
     {
         static Domain.Slice Slice(string id, params string[] paths) =>
             new(id, id, Domain.SliceKind.Feature, paths[0], [.. paths.Select((p, i) => new Domain.SliceFile(p, i, "why"))]);
-        SliceResult result = new SliceResult([Slice("a", "Shared.cs", "A.cs"), Slice("b", "Shared.cs", "B.cs")], []);
+        SliceResult result = new([Slice("a", "Shared.cs", "A.cs"), Slice("b", "Shared.cs", "B.cs")], []);
         Dictionary<string, Domain.UnitFingerprint> units = Paths.ToDictionary(p => p, p => new Domain.UnitFingerprint(p, p, "fp-" + p, 10), StringComparer.Ordinal);
         Domain.ReviewMark Mark(string unit, string? fingerprint = null) => new(unit, fingerprint ?? units[unit].Fingerprint, DateTimeOffset.UnixEpoch);
 
@@ -246,9 +246,9 @@ public sealed class EngineTrackingTests : IAsyncLifetime
 
     private async Task<List<PullRequestEvent>> WatchAsync(bool refresh)
     {
-        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(60));
         using AsyncServerStreamingCall<PullRequestEvent> call = Client.WatchPullRequest(new WatchPullRequestRequest { Local = Branch, Refresh = refresh }, cancellationToken: cts.Token);
-        List<PullRequestEvent> events = new List<PullRequestEvent>();
+        List<PullRequestEvent> events = new();
         await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             events.Add(evt);

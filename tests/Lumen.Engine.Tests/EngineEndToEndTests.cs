@@ -58,7 +58,7 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
     public async Task SourceFileRequestsSelectTheRequestedRevision()
     {
         using GrpcChannel channel = EngineEndpoint.CreateChannel(_pipe);
-        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
+        ReviewEngine.ReviewEngineClient client = new(channel);
         List<PullRequestEvent> events = await CollectUntilCompleteAsync(client);
         Assert.DoesNotContain(events, e => e.Failed is not null);
 
@@ -75,7 +75,7 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
     public async Task StreamsSnapshotTriageAndCompletionWithoutReviewPoints()
     {
         using GrpcChannel channel = EngineEndpoint.CreateChannel(_pipe);
-        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
+        ReviewEngine.ReviewEngineClient client = new(channel);
 
         List<PullRequestEvent> events = await CollectUntilCompleteAsync(client);
 
@@ -96,7 +96,7 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
     public async Task PostsCommentOnTheHeadSide()
     {
         using GrpcChannel channel = EngineEndpoint.CreateChannel(_pipe);
-        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
+        ReviewEngine.ReviewEngineClient client = new(channel);
         await CollectUntilCompleteAsync(client);
         FileDiff diff = await client.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = Pr, Path = WorkerScenario.NewWorkerPath });
         int line = diff.Hunks.SelectMany(h => h.Lines).First(l => l.Kind == Contracts.DiffLineKind.Added).NewNumber;
@@ -120,7 +120,7 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
     public async Task RejectsCommentsOutsideTheDiff()
     {
         using GrpcChannel channel = EngineEndpoint.CreateChannel(_pipe);
-        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
+        ReviewEngine.ReviewEngineClient client = new(channel);
         await CollectUntilCompleteAsync(client);
 
         RpcException ex = await Assert.ThrowsAsync<RpcException>(async () => await client.PostReviewCommentAsync(new PostReviewCommentRequest
@@ -139,7 +139,7 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
     {
         _gitHub.Viewed[WorkerScenario.NewWorkerPath] = true;
         using GrpcChannel channel = EngineEndpoint.CreateChannel(_pipe);
-        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
+        ReviewEngine.ReviewEngineClient client = new(channel);
 
         Contracts.PullRequestSnapshot snapshot = (await CollectUntilCompleteAsync(client)).First(e => e.Snapshot is not null).Snapshot;
         Assert.True(snapshot.Files.Single(f => f.Path == WorkerScenario.NewWorkerPath).IsViewed);
@@ -156,7 +156,7 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
     {
         _gitHub.FailViewedWith = new Lumen.GitHub.GitHubApiException(System.Net.HttpStatusCode.OK, "GraphQL failed", "Resource not accessible");
         using GrpcChannel channel = EngineEndpoint.CreateChannel(_pipe);
-        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
+        ReviewEngine.ReviewEngineClient client = new(channel);
 
         List<PullRequestEvent> events = await CollectUntilCompleteAsync(client);
         Assert.All(events.First(e => e.Snapshot is not null).Snapshot.Files, f => Assert.False(f.IsViewed));
@@ -172,7 +172,7 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
     {
         _gitHub.FailWith = new Lumen.GitHub.GitHubAuthenticationException("Run gh auth login.");
         using GrpcChannel channel = EngineEndpoint.CreateChannel(_pipe);
-        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
+        ReviewEngine.ReviewEngineClient client = new(channel);
 
         List<PullRequestEvent> events = await CollectUntilAsync(client, e => e.Failed is not null, refresh: false);
         Assert.True(events.Last().Failed.IsAuthentication);
@@ -188,7 +188,7 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
     public async Task TransientGitHubFailuresUseTheCachedPullRequest(string failure)
     {
         using GrpcChannel channel = EngineEndpoint.CreateChannel(_pipe);
-        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
+        ReviewEngine.ReviewEngineClient client = new(channel);
         await CollectUntilCompleteAsync(client);
         _gitHub.FailWith = failure switch
         {
@@ -208,7 +208,7 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
     public async Task CachedPullRequestDoesNotMaskRevokedAuthentication()
     {
         using GrpcChannel channel = EngineEndpoint.CreateChannel(_pipe);
-        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
+        ReviewEngine.ReviewEngineClient client = new(channel);
         await CollectUntilCompleteAsync(client);
         _gitHub.FailWith = new Lumen.GitHub.GitHubApiException(System.Net.HttpStatusCode.Unauthorized, "Bad credentials");
 
@@ -224,7 +224,7 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
         using GrpcChannel channel = EngineEndpoint.CreateChannel(_pipe);
         await CollectUntilCompleteAsync(new ReviewEngine.ReviewEngineClient(channel));
 
-        PullRequestKey key = new PullRequestKey(new RepositoryRef(Pr.Owner, Pr.Name), Pr.Number);
+        PullRequestKey key = new(new RepositoryRef(Pr.Owner, Pr.Name), Pr.Number);
         PullRequestSession? session = _engine!.Services.GetRequiredService<Sessions.PullRequestSessionManager>().Find(key);
         TriageResult? triage = session!.Triage;
         Assert.NotNull(triage);
@@ -252,9 +252,9 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
         Func<PullRequestEvent, bool> stop,
         bool refresh)
     {
-        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(30));
         using AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(new WatchPullRequestRequest { PullRequest = Pr, Refresh = refresh }, cancellationToken: cts.Token);
-        List<PullRequestEvent> events = new List<PullRequestEvent>();
+        List<PullRequestEvent> events = new();
         bool seenComplete = false;
         await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {

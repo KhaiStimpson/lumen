@@ -57,7 +57,7 @@ public static class SlicingReports
         }
 
         (string? symbolsStatus, Roslyn.Symbols.ResolutionSurvey? survey) = await SurveySymbolsAsync(session, cancellationToken).ConfigureAwait(false);
-        SlicingReportInput input = new SlicingReportInput(graph, facts, run.Result)
+        SlicingReportInput input = new(graph, facts, run.Result)
         {
             Target = session.Target is LocalBranchTarget ? "LocalBranch" : "PullRequest",
             Times = run.Times,
@@ -66,7 +66,7 @@ public static class SlicingReports
             SymbolsStatus = symbolsStatus,
         };
         SlicingReportExport export = await Task.Run(() => SlicingReportWriter.Export(input, NamesOutsideTheIndex(session)), cancellationToken).ConfigureAwait(false);
-        SlicingReportReply reply = new SlicingReportReply
+        SlicingReportReply reply = new()
         {
             Passed = export.Passed,
             Text = export.Text,
@@ -114,7 +114,7 @@ public static class SlicingReports
     /// <summary>Names the index doesn't hold that must not appear either: repository, branches, title, authors, clone path.</summary>
     private static List<string> NamesOutsideTheIndex(PullRequestSession session)
     {
-        List<string> names = new List<string> { session.Key.Repository.Owner, session.Key.Repository.Name };
+        List<string> names = new() { session.Key.Repository.Owner, session.Key.Repository.Name };
         if (session.Snapshot is { } snapshot)
         {
             PullRequestMetadata m = snapshot.Metadata;

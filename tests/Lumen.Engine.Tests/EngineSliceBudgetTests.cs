@@ -56,12 +56,12 @@ public sealed class EngineSliceBudgetTests : IAsyncLifetime
     [Fact]
     public async Task OverBudgetFallsBackToTheFileListAndTheFlagsStillArrive()
     {
-        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(_channel!);
-        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        ReviewEngine.ReviewEngineClient client = new(_channel!);
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(60));
         using AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(
             new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } },
             cancellationToken: cts.Token);
-        List<PullRequestEvent> events = new List<PullRequestEvent>();
+        List<PullRequestEvent> events = new();
         await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             events.Add(evt);

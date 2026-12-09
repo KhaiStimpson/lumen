@@ -24,7 +24,7 @@ public sealed class FixtureRepository : IDisposable
     {
         get
         {
-            DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
+            DirectoryInfo? dir = new(AppContext.BaseDirectory);
             while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "tests", "fixtures", "razor-pages-app")))
             {
                 dir = dir.Parent;
@@ -49,7 +49,7 @@ public sealed class FixtureRepository : IDisposable
     public static FixtureRepository Create(bool checkoutHead = true)
     {
         FixtureRepository template = Template.Value;
-        FixtureRepository repo = new FixtureRepository(NewRoot()) { BaseSha = template.BaseSha, HeadSha = template.HeadSha };
+        FixtureRepository repo = new(NewRoot()) { BaseSha = template.BaseSha, HeadSha = template.HeadSha };
         CopyTree(template.Root, repo.Root);
         if (!checkoutHead)
         {
@@ -68,7 +68,7 @@ public sealed class FixtureRepository : IDisposable
 
     private static FixtureRepository Build(string root)
     {
-        FixtureRepository repo = new FixtureRepository(root);
+        FixtureRepository repo = new(root);
         repo.Git("init", "-q", "-b", "main");
         repo.Git("config", "core.autocrlf", "false");
         repo.Git("config", "user.name", "Fixture");
@@ -88,7 +88,7 @@ public sealed class FixtureRepository : IDisposable
 
     public string Git(params string[] args)
     {
-        ProcessStartInfo start = new ProcessStartInfo("git")
+        ProcessStartInfo start = new("git")
         {
             WorkingDirectory = Root,
             RedirectStandardOutput = true,

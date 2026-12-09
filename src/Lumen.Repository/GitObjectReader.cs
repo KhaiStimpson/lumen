@@ -39,7 +39,7 @@ internal static class GitObjectReader
         CancellationToken cancellationToken,
         ICollection<string>? absent = null)
     {
-        Dictionary<string, T> files = new Dictionary<string, T>(StringComparer.Ordinal);
+        Dictionary<string, T> files = new(StringComparer.Ordinal);
         await ReadBlobsAsync(workingDirectory, commit, paths, relative, environment, (path, bytes) => files[path] = decode(bytes), absent, cancellationToken)
             .ConfigureAwait(false);
         return files;
@@ -47,7 +47,7 @@ internal static class GitObjectReader
 
     public static string Text(byte[] bytes)
     {
-        using StreamReader reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        using StreamReader reader = new(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         return reader.ReadToEnd();
     }
 
@@ -63,7 +63,7 @@ internal static class GitObjectReader
     {
         // A path that can't be named is simply not read: absolute, "..", or holding a line break (git allows one in a file
         // name, but a request here is one line, so it would be read as two and every later answer would be off by one).
-        List<(string Path, string Spec)> wanted = new List<(string Path, string Spec)>(paths.Count);
+        List<(string Path, string Spec)> wanted = new(paths.Count);
         foreach (string path in paths)
         {
             try
@@ -84,7 +84,7 @@ internal static class GitObjectReader
             return;
         }
 
-        ProcessStartInfo start = new ProcessStartInfo("git")
+        ProcessStartInfo start = new("git")
         {
             WorkingDirectory = workingDirectory,
             UseShellExecute = false,
@@ -140,7 +140,7 @@ internal static class GitObjectReader
             },
             CancellationToken.None);
 
-        BufferedStream output = new BufferedStream(process.StandardOutput.BaseStream, 1 << 16);
+        BufferedStream output = new(process.StandardOutput.BaseStream, 1 << 16);
         foreach ((string path, string _) in wanted)
         {
             string? header = await ReadLineAsync(output, cancellationToken).ConfigureAwait(false);
@@ -211,7 +211,7 @@ internal static class GitObjectReader
 
     private static async Task<string?> ReadLineAsync(Stream stream, CancellationToken ct)
     {
-        List<byte> bytes = new List<byte>(96);
+        List<byte> bytes = new(96);
         byte[] one = new byte[1];
         while (true)
         {

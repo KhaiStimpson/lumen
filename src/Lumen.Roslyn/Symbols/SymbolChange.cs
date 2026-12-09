@@ -17,10 +17,10 @@ public sealed class SymbolChange
     /// <summary>The head side of a change: every file still present at head, with its added lines.</summary>
     public static SymbolChange From(IEnumerable<ChangedFile> files)
     {
-        Dictionary<string, HashSet<int>> lines = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
+        Dictionary<string, HashSet<int>> lines = new(StringComparer.Ordinal);
         foreach (ChangedFile file in files.Where(f => f.Kind != FileChangeKind.Deleted))
         {
-            HashSet<int> added = new HashSet<int>();
+            HashSet<int> added = new();
             foreach (DiffLine line in file.Hunks.SelectMany(h => h.Lines))
             {
                 if (line is { Kind: DiffLineKind.Added, NewNumber: { } number })
@@ -41,10 +41,10 @@ public sealed class SymbolChange
     /// </summary>
     public static SymbolChange BaseOf(IEnumerable<ChangedFile> files)
     {
-        Dictionary<string, HashSet<int>> lines = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
+        Dictionary<string, HashSet<int>> lines = new(StringComparer.Ordinal);
         foreach (ChangedFile file in files.Where(f => f.Kind != FileChangeKind.Added))
         {
-            HashSet<int> removed = new HashSet<int>();
+            HashSet<int> removed = new();
             foreach (DiffLine line in file.Hunks.SelectMany(h => h.Lines))
             {
                 if (line is { Kind: DiffLineKind.Removed, OldNumber: { } number })

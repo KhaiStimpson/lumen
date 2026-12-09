@@ -56,13 +56,13 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, ILogger<S
     {
         Progress(session, "Loading symbols: listing files…");
         IReadOnlyList<string> paths = await checkout.ListHeadFilesAsync(ct).ConfigureAwait(false);
-        CodeFiles files = new CodeFiles(checkout.RootPath, paths, (wanted, token) => checkout.ReadHeadFilesAsync(wanted, token))
+        CodeFiles files = new(checkout.RootPath, paths, (wanted, token) => checkout.ReadHeadFilesAsync(wanted, token))
         {
             ReadBytesAsync = (wanted, token) => checkout.ReadBinaryFilesAsync(wanted, fromBase: false, token),
         };
         Stopwatch read = Stopwatch.StartNew();
         string lastStep = "";
-        InlineProgress progress = new InlineProgress(p =>
+        InlineProgress progress = new(p =>
         {
             if (p.Step == lastStep)
             {
@@ -96,12 +96,12 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, ILogger<S
             Progress(session, "Loading base symbols: listing the merge-base's files…");
             IReadOnlyList<string> paths = await checkout.ListBaseFilesAsync(ct).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("this checkout can't list the merge-base's files");
-            CodeFiles files = new CodeFiles(checkout.RootPath, paths, (wanted, token) => checkout.ReadBaseFilesAsync(wanted, token))
+            CodeFiles files = new(checkout.RootPath, paths, (wanted, token) => checkout.ReadBaseFilesAsync(wanted, token))
             {
                 ReadBytesAsync = (wanted, token) => checkout.ReadBinaryFilesAsync(wanted, fromBase: true, token),
             };
             string lastStep = "";
-            InlineProgress progress = new InlineProgress(p =>
+            InlineProgress progress = new(p =>
             {
                 if (p.Step == lastStep || p.Step != "reading")
                 {

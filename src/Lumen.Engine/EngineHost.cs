@@ -28,7 +28,7 @@ public sealed record EngineOptions
 
     public static EngineOptions FromArgs(string[] args)
     {
-        EngineOptions options = new EngineOptions();
+        EngineOptions options = new();
         for (int i = 0; i < args.Length - 1; i++)
         {
             options = args[i] switch

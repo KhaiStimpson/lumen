@@ -15,16 +15,16 @@ public sealed class SliceTests
     internal static SlicesReady Slices(PullRequestViewModel pr)
     {
         List<string> files = pr.Files.Where(f => !f.IsMechanical && f.Model.Additions + f.Model.Deletions > 0).Select(f => f.Path).ToList();
-        SlicesReady ready = new SlicesReady { DurationMs = 12 };
-        Slice page = new Slice { Id = "s-page", Title = "Orders / Edit", Kind = SliceKind.Feature, SeedPath = files[0] };
+        SlicesReady ready = new() { DurationMs = 12 };
+        Slice page = new() { Id = "s-page", Title = "Orders / Edit", Kind = SliceKind.Feature, SeedPath = files[0] };
         page.Files.Add(new SliceFile { Path = files[2], Order = 0, Why = "`EditModel` uses `OrderSummaryDto`" });
         page.Files.Add(new SliceFile { Path = files[1], Order = 2, Why = "`EditModel` injects `IOrderService` → `OrderService`" });
         page.Files.Add(new SliceFile { Path = files[0], Order = 3, Why = "page `Orders/Edit`" });
-        Slice other = new Slice { Id = "s-other", Title = "Orders / Index", Kind = SliceKind.Feature, SeedPath = files[3] };
+        Slice other = new() { Id = "s-other", Title = "Orders / Index", Kind = SliceKind.Feature, SeedPath = files[3] };
         other.Files.Add(new SliceFile { Path = files[3], Order = 3, Why = "page `Orders/Index`" });
-        Slice shared = new Slice { Id = "s-shared", Title = "Shared", Kind = SliceKind.Shared };
+        Slice shared = new() { Id = "s-shared", Title = "Shared", Kind = SliceKind.Shared };
         shared.Files.Add(new SliceFile { Path = files[4], Order = 2, Why = "used by 3 slices" });
-        Slice unlinked = new Slice { Id = "s-unlinked", Title = "Unlinked · nothing uses it", Kind = SliceKind.UnlinkedUnused };
+        Slice unlinked = new() { Id = "s-unlinked", Title = "Unlinked · nothing uses it", Kind = SliceKind.UnlinkedUnused };
         unlinked.Files.Add(new SliceFile { Path = files[5], Order = 2, Why = "nothing uses it" });
         ready.Slices.AddRange([page, other, shared, unlinked]);
         ready.Edges.Add(new SliceEdge { From = files[0], To = files[1], Reason = "`EditModel` injects `IOrderService` → `OrderService`" });
@@ -47,9 +47,9 @@ public sealed class SliceTests
             shared.Caption = "used by Orders / Edit and Orders / Index";
             ready.Slices.Single(s => s.Id == "s-page").Uses.Add("s-shared");
             Slice unlinked = ready.Slices.Single(s => s.Id == "s-unlinked");
-            Slice group = new Slice { Id = "s-group", Title = "ImportWorker and 2 more", Kind = SliceKind.Group, Caption = "reached from page `Orders/Import`, unchanged" };
+            Slice group = new() { Id = "s-group", Title = "ImportWorker and 2 more", Kind = SliceKind.Group, Caption = "reached from page `Orders/Import`, unchanged" };
             group.Files.Add(new SliceFile { Path = files[5], Order = 2, Why = "reached from page `Orders/Import`, unchanged" });
-            Slice docs = new Slice { Id = "s-docs", Title = "Docs", Kind = SliceKind.Supporting, Caption = "documentation" };
+            Slice docs = new() { Id = "s-docs", Title = "Docs", Kind = SliceKind.Supporting, Caption = "documentation" };
             docs.Files.Add(new SliceFile { Path = files[6], Order = 7, Why = "documentation" });
             ready.Slices.Remove(unlinked);
             ready.Slices.AddRange([group, docs]);
@@ -169,7 +169,7 @@ public sealed class SliceTests
             Assert.Contains("1 of 4 slices reviewed", pr.SliceProgressLabel, StringComparison.Ordinal);
 
             // A push changes one of its files: that file's fingerprint no longer matches, so the slice says so.
-            MarksUpdated marks = new MarksUpdated();
+            MarksUpdated marks = new();
             marks.Marks.AddRange(request.Units.Select((u, i) => new ReviewMark { Unit = u, Fingerprint = i == 0 ? "stale" : "fp-" + u.Length }));
             await pr.ApplyAsync(new PullRequestEvent { MarksUpdated = marks });
 
@@ -191,7 +191,7 @@ public sealed class SliceTests
         try
         {
             string path = pr.CurrentSlice!.Files[1].Path;
-            FlagsReady flags = new FlagsReady();
+            FlagsReady flags = new();
             flags.Flags.Add(new RedFlag { Id = "f1", Kind = FlagKind.GuardRemoved, Path = path, Side = DiffSide.Right, Line = 1, Message = "A null check was removed." });
             await pr.ApplyAsync(new PullRequestEvent { FlagsReady = flags });
 
@@ -219,7 +219,7 @@ public sealed class SliceTests
         {
             string first = pr.CurrentSlice!.Files[0].Path;
             int line = pr.CurrentDiff!.Rows.First(r => r.Kind == DiffRowKind.Added).NewNumber;
-            FlagsReady flags = new FlagsReady();
+            FlagsReady flags = new();
             flags.Flags.Add(new RedFlag { Id = "f-raw", Kind = FlagKind.RawOutput, Path = first, Side = DiffSide.Right, Line = line, Message = "`@Html.Raw` writes `Model.Notes` without encoding." });
             flags.Flags.Add(new RedFlag { Id = "f-sql", Kind = FlagKind.RawSql, Path = pr.CurrentSlice.Files[1].Path, Side = DiffSide.Right, Line = 3, Message = "`FromSqlRaw` with an interpolated string." });
             await pr.ApplyAsync(new PullRequestEvent { FlagsReady = flags });
@@ -251,8 +251,8 @@ public sealed class SliceTests
         {
             TriageGroup group = pr.Triage!.Groups.First(g => pr.Triage.Hunks.Any(h => h.GroupId == g.Id && h.Fold == FoldKind.Mechanical));
             List<string> members = pr.Triage.Hunks.Where(h => h.GroupId == group.Id && h.Fold == FoldKind.Mechanical).Select(h => h.Path).Distinct().ToList();
-            SlicesReady ready = new SlicesReady();
-            Slice slice = new Slice { Id = "m", Title = "Mechanical only", Kind = SliceKind.MechanicalOnly };
+            SlicesReady ready = new();
+            Slice slice = new() { Id = "m", Title = "Mechanical only", Kind = SliceKind.MechanicalOnly };
             slice.Files.AddRange(members.Select((p, i) => new SliceFile { Path = p, Order = i, Why = "every change is proven mechanical" }));
             ready.Slices.Add(slice);
             await pr.ApplyAsync(new PullRequestEvent { SlicesReady = ready });
@@ -272,10 +272,10 @@ public sealed class SliceTests
     {
         // Run.Text binds two-way by default; with a StringFormat it once wrote "  · New" back into the label, forever.
         PullRequestViewModel pr = await Fixture.LoadAsync(Fixture.CreateSource());
-        Window window = new Avalonia.Controls.Window();
+        Window window = new();
         try
         {
-            FlagViewModel flag = new FlagViewModel(new RedFlag { Id = "f1", Kind = FlagKind.RawOutput, Path = "a.cs", Line = 1, Message = "`@Html.Raw(` writes without encoding." }) { ChangeLabel = "New" };
+            FlagViewModel flag = new(new RedFlag { Id = "f1", Kind = FlagKind.RawOutput, Path = "a.cs", Line = 1, Message = "`@Html.Raw(` writes without encoding." }) { ChangeLabel = "New" };
             window.Content = new Views.FlagCardView { DataContext = new FlagCardContext(pr, flag) };
             window.Show();
             window.UpdateLayout();
@@ -321,8 +321,8 @@ public sealed class SliceTests
             HunkTriage hunk = triage.Hunks.First(DiffFolds.Folds);
             hunk.Fold = FoldKind.Boilerplate;
             await pr.ApplyAsync(new PullRequestEvent { TriageReady = triage });
-            SlicesReady ready = new SlicesReady();
-            Slice slice = new Slice { Id = "s", Title = "Audit", Kind = SliceKind.Feature, SeedPath = hunk.Path };
+            SlicesReady ready = new();
+            Slice slice = new() { Id = "s", Title = "Audit", Kind = SliceKind.Feature, SeedPath = hunk.Path };
             slice.Files.Add(new SliceFile { Path = hunk.Path, Order = 1, Why = "entry point" });
             ready.Slices.Add(slice);
             ready.Units.Add(new UnitFingerprint { Unit = hunk.Path, Path = hunk.Path, Fingerprint = "fp", OpenLines = 3 });
@@ -354,8 +354,8 @@ public sealed class SliceTests
         try
         {
             IGrouping<string, HunkTriage> folded = pr.Triage!.Hunks.Where(DiffFolds.Folds).GroupBy(h => h.Path).First();
-            SlicesReady ready = new SlicesReady();
-            Slice slice = new Slice { Id = "s", Title = "Audit", Kind = SliceKind.Feature, SeedPath = folded.Key };
+            SlicesReady ready = new();
+            Slice slice = new() { Id = "s", Title = "Audit", Kind = SliceKind.Feature, SeedPath = folded.Key };
             slice.Files.Add(new SliceFile { Path = folded.Key, Order = 1, Why = "entry point" });
             ready.Slices.Add(slice);
             await pr.ApplyAsync(new PullRequestEvent { SlicesReady = ready });
@@ -377,7 +377,7 @@ public sealed class SliceTests
     {
         FixtureReviewSource source = Fixture.CreateSource();
         PullRequestViewModel pr = await Fixture.LoadAsync(source);
-        Window window = new Avalonia.Controls.Window { Content = new Views.PullRequestView { DataContext = pr }, Width = 1280, Height = 800 };
+        Window window = new() { Content = new Views.PullRequestView { DataContext = pr }, Width = 1280, Height = 800 };
         window.Show();
         try
         {

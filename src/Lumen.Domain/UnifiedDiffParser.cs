@@ -23,7 +23,7 @@ public static partial class UnifiedDiffParser
 
     public static IReadOnlyList<ParsedFile> Parse(string diff)
     {
-        List<ParsedFile> files = new List<ParsedFile>();
+        List<ParsedFile> files = new();
         string[] lines = diff.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 
         FileBuilder? file = null;
@@ -156,7 +156,7 @@ public static partial class UnifiedDiffParser
             return path;
         }
 
-        List<byte> bytes = new List<byte>(path.Length);
+        List<byte> bytes = new(path.Length);
         for (int i = 1; i < path.Length - 1; i++)
         {
             char c = path[i];

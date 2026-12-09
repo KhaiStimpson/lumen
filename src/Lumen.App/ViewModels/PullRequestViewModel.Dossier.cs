@@ -275,7 +275,7 @@ public sealed partial class PullRequestViewModel
         _callersLoad = load;
         CancellationToken token = load.Token;
         DossierCallersStatus = "Looking for callers…";
-        List<SymbolUsage> calls = new List<SymbolUsage>();
+        List<SymbolUsage> calls = new();
         string? problem;
         try
         {
@@ -328,8 +328,8 @@ public sealed partial class PullRequestViewModel
     /// <summary>One usage search run to the end: its usages, or why there are none.</summary>
     private async Task<(List<SymbolUsage> Usages, string? Problem)> SearchUsagesAsync(string path, int line, int column, UsageSearch search, CancellationToken token)
     {
-        List<SymbolUsage> found = new List<SymbolUsage>();
-        FindUsagesRequest request = new FindUsagesRequest { PullRequest = Ref, Path = path, Side = CodeSide.Head, Line = line, Column = column, Search = search };
+        List<SymbolUsage> found = new();
+        FindUsagesRequest request = new() { PullRequest = Ref, Path = path, Side = CodeSide.Head, Line = line, Column = column, Search = search };
         await foreach (UsagesUpdate update in _source.FindUsagesAsync(request, token).ConfigureAwait(true))
         {
             if (update.Status != SymbolStatus.Ready)

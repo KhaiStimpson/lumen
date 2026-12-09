@@ -105,7 +105,7 @@ public sealed class EngineLauncher(string pipeName)
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-            await using StreamWriter log = new StreamWriter(new FileStream(LogPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };
+            await using StreamWriter log = new(new FileStream(LogPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };
             async Task Pump(StreamReader reader)
             {
                 while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)

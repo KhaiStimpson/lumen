@@ -152,7 +152,7 @@ public sealed class MarkupAndBaseTests
         await Fixture.PumpAsync(10);
 
         // A removed line: `var cart = GetCart();` on base line 22.
-        FilePosition call = new FilePosition(LineSide.Left, 22, 15);
+        FilePosition call = new(LineSide.Left, 22, 15);
         Assert.Equal(SyntaxToken.Method, SyntaxToken.For(pr.CurrentSymbols.ClassificationsOn(LineSide.Left, 22).First(c => c.Column == 15).Classification));
         Assert.True(session.Editor.Diff!.Shows(LineSide.Left, 22), session.Editor.Diff.Path + " " + session.Editor.Diff.Rows.Count + " " + string.Join(",", session.Editor.Diff.Rows.Take(12).Select(r => $"{r.Kind}:{r.OldNumber}/{r.NewNumber}")));
         SymbolPointer at = session.Editor.SymbolAt(call)!;

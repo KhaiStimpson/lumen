@@ -45,7 +45,7 @@ internal sealed class TestRemote : IDisposable
     private static readonly Lazy<Task<TestRemote>> Template = new(
         async () =>
         {
-            TestRemote template = new TestRemote(NewRoot());
+            TestRemote template = new(NewRoot());
             Directory.CreateDirectory(template.RepoPath);
             await template.InitializeAsync();
             AppDomain.CurrentDomain.ProcessExit += (_, _) => template.Dispose();
@@ -56,7 +56,7 @@ internal sealed class TestRemote : IDisposable
     public static async Task<TestRemote> CreateAsync()
     {
         TestRemote template = await Template.Value;
-        TestRemote remote = new TestRemote(NewRoot())
+        TestRemote remote = new(NewRoot())
         {
             ForkPointSha = template.ForkPointSha,
             BaseSha = template.BaseSha,
@@ -115,7 +115,7 @@ internal sealed class TestRemote : IDisposable
     public async Task<string> AddFeatureEntryAsync(string path, string copyOf)
     {
         string pull = $"refs/pull/{PullNumber}/head";
-        Dictionary<string, string> env = new Dictionary<string, string> { ["GIT_INDEX_FILE"] = Path.Combine(Root, "scratch.index") };
+        Dictionary<string, string> env = new() { ["GIT_INDEX_FILE"] = Path.Combine(Root, "scratch.index") };
         async Task<string> Run(params string[] args) =>
             (await TestRemote.Git.RunAsync(RepoPath, ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.protectNTFS=false", .. args], CancellationToken.None, env)).StandardOutput.Trim();
 
@@ -178,7 +178,7 @@ internal sealed class TestRemote : IDisposable
 
     private static string BuildBigFile(bool changed)
     {
-        StringBuilder builder = new StringBuilder();
+        StringBuilder builder = new();
         for (int i = 1; i <= BigFileLines; i++)
         {
             bool modified = changed && i % 1000 == 0;

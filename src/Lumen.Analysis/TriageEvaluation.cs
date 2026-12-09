@@ -75,7 +75,7 @@ public sealed record TriageEvaluationReport(
 
     public string Describe()
     {
-        StringBuilder sb = new StringBuilder();
+        StringBuilder sb = new();
         sb.Append("Critical recall: ").Append(CriticalRecalled).Append('/').Append(CriticalLabels)
             .Append(" (").Append(CriticalRecall.ToString("P0", System.Globalization.CultureInfo.InvariantCulture)).AppendLine(")");
         foreach (TriageLabel miss in MissedCritical)
@@ -123,9 +123,9 @@ public static class TriageEvaluation
 {
     public static TriageEvaluationReport Evaluate(TriageLabelSet labels, TriageResult triage)
     {
-        List<TriageLabel> missed = new List<TriageLabel>();
-        List<MechanicalFalsePositive> falsePositives = new List<MechanicalFalsePositive>();
-        List<TriageLabel> unmatched = new List<TriageLabel>();
+        List<TriageLabel> missed = new();
+        List<MechanicalFalsePositive> falsePositives = new();
+        List<TriageLabel> unmatched = new();
         int critical = 0;
 
         foreach (TriageLabel label in labels.Labels)

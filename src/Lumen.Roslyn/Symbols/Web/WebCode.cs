@@ -83,7 +83,7 @@ internal sealed partial class WebCode
             return "";
         }
 
-        TextLines lines = new TextLines(text);
+        TextLines lines = new(text);
         int from = Math.Max(1, line);
         return string.Join('\n', Enumerable.Range(from, Math.Max(0, Math.Min(count, lines.Count - from + 1))).Select(lines.LineText)).TrimEnd();
     }
@@ -102,7 +102,7 @@ internal sealed partial class WebCode
     /// <summary>"Shop.Web.Pages.Orders.EditModel.InputModel", as the slicer's index names types (no type parameters).</summary>
     public static string QualifiedName(INamedTypeSymbol type)
     {
-        List<string> names = new List<string>();
+        List<string> names = new();
         for (INamedTypeSymbol t = type; t is not null; t = t.ContainingType)
         {
             names.Add(t.Name);
@@ -140,17 +140,17 @@ internal sealed partial class WebCode
     public static async Task<WebCode> BuildAsync(CodeWorkspace workspace, CancellationToken ct)
     {
         Stopwatch watch = Stopwatch.StartNew();
-        Dictionary<string, string> texts = new Dictionary<string, string>(workspace.WebTexts, StringComparer.Ordinal);
+        Dictionary<string, string> texts = new(workspace.WebTexts, StringComparer.Ordinal);
         foreach ((string path, string text) in workspace.SourceTexts)
         {
             texts[path] = text;
         }
 
-        WebCode web = new WebCode(texts);
+        WebCode web = new(texts);
         RepositoryIndex index = RepositoryIndex.Build(workspace.AllPaths.Select(p => KeyValuePair.Create(p, texts.GetValueOrDefault(p) ?? "")));
         ct.ThrowIfCancellationRequested();
         LinkGraph graph = LinkResolver.Build(index);
-        LinkResolver.Navigator nav = new LinkResolver.Navigator(index);
+        LinkResolver.Navigator nav = new(index);
         ct.ThrowIfCancellationRequested();
 
         Dictionary<(string, string), RazorAttributeKind> attributeKinds = await TagHelperAttributesAsync(workspace, index, ct).ConfigureAwait(false);
@@ -158,9 +158,9 @@ internal sealed partial class WebCode
             attributeKinds.TryGetValue((element, attribute), out RazorAttributeKind kind) || attributeKinds.TryGetValue(("*", attribute), out kind) ? kind : RazorDocument.DefaultAttributeKind(element, attribute);
 
         // Phase 1: parse every web file.
-        ConcurrentDictionary<string, RazorDocument> razor = new ConcurrentDictionary<string, RazorDocument>(StringComparer.Ordinal);
-        ConcurrentDictionary<string, ScriptModel> scripts = new ConcurrentDictionary<string, ScriptModel>(StringComparer.Ordinal);
-        ConcurrentDictionary<string, StyleModel> styles = new ConcurrentDictionary<string, StyleModel>(StringComparer.Ordinal);
+        ConcurrentDictionary<string, RazorDocument> razor = new(StringComparer.Ordinal);
+        ConcurrentDictionary<string, ScriptModel> scripts = new(StringComparer.Ordinal);
+        ConcurrentDictionary<string, StyleModel> styles = new(StringComparer.Ordinal);
         Parallel.ForEach(texts.Where(kv => RepositoryIndex.IsIndexed(kv.Key)), new ParallelOptions { CancellationToken = ct }, kv =>
         {
             (string path, string text) = kv;
@@ -191,7 +191,7 @@ internal sealed partial class WebCode
         });
 
         // Inline scripts in views and WebForms pages: the view's own positions, Razor masked out.
-        Dictionary<string, List<ScriptModel>> inline = new Dictionary<string, List<ScriptModel>>(StringComparer.Ordinal);
+        Dictionary<string, List<ScriptModel>> inline = new(StringComparer.Ordinal);
         foreach ((string path, RazorDocument document) in razor)
         {
             foreach (RazorElement element in document.Elements.Where(e => e.Name.Equals("script", StringComparison.OrdinalIgnoreCase) && e.RawContent.Start >= 0 && e.Attribute("src") is null && e.RawContent.Length > 0))
@@ -211,7 +211,7 @@ internal sealed partial class WebCode
         int projected = web.Project(workspace, index, nav, razor);
 
         // Phase 3: what links need across files.
-        Context context = new Context(web, workspace, index, graph, nav, razor, scripts, styles, inline);
+        Context context = new(web, workspace, index, graph, nav, razor, scripts, styles, inline);
 
         // Phase 4: every file's links, declarations, outline and folds.
         foreach (string path in texts.Keys.Order(StringComparer.Ordinal))
@@ -341,7 +341,7 @@ internal sealed partial class WebCode
     /// <summary>Writes each view's projection and adds it to the project that owns the view; returns how many were added.</summary>
     private int Project(CodeWorkspace workspace, RepositoryIndex index, LinkResolver.Navigator nav, ConcurrentDictionary<string, RazorDocument> razor)
     {
-        List<(ProjectId Project, string Path, string Text)> added = new List<(ProjectId Project, string Path, string Text)>();
+        List<(ProjectId Project, string Path, string Text)> added = new();
         foreach ((string path, RazorDocument document) in razor.Where(kv => KindOf(kv.Key) == WebFileKind.Razor).OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
             if (workspace.ProjectFor(path) is not { } owner || workspace.FlavorOf(owner.Id) is not { } flavor)
@@ -377,7 +377,7 @@ internal sealed partial class WebCode
     /// </summary>
     private static async Task<Dictionary<(string, string), RazorAttributeKind>> TagHelperAttributesAsync(CodeWorkspace workspace, RepositoryIndex index, CancellationToken ct)
     {
-        Dictionary<(string, string), RazorAttributeKind> kinds = new Dictionary<(string, string), RazorAttributeKind>();
+        Dictionary<(string, string), RazorAttributeKind> kinds = new();
         foreach (Slicing.TypeInfo type in index.Types.Where(t => t.DerivesFrom("TagHelper")))
         {
             if (workspace.DocumentFor(type.Path) is not { } document || await document.GetSyntaxRootAsync(ct).ConfigureAwait(false) is not { } root)
@@ -422,7 +422,7 @@ internal sealed partial class WebCode
     /// <summary>"CurrencyInput" → "currency-input", as Razor names tag helpers and their attributes.</summary>
     public static string Kebab(string pascal)
     {
-        StringBuilder text = new System.Text.StringBuilder();
+        StringBuilder text = new();
         for (int i = 0; i < pascal.Length; i++)
         {
             char c = pascal[i];

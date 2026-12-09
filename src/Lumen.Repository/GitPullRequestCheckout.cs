@@ -224,7 +224,7 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
     /// </summary>
     private async Task<IReadOnlyDictionary<string, T>> ReadFilesAsync<T>(string commit, IReadOnlyList<string> paths, Func<byte[], T> decode, CancellationToken cancellationToken)
     {
-        List<string> absent = new List<string>();
+        List<string> absent = new();
         IReadOnlyDictionary<string, T> held = await GitObjectReader.ReadAsync(gitDir, commit, paths, NormalizeRelative, NoLazyFetch, decode, cancellationToken, absent).ConfigureAwait(false);
         if (absent.Count == 0)
         {
@@ -239,14 +239,14 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
             return held;
         }
 
-        Dictionary<string, T> files = new Dictionary<string, T>(held, StringComparer.Ordinal);
+        Dictionary<string, T> files = new(held, StringComparer.Ordinal);
         IReadOnlyDictionary<string, string>? env = await environment(cancellationToken).ConfigureAwait(false);
 
         // One fetch at a time: symbols, slicing and triage ask for much the same files at once.
         await fetchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            List<string> still = new List<string>();
+            List<string> still = new();
             foreach ((string path, T file) in await GitObjectReader.ReadAsync(gitDir, commit, lacking, NormalizeRelative, NoLazyFetch, decode, cancellationToken, still).ConfigureAwait(false))
             {
                 files[path] = file;
@@ -303,8 +303,8 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
     private async Task<Tree> ListTreeAsync(string commit)
     {
         GitResult listing = await git.RunAsync(gitDir, ["ls-tree", "-r", "-z", commit], CancellationToken.None).ConfigureAwait(false);
-        List<string> paths = new List<string>();
-        Dictionary<string, string> blobs = new Dictionary<string, string>(StringComparer.Ordinal);
+        List<string> paths = new();
+        Dictionary<string, string> blobs = new(StringComparer.Ordinal);
         foreach ((string Type, string ObjectId, string Path) entry in listing.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(ParseTreeEntry))
         {
             if (entry.Type == "blob")

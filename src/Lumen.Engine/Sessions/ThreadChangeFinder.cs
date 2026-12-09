@@ -159,7 +159,7 @@ public static class ThreadChangeFinder
             return [];
         }
 
-        List<DiffLine> excerpt = new List<DiffLine>();
+        List<DiffLine> excerpt = new();
         int added = 0;
         int next = 1;
         int offset = 0;

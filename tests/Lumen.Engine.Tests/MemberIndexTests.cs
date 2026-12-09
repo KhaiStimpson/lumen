@@ -27,8 +27,8 @@ public sealed class MemberIndexTests : IDisposable
         LocalReview local = await new GitLocalRepositories(_data).OpenAsync(target, CancellationToken.None);
         IPullRequestCheckout checkout = local.Checkout;
         IReadOnlyList<ChangedFile> files = ChangedFiles.FromUnifiedDiff(await checkout.GetDiffAsync(CancellationToken.None), ReviewSettings.Default.MechanicalPaths);
-        PullRequestMetadata metadata = new PullRequestMetadata("t", "a", "local", false, "main", "head", "", null, DateTimeOffset.UnixEpoch);
-        PullRequestSnapshot snapshot = new PullRequestSnapshot(new PullRequestKey(new RepositoryRef("local", "fixture"), 1), checkout.BaseSha, checkout.HeadSha, checkout.MergeBaseSha, metadata, files, []);
+        PullRequestMetadata metadata = new("t", "a", "local", false, "main", "head", "", null, DateTimeOffset.UnixEpoch);
+        PullRequestSnapshot snapshot = new(new PullRequestKey(new RepositoryRef("local", "fixture"), 1), checkout.BaseSha, checkout.HeadSha, checkout.MergeBaseSha, metadata, files, []);
 
         RepositoryIndex whole = await OverhaulAnalysis.BuildIndexAsync(checkout, CancellationToken.None);
         RepositoryIndex members = await OverhaulAnalysis.MemberIndexAsync(snapshot, checkout, memberUnitLines, CancellationToken.None);

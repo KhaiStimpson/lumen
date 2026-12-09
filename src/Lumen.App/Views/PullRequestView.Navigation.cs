@@ -138,7 +138,7 @@ public sealed partial class PullRequestView
 
         _anchorEditor = editor;
         SymbolPointer? at = request.Position is { } position ? editor.SymbolAt(position, inclusiveEnd: false) : null;
-        SymbolPointer anchor = new SymbolPointer(request.Path, request.Position ?? default, null, new Rect(request.At, new Size(1, 1)));
+        SymbolPointer anchor = new(request.Path, request.Position ?? default, null, new Rect(request.At, new Size(1, 1)));
         _viewModel.OpenCodeMenu(at, anchor);
     }
 

@@ -264,9 +264,9 @@ public sealed class SlicingReportTests
     public void UnknownSliceFieldsAreReducedToStandIns()
     {
         // A later slicer may add fields (a group heading, an "also in" pointer); they come through as stand-ins and numbers.
-        ProbeFile probe = new ProbeFile("src/Shop.Web/Pages/Invoices/Export.cshtml", 3, "page `Invoices/Export`") { GroupHeading = "Invoices", AlsoIn = ["src/Shop.Web/Pages/Invoices/Index.cshtml"], Weight = 3, Kind = SliceKind.Shared };
-        HashSet<string> known = new HashSet<string>(StringComparer.Ordinal) { "Path", "Order", "Why", "EqualityContract" };
-        Dictionary<string, string> standIns = new Dictionary<string, string>(StringComparer.Ordinal);
+        ProbeFile probe = new("src/Shop.Web/Pages/Invoices/Export.cshtml", 3, "page `Invoices/Export`") { GroupHeading = "Invoices", AlsoIn = ["src/Shop.Web/Pages/Invoices/Index.cshtml"], Weight = 3, Kind = SliceKind.Shared };
+        HashSet<string> known = new(StringComparer.Ordinal) { "Path", "Order", "Why", "EqualityContract" };
+        Dictionary<string, string> standIns = new(StringComparer.Ordinal);
         string StandIn(string text) => standIns.TryGetValue(text, out string? s) ? s : standIns[text] = $"V{standIns.Count + 1}";
 
         SortedDictionary<string, object> extra = SlicingReportBuilder.ExtraFields(probe, known, StandIn);

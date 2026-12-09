@@ -47,16 +47,16 @@ internal sealed class StickyScopeHeader : Border
             StructureRange scope = scopes[i];
             if (i > 0)
             {
-                TextBlock separator = new TextBlock { Text = "›", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0) };
+                TextBlock separator = new() { Text = "›", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0) };
                 separator[!TextBlock.ForegroundProperty] = _owner.GetResourceObservable("Text.Tertiary").ToBinding();
                 _path.Children.Add(separator);
             }
 
-            TextBlock label = new TextBlock { Text = scope.Name, VerticalAlignment = VerticalAlignment.Center };
+            TextBlock label = new() { Text = scope.Name, VerticalAlignment = VerticalAlignment.Center };
             label[!TextBlock.FontFamilyProperty] = _owner.GetResourceObservable("CodeFont").ToBinding();
             label[!TextBlock.FontSizeProperty] = _owner.GetResourceObservable("CodeFontSize").ToBinding();
             label[!TextBlock.ForegroundProperty] = _owner.GetResourceObservable(i == scopes.Count - 1 ? "Text.Primary" : "Text.Secondary").ToBinding();
-            Button button = new Button
+            Button button = new()
             {
                 Content = label,
                 Padding = new Thickness(4, 1),

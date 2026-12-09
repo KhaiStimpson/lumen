@@ -111,9 +111,9 @@ public sealed class SliceFileTreeTests
     [Fact]
     public void GatheringTestsDropsASliceLeftEmptyAndLeavesMechanicalOnlyAlone()
     {
-        Slice onlyTests = new Slice { Id = "s-t", Title = "Tests / OrphanTests", Kind = SliceKind.Feature };
+        Slice onlyTests = new() { Id = "s-t", Title = "Tests / OrphanTests", Kind = SliceKind.Feature };
         onlyTests.Files.Add(new SliceFile { Path = "tests/OrphanTests.cs" });
-        Slice mechanical = new Slice { Id = "s-m", Title = "Mechanical only", Kind = SliceKind.MechanicalOnly };
+        Slice mechanical = new() { Id = "s-m", Title = "Mechanical only", Kind = SliceKind.MechanicalOnly };
         mechanical.Files.Add(new SliceFile { Path = "tests/RenamedTests.cs" });
 
         List<Slice> gathered = PullRequestViewModel.GatherTests([onlyTests, mechanical]);

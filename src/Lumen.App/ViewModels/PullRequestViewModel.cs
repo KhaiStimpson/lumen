@@ -540,7 +540,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         _nodes.Clear();
         foreach (ChangedFileSummary file in snapshot.Files)
         {
-            FileEntryViewModel entry = new FileEntryViewModel(file);
+            FileEntryViewModel entry = new(file);
             Files.Add(entry);
             if (entry.IsMechanical)
             {
@@ -637,7 +637,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
             try
             {
                 string key = DiffKey(file.Path);
-                GetFileDiffRequest request = new GetFileDiffRequest { PullRequest = Ref, Path = file.Path, IgnoreWhitespace = IgnoreWhitespace };
+                GetFileDiffRequest request = new() { PullRequest = Ref, Path = file.Path, IgnoreWhitespace = IgnoreWhitespace };
                 if (Scope is { } scope)
                 {
                     request.Range = new CommitRange { FromSha = scope.FromSha, ToSha = scope.ToSha };

@@ -124,11 +124,11 @@ public sealed class UntrustedProjectFileTests : IDisposable
         Dictionary<string, string> files = LegacyProjectUsingVendor();
 
         // Nothing is on disk: the bytes come from the side's own files, as a pull request's do from git.
-        List<string> asked = new List<string>();
+        List<string> asked = new();
         using CodeWorkspace workspace = await BuildAsync(files, (wanted, _) =>
         {
             asked.AddRange(wanted);
-            Dictionary<string, byte[]> found = new Dictionary<string, byte[]>();
+            Dictionary<string, byte[]> found = new();
             if (wanted.Contains("lib/Vendor.dll"))
             {
                 found["lib/Vendor.dll"] = vendor;
@@ -145,7 +145,7 @@ public sealed class UntrustedProjectFileTests : IDisposable
     [Fact]
     public async Task AHintPathOutsideTheRepositoryIsNeverRead()
     {
-        List<string> asked = new List<string>();
+        List<string> asked = new();
         using CodeWorkspace workspace = await BuildAsync(LegacyProjectUsingVendor(), (wanted, _) =>
         {
             asked.AddRange(wanted);
@@ -193,7 +193,7 @@ public sealed class UntrustedProjectFileTests : IDisposable
         Dictionary<string, string> texts,
         Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyDictionary<string, byte[]>>>? readBytes = null)
     {
-        CodeFiles files = new CodeFiles("", [.. texts.Keys], (wanted, _) =>
+        CodeFiles files = new("", [.. texts.Keys], (wanted, _) =>
             Task.FromResult<IReadOnlyDictionary<string, string>>(wanted.Where(texts.ContainsKey).ToDictionary(p => p, p => texts[p].Replace("\r\n", "\n", StringComparison.Ordinal))))
         {
             ReadBytesAsync = readBytes,
@@ -222,7 +222,7 @@ public sealed class UntrustedProjectFileTests : IDisposable
             [CSharpSyntaxTree.ParseText(source)],
             [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        using MemoryStream stream = new MemoryStream();
+        using MemoryStream stream = new();
         EmitResult result = compilation.Emit(stream);
         Assert.True(result.Success, string.Join("; ", result.Diagnostics));
         return stream.ToArray();

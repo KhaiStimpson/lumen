@@ -22,7 +22,7 @@ internal sealed class WindowReportSaver(TopLevel window) : IReportFileSaver
         }
 
         await using Stream stream = await file.OpenWriteAsync().ConfigureAwait(true);
-        await using StreamWriter writer = new StreamWriter(stream);
+        await using StreamWriter writer = new(stream);
         await writer.WriteAsync(text.AsMemory(), cancellationToken).ConfigureAwait(true);
         return file.Name;
     }

@@ -40,7 +40,7 @@ internal sealed class LocalGitCheckout(string root, string baseSha, string headS
 
     private async Task<string> Git(CancellationToken cancellationToken, params string[] args)
     {
-        ProcessStartInfo psi = new ProcessStartInfo("git") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
+        ProcessStartInfo psi = new("git") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (string a in args)
         {
             psi.ArgumentList.Add(a);

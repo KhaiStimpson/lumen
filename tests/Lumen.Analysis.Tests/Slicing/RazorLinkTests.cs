@@ -291,7 +291,7 @@ public sealed class RazorLinkTests
     public void AChangedPartialJoinsTheSliceOfThePageWhoseHandlerItPostsToAndOnlyThat()
     {
         LinkGraph graph = Graph(Contacts);
-        ChangedFileFacts Changed(string path) => new(path, Lumen.Domain.FileChangeKind.Modified, new HashSet<int> { 1 }, 5, false, 5);
+        static ChangedFileFacts Changed(string path) => new(path, Lumen.Domain.FileChangeKind.Modified, new HashSet<int> { 1 }, 5, false, 5);
 
         SliceResult result = Slicer.Slice(graph, [Changed("Pages/Contacts/Detail.cshtml.cs"), Changed("Pages/Index.cshtml"), Changed("Pages/Shared/_Timeline.cshtml")]);
 

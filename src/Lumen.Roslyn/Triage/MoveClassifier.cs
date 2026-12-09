@@ -27,8 +27,8 @@ public sealed class MoveClassifier : IHunkClassifier
         }
 
         // Runs of lines with the same label; blank lines join the run they sit in.
-        List<(MoveLabel? Label, List<DiffLine> Lines)> runs = new List<(MoveLabel? Label, List<DiffLine> Lines)>();
-        List<DiffLine> pendingBlank = new List<DiffLine>();
+        List<(MoveLabel? Label, List<DiffLine> Lines)> runs = new();
+        List<DiffLine> pendingBlank = new();
         for (int i = 0; i < changed.Count; i++)
         {
             if (string.IsNullOrWhiteSpace(changed[i].Text))
@@ -86,8 +86,8 @@ internal sealed class MoveIndex
 
     private MoveIndex(HunkContext context)
     {
-        List<Member> removed = new List<Member>();
-        List<Member> added = new List<Member>();
+        List<Member> removed = new();
+        List<Member> added = new();
         foreach (ChangedFile file in context.Snapshot.Files.Where(f => CSharpHunkProof.IsCSharp(f.Path)))
         {
             HashSet<int> removedLines = file.Hunks.SelectMany(h => h.Lines).Where(l => l.Kind == DiffLineKind.Removed).Select(l => l.OldNumber!.Value).ToHashSet();
@@ -107,7 +107,7 @@ internal sealed class MoveIndex
 
         // Exact moves: the same tokens deleted in one place and added in another.
         Dictionary<string, Queue<Member>> addedByKey = added.GroupBy(m => m.Key).ToDictionary(g => g.Key, g => new Queue<Member>(g));
-        List<Member> unpairedRemoved = new List<Member>();
+        List<Member> unpairedRemoved = new();
         foreach (Member r in removed)
         {
             if (addedByKey.TryGetValue(r.Key, out Queue<Member>? queue) && queue.Count > 0)
@@ -162,7 +162,7 @@ internal sealed class MoveIndex
             _ => (FoldKind.Mechanical, null),
         };
         string reason = sameFile ? $"moved `{r.Name}` within the file" : $"moved `{r.Name}` from {r.Path} to {d.Path}";
-        MovePair pair = new MovePair(
+        MovePair pair = new(
             $"move:{r.Path}:{r.Lines[0].Number}>{d.Path}:{d.Lines[0].Number}",
             r.Name,
             title,
@@ -193,7 +193,7 @@ internal sealed class MoveIndex
 
         string[] lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         SourceText source = root.SyntaxTree.GetText();
-        HashSet<SyntaxNode> covered = new HashSet<SyntaxNode>();
+        HashSet<SyntaxNode> covered = new();
         foreach (MemberDeclarationSyntax node in root.DescendantNodes().OfType<MemberDeclarationSyntax>())
         {
             if (node is BaseNamespaceDeclarationSyntax or GlobalStatementSyntax or EnumMemberDeclarationSyntax ||
@@ -313,7 +313,7 @@ internal sealed class MoveIndex
             }
         }
 
-        List<(int, int)> result = new List<(int, int)>();
+        List<(int, int)> result = new();
         int x = 0, y = 0;
         while (x < a.Count && y < b.Count)
         {

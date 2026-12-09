@@ -73,8 +73,8 @@ public sealed class RazorPagesFixtureRecorder
             });
         await engine.StartAsync();
         using GrpcChannel channel = EngineEndpoint.CreateChannel(pipe);
-        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
-        LocalBranchRef branch = new LocalBranchRef { ClonePath = clone, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch };
+        ReviewEngine.ReviewEngineClient client = new(channel);
+        LocalBranchRef branch = new() { ClonePath = clone, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch };
 
         // First look: mark the Orders / Edit slice reviewed.
         List<PullRequestEvent> first = await WatchAsync(client, branch, refresh: false);
@@ -99,7 +99,7 @@ public sealed class RazorPagesFixtureRecorder
 
         List<PullRequestEvent> second = await WatchAsync(client, branch, refresh: true);
         Contracts.PullRequestSnapshot snapshot = second.First(e => e.Snapshot is not null).Snapshot;
-        List<FileDiff> diffs = new List<FileDiff>();
+        List<FileDiff> diffs = new();
         foreach (ChangedFileSummary file in snapshot.Files.Where(f => !f.IsMechanical))
         {
             diffs.Add(await client.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = pr, Path = file.Path }));
@@ -108,8 +108,8 @@ public sealed class RazorPagesFixtureRecorder
         SinceLastLook since = await client.GetSinceLastLookAsync(new GetSinceLastLookRequest { PullRequest = pr });
         LocalBranches listed = await client.ListLocalBranchesAsync(new ListLocalBranchesRequest());
 
-        JsonFormatter formatter = new JsonFormatter(JsonFormatter.Settings.Default.WithIndentation());
-        JsonFormatter line = new JsonFormatter(JsonFormatter.Settings.Default);
+        JsonFormatter formatter = new(JsonFormatter.Settings.Default.WithIndentation());
+        JsonFormatter line = new(JsonFormatter.Settings.Default);
         // The engine normalises the path (forward slashes, a lower-case drive), so match without case.
         string Neutral(string json) => json
             .Replace(clone.Replace("\\", "\\\\", StringComparison.Ordinal), NeutralClone, StringComparison.OrdinalIgnoreCase)
@@ -155,9 +155,9 @@ public sealed class RazorPagesFixtureRecorder
 
     private static async Task<List<PullRequestEvent>> WatchAsync(ReviewEngine.ReviewEngineClient client, LocalBranchRef branch, bool refresh)
     {
-        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        using CancellationTokenSource cts = new(TimeSpan.FromMinutes(2));
         using AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(new WatchPullRequestRequest { Local = branch, Refresh = refresh }, cancellationToken: cts.Token);
-        List<PullRequestEvent> events = new List<PullRequestEvent>();
+        List<PullRequestEvent> events = new();
         await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             events.Add(evt);

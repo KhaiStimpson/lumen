@@ -238,7 +238,7 @@ public sealed class CodeWorkspaceTests : IDisposable
         Document document = workspace.DocumentFor(path)!;
         SemanticModel model = (await document.GetSemanticModelAsync())!;
         SyntaxNode root = (await document.GetSyntaxRootAsync())!;
-        Dictionary<string, string> result = new Dictionary<string, string>(StringComparer.Ordinal);
+        Dictionary<string, string> result = new(StringComparer.Ordinal);
         foreach (SimpleNameSyntax name in root.DescendantNodes().OfType<SimpleNameSyntax>())
         {
             SymbolInfo info = model.GetSymbolInfo(name);

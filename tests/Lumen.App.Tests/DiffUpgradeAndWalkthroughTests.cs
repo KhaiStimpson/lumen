@@ -57,7 +57,7 @@ public sealed class DiffUpgradeAndWalkthroughTests
     [Fact]
     public void SplitKeepsCardsOnTheirSideWithSpacersOpposite()
     {
-        FileDiff diff = new FileDiff
+        FileDiff diff = new()
         {
             Path = "a.cs",
             Hunks =

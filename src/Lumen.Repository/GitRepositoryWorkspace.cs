@@ -186,7 +186,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
     {
         try
         {
-            EnumerationOptions inside = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
+            EnumerationOptions inside = new() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
             return Directory.Exists(path) ? new DirectoryInfo(path).EnumerateFiles("*", inside).Sum(f => f.Length) : 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -350,7 +350,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
     /// </summary>
     internal static void DeleteDirectory(string path)
     {
-        DirectoryInfo directory = new DirectoryInfo(path);
+        DirectoryInfo directory = new(path);
         if (directory.Exists)
         {
             DeleteTree(directory);

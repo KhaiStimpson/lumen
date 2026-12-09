@@ -123,7 +123,7 @@ internal sealed class OccurrenceHighlighter : IBackgroundRenderer
     /// <summary>Every whole-word, case-sensitive occurrence of <paramref name="word"/> in code rows.</summary>
     public static IReadOnlyList<FindMatch> Find(DiffDocument diff, string word)
     {
-        List<FindMatch> matches = new List<FindMatch>();
+        List<FindMatch> matches = new();
         string[] lines = diff.Text.Split('\n');
         for (int i = 0; i < lines.Length; i++)
         {
@@ -174,7 +174,7 @@ internal sealed class OccurrenceHighlighter : IBackgroundRenderer
         int first = textView.VisualLines[0].FirstDocumentLine.LineNumber;
         int last = textView.VisualLines[^1].LastDocumentLine.LineNumber;
         IBrush fill = _owner.Brush("Code.Occurrence");
-        Pen edge = new Pen(_owner.Brush("Code.Occurrence.Edge"), 1);
+        Pen edge = new(_owner.Brush("Code.Occurrence.Edge"), 1);
         foreach (FindMatch match in Occurrences)
         {
             if (match.DocumentLine < first || match.DocumentLine > last || match.DocumentLine > document.LineCount)
@@ -184,7 +184,7 @@ internal sealed class OccurrenceHighlighter : IBackgroundRenderer
 
             DocumentLine line = document.GetLineByNumber(match.DocumentLine);
             int start = line.Offset + Math.Min(match.Column, line.Length);
-            BackgroundGeometryBuilder builder = new BackgroundGeometryBuilder { CornerRadius = 2, AlignToWholePixels = true, BorderThickness = 1 };
+            BackgroundGeometryBuilder builder = new() { CornerRadius = 2, AlignToWholePixels = true, BorderThickness = 1 };
             builder.AddSegment(textView, new TextSegment { StartOffset = start, Length = Math.Min(match.Length, line.EndOffset - start) });
             if (builder.CreateGeometry() is { } geometry)
             {

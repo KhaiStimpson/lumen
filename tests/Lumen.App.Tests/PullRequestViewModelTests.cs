@@ -15,7 +15,7 @@ public sealed class PullRequestViewModelTests
     [AvaloniaFact]
     public async Task FailedFileSelectionClearsThePreviousFilesCode()
     {
-        GrpcLikeReviewSource source = new GrpcLikeReviewSource(Fixture.CreateSource());
+        GrpcLikeReviewSource source = new(Fixture.CreateSource());
         PullRequestViewModel pr = await Fixture.LoadAsync(source);
         try
         {
@@ -41,7 +41,7 @@ public sealed class PullRequestViewModelTests
     [AvaloniaFact]
     public async Task RefreshReplacesSelectionAndClearsOldTriage()
     {
-        GrpcLikeReviewSource source = new GrpcLikeReviewSource(Fixture.CreateSource());
+        GrpcLikeReviewSource source = new(Fixture.CreateSource());
         PullRequestViewModel pr = await Fixture.LoadAsync(source);
         try
         {
@@ -146,7 +146,7 @@ public sealed class PullRequestViewModelTests
     [AvaloniaFact]
     public async Task ViewedTickIsPutBackWhenGitHubRefusesIt()
     {
-        GrpcLikeReviewSource source = new GrpcLikeReviewSource(Fixture.CreateSource()) { FailViewedWith = "GitHub didn't save it: Resource not accessible" };
+        GrpcLikeReviewSource source = new(Fixture.CreateSource()) { FailViewedWith = "GitHub didn't save it: Resource not accessible" };
         PullRequestViewModel pr = await Fixture.LoadAsync(source);
         try
         {

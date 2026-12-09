@@ -9,18 +9,18 @@ public sealed class DiffDocumentTests
 
     private static FileDiff Sample()
     {
-        DiffHunk first = new DiffHunk { Header = "@@ -1,3 +1,4 @@ class Foo" };
+        DiffHunk first = new() { Header = "@@ -1,3 +1,4 @@ class Foo" };
         first.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 1, NewNumber = 1, Text = "a" });
         first.Lines.Add(new DiffLine { Kind = DiffLineKind.Removed, OldNumber = 2, NewNumber = 0, Text = "b" });
         first.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, OldNumber = 0, NewNumber = 2, Text = "\tB" });
         first.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, OldNumber = 0, NewNumber = 3, Text = "C" });
         first.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 3, NewNumber = 4, Text = "d" });
 
-        DiffHunk second = new DiffHunk { Header = "@@ -10,2 +11,2 @@" };
+        DiffHunk second = new() { Header = "@@ -10,2 +11,2 @@" };
         second.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 10, NewNumber = 11, Text = "x" });
         second.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 11, NewNumber = 12, Text = "y" });
 
-        FileDiff diff = new FileDiff { Path = "src/Foo.cs" };
+        FileDiff diff = new() { Path = "src/Foo.cs" };
         diff.Hunks.Add(first);
         diff.Hunks.Add(second);
         return diff;
@@ -163,9 +163,9 @@ public sealed class DiffDocumentTests
     [Fact]
     public void FullFileWithPureDeletionHunkKeepsLineBeforeIt()
     {
-        DiffHunk hunk = new DiffHunk { OldStart = 3, OldCount = 1, NewStart = 2, NewCount = 0, Header = "@@ -3 +2,0 @@" };
+        DiffHunk hunk = new() { OldStart = 3, OldCount = 1, NewStart = 2, NewCount = 0, Header = "@@ -3 +2,0 @@" };
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Removed, OldNumber = 3, NewNumber = 0, Text = "gone" });
-        FileDiff diff = new FileDiff { Path = "a.txt" };
+        FileDiff diff = new() { Path = "a.txt" };
         diff.Hunks.Add(hunk);
 
         DiffDocument doc = DiffDocument.Build(diff, NoCards, "one\ntwo\nthree");
@@ -202,7 +202,7 @@ public sealed class DiffDocumentTests
     [Fact]
     public void CollapsedFoldReplacesItsChangedLinesWithOneBadgeRow()
     {
-        DiffFold fold = new DiffFold("f1", 2, 2, 2, 3, Expanded: false);
+        DiffFold fold = new("f1", 2, 2, 2, 3, Expanded: false);
 
         DiffDocument doc = DiffDocument.Build(Sample(), NoCards, folds: [fold]);
 
@@ -261,13 +261,13 @@ public sealed class DiffDocumentTests
     [Fact]
     public void HeadTextKeepsFileLineNumbersWhenAMechanicalFoldHidesLines()
     {
-        DiffHunk hunk = new DiffHunk { Header = "@@ -1,2 +1,5 @@" };
+        DiffHunk hunk = new() { Header = "@@ -1,2 +1,5 @@" };
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 1, NewNumber = 1, Text = "class A {" });
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, NewNumber = 2, Text = "x = 1;" });
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, NewNumber = 3, Text = "y = 2;" });
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, NewNumber = 4, Text = "z = 3;" });
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 2, NewNumber = 5, Text = "}" });
-        FileDiff diff = new FileDiff { Path = "A.cs" };
+        FileDiff diff = new() { Path = "A.cs" };
         diff.Hunks.Add(hunk);
 
         DiffDocument doc = DiffDocument.Build(diff, NoCards, "class A {\nx = 1;\ny = 2;\nz = 3;\n}\n", [new DiffFold("f", 0, 0, 2, 4, Expanded: false)]);

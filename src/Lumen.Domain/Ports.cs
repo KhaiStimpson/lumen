@@ -157,7 +157,7 @@ public interface IPullRequestCheckout
     /// <summary>Several head files at once; a file that can't be read is left out.</summary>
     async Task<IReadOnlyDictionary<string, string>> ReadHeadFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
     {
-        Dictionary<string, string> texts = new Dictionary<string, string>(StringComparer.Ordinal);
+        Dictionary<string, string> texts = new(StringComparer.Ordinal);
         foreach (string path in paths)
         {
             try
@@ -187,7 +187,7 @@ public interface IPullRequestCheckout
     /// </summary>
     async Task<IReadOnlyDictionary<string, string>> ReadBaseFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
     {
-        Dictionary<string, string> texts = new Dictionary<string, string>(StringComparer.Ordinal);
+        Dictionary<string, string> texts = new(StringComparer.Ordinal);
         foreach (string path in paths)
         {
             try

@@ -24,8 +24,8 @@ public sealed class DestructiveMigrationClassifier : IHunkClassifier
         }
 
         List<DiffLine> changed = context.Hunk.Lines.Where(l => l.Kind != DiffLineKind.Context).ToList();
-        List<HunkPart> parts = new List<HunkPart>();
-        List<DiffLine> rest = new List<DiffLine>();
+        List<HunkPart> parts = new();
+        List<DiffLine> rest = new();
         foreach (IGrouping<Operation?, DiffLine> group in changed.GroupBy(l => l.Kind == DiffLineKind.Added ? operations.FirstOrDefault(o => o.Covers(l.NewNumber)) : null))
         {
             if (group.Key is { } op)
@@ -84,7 +84,7 @@ public sealed class DestructiveMigrationClassifier : IHunkClassifier
             return [];
         }
 
-        List<Operation> result = new List<Operation>();
+        List<Operation> result = new();
         foreach (InvocationExpressionSyntax call in up.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
             if (call.Expression is not MemberAccessExpressionSyntax access || Describe(access.Name, call.ArgumentList) is not { } description)

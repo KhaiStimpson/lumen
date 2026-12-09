@@ -25,8 +25,8 @@ internal sealed class EditorHost : IDisposable
 
     public static async Task<EditorHost> OpenAsync(DiffDocument document, double width = 900, double height = 600)
     {
-        DiffEditor editor = new DiffEditor { Diff = document };
-        Window window = new Window { Width = width, Height = height, Content = editor };
+        DiffEditor editor = new() { Diff = document };
+        Window window = new() { Width = width, Height = height, Content = editor };
         window.Show();
         await Fixture.PumpAsync(10);
         return new EditorHost(window, editor);
@@ -35,13 +35,13 @@ internal sealed class EditorHost : IDisposable
     /// <summary>One hunk of (kind, old, new, text) lines.</summary>
     public static FileDiff Diff(string path, params (DiffLineKind Kind, int Old, int New, string Text)[] lines)
     {
-        DiffHunk hunk = new DiffHunk { Header = "@@ -1 +1 @@" };
+        DiffHunk hunk = new() { Header = "@@ -1 +1 @@" };
         foreach ((DiffLineKind kind, int old, int @new, string text) in lines)
         {
             hunk.Lines.Add(new DiffLine { Kind = kind, OldNumber = old, NewNumber = @new, Text = text });
         }
 
-        FileDiff diff = new FileDiff { Path = path };
+        FileDiff diff = new() { Path = path };
         diff.Hunks.Add(hunk);
         return diff;
     }

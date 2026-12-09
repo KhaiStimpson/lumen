@@ -51,7 +51,7 @@ public class TriageDomainTests
     [Fact]
     public void AdditionsAndDeletionsKeepNullSpans()
     {
-        HunkTriage added = new HunkTriage
+        HunkTriage added = new()
         {
             Path = "New.cs",
             NewStart = 1,
@@ -73,7 +73,7 @@ public class TriageDomainTests
     [Fact]
     public void TriageGroupRoundTripsWithMembers()
     {
-        TriageGroup group = new TriageGroup
+        TriageGroup group = new()
         {
             Id = "g1",
             Class = ChangeClass.Rename,

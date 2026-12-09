@@ -16,7 +16,7 @@ internal static class TriageHarness
     {
         string diff = string.Concat(files.Select(f => Diff(f.Path, f.Base, f.Head)));
         PullRequestSnapshot snapshot = TestDiffs.Snapshot(diff);
-        TriageSources sources = new TriageSources(
+        TriageSources sources = new(
             files.Where(f => f.Base is not null).ToDictionary(f => f.Path, f => f.Base!),
             files.Where(f => f.Head is not null).ToDictionary(f => f.Path, f => f.Head!));
 
@@ -39,7 +39,7 @@ internal static class TriageHarness
         string[] b = headText is null ? [] : FileLines(headText);
         List<(char Kind, string Text)> ops = Ops(a, b);
 
-        StringBuilder sb = new StringBuilder();
+        StringBuilder sb = new();
         sb.Append("diff --git a/").Append(path).Append(" b/").Append(path).Append('\n');
         if (baseText is null)
         {
@@ -103,7 +103,7 @@ internal static class TriageHarness
             }
         }
 
-        List<(char, string)> ops = new List<(char, string)>();
+        List<(char, string)> ops = new();
         int x = 0, y = 0;
         while (x < a.Length || y < b.Length)
         {
@@ -123,7 +123,7 @@ internal static class TriageHarness
         }
 
         // Removals before additions inside each change block, as git prints them.
-        List<(char, string)> ordered = new List<(char, string)>();
+        List<(char, string)> ordered = new();
         int k = 0;
         while (k < ops.Count)
         {
@@ -133,7 +133,7 @@ internal static class TriageHarness
                 continue;
             }
 
-            List<(char, string)> block = new List<(char, string)>();
+            List<(char, string)> block = new();
             while (k < ops.Count && ops[k].Item1 != ' ')
             {
                 block.Add(ops[k++]);

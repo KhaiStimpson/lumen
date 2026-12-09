@@ -31,12 +31,12 @@ public sealed class FixtureRecorder
         await engine.StartAsync();
 
         using GrpcChannel channel = EngineEndpoint.CreateChannel(pipe);
-        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
-        PullRequestRef pr = new PullRequestRef { Owner = key.Repository.Owner, Name = key.Repository.Name, Number = key.Number };
-        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        ReviewEngine.ReviewEngineClient client = new(channel);
+        PullRequestRef pr = new() { Owner = key.Repository.Owner, Name = key.Repository.Name, Number = key.Number };
+        using CancellationTokenSource cts = new(TimeSpan.FromMinutes(10));
 
-        List<PullRequestEvent> events = new List<PullRequestEvent>();
-        Dictionary<PullRequestEvent.EventOneofCase, PullRequestEvent> v2 = new Dictionary<PullRequestEvent.EventOneofCase, PullRequestEvent>();
+        List<PullRequestEvent> events = new();
+        Dictionary<PullRequestEvent.EventOneofCase, PullRequestEvent> v2 = new();
         using (AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(new WatchPullRequestRequest { PullRequest = pr }, cancellationToken: cts.Token))
         {
             bool complete = false;
@@ -63,14 +63,14 @@ public sealed class FixtureRecorder
         }
 
         Contracts.PullRequestSnapshot snapshot = events.First(e => e.Snapshot is not null).Snapshot;
-        List<FileDiff> diffs = new List<FileDiff>();
+        List<FileDiff> diffs = new();
         foreach (ChangedFileSummary file in snapshot.Files.Where(f => !f.IsMechanical))
         {
             diffs.Add(await client.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = pr, Path = file.Path }));
         }
 
         Contracts.PullRequestDetails details = await client.GetPullRequestDetailsAsync(new GetPullRequestDetailsRequest { PullRequest = pr });
-        Dictionary<string, List<string>> commits = new Dictionary<string, List<string>>();
+        Dictionary<string, List<string>> commits = new();
         string previous = snapshot.MergeBaseSha;
         foreach (Contracts.CommitInfo commit in details.Commits)
         {
@@ -86,7 +86,7 @@ public sealed class FixtureRecorder
         Contracts.Inbox inbox = await client.ListInboxAsync(new ListInboxRequest { Refresh = true });
 
         Directory.CreateDirectory(output);
-        JsonFormatter formatter = new JsonFormatter(JsonFormatter.Settings.Default);
+        JsonFormatter formatter = new(JsonFormatter.Settings.Default);
         await File.WriteAllLinesAsync(Path.Combine(output, "events.jsonl"), events.Select(e => formatter.Format(e)));
         await File.WriteAllLinesAsync(Path.Combine(output, "diffs.jsonl"), diffs.Select(d => formatter.Format(d)));
         await File.WriteAllLinesAsync(Path.Combine(output, "v2-events.jsonl"), v2.Values.Select(e => formatter.Format(e)));

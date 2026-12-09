@@ -56,7 +56,7 @@ public sealed class SymbolSource : IDisposable
     public static SymbolSource Ready(CodeWorkspace workspace, SymbolChange change, CodeWorkspace? baseWorkspace = null, SymbolChange? baseChange = null)
     {
         _ = workspace.WebReadyAsync();
-        SymbolSource source = new SymbolSource(Task.FromResult<CodeWorkspace?>(workspace), change, baseChange: baseChange);
+        SymbolSource source = new(Task.FromResult<CodeWorkspace?>(workspace), change, baseChange: baseChange);
         if (baseWorkspace is not null)
         {
             _ = baseWorkspace.WebReadyAsync();
@@ -74,7 +74,7 @@ public sealed class SymbolSource : IDisposable
     /// </summary>
     public static SymbolSource Start(Func<Task<CodeWorkspace>> build, SymbolChange change, Action<Exception>? failed = null, Func<Task<CodeWorkspace>>? buildBase = null, SymbolChange? baseChange = null)
     {
-        SymbolSource source = new SymbolSource(Task.FromResult<CodeWorkspace?>(null), change, buildBase, baseChange, failed);
+        SymbolSource source = new(Task.FromResult<CodeWorkspace?>(null), change, buildBase, baseChange, failed);
         source._head = Task.Run(async () =>
         {
             try

@@ -36,7 +36,7 @@ public sealed class ResolutionTests
     public async Task TheReportCarriesSymbolFiguresAndStillNamesNothing()
     {
         ResolutionSurvey survey = await Survey.Value;
-        SlicingReportInput input = new SlicingReportInput(FixtureChange.Value.Graph, FixtureChange.Value.Facts, FixtureChange.Value.Slice())
+        SlicingReportInput input = new(FixtureChange.Value.Graph, FixtureChange.Value.Facts, FixtureChange.Value.Slice())
         {
             Target = "LocalBranch",
             Symbols = survey,
@@ -63,7 +63,7 @@ public sealed class ResolutionTests
     [Fact]
     public void AReportWithoutSymbolsSaysWhy()
     {
-        SlicingReportInput input = new SlicingReportInput(FixtureChange.Value.Graph, FixtureChange.Value.Facts, FixtureChange.Value.Slice()) { SymbolsStatus = "NotAvailable" };
+        SlicingReportInput input = new(FixtureChange.Value.Graph, FixtureChange.Value.Facts, FixtureChange.Value.Slice()) { SymbolsStatus = "NotAvailable" };
 
         SlicingReportExport export = SlicingReportWriter.Export(input, [], new Random(3));
 

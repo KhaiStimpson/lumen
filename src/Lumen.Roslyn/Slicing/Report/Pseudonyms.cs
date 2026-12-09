@@ -89,7 +89,7 @@ internal sealed class Pseudonyms
 
     private static List<string> Shuffled(List<string> items, Random random)
     {
-        List<string> order = new List<string>(items);
+        List<string> order = new(items);
         for (int i = order.Count - 1; i > 0; i--)
         {
             int j = random.Next(i + 1);

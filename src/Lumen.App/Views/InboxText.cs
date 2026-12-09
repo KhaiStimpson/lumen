@@ -24,7 +24,7 @@ public static class InboxText
         block.Inlines.Clear();
         foreach (TitlePart part in parts ?? [])
         {
-            Run run = new Run(part.Text);
+            Run run = new(part.Text);
             if (part.IsMatch)
             {
                 run.TextDecorations = TextDecorations.Underline;

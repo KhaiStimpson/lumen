@@ -38,7 +38,7 @@ internal static class RepoPath
             return null;
         }
 
-        List<string> parts = new List<string>(directory.Length == 0 ? [] : directory.Split('/'));
+        List<string> parts = new(directory.Length == 0 ? [] : directory.Split('/'));
         foreach (string segment in relative.Split('/'))
         {
             switch (segment)
@@ -74,7 +74,7 @@ internal static class RepoPath
     public static Regex Glob(string directory, string pattern)
     {
         string full = Combine(directory, pattern) ?? pattern;
-        StringBuilder regex = new StringBuilder("^");
+        StringBuilder regex = new("^");
         for (int i = 0; i < full.Length; i++)
         {
             char c = full[i];

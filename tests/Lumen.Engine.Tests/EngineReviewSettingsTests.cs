@@ -73,7 +73,7 @@ public sealed class EngineReviewSettingsTests : IAsyncDisposable
     public async Task GlobalChangesAreSavedToSettingsJson()
     {
         ReviewEngine.ReviewEngineClient client = await StartAsync();
-        ReviewRules rules = new ReviewRules();
+        ReviewRules rules = new();
         rules.MechanicalPaths.Add(" src/Generated/** ");
         rules.MechanicalPaths.Add("src/Generated/**");
         rules.SkippedPaths.Add("src/Legacy/");
@@ -90,11 +90,11 @@ public sealed class EngineReviewSettingsTests : IAsyncDisposable
     public async Task ARepositoryAddsToTheGlobalLists()
     {
         ReviewEngine.ReviewEngineClient client = await StartAsync();
-        ReviewRules global = new ReviewRules();
+        ReviewRules global = new();
         global.MechanicalPaths.Add("src/Generated/**");
         await client.UpdateReviewSettingsAsync(new UpdateReviewSettingsRequest { Rules = global });
 
-        ReviewRules own = new ReviewRules();
+        ReviewRules own = new();
         own.SkippedPaths.Add("src/Legacy/");
         ReviewSettingsReply reply = await client.UpdateReviewSettingsAsync(new UpdateReviewSettingsRequest { Owner = "northwind", Name = "orders-api", Rules = own });
 
@@ -113,12 +113,12 @@ public sealed class EngineReviewSettingsTests : IAsyncDisposable
     public async Task LocalClonesRunWithTheGlobalSettings()
     {
         ReviewEngine.ReviewEngineClient client = await StartAsync();
-        ReviewRules global = new ReviewRules();
+        ReviewRules global = new();
         global.MechanicalPaths.Add("src/Generated/**");
         await client.UpdateReviewSettingsAsync(new UpdateReviewSettingsRequest { Rules = global });
 
         ReviewSettingsStore store = _engine!.Services.GetRequiredService<ReviewSettingsStore>();
-        LocalBranchTarget local = new LocalBranchTarget(@"C:\src\my app", "main", LocalHeadKind.WorkingTree);
+        LocalBranchTarget local = new(@"C:\src\my app", "main", LocalHeadKind.WorkingTree);
 
         Assert.Equal(["src/Generated/**"], store.Resolve(local.SyntheticKey.Repository).MechanicalPaths);
     }
@@ -127,7 +127,7 @@ public sealed class EngineReviewSettingsTests : IAsyncDisposable
     public async Task ResettingEverythingRemovesTheRepositoryFile()
     {
         ReviewEngine.ReviewEngineClient client = await StartAsync();
-        ReviewRules own = new ReviewRules();
+        ReviewRules own = new();
         own.SkippedPaths.Add("src/Legacy/");
         await client.UpdateReviewSettingsAsync(new UpdateReviewSettingsRequest { Owner = "northwind", Name = "orders-api", Rules = own });
 
@@ -143,7 +143,7 @@ public sealed class EngineReviewSettingsTests : IAsyncDisposable
     public async Task RepositoryNamesThatCouldEscapeTheDataFolderAreRejected(string owner, string name)
     {
         ReviewEngine.ReviewEngineClient client = await StartAsync();
-        ReviewRules rules = new ReviewRules();
+        ReviewRules rules = new();
         rules.SkippedPaths.Add("x/");
 
         RpcException ex = await Assert.ThrowsAsync<RpcException>(async () =>

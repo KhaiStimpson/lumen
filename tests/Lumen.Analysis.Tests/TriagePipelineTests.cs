@@ -60,8 +60,8 @@ public class TriagePipelineTests
     public void FirstProofWins()
     {
         PullRequestSnapshot snapshot = Snapshot(TestDiffs.RewrittenFile("src/A.cs", "a", "b"));
-        Fixed first = new Fixed(_ => new(ChangeClass.Formatting, FoldKind.Mechanical, ["first"]));
-        Fixed second = new Fixed(_ => new(ChangeClass.Rename, FoldKind.Mechanical, ["second"]));
+        Fixed first = new(_ => new(ChangeClass.Formatting, FoldKind.Mechanical, ["first"]));
+        Fixed second = new(_ => new(ChangeClass.Rename, FoldKind.Mechanical, ["second"]));
 
         HunkTriage hunk = Assert.Single(new TriagePipeline([first, second]).Run(snapshot).Hunks);
 
@@ -73,8 +73,8 @@ public class TriagePipelineTests
     public void DecliningClassifierFallsThroughToTheNext()
     {
         PullRequestSnapshot snapshot = Snapshot(TestDiffs.RewrittenFile("src/A.cs", "a", "b"));
-        Fixed decline = new Fixed(_ => null);
-        Fixed claim = new Fixed(_ => new(ChangeClass.CommentsOnly, FoldKind.Mechanical, ["comments"]));
+        Fixed decline = new(_ => null);
+        Fixed claim = new(_ => new(ChangeClass.CommentsOnly, FoldKind.Mechanical, ["comments"]));
 
         HunkTriage hunk = Assert.Single(new TriagePipeline([decline, claim]).Run(snapshot).Hunks);
 
@@ -85,7 +85,7 @@ public class TriagePipelineTests
     public void ThrowingClassifierProvesNothing()
     {
         PullRequestSnapshot snapshot = Snapshot(TestDiffs.RewrittenFile("src/A.cs", "a", "b"));
-        Fixed boom = new Fixed(_ => throw new InvalidOperationException("parse error"));
+        Fixed boom = new(_ => throw new InvalidOperationException("parse error"));
 
         HunkTriage hunk = Assert.Single(new TriagePipeline([boom]).Run(snapshot).Hunks);
 
@@ -100,7 +100,7 @@ public class TriagePipelineTests
             TestDiffs.RewrittenFile("src/A.cs", "Foo x;", "Bar x;"),
             TestDiffs.RewrittenFile("src/B.cs", "Foo y;", "Bar y;"),
             TestDiffs.RewrittenFile("src/C.cs", "other", "changed"));
-        Fixed rename = new Fixed(c => c.File.Path == "src/C.cs"
+        Fixed rename = new(c => c.File.Path == "src/C.cs"
             ? null
             : new(ChangeClass.Rename, FoldKind.Mechanical, ["pure rename `Foo`→`Bar`"], new GroupClaim("Foo>Bar", "Renamed `Foo`→`Bar`")));
 
@@ -117,7 +117,7 @@ public class TriagePipelineTests
     [Fact]
     public void GroupIdsComeFromWhatTheGroupIsNotItsPosition()
     {
-        Fixed claim = new Fixed(c => new(ChangeClass.Rename, FoldKind.Mechanical, ["r"], new GroupClaim(c.File.Path == "src/A.cs" ? "k1" : "k2", "t")));
+        Fixed claim = new(c => new(ChangeClass.Rename, FoldKind.Mechanical, ["r"], new GroupClaim(c.File.Path == "src/A.cs" ? "k1" : "k2", "t")));
         TriageResult both = new TriagePipeline([claim]).Run(Snapshot(TestDiffs.RewrittenFile("src/A.cs", "a", "b"), TestDiffs.RewrittenFile("src/B.cs", "a", "b")));
         TriageResult onlyB = new TriagePipeline([claim]).Run(Snapshot(TestDiffs.RewrittenFile("src/B.cs", "a", "b")));
 

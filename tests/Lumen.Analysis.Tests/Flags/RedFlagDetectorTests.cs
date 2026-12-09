@@ -12,7 +12,7 @@ public sealed class RedFlagDetectorTests
     private static IReadOnlyList<RedFlag> Flags(ReviewSettings settings, params TestFile[] files)
     {
         PullRequestSnapshot snapshot = TestDiffs.Snapshot(string.Concat(files.Select(f => TriageHarness.Diff(f.Path, f.Base, f.Head))));
-        TriageSources sources = new TriageSources(
+        TriageSources sources = new(
             files.Where(f => f.Base is not null).ToDictionary(f => f.Path, f => f.Base!),
             files.Where(f => f.Head is not null).ToDictionary(f => f.Path, f => f.Head!));
         return RedFlags.Detect(snapshot, sources, settings);
@@ -513,7 +513,7 @@ public sealed class RedFlagDetectorTests
     [Fact]
     public void SkippedPathsAreNotRead()
     {
-        TestFile file = new TestFile("legacy/Old.cs", "namespace Shop;\n", "namespace Shop;\n#pragma warning disable CS0618\n");
+        TestFile file = new("legacy/Old.cs", "namespace Shop;\n", "namespace Shop;\n#pragma warning disable CS0618\n");
 
         Assert.NotEmpty(Flags(file));
         Assert.Empty(Flags(new ReviewSettings { SkippedPaths = ["legacy/**"] }, file));
@@ -522,9 +522,9 @@ public sealed class RedFlagDetectorTests
     [Fact]
     public void AFoldThatContainsAFlagOpensAndSaysWhy()
     {
-        HunkTriage fold = new HunkTriage { Path = "src/Program.cs", NewStart = 10, NewEnd = 14, Class = ChangeClass.NewCode, Fold = FoldKind.Boilerplate, Reasons = ["3 registrations: 3 scoped"], ChangedLines = 3 };
+        HunkTriage fold = new() { Path = "src/Program.cs", NewStart = 10, NewEnd = 14, Class = ChangeClass.NewCode, Fold = FoldKind.Boilerplate, Reasons = ["3 registrations: 3 scoped"], ChangedLines = 3 };
         HunkTriage elsewhere = fold with { NewStart = 30, NewEnd = 32 };
-        RedFlag flag = new RedFlag(FlagKind.SecurityConfig, "src/Program.cs", DiffSide.Right, 12, "CORS changed.");
+        RedFlag flag = new(FlagKind.SecurityConfig, "src/Program.cs", DiffSide.Right, 12, "CORS changed.");
 
         TriageResult triage = RedFlags.OpenFlaggedFolds(new TriageResult([fold, elsewhere], []), [flag]);
 

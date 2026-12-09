@@ -27,29 +27,29 @@ public sealed class FixtureTriageRecorder
         }
 
         string path = Path.Combine(fixture, "events.jsonl");
-        JsonParser parser = new JsonParser(JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
+        JsonParser parser = new(JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
         List<PullRequestEvent> events = File.ReadAllLines(path).Where(l => l.Length > 0).Select(parser.Parse<PullRequestEvent>).ToList();
         events.RemoveAll(e => e.EventCase == PullRequestEvent.EventOneofCase.TriageReady);
         int index = events.FindIndex(e => e.EventCase == PullRequestEvent.EventOneofCase.Snapshot);
         Contracts.PullRequestSnapshot proto = events[index].Snapshot;
 
-        GitShowCheckout checkout = new GitShowCheckout(repo, proto.BaseSha, proto.HeadSha, proto.MergeBaseSha);
+        GitShowCheckout checkout = new(repo, proto.BaseSha, proto.HeadSha, proto.MergeBaseSha);
         PullRequestKey key = ProtoMapper.ToKey(proto.PullRequest);
-        Domain.PullRequestSnapshot snapshot = new Domain.PullRequestSnapshot(
+        Domain.PullRequestSnapshot snapshot = new(
             key, proto.BaseSha, proto.HeadSha, proto.MergeBaseSha,
             new PullRequestMetadata(proto.Title, proto.Author, proto.State, proto.IsDraft, proto.BaseRef, proto.HeadRef, proto.Url, proto.Body, proto.UpdatedAt.ToDateTimeOffset()),
             ChangedFiles.FromUnifiedDiff(await checkout.GetDiffAsync(CancellationToken.None)),
             []);
         Assert.Equal(proto.Files.Select(f => f.Path).Order(StringComparer.Ordinal), snapshot.Files.Select(f => f.Path).Order(StringComparer.Ordinal));
 
-        TriageRunner runner = new TriageRunner(new NoStore(), NullLogger<TriageRunner>.Instance);
+        TriageRunner runner = new(new NoStore(), NullLogger<TriageRunner>.Instance);
         TriageResult? triage = await runner.RunAsync(snapshot, checkout, ReviewSettings.Default, CancellationToken.None);
         Assert.NotNull(triage);
 
         HashSet<string> viewed = proto.Files.Where(f => f.IsViewed).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         events.Insert(index + 1, new PullRequestEvent { TriageReady = ProtoMapper.ToProto(triage, snapshot, viewed) });
 
-        JsonFormatter formatter = new JsonFormatter(JsonFormatter.Settings.Default);
+        JsonFormatter formatter = new(JsonFormatter.Settings.Default);
         await File.WriteAllLinesAsync(path, events.Select(e => formatter.Format(e)));
     }
 
@@ -82,7 +82,7 @@ public sealed class FixtureTriageRecorder
 
         private async Task<string?> GitAsync(CancellationToken cancellationToken, params string[] args)
         {
-            ProcessStartInfo psi = new ProcessStartInfo("git", ["-C", repo, .. args]) { RedirectStandardOutput = true, RedirectStandardError = true };
+            ProcessStartInfo psi = new("git", ["-C", repo, .. args]) { RedirectStandardOutput = true, RedirectStandardError = true };
             using Process process = Process.Start(psi)!;
             string text = await process.StandardOutput.ReadToEndAsync(cancellationToken);
             await process.WaitForExitAsync(cancellationToken);

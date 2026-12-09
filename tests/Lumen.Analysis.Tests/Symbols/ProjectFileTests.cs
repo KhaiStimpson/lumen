@@ -52,7 +52,7 @@ public sealed class ProjectFileTests
     [Fact]
     public void PropertiesConditionsAndCentralVersionsAreRead()
     {
-        Dictionary<string, string> files = new Dictionary<string, string>
+        Dictionary<string, string> files = new()
         {
             ["Directory.Packages.props"] = """
                 <Project>

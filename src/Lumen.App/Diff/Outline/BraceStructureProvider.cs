@@ -42,7 +42,7 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
         }
 
         string[] lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        List<StructureRange> ranges = new List<StructureRange>();
+        List<StructureRange> ranges = new();
         Braces(lines, language, ranges);
         Regions(lines, ranges);
         Imports(lines, language, ranges);
@@ -67,7 +67,7 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
     /// <summary>Walks the text once, matching braces outside strings and comments.</summary>
     private static void Braces(string[] lines, Language language, List<StructureRange> ranges)
     {
-        Stack<(int Line, int HeaderLine)> open = new Stack<(int Line, int HeaderLine)>();
+        Stack<(int Line, int HeaderLine)> open = new();
         bool inBlockComment = false;
         int blockCommentStart = 0;
         bool inVerbatim = false;
@@ -369,7 +369,7 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
     /// <summary><c>#region Name</c> … <c>#endregion</c>, also as <c>// #region</c> and <c>/* #region */</c>.</summary>
     private static void Regions(string[] lines, List<StructureRange> ranges)
     {
-        Stack<(int Line, string Name)> open = new Stack<(int Line, string Name)>();
+        Stack<(int Line, string Name)> open = new();
         for (int i = 0; i < lines.Length; i++)
         {
             string text = lines[i].Trim();

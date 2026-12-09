@@ -27,7 +27,7 @@ public sealed class FeedbackTests
     /// <summary>Opens a fixture and waits for the threads and what git says changed since them.</summary>
     private static async Task<PullRequestViewModel> OpenAsync(FixtureReviewSource source, int number)
     {
-        PullRequestViewModel pr = new PullRequestViewModel(source, Ref(number));
+        PullRequestViewModel pr = new(source, Ref(number));
         pr.Start();
         await Fixture.WaitUntilAsync(() => !pr.IsAnalysing && pr.HasDetails && pr.FeedbackItems.Count > 0 && pr.FeedbackItems.Any(i => i.Change is not null));
         Assert.Null(pr.Error);
@@ -36,7 +36,7 @@ public sealed class FeedbackTests
 
     private static ReviewThread Thread(params (string Author, bool Pending)[] comments)
     {
-        ReviewThread thread = new ReviewThread { Id = "T", Path = "a.cs", Line = 3 };
+        ReviewThread thread = new() { Id = "T", Path = "a.cs", Line = 3 };
         thread.Comments.AddRange(comments.Select((c, i) => new ThreadComment { Id = $"C{i}", Author = c.Author, Body = "text", IsPending = c.Pending }));
         return thread;
     }
@@ -85,7 +85,7 @@ public sealed class FeedbackTests
     [Fact]
     public void FilterTokensNarrowByReviewerLabelAndFileAndWordsSearchEverything()
     {
-        ReviewThread thread = new ReviewThread { Id = "T", Path = "src/Ledger.Sync/Export/InvoiceExporter.cs" };
+        ReviewThread thread = new() { Id = "T", Path = "src/Ledger.Sync/Export/InvoiceExporter.cs" };
         thread.Comments.Add(new ThreadComment { Author = "priya-n", Body = "**Must fix:** Send an idempotency key." });
         thread.Comments.Add(new ThreadComment { Author = Author, Body = "Fixed in 7c1e9a2." });
 
@@ -111,7 +111,7 @@ public sealed class FeedbackTests
     [Fact]
     public void WhereAPullRequestOpensFollowsTheTableAndAChoiceByHandWins()
     {
-        OpenContext Context(bool author = false, bool requested = false, string? mine = null, bool others = false, ReviewMode? remembered = null, bool local = false) =>
+        static OpenContext Context(bool author = false, bool requested = false, string? mine = null, bool others = false, ReviewMode? remembered = null, bool local = false) =>
             new(local, author, requested, mine, "head", others, remembered);
 
         Assert.Equal((ReviewMode.Feedback, false), FeedbackRules.InitialMode(Context(author: true)));
@@ -129,8 +129,8 @@ public sealed class FeedbackTests
     public async Task TheAuthorLandsOnFeedbackAndASwitchByHandIsRememberedForThatPullRequest()
     {
         string settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
-        AppSettings settings = new AppSettings();
-        MainWindowViewModel shell = new MainWindowViewModel(Source(412), settings, settingsPath);
+        AppSettings settings = new();
+        MainWindowViewModel shell = new(Source(412), settings, settingsPath);
         await shell.OpenAsync("contoso/ledger-sync#412");
         PullRequestViewModel pr = shell.PullRequest!;
         await Fixture.WaitUntilAsync(() => pr.HasDetails && pr.IsFeedbackMode);
@@ -153,7 +153,7 @@ public sealed class FeedbackTests
     [AvaloniaFact]
     public async Task ARequestedReviewerLandsOnReviewEvenWhenOthersReviewed()
     {
-        MainWindowViewModel shell = new MainWindowViewModel(Source(418), new AppSettings(), Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json"));
+        MainWindowViewModel shell = new(Source(418), new AppSettings(), Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json"));
         await shell.OpenAsync("contoso/ledger-sync#418");
         PullRequestViewModel pr = shell.PullRequest!;
         await Fixture.WaitUntilAsync(() => pr.HasDetails);
@@ -328,7 +328,7 @@ public sealed class FeedbackTests
         PullRequestViewModel pr = await OpenAsync(Source(412), 412);
         FileEntryViewModel retry = pr.Files.Single(f => f.Name == "RetryPolicy.cs");
         await pr.SelectFileAsync(retry);
-        NavigationPlace place = new NavigationPlace(retry.Path, false, LineSide.Right, 17, 4, 120, false, 9);
+        NavigationPlace place = new(retry.Path, false, LineSide.Right, 17, 4, 120, false, 9);
         pr.CurrentPlaceProvider = () => pr.ShownPath == retry.Path ? place : null;
         NavigationPlace? restored = null;
         pr.PlaceRestoreRequested += (_, p) => restored = p;
@@ -420,14 +420,14 @@ public sealed class FeedbackTests
     public async Task TheAlreadyReviewedCardStaysAwayOnceFeedbackWasSeenOrWhenNobodyReviewed()
     {
         // Feedback was opened on this pull request before (the window remembers it).
-        PullRequestViewModel seen = new PullRequestViewModel(Source(418, viewer: "lee-m"), Ref(418)) { FeedbackSeen = true };
+        PullRequestViewModel seen = new(Source(418, viewer: "lee-m"), Ref(418)) { FeedbackSeen = true };
         seen.Start();
         await Fixture.WaitUntilAsync(() => seen.HasDetails && seen.FeedbackItems.Count > 0);
         Assert.False(seen.ShowAlreadyReviewed);
         await seen.DisposeAsync();
 
         // A pull request nobody has reviewed.
-        PullRequestViewModel quiet = new PullRequestViewModel(new FixtureReviewSource(Path.Combine(AppContext.BaseDirectory, "fixtures", "razor-pages-app-pr"), viewerLogin: "lee-m"), Fixture.PullRequest);
+        PullRequestViewModel quiet = new(new FixtureReviewSource(Path.Combine(AppContext.BaseDirectory, "fixtures", "razor-pages-app-pr"), viewerLogin: "lee-m"), Fixture.PullRequest);
         quiet.Start();
         await Fixture.WaitUntilAsync(() => !quiet.IsAnalysing && quiet.HasDetails);
         Assert.False(quiet.ShowAlreadyReviewed);

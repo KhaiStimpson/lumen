@@ -200,7 +200,7 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
         {
             IEnumerable<VisitRow> rows = await connection.QueryAsync<VisitRow>(new CommandDefinition("SELECT * FROM Visits;", cancellationToken: cancellationToken))
                 .ConfigureAwait(false);
-            Dictionary<string, PullRequestVisit> visits = new Dictionary<string, PullRequestVisit>(StringComparer.Ordinal);
+            Dictionary<string, PullRequestVisit> visits = new(StringComparer.Ordinal);
             foreach (VisitRow row in rows)
             {
                 if (ToVisit(row) is { } visit)
@@ -281,7 +281,7 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
         }
 
         _disposed = true;
-        using (SqliteConnection connection = new SqliteConnection(_connectionString))
+        using (SqliteConnection connection = new(_connectionString))
         {
             SqliteConnection.ClearPool(connection);
         }
@@ -299,7 +299,7 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
 
     private async Task<SqliteConnection> OpenRawAsync(CancellationToken cancellationToken)
     {
-        SqliteConnection connection = new SqliteConnection(_connectionString);
+        SqliteConnection connection = new(_connectionString);
         try
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);

@@ -149,11 +149,11 @@ public sealed class NuGetCache(string root)
 
     public PackageResolution Resolve(IEnumerable<PackageRequest> direct, TargetFramework framework, IReadOnlySet<string> frameworkAssemblies)
     {
-        Dictionary<string, (NuGetVersion? Version, string Folder)> chosen = new Dictionary<string, (NuGetVersion? Version, string Folder)>(StringComparer.OrdinalIgnoreCase);
-        HashSet<string> pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        SortedSet<string> missing = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        SortedSet<string> otherVersion = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        Queue<(string Id, string Version, bool Direct)> queue = new Queue<(string Id, string Version, bool Direct)>();
+        Dictionary<string, (NuGetVersion? Version, string Folder)> chosen = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> pinned = new(StringComparer.OrdinalIgnoreCase);
+        SortedSet<string> missing = new(StringComparer.OrdinalIgnoreCase);
+        SortedSet<string> otherVersion = new(StringComparer.OrdinalIgnoreCase);
+        Queue<(string Id, string Version, bool Direct)> queue = new();
         foreach (PackageRequest request in direct)
         {
             queue.Enqueue((request.Id, request.Version, true));
@@ -206,7 +206,7 @@ public sealed class NuGetCache(string root)
             }
         }
 
-        Dictionary<string, string> assemblies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> assemblies = new(StringComparer.OrdinalIgnoreCase);
         foreach ((string _, (NuGetVersion? _, string folder)) in chosen.OrderBy(kv => pinned.Contains(kv.Key) ? 0 : 1))
         {
             foreach (string dll in Assets(folder, framework).Assemblies)
@@ -278,7 +278,7 @@ public sealed class NuGetCache(string root)
 
     private static PackageAssets ReadAssets(string folder, TargetFramework framework)
     {
-        List<string> assemblies = new List<string>();
+        List<string> assemblies = new();
         foreach (string kind in new[] { "ref", "lib" })
         {
             string root = Path.Combine(folder, kind);
@@ -295,7 +295,7 @@ public sealed class NuGetCache(string root)
             }
         }
 
-        List<(string, string)> dependencies = new List<(string, string)>();
+        List<(string, string)> dependencies = new();
         string? nuspec = Directory.EnumerateFiles(folder, "*.nuspec").FirstOrDefault();
         if (nuspec is not null)
         {

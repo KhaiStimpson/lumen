@@ -13,11 +13,11 @@ public sealed class SymbolReviewSourceTests
     [Fact]
     public async Task AFixtureAloneHasNoSymbolsAndSaysSo()
     {
-        await using FixtureReviewSource source = new FixtureReviewSource(RazorFixture);
+        await using FixtureReviewSource source = new(RazorFixture);
         IReviewSource review = source;
 
         SymbolDefinitions definition = await review.GetDefinitionAsync(new SymbolAtRequest { PullRequest = Pr, Path = "src/Shop.Web/Program.cs", Line = 1, Column = 0 }, CancellationToken.None);
-        List<UsagesUpdate> usages = new List<UsagesUpdate>();
+        List<UsagesUpdate> usages = new();
         await foreach (UsagesUpdate update in review.FindUsagesAsync(new FindUsagesRequest { PullRequest = Pr, Path = "src/Shop.Web/Program.cs" }, CancellationToken.None))
         {
             usages.Add(update);

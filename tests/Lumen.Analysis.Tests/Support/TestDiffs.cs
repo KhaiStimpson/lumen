@@ -12,7 +12,7 @@ internal static class TestDiffs
     public static string AddedFile(string path, string text)
     {
         string[] lines = Lines(text);
-        StringBuilder sb = new StringBuilder();
+        StringBuilder sb = new();
         sb.Append("diff --git a/").Append(path).Append(" b/").Append(path).Append('\n');
         sb.Append("new file mode 100644\n");
         sb.Append("index 0000000..1111111\n");
@@ -32,7 +32,7 @@ internal static class TestDiffs
     {
         string[] before = Lines(baseText);
         string[] after = Lines(headText);
-        StringBuilder sb = new StringBuilder();
+        StringBuilder sb = new();
         sb.Append("diff --git a/").Append(path).Append(" b/").Append(path).Append('\n');
         sb.Append("index 1111111..2222222 100644\n");
         sb.Append("--- a/").Append(path).Append('\n');

@@ -21,8 +21,8 @@ public sealed class InboxWorkbenchTests
     {
         FixtureReviewSource source = Fixture.CreateSource();
         string settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
-        MainWindowViewModel viewModel = new MainWindowViewModel(source, settings ?? new AppSettings(), settingsPath);
-        MainWindow window = new MainWindow { DataContext = viewModel, Width = 1480, Height = 920 };
+        MainWindowViewModel viewModel = new(source, settings ?? new AppSettings(), settingsPath);
+        MainWindow window = new() { DataContext = viewModel, Width = 1480, Height = 920 };
         window.Show();
         await Fixture.WaitUntilAsync(() => !viewModel.Home.IsLoading && viewModel.Home.Rows.Count == 7);
         await Fixture.PumpAsync(10);
@@ -315,7 +315,7 @@ public sealed class InboxWorkbenchTests
             inbox.SortBy = InboxSortBy.ToRead;
             AppSettings remembered = AppSettings.Load(settingsPath);
             Assert.Equal(("is:draft", "ToRead"), (remembered.InboxQuery, remembered.InboxSortBy));
-            MainWindowViewModel again = new MainWindowViewModel(source, remembered, settingsPath);
+            MainWindowViewModel again = new(source, remembered, settingsPath);
             Assert.Equal(("is:draft", InboxSortBy.ToRead), (again.Home.Query, again.Home.SortBy));
             again.Home.Dispose();
         }

@@ -57,7 +57,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
         CompilationUnitSyntax root = tree.GetCompilationUnitRoot();
         TextLineCollection lines = tree.GetText().Lines;
         IReadOnlySet<string> bindable = Bindable(context);
-        List<(HunkPart Part, int Start, int End)> parts = new List<(HunkPart Part, int Start, int End)>();
+        List<(HunkPart Part, int Start, int End)> parts = new();
 
         // Plain added registrations fold even beside a removal: only the added lines fold, the removal stays open.
         parts.AddRange(Registrations(context, root, lines, added));
@@ -77,7 +77,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
         }
 
         // Shapes can overlap (a mapping inside a test's arrange): the first claim on a line keeps it.
-        HashSet<DiffLine> claimed = new HashSet<DiffLine>();
+        HashSet<DiffLine> claimed = new();
         parts = [.. parts.Where(p => p.Part.Lines.All(l => !claimed.Contains(l)) && p.Part.Lines.All(claimed.Add))];
         if (parts.Count == 0)
         {
@@ -102,7 +102,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
     private static IEnumerable<(HunkPart, int, int)> Registrations(HunkContext context, CompilationUnitSyntax root, TextLineCollection lines, List<DiffLine> added)
     {
         Dictionary<int, DiffLine> addedLines = added.Where(l => l.NewNumber is not null).ToDictionary(l => l.NewNumber!.Value);
-        List<(DiffLine Line, string Lifetime, string What)> run = new List<(DiffLine Line, string Lifetime, string What)>();
+        List<(DiffLine Line, string Lifetime, string What)> run = new();
         SyntaxNode? container = null;
         foreach (ExpressionStatementSyntax statement in root.DescendantNodes().OfType<ExpressionStatementSyntax>().OrderBy(s => s.SpanStart))
         {
@@ -212,7 +212,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
             return null;
         }
 
-        List<PropertyDeclarationSyntax> properties = new List<PropertyDeclarationSyntax>();
+        List<PropertyDeclarationSyntax> properties = new();
         foreach (MemberDeclarationSyntax member in type.Members)
         {
             if (member is not PropertyDeclarationSyntax property || !IsPlainAutoProperty(property))
@@ -265,7 +265,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
     public static IReadOnlySet<string> Bindable(HunkContext context) =>
         context.Workspace.GetOrAdd("boilerplate:bindable", () =>
         {
-            HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
+            HashSet<string> names = new(StringComparer.Ordinal);
             foreach (string path in context.Sources.Paths.Where(p => p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)))
             {
                 string? text = context.Sources.Head(path) ?? context.Sources.Base(path);
@@ -373,7 +373,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
         foreach (BlockSyntax block in root.DescendantNodes().OfType<BlockSyntax>().Where(b => !InRequestHandlerType(b)))
         {
             HashSet<string> fresh = FreshObjects(block, bindable);
-            List<(DiffLine Line, string Member)> run = new List<(DiffLine Line, string Member)>();
+            List<(DiffLine Line, string Member)> run = new();
             string? target = null, source = null;
             foreach (StatementSyntax? statement in block.Statements.Append(null))
             {
@@ -402,7 +402,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
         }
 
         // CreateMap<A, B>(); with nothing chained.
-        List<(DiffLine Line, string What)> maps = new List<(DiffLine Line, string What)>();
+        List<(DiffLine Line, string What)> maps = new();
         foreach (ExpressionStatementSyntax statement in root.DescendantNodes().OfType<ExpressionStatementSyntax>().OrderBy(s => s.SpanStart))
         {
             if (statement.Expression is InvocationExpressionSyntax { Expression: GenericNameSyntax { Identifier.ValueText: "CreateMap" } generic, ArgumentList.Arguments.Count: 0 }
@@ -436,7 +436,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
     /// <summary>Locals the block declares as <c>var x = new T()</c> (or <c>T x = new()</c>) where T is neither bound nor an entity.</summary>
     private static HashSet<string> FreshObjects(BlockSyntax block, IReadOnlySet<string> bindable)
     {
-        HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> names = new(StringComparer.Ordinal);
         foreach (LocalDeclarationStatementSyntax declaration in block.Statements.OfType<LocalDeclarationStatementSyntax>())
         {
             foreach (VariableDeclaratorSyntax variable in declaration.Declaration.Variables)
@@ -464,7 +464,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
         Dictionary<int, DiffLine> addedLines = added.Where(l => l.NewNumber is not null).ToDictionary(l => l.NewNumber!.Value);
         foreach (MethodDeclarationSyntax method in root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => m.Body is not null))
         {
-            List<StatementSyntax> run = new List<StatementSyntax>();
+            List<StatementSyntax> run = new();
             foreach (StatementSyntax statement in method.Body!.Statements)
             {
                 if (IsArrange(statement))

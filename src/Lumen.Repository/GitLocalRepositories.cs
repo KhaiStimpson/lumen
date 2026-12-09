@@ -84,7 +84,7 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
         string index = PrivateIndexPath(target);
         Directory.CreateDirectory(Path.GetDirectoryName(index)!);
         File.Delete(index);
-        Dictionary<string, string> env = new Dictionary<string, string>
+        Dictionary<string, string> env = new()
         {
             ["GIT_INDEX_FILE"] = index,
             ["GIT_AUTHOR_NAME"] = "Kelpie Review",

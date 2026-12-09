@@ -16,7 +16,7 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
     {
         _responses.Enqueue(() =>
         {
-            HttpResponseMessage response = new HttpResponseMessage(status)
+            HttpResponseMessage response = new(status)
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json"),
             };

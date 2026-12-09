@@ -347,7 +347,7 @@ public sealed partial class MarkReviewedViewModel : ObservableObject
     {
         get
         {
-            List<string> parts = new List<string>();
+            List<string> parts = new();
             if (OpenFlags > 0)
             {
                 parts.Add(OpenFlags == 1 ? "1 flag" : string.Create(CultureInfo.InvariantCulture, $"{OpenFlags} flags"));

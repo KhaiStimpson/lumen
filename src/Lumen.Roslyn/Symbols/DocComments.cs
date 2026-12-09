@@ -103,7 +103,7 @@ public static class DocComments
     /// <summary>An element's text with references written as names and whitespace folded; paragraphs and list items keep their breaks.</summary>
     public static string Plain(XElement element)
     {
-        StringBuilder text = new StringBuilder();
+        StringBuilder text = new();
         Append(element, text);
         List<string> lines = text.ToString().Split('\n').Select(l => string.Join(' ', l.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).ToList();
         return string.Join('\n', lines.Where((l, i) => l.Length > 0 || (i > 0 && lines[i - 1].Length > 0))).Trim();

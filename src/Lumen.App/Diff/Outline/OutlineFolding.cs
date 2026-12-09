@@ -52,8 +52,8 @@ internal sealed class OutlineFolding
     public void Apply(CodeStructure structure, IReadOnlyList<int> documentLines)
     {
         TextDocument document = _area.Document;
-        List<NewFolding> foldings = new List<NewFolding>();
-        Dictionary<(int, int), StructureRange> ranges = new Dictionary<(int, int), StructureRange>();
+        List<NewFolding> foldings = new();
+        Dictionary<(int, int), StructureRange> ranges = new();
         foreach (StructureRange range in structure.FoldRanges)
         {
             if (range.StartLine < 1 || range.EndLine > documentLines.Count)
@@ -248,8 +248,8 @@ internal sealed class OutlineFoldMargin : AbstractMargin
         }
 
         context.FillRectangle(_owner.Brush("Surface.Pane"), new Rect(Bounds.Size));
-        Pen quiet = new Pen(_owner.Brush("Text.Secondary"), 1.3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
-        Pen strong = new Pen(_owner.Brush("Text.Primary"), 1.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        Pen quiet = new(_owner.Brush("Text.Secondary"), 1.3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        Pen strong = new(_owner.Brush("Text.Primary"), 1.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
         foreach (VisualLine line in view.VisualLines)
         {
             int number = line.FirstDocumentLine.LineNumber;
@@ -259,7 +259,7 @@ internal sealed class OutlineFoldMargin : AbstractMargin
             }
 
             double height = Math.Min(line.Height, view.DefaultLineHeight);
-            Point centre = new Point(MarginWidth / 2, line.VisualTop - view.VerticalOffset + (height / 2));
+            Point centre = new(MarginWidth / 2, line.VisualTop - view.VerticalOffset + (height / 2));
             Pen pen = number == _hoverLine || section.IsFolded ? strong : quiet;
             double s = 3.0;
             if (section.IsFolded)

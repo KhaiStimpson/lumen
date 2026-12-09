@@ -121,7 +121,7 @@ internal sealed partial class WebCode
 
             foreach ((string path, ScriptModel script) in scripts)
             {
-                Dictionary<string, PlaceTarget> exports = new Dictionary<string, PlaceTarget>(StringComparer.Ordinal);
+                Dictionary<string, PlaceTarget> exports = new(StringComparer.Ordinal);
                 foreach (ScriptExport export in script.Exports)
                 {
                     exports[export.Name] = export.Declaration >= 0
@@ -298,7 +298,7 @@ internal sealed partial class WebCode
         private WebFile Razor(string path, RazorDocument document)
         {
             string text = document.Text;
-            WebFile file = new WebFile(path, WebFileKind.Razor, text) { Razor = document };
+            WebFile file = new(path, WebFileKind.Razor, text) { Razor = document };
             string name = FileName(path);
             RazorFile? view = _index.Razor.GetValueOrDefault(path);
             List<(int Start, int Length)> code = document.CSharpSpans.OrderBy(s => s.Start).ToList();
@@ -443,7 +443,7 @@ internal sealed partial class WebCode
 
         private void ViewComponentLink(WebFile file, int offset, int length, string component, string from)
         {
-            List<WebTarget> targets = new List<WebTarget>();
+            List<WebTarget> targets = new();
             foreach (string target in _nav.ViewComponent(component))
             {
                 if (_index.CSharp.TryGetValue(target, out CSharpFile? cs))
@@ -480,7 +480,7 @@ internal sealed partial class WebCode
         /// </summary>
         private void HandlerLink(WebFile file, string path, int offset, string handler, string? page, string from)
         {
-            List<string> members = new List<string>();
+            List<string> members = new();
             string view = ViewOf(path);
             LinkResolver.PageRoute? route = page is null ? _nav.PageOfView(view) : page.StartsWith('@') ? null : _nav.Page(view, page);
             if (route?.PageModel is { } model && _index.CSharp.TryGetValue(model, out CSharpFile? cs))
@@ -575,7 +575,7 @@ internal sealed partial class WebCode
         private WebFile WebForms(string path, RazorDocument document)
         {
             string text = document.Text;
-            WebFile file = new WebFile(path, WebFileKind.WebForms, text) { Razor = document };
+            WebFile file = new(path, WebFileKind.WebForms, text) { Razor = document };
             string name = FileName(path);
             foreach (Match directive in PageDirective().Matches(text))
             {
@@ -642,7 +642,7 @@ internal sealed partial class WebCode
                 return null;
             }
 
-            WebFile file = new WebFile(path, WebFileKind.CSharp, text);
+            WebFile file = new(path, WebFileKind.CSharp, text);
             string name = FileName(path);
             foreach (Match m in PageCall().Matches(text))
             {

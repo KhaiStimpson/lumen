@@ -41,7 +41,7 @@ public sealed class ReviewProgressReader(IReviewStore cache, IReviewMarkStore ma
     /// <param name="changedLines">Added plus removed lines GitHub reports now.</param>
     public async Task<ReviewProgress> ReadAsync(ReviewTarget target, string? currentHead, int changedLines, CancellationToken ct)
     {
-        ReviewProgress progress = new ReviewProgress { ChangedLines = changedLines };
+        ReviewProgress progress = new() { ChangedLines = changedLines };
         if (await cache.GetCacheAsync(Key(target), ct).ConfigureAwait(false) is not { } json
             || JsonSerializer.Deserialize<AnalysisSummary>(json, Json) is not { } summary)
         {

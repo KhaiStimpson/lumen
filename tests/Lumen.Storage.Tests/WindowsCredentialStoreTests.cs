@@ -11,7 +11,7 @@ public sealed class WindowsCredentialStoreTests
             return;
         }
 
-        WindowsCredentialStore store = new WindowsCredentialStore();
+        WindowsCredentialStore store = new();
         string name = $"Lumen/Test/{Guid.NewGuid():N}";
         try
         {

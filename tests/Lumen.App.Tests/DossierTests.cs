@@ -52,7 +52,7 @@ public sealed class DossierTests
         Assert.Equal("the callers", ReviewLabels.With(body, ReviewLabel.None));
 
         // The composer's chips toggle: the same chip again takes the label off.
-        CommentDraftViewModel draft = new CommentDraftViewModel("draft:1", "a.cs", Diff.LineSide.Right, 3, null, null) { Body = "the callers" };
+        CommentDraftViewModel draft = new("draft:1", "a.cs", Diff.LineSide.Right, 3, null, null) { Body = "the callers" };
         draft.SetLabel("MustFix");
         Assert.True(draft.IsMustFix);
         draft.SetLabel("MustFix");
@@ -127,7 +127,7 @@ public sealed class DossierTests
     [Fact]
     public void TheCommentQuotesTheCallSitesThisChangeDidNotTouch()
     {
-        SymbolUsage Call(string path, int line, bool changed, string enclosing) => new()
+        static SymbolUsage Call(string path, int line, bool changed, string enclosing) => new()
         {
             Location = new SymbolLocation { Path = path, Line = line, InChange = changed, OnChangedLine = changed },
             Kind = UsageKind.Call,

@@ -157,7 +157,7 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     [Fact]
     public async Task TheBaseSideIsBuiltOnTheFirstBaseRequestAndAnswersLikeHead()
     {
-        WatchPullRequestRequest request = new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } };
+        WatchPullRequestRequest request = new() { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } };
         (PullRequestRef pr, List<PullRequestEvent> events) = await OpenAsync(request);
         Assert.DoesNotContain(events, e => e.Progress is { Stage: "symbols" } p && p.Message.Contains("base", StringComparison.OrdinalIgnoreCase));
 
@@ -244,7 +244,7 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     public async Task CancellingAUsageSearchStopsIt()
     {
         (PullRequestRef pr, List<PullRequestEvent> _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
-        using CancellationTokenSource cts = new CancellationTokenSource();
+        using CancellationTokenSource cts = new();
         using AsyncServerStreamingCall<UsagesUpdate> call = Client.FindUsages(new FindUsagesRequest { PullRequest = pr, Path = ExportService, Line = 61, Column = 40 }, cancellationToken: cts.Token);
 
         await cts.CancelAsync();
@@ -317,9 +317,9 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
 
     private async Task<List<UsagesUpdate>> UsagesAsync(PullRequestRef pr, string path, int line, int column, UsageSearch search, CodeSide side = CodeSide.Head)
     {
-        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(60));
         using AsyncServerStreamingCall<UsagesUpdate> call = Client.FindUsages(new FindUsagesRequest { PullRequest = pr, Path = path, Line = line, Column = column, Search = search, Side = side }, cancellationToken: cts.Token);
-        List<UsagesUpdate> updates = new List<UsagesUpdate>();
+        List<UsagesUpdate> updates = new();
         await foreach (UsagesUpdate update in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             updates.Add(update);
@@ -331,9 +331,9 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     /// <summary>Watches (events are replayed to a new watcher) until an event matches.</summary>
     private async Task<List<PullRequestEvent>> EventsUntilAsync(WatchPullRequestRequest request, Func<PullRequestEvent, bool> until)
     {
-        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(60));
         using AsyncServerStreamingCall<PullRequestEvent> call = Client.WatchPullRequest(request, cancellationToken: cts.Token);
-        List<PullRequestEvent> events = new List<PullRequestEvent>();
+        List<PullRequestEvent> events = new();
         await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             events.Add(evt);
@@ -349,9 +349,9 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     /// <summary>Watches until the analysis is complete and the symbols are ready (either can come first).</summary>
     private async Task<(PullRequestRef Pr, List<PullRequestEvent> Events)> OpenAsync(WatchPullRequestRequest request)
     {
-        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(90));
         using AsyncServerStreamingCall<PullRequestEvent> call = Client.WatchPullRequest(request, cancellationToken: cts.Token);
-        List<PullRequestEvent> events = new List<PullRequestEvent>();
+        List<PullRequestEvent> events = new();
         await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             events.Add(evt);

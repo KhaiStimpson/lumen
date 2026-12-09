@@ -271,7 +271,7 @@ public sealed partial class PullRequestViewModel
 
         HideHover();
         CloseCodeLists();
-        Outline = new FileOutlineViewModel(path, items, CurrentMember, GoToOutlineEntryAsync, list => { if (Outline == list) Outline = null; });
+        Outline = new FileOutlineViewModel(path, items, CurrentMember, GoToOutlineEntryAsync, list => { if (Outline == list) { Outline = null; } });
     }
 
     public void CloseOutline() => Outline = null;

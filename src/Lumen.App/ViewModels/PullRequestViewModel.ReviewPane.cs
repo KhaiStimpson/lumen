@@ -65,7 +65,7 @@ public sealed partial class PullRequestViewModel
 
     private void BuildReviewChecks()
     {
-        List<ReviewCheckViewModel> checks = new List<ReviewCheckViewModel>();
+        List<ReviewCheckViewModel> checks = new();
         List<SliceViewModel> counted = _slices.Where(s => !s.IsMechanicalOnly).ToList();
         if (counted.Count > 0)
         {
@@ -281,7 +281,7 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        StringBuilder list = new StringBuilder();
+        StringBuilder list = new();
         foreach (PendingCommentViewModel comment in PendingComments.OrderBy(c => c.Label switch { ReviewLabel.MustFix => 0, ReviewLabel.Question => 1, ReviewLabel.None => 2, _ => 3 }))
         {
             list.Append("- ");

@@ -61,8 +61,8 @@ public sealed class ImportsOnlyClassifier : IHunkClassifier
 
     private static (List<SyntaxToken> Code, List<string> Imports) Split(SyntaxNode root)
     {
-        List<SyntaxToken> rest = new List<SyntaxToken>();
-        List<string> imports = new List<string>();
+        List<SyntaxToken> rest = new();
+        List<string> imports = new();
         foreach (SyntaxToken token in root.DescendantTokens().Where(t => !t.IsKind(SyntaxKind.EndOfFileToken)))
         {
             if (token.Parent?.FirstAncestorOrSelf<UsingDirectiveSyntax>() is { } directive && IsPlain(directive))

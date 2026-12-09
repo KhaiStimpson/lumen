@@ -19,10 +19,10 @@ public sealed class FullReviewTests
     [AvaloniaFact]
     public async Task FromTheInboxToAnApproval()
     {
-        FixtureReviewSource source = new FixtureReviewSource(Fixture.DirectoryPath, viewerLogin: "riley-review");
+        FixtureReviewSource source = new(Fixture.DirectoryPath, viewerLogin: "riley-review");
         string settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
-        MainWindowViewModel vm = new MainWindowViewModel(source, new AppSettings(), settingsPath);
-        MainWindow window = new MainWindow { DataContext = vm };
+        MainWindowViewModel vm = new(source, new AppSettings(), settingsPath);
+        MainWindow window = new() { DataContext = vm };
         window.Show();
 
         async Task Press(PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None)

@@ -52,16 +52,16 @@ internal sealed class NavigationSession : IAsyncDisposable
         string settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
         SymbolReviewSource source = await SymbolReviewSource.CreateForFixtureAsync(FixtureDirectory, withBase, headDirectory);
         // The fixture's viewer is its author, who would land on Feedback: these tests read the change.
-        AppSettings settings = new AppSettings();
+        AppSettings settings = new();
         settings.PullRequestModes["contoso/shop#42"] = nameof(ReviewMode.Review);
-        MainWindowViewModel viewModel = new MainWindowViewModel(source, settings, settingsPath);
-        MainWindow window = new MainWindow { DataContext = viewModel, Width = width, Height = 900 };
+        MainWindowViewModel viewModel = new(source, settings, settingsPath);
+        MainWindow window = new() { DataContext = viewModel, Width = width, Height = 900 };
         window.Show();
         await viewModel.OpenAsync("contoso/shop#42");
         PullRequestViewModel pr = viewModel.PullRequest!;
         await Fixture.WaitUntilAsync(() => !pr.IsAnalysing);
         Assert.Null(pr.Error);
-        NavigationSession session = new NavigationSession(window, viewModel, source, settingsPath);
+        NavigationSession session = new(window, viewModel, source, settingsPath);
         if (file is not null)
         {
             await session.SelectAsync(file);

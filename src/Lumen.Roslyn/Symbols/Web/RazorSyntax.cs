@@ -120,7 +120,7 @@ internal sealed class RazorDocument
 
     public static RazorDocument Parse(string text, Func<string, string, RazorAttributeKind>? attributeKind = null)
     {
-        RazorDocument document = new RazorDocument(text, attributeKind ?? DefaultAttributeKind);
+        RazorDocument document = new(text, attributeKind ?? DefaultAttributeKind);
         try
         {
             document.Markup(0, text.Length, stopAtBrace: false, RazorCodePlace.Body);
@@ -138,7 +138,7 @@ internal sealed class RazorDocument
     /// <summary>Markup from <paramref name="pos"/>: returns where it stopped (a closing brace when asked to stop at one).</summary>
     private int Markup(int pos, int end, bool stopAtBrace, RazorCodePlace place)
     {
-        List<RazorElement> open = new List<RazorElement>();
+        List<RazorElement> open = new();
         while (pos < end)
         {
             char c = _text[pos];
@@ -205,7 +205,7 @@ internal sealed class RazorDocument
 
         string name = _text[nameStart..k];
         string lower = name.ToLowerInvariant();
-        List<RazorAttribute> attributes = new List<RazorAttribute>();
+        List<RazorAttribute> attributes = new();
         bool selfClosing = false;
         while (k < _text.Length)
         {
@@ -290,7 +290,7 @@ internal sealed class RazorDocument
             k = valueEnd;
         }
 
-        RazorElement element = new RazorElement(name, pos, nameStart, Math.Min(k, _text.Length), selfClosing, attributes);
+        RazorElement element = new(name, pos, nameStart, Math.Min(k, _text.Length), selfClosing, attributes);
         Elements.Add(element);
         return element;
     }
@@ -461,7 +461,7 @@ internal sealed class RazorDocument
             return RawContent(first, place);
         }
 
-        List<RazorElement> stack = new List<RazorElement> { first };
+        List<RazorElement> stack = new() { first };
         int i = first.TagEnd;
         while (i < _text.Length && stack.Count > 0)
         {
@@ -830,7 +830,7 @@ internal sealed class RazorDocument
             e--;
         }
 
-        List<(int, int)> parts = new List<(int, int)>();
+        List<(int, int)> parts = new();
         if (e > s)
         {
             if (word == "inject")

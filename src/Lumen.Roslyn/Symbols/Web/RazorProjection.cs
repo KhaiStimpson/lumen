@@ -123,7 +123,7 @@ internal sealed class RazorProjection
 
     public static RazorProjection Write(Input input)
     {
-        Writer writer = new Writer(input);
+        Writer writer = new(input);
         return writer.Write();
     }
 
@@ -345,7 +345,7 @@ internal sealed class RazorProjection
 
     private static string ClassName(string path)
     {
-        StringBuilder name = new StringBuilder();
+        StringBuilder name = new();
         foreach (char c in path)
         {
             name.Append(char.IsAsciiLetterOrDigit(c) ? c : '_');

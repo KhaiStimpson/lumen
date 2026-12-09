@@ -93,7 +93,7 @@ public sealed class ReferencesTests
     {
         await using NavigationSession session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
         PullRequestViewModel pr = session.PullRequest;
-        TaskCompletionSource gate = new TaskCompletionSource();
+        TaskCompletionSource gate = new();
         session.Source.UsagesOverride = (request, ct) => SlowStream(gate.Task, ct);
         await session.CaretOnAsync("GetInvoicesForPeriodAsync");
         Task search = pr.FindAllReferencesAtCaretAsync();
@@ -117,7 +117,7 @@ public sealed class ReferencesTests
     private static async IAsyncEnumerable<UsagesUpdate> SlowStream(Task gate, [EnumeratorCancellation] CancellationToken ct)
     {
         yield return new UsagesUpdate { Status = SymbolStatus.Ready, Symbol = "Task<List<Invoice>> InvoiceService.GetInvoicesForPeriodAsync(…)", SymbolKind = CodeSymbolKind.Method };
-        UsagesUpdate update = new UsagesUpdate { Status = SymbolStatus.Ready, SearchedDocuments = 3, TotalDocuments = 12 };
+        UsagesUpdate update = new() { Status = SymbolStatus.Ready, SearchedDocuments = 3, TotalDocuments = 12 };
         update.Usages.Add(Usage(NavigationSession.InvoiceService, 28, inChange: true, UsageKind.Definition));
         update.Usages.Add(Usage(NavigationSession.ExportService, 40, inChange: true, UsageKind.Reference));
         yield return update;
@@ -227,7 +227,7 @@ public sealed class ReferencesTests
         Assert.Equal("used as tag helper", UsageLabels.For(new SymbolUsage { Kind = UsageKind.TagHelper }));
         Assert.Equal("selects", UsageLabels.For(new SymbolUsage { Kind = UsageKind.Selector }));
         Assert.Equal("loads", UsageLabels.For(new SymbolUsage { Kind = UsageKind.Load }));
-        ReferenceRowViewModel row = new ReferenceRowViewModel(Usage("a.cs", 3, inChange: false, UsageKind.Reference));
+        ReferenceRowViewModel row = new(Usage("a.cs", 3, inChange: false, UsageKind.Reference));
         Assert.Equal(("", "GetInvoicesForPeriodAsync", "(from, to);"), (row.Before, row.Name, row.After));
     }
 }

@@ -86,7 +86,7 @@ public sealed class EngineSlicingReportTests : IAsyncLifetime
     [Fact]
     public async Task ALocalBranchsReportPassesTheCheckAndSurvivesTheCache()
     {
-        LocalBranchRef local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch };
+        LocalBranchRef local = new() { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch };
         List<PullRequestEvent> events = await WatchAsync(new WatchPullRequestRequest { Local = local });
         PullRequestRef pr = events.First(e => e.Snapshot is not null).Snapshot.PullRequest;
 
@@ -124,7 +124,7 @@ public sealed class EngineSlicingReportTests : IAsyncLifetime
     [Fact]
     public async Task ThePreparedPullRequestIsFetchedAheadOnceAndAnOpenOneIsNot()
     {
-        PreparePullRequestRequest prepared = new PreparePullRequestRequest { PullRequest = Pr };
+        PreparePullRequestRequest prepared = new() { PullRequest = Pr };
         await Client.PreparePullRequestAsync(prepared);
         await Client.PreparePullRequestAsync(prepared);
         DateTime deadline = DateTime.UtcNow.AddSeconds(10);
@@ -153,9 +153,9 @@ public sealed class EngineSlicingReportTests : IAsyncLifetime
 
     private async Task<List<PullRequestEvent>> WatchAsync(WatchPullRequestRequest request)
     {
-        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(60));
         using AsyncServerStreamingCall<PullRequestEvent> call = Client.WatchPullRequest(request, cancellationToken: cts.Token);
-        List<PullRequestEvent> events = new List<PullRequestEvent>();
+        List<PullRequestEvent> events = new();
         await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             events.Add(evt);

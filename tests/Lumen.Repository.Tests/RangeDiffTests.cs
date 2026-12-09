@@ -57,7 +57,7 @@ public sealed class RangeDiffTests : IAsyncLifetime
         await remote.RunAsync("update-ref", $"refs/pull/{TestRemote.PullNumber}/head", rewritten);
         await remote.RunAsync("checkout", "-q", "main");
 
-        GitRepositoryWorkspace workspace = new GitRepositoryWorkspace(remote.Options());
+        GitRepositoryWorkspace workspace = new(remote.Options());
         IPullRequestCheckout checkout = await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, rewritten, null, CancellationToken.None);
 
         Assert.True(await checkout.EnsureCommitAsync(reviewed, CancellationToken.None));

@@ -203,7 +203,7 @@ public sealed class SliceGroupingTests
             ("Pages/Inbox/Index.cshtml", "@page\n<h1>Inbox</h1>\n<script src=\"~/js/inbox.js\"></script>"),
             ("wwwroot/js/inbox.js", "document.getElementById('inboxBadge').textContent = '3';"),
         }.Select(f => new KeyValuePair<string, string>(f.Path, f.Text))));
-        ChangedFileFacts Changed(string path) => new(path, FileChangeKind.Modified, new HashSet<int> { 1 }, 5, false, 5);
+        static ChangedFileFacts Changed(string path) => new(path, FileChangeKind.Modified, new HashSet<int> { 1 }, 5, false, 5);
         List<ChangedFileFacts> facts = [Changed("Pages/Shared/_Layout.cshtml"), Changed("Pages/Inbox/Index.cshtml"), Changed("wwwroot/js/inbox.js")];
 
         SliceResult result = Slicer.Slice(graph, facts);

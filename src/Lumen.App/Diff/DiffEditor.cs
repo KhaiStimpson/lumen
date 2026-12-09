@@ -100,8 +100,8 @@ public sealed partial class DiffEditor : UserControl
 
         _syntax = SyntaxThemes.Install(_editor, null);
         _ruler = new DiffOverviewRuler(this);
-        Grid layout = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        Panel codeHost = new Panel();
+        Grid layout = new() { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        Panel codeHost = new();
         codeHost.Children.Add(_editor);
         layout.Children.Add(codeHost);
         Grid.SetColumn(_ruler, 1);
@@ -547,7 +547,7 @@ public sealed partial class DiffEditor : UserControl
                 }
 
                 double y = line.VisualTop - textView.VerticalOffset;
-                Rect rect = new Rect(-textView.HorizontalOffset - 12, y, width + 24, line.Height);
+                Rect rect = new(-textView.HorizontalOffset - 12, y, width + 24, line.Height);
                 IBrush? brush = row.Kind switch
                 {
                     DiffRowKind.Added => added,
@@ -604,7 +604,7 @@ public sealed partial class DiffEditor : UserControl
                 DocumentLine line = document.GetLineByNumber(match.DocumentLine);
                 int start = line.Offset + Math.Min(match.Column, line.Length);
                 int length = Math.Min(match.Length, line.EndOffset - start);
-                BackgroundGeometryBuilder builder = new BackgroundGeometryBuilder { CornerRadius = 2 };
+                BackgroundGeometryBuilder builder = new() { CornerRadius = 2 };
                 builder.AddSegment(textView, new TextSegment { StartOffset = start, Length = length });
                 if (builder.CreateGeometry() is { } geometry)
                 {
@@ -717,7 +717,7 @@ internal sealed class DiffGutterMargin : AbstractMargin
             }
 
             double y = line.VisualTop - view.VerticalOffset;
-            Rect rowRect = new Rect(MarkerWidth, y, Bounds.Width - MarkerWidth, line.Height);
+            Rect rowRect = new(MarkerWidth, y, Bounds.Width - MarkerWidth, line.Height);
             switch (row.Kind)
             {
                 case DiffRowKind.Added:
@@ -783,9 +783,9 @@ internal sealed class DiffGutterMargin : AbstractMargin
     private void DrawPlus(DrawingContext context, double centerY)
     {
         double size = 14.0;
-        Rect rect = new Rect((MarkerWidth - size) / 2, centerY - (size / 2), size, size);
+        Rect rect = new((MarkerWidth - size) / 2, centerY - (size / 2), size, size);
         context.DrawRectangle(_owner.Brush("Accent"), null, rect, 3, 3);
-        Pen pen = new Pen(_owner.Brush("Accent.OnAccent"), 1.6, lineCap: PenLineCap.Round);
+        Pen pen = new(_owner.Brush("Accent.OnAccent"), 1.6, lineCap: PenLineCap.Round);
         context.DrawLine(pen, new Point(rect.Center.X, rect.Top + 3.5), new Point(rect.Center.X, rect.Bottom - 3.5));
         context.DrawLine(pen, new Point(rect.Left + 3.5, rect.Center.Y), new Point(rect.Right - 3.5, rect.Center.Y));
     }
@@ -800,7 +800,7 @@ internal sealed class DiffGutterMargin : AbstractMargin
 
         IBrush brush = _owner.Brush(MarkerBrushKey(marker));
         double size = marker.IsCurrent ? 11.0 : 9.0;
-        Point center = new Point(MarkerWidth / 2, centerY);
+        Point center = new(MarkerWidth / 2, centerY);
 
         if (marker.IsNew && !App.Motion.ReducedMotion)
         {
@@ -1001,7 +1001,7 @@ internal sealed class DiffGutterMargin : AbstractMargin
 
     private static StreamGeometry Check(Point c, double s)
     {
-        StreamGeometry geometry = new StreamGeometry();
+        StreamGeometry geometry = new();
         using StreamGeometryContext ctx = geometry.Open();
         ctx.BeginFigure(new Point(c.X - (s / 2), c.Y), false);
         ctx.LineTo(new Point(c.X - (s / 8), c.Y + (s / 2.5)));
@@ -1012,7 +1012,7 @@ internal sealed class DiffGutterMargin : AbstractMargin
 
     private static StreamGeometry Polygon(params Point[] points)
     {
-        StreamGeometry geometry = new StreamGeometry();
+        StreamGeometry geometry = new();
         using StreamGeometryContext ctx = geometry.Open();
         ctx.BeginFigure(points[0], true);
         foreach (Point p in points.Skip(1))

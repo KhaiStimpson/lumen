@@ -17,7 +17,7 @@ public sealed partial class FixtureReviewSource : IReviewSource
 
     public FixtureReviewSource(string directory, TimeSpan? eventDelay = null, string? viewerLogin = null)
     {
-        JsonParser parser = new JsonParser(JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
+        JsonParser parser = new(JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
         _events = [.. File.ReadAllLines(Path.Combine(directory, "events.jsonl")).Where(l => l.Length > 0).Select(parser.Parse<PullRequestEvent>)];
         _diffs = File.ReadAllLines(Path.Combine(directory, "diffs.jsonl"))
             .Where(l => l.Length > 0)
@@ -166,7 +166,7 @@ public sealed partial class FixtureReviewSource : IReviewSource
 
     private ReviewSettingsReply FixtureReviewSettings(string owner, string name)
     {
-        ReviewSettingsReply reply = new ReviewSettingsReply
+        ReviewSettingsReply reply = new()
         {
             Global = GlobalReviewRules.Clone(),
             SettingsPath = @"%LOCALAPPDATA%\Lumen\settings.json",

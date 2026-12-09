@@ -64,9 +64,9 @@ internal sealed class ScriptModel
     /// <summary>Analyses <paramref name="text"/>[<paramref name="start"/>, +<paramref name="length"/>).</summary>
     public static ScriptModel Analyze(string text, int start, int length)
     {
-        ScriptModel model = new ScriptModel();
-        List<(int Start, int End)> comments = new List<(int Start, int End)>();
-        ParserOptions options = new ParserOptions
+        ScriptModel model = new();
+        List<(int Start, int End)> comments = new();
+        ParserOptions options = new()
         {
             Tolerant = true,
             AllowReturnOutsideFunction = true,
@@ -89,7 +89,7 @@ internal sealed class ScriptModel
             comments.Clear();
             try
             {
-                Parser parser = new Parser(options);
+                Parser parser = new(options);
                 program = asModule ? parser.ParseModule(text, start, length) : parser.ParseScript(text, start, length);
                 break;
             }
@@ -141,7 +141,7 @@ internal sealed class ScriptModel
 
         public void Run(Acornima.Ast.Program program)
         {
-            Scope scope = new Scope(null, isFunction: true);
+            Scope scope = new(null, isFunction: true);
             foreach (Statement statement in program.Body)
             {
                 if (statement is ImportDeclaration import)
@@ -312,7 +312,7 @@ internal sealed class ScriptModel
 
         private void Import(ImportDeclaration import, Scope scope)
         {
-            List<(string, int)> bindings = new List<(string, int)>();
+            List<(string, int)> bindings = new();
             foreach (ImportDeclarationSpecifier specifier in import.Specifiers)
             {
                 Identifier local = specifier.Local;
@@ -351,7 +351,7 @@ internal sealed class ScriptModel
                     return;
                 case BlockStatement block when block is not FunctionBody:
                     {
-                        Scope inner = new Scope(scope, isFunction: false);
+                        Scope inner = new(scope, isFunction: false);
                         HoistLexical(block.Body, inner);
                         foreach (Statement statement in block.Body)
                         {
@@ -364,7 +364,7 @@ internal sealed class ScriptModel
 
                 case ForStatement or ForInStatement or ForOfStatement:
                     {
-                        Scope inner = new Scope(scope, isFunction: false);
+                        Scope inner = new(scope, isFunction: false);
                         Node? head = node switch
                         {
                             ForStatement f => f.Init,
@@ -393,7 +393,7 @@ internal sealed class ScriptModel
 
                 case CatchClause clause:
                     {
-                        Scope inner = new Scope(scope, isFunction: false);
+                        Scope inner = new(scope, isFunction: false);
                         foreach (Identifier id in Bindings(clause.Param))
                         {
                             Declare(inner, id, CodeSymbolKind.Local);
@@ -406,7 +406,7 @@ internal sealed class ScriptModel
                 case SwitchStatement @switch:
                     {
                         Walk(@switch.Discriminant, scope);
-                        Scope inner = new Scope(scope, isFunction: false);
+                        Scope inner = new(scope, isFunction: false);
                         foreach (SwitchCase @case in @switch.Cases)
                         {
                             HoistLexical(@case.Consequent, inner);
@@ -577,7 +577,7 @@ internal sealed class ScriptModel
                 outlineName ??= (ownName.Name, ownName.Start, ownName.End - ownName.Start);
             }
 
-            Scope inner = new Scope(outer, isFunction: true);
+            Scope inner = new(outer, isFunction: true);
             foreach (Node parameter in function.Params)
             {
                 foreach (Identifier id in Bindings(parameter))
@@ -632,7 +632,7 @@ internal sealed class ScriptModel
         {
             Node node = (Node)@class;
             Walk(@class.SuperClass, scope);
-            Scope inner = new Scope(scope, isFunction: false);
+            Scope inner = new(scope, isFunction: false);
             if (@class is ClassExpression { Id: { } ownName })
             {
                 Declare(inner, ownName, CodeSymbolKind.Class);
@@ -746,7 +746,7 @@ internal sealed class ScriptModel
         /// <summary>"Shop.OrderLines.render" for a chain under a capitalised root (or window.X), with each segment's span.</summary>
         private static List<(string Name, int Start, int Length)>? Dotted(Expression expression)
         {
-            List<(string Name, int Start, int Length)> parts = new List<(string Name, int Start, int Length)>();
+            List<(string Name, int Start, int Length)> parts = new();
             Expression current = expression;
             while (current is MemberExpression { Computed: false, Property: Identifier property } member)
             {
@@ -776,7 +776,7 @@ internal sealed class ScriptModel
                 return null;
             }
 
-            List<(string, int, int)> named = new List<(string, int, int)>();
+            List<(string, int, int)> named = new();
             string prefix = parts[0].Name;
             for (int i = 1; i < parts.Count; i++)
             {

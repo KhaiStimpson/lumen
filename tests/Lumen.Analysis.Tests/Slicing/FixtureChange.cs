@@ -43,7 +43,7 @@ internal sealed class FixtureChange
         using FixtureRepository repo = FixtureRepository.Create();
         string diff = repo.Git("diff", "--no-color", "--no-ext-diff", "-M", "-U3", repo.BaseSha, repo.HeadSha, "--");
         IReadOnlyList<ChangedFile> files = ChangedFiles.FromUnifiedDiff(diff);
-        PullRequestSnapshot snapshot = new PullRequestSnapshot(
+        PullRequestSnapshot snapshot = new(
             new PullRequestKey(new RepositoryRef("contoso", "shop"), 1),
             repo.BaseSha,
             repo.HeadSha,
@@ -54,12 +54,12 @@ internal sealed class FixtureChange
 
         string baseDir = Path.Combine(FixtureRepository.FixtureDirectory, "base");
         string headDir = Path.Combine(FixtureRepository.FixtureDirectory, "head");
-        string? Read(string root, string path) => File.Exists(Path.Combine(root, path)) ? File.ReadAllText(Path.Combine(root, path)) : null;
+        static string? Read(string root, string path) => File.Exists(Path.Combine(root, path)) ? File.ReadAllText(Path.Combine(root, path)) : null;
         Dictionary<string, string> baseTexts = files.Where(f => Read(baseDir, f.OldPath ?? f.Path) is not null).ToDictionary(f => f.Path, f => Read(baseDir, f.OldPath ?? f.Path)!, StringComparer.Ordinal);
         Dictionary<string, string> headTexts = files.Where(f => Read(headDir, f.Path) is not null).ToDictionary(f => f.Path, f => Read(headDir, f.Path)!, StringComparer.Ordinal);
         Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
         // As the engine's TriageRunner does it: red flags from the same sources, and no fold hides one.
-        TriageSources sources = new TriageSources(baseTexts, headTexts);
+        TriageSources sources = new(baseTexts, headTexts);
         TriageResult triage = RedFlags.OpenFlaggedFolds(RoslynTriage.CreatePipeline().Run(snapshot, sources), RedFlags.Detect(snapshot, sources, new ReviewSettings()));
         TimeSpan triageTime = stopwatch.Elapsed;
 

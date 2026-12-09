@@ -181,7 +181,7 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
     public async Task WatchingTheInboxStreamsTheCurrentStateFirst()
     {
         _gitHub.InboxResults = q => q.Id == "mine" ? [Item("acme/web", 7, "reviewer", DateTimeOffset.UtcNow)] : [];
-        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(10));
         using AsyncServerStreamingCall<Contracts.Inbox> call = Client.WatchInbox(new WatchInboxRequest(), cancellationToken: cts.Token);
 
         Assert.True(await call.ResponseStream.MoveNext(cts.Token));
@@ -224,7 +224,7 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
     public async Task NewHeadIsAnnounced()
     {
         await CollectUntilAsync(e => e.ChecksUpdated is not null);
-        string newHead = new string('3', 40);
+        string newHead = new('3', 40);
         _gitHub.Details = key => new Domain.PullRequestDetails { Key = key, Title = "t", Author = "sarah-chen", HeadSha = newHead };
 
         List<PullRequestEvent> events = await CollectUntilAsync(e => e.HeadChanged is not null, refresh: false);
@@ -481,9 +481,9 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
 
     private async Task<List<PullRequestEvent>> CollectUntilAsync(Func<PullRequestEvent, bool> stop, bool refresh = false)
     {
-        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(30));
         using AsyncServerStreamingCall<PullRequestEvent> call = Client.WatchPullRequest(new WatchPullRequestRequest { PullRequest = Pr, Refresh = refresh }, cancellationToken: cts.Token);
-        List<PullRequestEvent> events = new List<PullRequestEvent>();
+        List<PullRequestEvent> events = new();
         bool seenComplete = false, matched = false;
         await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {

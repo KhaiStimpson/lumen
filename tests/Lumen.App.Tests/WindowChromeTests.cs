@@ -47,9 +47,9 @@ public sealed class WindowChromeTests
     [AvaloniaFact]
     public void TheTitleBarDragsAndItsControlsStayClickable()
     {
-        MainWindowViewModel vm = new MainWindowViewModel(new GrpcLikeReviewSource(Fixture.CreateSource()), new AppSettings(),
+        MainWindowViewModel vm = new(new GrpcLikeReviewSource(Fixture.CreateSource()), new AppSettings(),
             Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json"));
-        MainWindow window = new MainWindow { DataContext = vm };
+        MainWindow window = new() { DataContext = vm };
         window.Show();
         try
         {

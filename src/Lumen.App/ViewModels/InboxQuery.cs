@@ -372,7 +372,7 @@ public sealed class InboxQuery
     public static string FlagName(FlagKind kind)
     {
         string name = kind.ToString();
-        StringBuilder text = new StringBuilder();
+        StringBuilder text = new();
         for (int i = 0; i < name.Length; i++)
         {
             if (i > 0 && char.IsUpper(name[i]))
@@ -460,7 +460,7 @@ public sealed class InboxQuery
             }
         }
 
-        List<(string, bool)> parts = new List<(string, bool)>();
+        List<(string, bool)> parts = new();
         int start = 0;
         for (int i = 1; i <= title.Length; i++)
         {
@@ -508,7 +508,7 @@ public sealed class InboxQuery
         string[] typed = body[(colon + 1)..].Split(',');
         List<string> chosen = typed[..^1].Where(v => v.Length > 0).ToList();
         string last = typed[^1];
-        QueryTerm term = new QueryTerm(key, chosen, negated);
+        QueryTerm term = new(key, chosen, negated);
         List<InboxRow> within = rows.Where(r => rest.Match(r, context) == QueryMatch.Yes).ToList();
         return [.. Candidates(key, within, context)
             .Where(c => !chosen.Contains(c.Value, StringComparer.OrdinalIgnoreCase)
@@ -560,7 +560,7 @@ public sealed class InboxQuery
     /// <summary>Space-separated words; a double-quoted run is one word.</summary>
     public static IEnumerable<string> Tokens(string text)
     {
-        StringBuilder word = new StringBuilder();
+        StringBuilder word = new();
         bool quoted = false;
         foreach (char c in text)
         {
@@ -591,8 +591,8 @@ public sealed class InboxQuery
 
     private static List<string> SplitValues(string text)
     {
-        List<string> values = new List<string>();
-        StringBuilder word = new StringBuilder();
+        List<string> values = new();
+        StringBuilder word = new();
         bool quoted = false;
         foreach (char c in text)
         {

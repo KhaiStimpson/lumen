@@ -151,7 +151,7 @@ public sealed partial class FeedbackItemViewModel : ObservableObject
     {
         get
         {
-            List<string> notes = new List<string>();
+            List<string> notes = new();
             if (IsResolved)
             {
                 notes.Add(IsOutdated ? "resolved · outdated" : "resolved");

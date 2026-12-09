@@ -257,9 +257,9 @@ internal static class DevCapture
     {
         Size size = control.Bounds.Size;
         double scale = TopLevel.GetTopLevel(control)?.RenderScaling ?? 1;
-        PixelSize pixels = new PixelSize((int)(size.Width * scale), (int)(size.Height * scale));
-        Vector dpi = new Vector(96 * scale, 96 * scale);
-        using RenderTargetBitmap bitmap = new RenderTargetBitmap(pixels, dpi);
+        PixelSize pixels = new((int)(size.Width * scale), (int)(size.Height * scale));
+        Vector dpi = new(96 * scale, 96 * scale);
+        using RenderTargetBitmap bitmap = new(pixels, dpi);
         bitmap.Render(control);
 
         // The command palette is a popup (its own top level), which rendering the window leaves out: draw it on top
@@ -268,10 +268,10 @@ internal static class DevCapture
             && target.TranslatePoint(new Point(0, target.Bounds.Height + 6), window) is { } below && child.Bounds.Width > 0)
         {
             // On screen the popup may run past the window's edge; in a picture it is kept inside it.
-            Point at = new Point(Math.Max(8, Math.Min(below.X, size.Width - child.Bounds.Width - 8)), below.Y);
-            using RenderTargetBitmap popup = new RenderTargetBitmap(new PixelSize((int)(child.Bounds.Width * scale), (int)(child.Bounds.Height * scale)), dpi);
+            Point at = new(Math.Max(8, Math.Min(below.X, size.Width - child.Bounds.Width - 8)), below.Y);
+            using RenderTargetBitmap popup = new(new PixelSize((int)(child.Bounds.Width * scale), (int)(child.Bounds.Height * scale)), dpi);
             popup.Render(child);
-            using RenderTargetBitmap composed = new RenderTargetBitmap(pixels, dpi);
+            using RenderTargetBitmap composed = new(pixels, dpi);
             using (DrawingContext context = composed.CreateDrawingContext())
             {
                 context.DrawImage(bitmap, new Rect(size));

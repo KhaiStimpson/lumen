@@ -136,7 +136,7 @@ public sealed partial class FixtureReviewSource
 
     private Inbox SynthesizedInbox()
     {
-        Inbox inbox = new Inbox { FetchedAt = Timestamp.FromDateTime(DateTime.UtcNow) };
+        Inbox inbox = new() { FetchedAt = Timestamp.FromDateTime(DateTime.UtcNow) };
         foreach ((string id, string title) in new[] { ("review-requested", "Review requested"), ("mine", "My open pull requests"), ("watched", "Watched repositories") })
         {
             inbox.Sections.Add(new InboxSection { Id = id, Title = title });
@@ -235,7 +235,7 @@ public sealed partial class FixtureReviewSource
         List<string> order = _details.Commits.Select(c => c.Sha).ToList();
         int from = order.IndexOf(request.Range.FromSha);
         int to = order.IndexOf(request.Range.ToSha);
-        DiffRange reply = new DiffRange { Range = request.Range.Clone() };
+        DiffRange reply = new() { Range = request.Range.Clone() };
         PullRequestSnapshot snapshot = _events.First(e => e.Snapshot is not null).Snapshot;
         if (to < 0)
         {
@@ -260,7 +260,7 @@ public sealed partial class FixtureReviewSource
     public Task<TimelineItem> PostIssueCommentAsync(PullRequestRef pullRequest, string body, CancellationToken cancellationToken)
     {
         IssueComments.Add(body);
-        TimelineItem item = new TimelineItem
+        TimelineItem item = new()
         {
             Id = $"IC_fixture_{++_ids}",
             Kind = TimelineItemKind.Comment,
@@ -278,7 +278,7 @@ public sealed partial class FixtureReviewSource
 
     private ReviewThread AddThread(string path, DiffSide side, int line, int startLine, string body, bool pending)
     {
-        ReviewThread thread = new ReviewThread
+        ReviewThread thread = new()
         {
             Id = $"PRRT_fixture_{++_ids}",
             Path = path,
@@ -319,7 +319,7 @@ public sealed partial class FixtureReviewSource
             return Task.FromException<ReviewThread>(new Grpc.Core.RpcException(new Grpc.Core.Status(Grpc.Core.StatusCode.NotFound, "That thread isn't on this pull request.")));
         }
 
-        ThreadComment comment = new ThreadComment
+        ThreadComment comment = new()
         {
             Id = $"PRRC_fixture_{++_ids}",
             Author = _details.ViewerLogin,
@@ -362,7 +362,7 @@ public sealed partial class FixtureReviewSource
         if (replyTo is not null)
         {
             ReviewThread thread = _threads.First(t => t.Id == replyTo);
-            ThreadComment comment = new ThreadComment { Id = $"PRRC_fixture_{++_ids}", Author = _details.ViewerLogin, Body = body.Trim(), CreatedAt = Timestamp.FromDateTime(DateTime.UtcNow), IsPending = true };
+            ThreadComment comment = new() { Id = $"PRRC_fixture_{++_ids}", Author = _details.ViewerLogin, Body = body.Trim(), CreatedAt = Timestamp.FromDateTime(DateTime.UtcNow), IsPending = true };
             thread.Comments.Add(comment);
             _pending.Comments.Add(new PendingComment { Id = comment.Id, ThreadId = thread.Id, Path = thread.Path, Side = thread.Side, Line = thread.Line, Body = comment.Body, IsReply = true });
             Broadcast(new PullRequestEvent { ThreadsUpdated = ThreadsEvent() });
@@ -558,7 +558,7 @@ public sealed partial class FixtureReviewSource
 
         bool Reviewed(Slice slice) => slice.Files.All(f => fingerprints.Keys.Where(u => u == f.Path || u.StartsWith(f.Path + "::", StringComparison.Ordinal))
             .All(u => _marks.TryGetValue(u, out string? fp) && fp == fingerprints[u]));
-        List<string> newly = new List<string>();
+        List<string> newly = new();
         foreach (string path in slices.Slices.SelectMany(s => s.Files).Select(f => f.Path).Distinct(StringComparer.Ordinal))
         {
             if (slices.Slices.Where(s => s.Files.Any(f => f.Path == path)).All(Reviewed) && ViewedTicks.Add(path))
@@ -572,7 +572,7 @@ public sealed partial class FixtureReviewSource
 
     private MarksUpdated MarksEvent()
     {
-        MarksUpdated reply = new MarksUpdated();
+        MarksUpdated reply = new();
         reply.Marks.AddRange(_marks.Select(kv => new ReviewMark { Unit = kv.Key, Fingerprint = kv.Value }));
         return reply;
     }

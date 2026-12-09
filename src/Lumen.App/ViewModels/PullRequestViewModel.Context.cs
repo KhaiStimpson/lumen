@@ -269,7 +269,7 @@ public sealed partial class PullRequestViewModel
             ScopeFiles.Clear();
             foreach (ChangedFileSummary file in range.Files)
             {
-                FileEntryViewModel entry = new FileEntryViewModel(file) { IsViewed = Files.FirstOrDefault(f => f.Path == file.Path)?.IsViewed ?? false };
+                FileEntryViewModel entry = new(file) { IsViewed = Files.FirstOrDefault(f => f.Path == file.Path)?.IsViewed ?? false };
                 ScopeFiles.Add(entry);
             }
 

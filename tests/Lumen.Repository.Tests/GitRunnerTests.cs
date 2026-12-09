@@ -30,7 +30,7 @@ public sealed class GitRunnerTests
     [Fact]
     public async Task EnvironmentConfigIsVisibleToGit()
     {
-        Dictionary<string, string> env = new Dictionary<string, string>
+        Dictionary<string, string> env = new()
         {
             ["GIT_CONFIG_COUNT"] = "1",
             ["GIT_CONFIG_KEY_0"] = "lumen.probe",
@@ -76,7 +76,7 @@ public sealed class GitRunnerTests
     [Fact]
     public async Task CancellationKillsProcess()
     {
-        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        using CancellationTokenSource cts = new(TimeSpan.FromMilliseconds(300));
         Stopwatch stopwatch = Stopwatch.StartNew();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>

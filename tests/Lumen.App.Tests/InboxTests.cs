@@ -19,8 +19,8 @@ public sealed class InboxTests
     {
         FixtureReviewSource source = Fixture.CreateSource();
         string settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
-        MainWindowViewModel viewModel = new MainWindowViewModel(source, new AppSettings { RecentPullRequests = ["contoso/shop#42"] }, settingsPath);
-        MainWindow window = new MainWindow { DataContext = viewModel };
+        MainWindowViewModel viewModel = new(source, new AppSettings { RecentPullRequests = ["contoso/shop#42"] }, settingsPath);
+        MainWindow window = new() { DataContext = viewModel };
         window.Show();
         await Fixture.WaitUntilAsync(() => !viewModel.Home.IsLoading);
         await Fixture.PumpAsync(10);
@@ -154,7 +154,7 @@ public sealed class InboxTests
     [Fact]
     public void AgesReadNaturally()
     {
-        DateTimeOffset now = new DateTimeOffset(2026, 10, 12, 12, 0, 0, TimeSpan.Zero);
+        DateTimeOffset now = new(2026, 10, 12, 12, 0, 0, TimeSpan.Zero);
         Assert.Equal("just now", InboxItemViewModel.Age(now.AddSeconds(-20), now));
         Assert.Equal("5m ago", InboxItemViewModel.Age(now.AddMinutes(-5), now));
         Assert.Equal("3h ago", InboxItemViewModel.Age(now.AddHours(-3), now));

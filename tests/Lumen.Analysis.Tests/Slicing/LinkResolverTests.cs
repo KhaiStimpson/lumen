@@ -446,7 +446,7 @@ public sealed class LinkResolverTests
     [Fact]
     public void TheIndexIsBuiltIncrementallyAcrossCommits()
     {
-        ParsedFileCache cache = new ParsedFileCache();
+        ParsedFileCache cache = new();
         RepositoryIndex baseIndex = RepositoryIndex.Build(FixtureSources.Read("base"), cache);
         int parsedForBase = cache.Misses;
 

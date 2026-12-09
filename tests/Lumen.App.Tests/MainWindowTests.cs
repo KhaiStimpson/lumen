@@ -304,8 +304,8 @@ public sealed class MainWindowTests
             // The fixture's viewer is its author, who would land on Feedback: these tests read the change.
             settings ??= new AppSettings();
             settings.PullRequestModes.TryAdd(Fixture.Reference, nameof(ReviewMode.Review));
-            MainWindowViewModel viewModel = new MainWindowViewModel(source, settings, settingsPath);
-            MainWindow window = new MainWindow { DataContext = viewModel };
+            MainWindowViewModel viewModel = new(source, settings, settingsPath);
+            MainWindow window = new() { DataContext = viewModel };
             window.Show();
 
             await viewModel.OpenAsync(Fixture.Reference);

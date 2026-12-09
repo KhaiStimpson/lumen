@@ -50,7 +50,7 @@ public partial class LensView : UserControl
 
         double size = CodeAreaSettings.Current.FontSize;
         FontFamily font = Application.Current?.TryFindResource("CodeFont", out object? found) == true && found is FontFamily family ? family : FontFamily.Default;
-        FormattedText probe = new FormattedText("0000000000", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(font), size, Brushes.Black);
+        FormattedText probe = new("0000000000", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(font), size, Brushes.Black);
         line.Margin = new Thickness(lens.IndentColumns * probe.WidthIncludingTrailingWhitespace / 10, 0, 0, 0);
         // As tall as the code's text: the editor sits an inline element on the text's baseline, so anything taller makes
         // the row taller than a line of code.

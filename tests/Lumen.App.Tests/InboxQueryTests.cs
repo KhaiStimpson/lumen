@@ -39,7 +39,7 @@ public sealed class InboxQueryTests
 
     private static ReviewProgress Analysed(int toRead, params string[] paths)
     {
-        ReviewProgress progress = new ReviewProgress { Analysed = true, ToReadLines = toRead };
+        ReviewProgress progress = new() { Analysed = true, ToReadLines = toRead };
         progress.Paths.AddRange(paths);
         progress.Slices.Add(new ProgressSlice { Id = "s1", Title = "Contacts / Upload page", OpenLines = toRead, Files = paths.Length });
         return progress;

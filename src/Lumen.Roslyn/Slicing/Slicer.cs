@@ -102,7 +102,7 @@ public static class Slicer
             return SliceResult.Fallback("No changed code the slicer reads (C#, Razor, scripts, styles or WebForms): showing the file list.", stopwatch.Elapsed);
         }
 
-        Work work = new Work(graph, changes, options, cancellationToken);
+        Work work = new(graph, changes, options, cancellationToken);
         return work.Run(seeds, deleted) with { Duration = stopwatch.Elapsed };
     }
 
@@ -179,7 +179,7 @@ public static class Slicer
             // reaches the layout, and stops there).
             HashSet<string> eligible = changes.Select(c => c.Path).Where(p => !TestPaths.IsTest(p) && !IsEveryPages(p)).ToHashSet(StringComparer.Ordinal);
             Parts parts = Split(seeds, eligible, []);
-            List<int> at = new List<int>();
+            List<int> at = new();
             for (int i = 0; i < seeds.Count; i++)
             {
                 at.Add(Add(new Draft(SliceKind.Feature, seeds[i].Key) { Title = seeds[i].Title, Seed = seeds[i], SeedPath = seeds[i].Key, Reached = parts.Reached[i] }));
@@ -205,7 +205,7 @@ public static class Slicer
         /// </summary>
         private Parts Split(IReadOnlyList<Seed> seeds, HashSet<string> eligible, HashSet<string> walls, HashSet<string>? only = null)
         {
-            Dictionary<string, int> own = new Dictionary<string, int>(StringComparer.Ordinal);
+            Dictionary<string, int> own = new(StringComparer.Ordinal);
             for (int i = 0; i < seeds.Count; i++)
             {
                 foreach (string file in seeds[i].Files)
@@ -214,13 +214,13 @@ public static class Slicer
                 }
             }
 
-            HashSet<string> shared = new HashSet<string>(StringComparer.Ordinal);
+            HashSet<string> shared = new(StringComparer.Ordinal);
             List<Dictionary<string, Link?>> reached = [];
             Dictionary<string, List<int>> reachers = [];
             for (int round = 0; round < 24; round++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                HashSet<string> stops = new HashSet<string>(shared, StringComparer.Ordinal);
+                HashSet<string> stops = new(shared, StringComparer.Ordinal);
                 stops.UnionWith(walls);
                 reached = [.. seeds.Select(seed => Grow(graph, seed.Files.Concat(seed.Nodes), seed, options.DepthCap, stops, only))];
                 reachers = new Dictionary<string, List<int>>(StringComparer.Ordinal);
@@ -250,7 +250,7 @@ public static class Slicer
             // If the rounds ran out before settling, anything two seeds still reach is shared: never two homes.
             shared.UnionWith(reachers.Where(kv => kv.Value.Count >= 2).Select(kv => kv.Key));
 
-            Dictionary<string, int> owner = new Dictionary<string, int>(StringComparer.Ordinal);
+            Dictionary<string, int> owner = new(StringComparer.Ordinal);
             foreach ((string file, int i) in own.Where(kv => eligible.Contains(kv.Key)))
             {
                 owner[file] = i;
@@ -264,7 +264,7 @@ public static class Slicer
             Dictionary<string, List<int>> users = shared.ToDictionary(f => f, f => reachers.GetValueOrDefault(f) ?? [], StringComparer.Ordinal);
 
             // What shared code reaches and no seed reaches directly is shared as well (a shared service's repository).
-            Dictionary<string, Link> via = new Dictionary<string, Link>(StringComparer.Ordinal);
+            Dictionary<string, Link> via = new(StringComparer.Ordinal);
             if (shared.Count > 0)
             {
                 // Grown from the shared files the seeds reach themselves, so the rest get the link that leads to them.
@@ -308,7 +308,7 @@ public static class Slicer
             // "Uses" is one shared file naming another. Passing through unchanged code would tie everything to
             // everything: a seeder or a composition root names half the repository.
             HashSet<string> set = files.ToHashSet(StringComparer.Ordinal);
-            HashSet<string> stops = new HashSet<string>(parts.Shared, StringComparer.Ordinal);
+            HashSet<string> stops = new(parts.Shared, StringComparer.Ordinal);
             stops.UnionWith(_home.Keys);
             Dictionary<string, List<string>> uses = files.ToDictionary(
                 f => f,
@@ -337,10 +337,10 @@ public static class Slicer
             }
 
             // Then by who uses them: groups the same slices use are one group.
-            List<(List<string> Files, SortedSet<int> Users)> groups = new List<(List<string> Files, SortedSet<int> Users)>();
+            List<(List<string> Files, SortedSet<int> Users)> groups = new();
             foreach (IGrouping<string, string> group in files.GroupBy(f => string.Join('|', owners[f]), StringComparer.Ordinal))
             {
-                SortedSet<int> users = new SortedSet<int>(group.SelectMany(f => parts.Users[f]).Select(i => draftOf[i]));
+                SortedSet<int> users = new(group.SelectMany(f => parts.Users[f]).Select(i => draftOf[i]));
                 int same = users.Count == 0 ? -1 : groups.FindIndex(g => g.Users.SetEquals(users));
                 if (same >= 0)
                 {
@@ -356,7 +356,7 @@ public static class Slicer
             {
                 // Named after its behaviour rather than its data, then after what most slices use.
                 string lead = members.OrderBy(LeadRank).ThenByDescending(f => parts.Users[f].Count).ThenByDescending(f => _changed[f].OpenLines).ThenBy(f => f, StringComparer.Ordinal).First();
-                Draft draft = new Draft(SliceKind.Shared, lead) { Lead = lead };
+                Draft draft = new(SliceKind.Shared, lead) { Lead = lead };
                 draft.Users.UnionWith(users);
                 int at = Add(draft);
                 foreach (string file in members)
@@ -388,8 +388,8 @@ public static class Slicer
 
         private static List<string> Closure(string start, Dictionary<string, List<string>> uses)
         {
-            HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal) { start };
-            List<string> order = new List<string> { start };
+            HashSet<string> seen = new(StringComparer.Ordinal) { start };
+            List<string> order = new() { start };
             for (int i = 0; i < order.Count; i++)
             {
                 foreach (string next in uses.GetValueOrDefault(order[i]) ?? [])
@@ -423,7 +423,7 @@ public static class Slicer
 
             HashSet<string> set = leftover.ToHashSet(StringComparer.Ordinal);
             HashSet<string> walls = _home.Keys.ToHashSet(StringComparer.Ordinal);
-            HashSet<string> stops = new HashSet<string>(set, StringComparer.Ordinal);
+            HashSet<string> stops = new(set, StringComparer.Ordinal);
             stops.UnionWith(walls);
             Dictionary<string, List<string>> uses = leftover.ToDictionary(
                 f => f,
@@ -433,8 +433,8 @@ public static class Slicer
             List<Seed> seeds = tops.Select(t => new Seed(t, TypeTitle(t), null, [t], "nothing else in this change uses it")).ToList();
             Parts parts = Split(seeds, set, walls, set);
 
-            List<int> at = new List<int>();
-            List<int> singles = new List<int>();
+            List<int> at = new();
+            List<int> singles = new();
             for (int i = 0; i < seeds.Count; i++)
             {
                 int owned = parts.Owner.Count(kv => kv.Value == i);
@@ -524,10 +524,10 @@ public static class Slicer
         /// <summary>The unchanged pages, controllers and other entry points whose code leads to this file.</summary>
         private List<string> EntryPointsAbove(string start)
         {
-            List<string> found = new List<string>();
-            HashSet<string> keys = new HashSet<string>(StringComparer.Ordinal);
-            HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal) { start };
-            Queue<(string File, int Depth)> queue = new Queue<(string File, int Depth)>([(start, 0)]);
+            List<string> found = new();
+            HashSet<string> keys = new(StringComparer.Ordinal);
+            HashSet<string> seen = new(StringComparer.Ordinal) { start };
+            Queue<(string File, int Depth)> queue = new([(start, 0)]);
             int budget = 4000;
             while (queue.Count > 0 && budget-- > 0 && found.Count <= 3)
             {
@@ -572,8 +572,8 @@ public static class Slicer
         private void Tests()
         {
             List<string> tests = changes.Where(c => TestPaths.IsTest(c.Path) && !_home.ContainsKey(c.Path) && !c.AllMechanical).Select(c => c.Path).OrderBy(p => p, StringComparer.Ordinal).ToList();
-            List<string> helpers = new List<string>();
-            List<string> loose = new List<string>();
+            List<string> helpers = new();
+            List<string> loose = new();
             foreach (string test in tests)
             {
                 if (!_index.CSharp.TryGetValue(test, out CSharpFile? cs))
@@ -655,7 +655,7 @@ public static class Slicer
                 int group = _drafts.FindIndex(d => d.Kind == SliceKind.Shared && !d.Dropped && d.Users.SetEquals(users));
                 if (group < 0)
                 {
-                    Draft draft = new Draft(SliceKind.Shared, test) { Lead = test };
+                    Draft draft = new(SliceKind.Shared, test) { Lead = test };
                     draft.Users.UnionWith(users);
                     group = Add(draft);
                 }
@@ -734,8 +734,8 @@ public static class Slicer
             if (_siteWide is null)
             {
                 List<string> layouts = _index.Razor.Values.Where(v => v.IsLayout).Select(v => v.Path).Concat(_index.WebForms.Keys.Where(p => p.EndsWith(".master", StringComparison.OrdinalIgnoreCase))).ToList();
-                HashSet<string> found = new HashSet<string>(StringComparer.Ordinal);
-                Queue<string> queue = new Queue<string>(layouts);
+                HashSet<string> found = new(StringComparer.Ordinal);
+                Queue<string> queue = new(layouts);
                 while (queue.Count > 0)
                 {
                     string from = queue.Dequeue();
@@ -862,8 +862,8 @@ public static class Slicer
             {
                 List<int> members = pages.ToList();
                 string title = string.Create(CultureInfo.InvariantCulture, $"{AreaTitle(pages.Key)} · {members.Count} pages");
-                Seed seed = new Seed("area:" + pages.Key, title, _drafts[members[0]].Seed!.Kind, [.. members.SelectMany(i => _drafts[i].Seed!.Files)], "");
-                Draft merged = new Draft(SliceKind.Feature, seed.Key) { Title = title, Seed = seed, SeedPath = pages.Key };
+                Seed seed = new("area:" + pages.Key, title, _drafts[members[0]].Seed!.Kind, [.. members.SelectMany(i => _drafts[i].Seed!.Files)], "");
+                Draft merged = new(SliceKind.Feature, seed.Key) { Title = title, Seed = seed, SeedPath = pages.Key };
                 int at = Add(merged);
                 foreach (int i in members)
                 {
@@ -930,7 +930,7 @@ public static class Slicer
                 draft.Caption = users.Count == 0 ? "used by shared code" : UsedBy(users);
             }
 
-            List<Slice> slices = new List<Domain.Slice>();
+            List<Slice> slices = new();
             for (int i = 0; i < _drafts.Count; i++)
             {
                 Draft draft = _drafts[i];
@@ -971,7 +971,7 @@ public static class Slicer
             }
 
             // Entry points, then code with none, then what they share, then the rest. Mechanical only is always last.
-            Dictionary<SliceKind, int> rank = new Dictionary<SliceKind, int>
+            Dictionary<SliceKind, int> rank = new()
             {
                 [SliceKind.Feature] = 0,
                 [SliceKind.Group] = 1,
@@ -1067,7 +1067,7 @@ public static class Slicer
 
     private static List<Seed> Seeds(RepositoryIndex index, IReadOnlyList<ChangedFileFacts> changes)
     {
-        Dictionary<string, Seed> seeds = new Dictionary<string, Seed>(StringComparer.Ordinal);
+        Dictionary<string, Seed> seeds = new(StringComparer.Ordinal);
         foreach (ChangedFileFacts change in changes)
         {
             string path = change.Path;
@@ -1156,8 +1156,8 @@ public static class Slicer
 
     private static Dictionary<string, Link?> Grow(LinkGraph graph, IEnumerable<string> starts, Seed? seed, int depthCap, HashSet<string> stops, HashSet<string>? only = null)
     {
-        Dictionary<string, Link?> reached = new Dictionary<string, Link?>(StringComparer.Ordinal);
-        Queue<(string Node, int Depth)> queue = new Queue<(string Node, int Depth)>();
+        Dictionary<string, Link?> reached = new(StringComparer.Ordinal);
+        Queue<(string Node, int Depth)> queue = new();
         foreach (string start in starts)
         {
             reached[start] = null;
@@ -1282,7 +1282,7 @@ public static class Slicer
             return [];
         }
 
-        List<string> found = new List<string>();
+        List<string> found = new();
         List<TypeInfo> newTypes = file.Types.Where(t => Enumerable.Range(t.StartLine, t.EndLine - t.StartLine + 1).All(change.ChangedHeadLines.Contains)).ToList();
         foreach (TypeInfo type in file.Types)
         {
@@ -1327,7 +1327,7 @@ public static class Slicer
         }
 
         // A page model split across files (Detail.cshtml.cs, Detail.Compose.cshtml.cs) has handlers in each of them.
-        List<string> models = new List<string> { model };
+        List<string> models = new() { model };
         if (seed.Kind == SeedKind.RazorPage)
         {
             models.AddRange(seed.Files.SelectMany(graph.From).Where(l => l.Kind == EdgeKind.PageModel && l.To.EndsWith(".cs", StringComparison.Ordinal)).Select(l => l.To).Where(f => f != model).Distinct(StringComparer.Ordinal));
@@ -1367,8 +1367,8 @@ public static class Slicer
 
     private static HashSet<string> Reach(LinkGraph graph, string start, int depthCap)
     {
-        HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal) { start };
-        Queue<(string, int)> queue = new Queue<(string, int)>([(start, 0)]);
+        HashSet<string> seen = new(StringComparer.Ordinal) { start };
+        Queue<(string, int)> queue = new([(start, 0)]);
         while (queue.Count > 0)
         {
             (string node, int depth) = queue.Dequeue();

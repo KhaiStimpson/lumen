@@ -45,7 +45,7 @@ public static class TextSearch
             return new SearchResult([], "Invalid pattern: " + Describe(ex));
         }
 
-        List<FindMatch> matches = new List<FindMatch>();
+        List<FindMatch> matches = new();
         string[] lines = document.Text.Split('\n');
         try
         {

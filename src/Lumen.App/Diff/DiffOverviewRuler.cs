@@ -63,7 +63,7 @@ internal sealed class DiffOverviewRuler : Control
 
         IBrush added = _owner.Brush("Diff.Added.Sign");
         IBrush removed = _owner.Brush("Diff.Removed.Sign");
-        Pen outline = new Pen(_owner.Brush("Text.Primary"), 1.2);
+        Pen outline = new(_owner.Brush("Text.Primary"), 1.2);
 
         // In split view a filler row means the other side has the line: removed lines on the head side, added on the base side.
         bool fillerIsAdded = _owner.NumberSide == LineSide.Left;
@@ -83,7 +83,7 @@ internal sealed class DiffOverviewRuler : Control
                 if (kind is { } isAdded)
                 {
                     double top = Top(line);
-                    Rect rect = new Rect(isAdded ? AddedLane : RemovedLane, top, LaneWidth, Math.Max(MinMarkHeight, Bottom(end) - top));
+                    Rect rect = new(isAdded ? AddedLane : RemovedLane, top, LaneWidth, Math.Max(MinMarkHeight, Bottom(end) - top));
                     context.DrawRectangle(isAdded ? added : removed, c == CurrentChange ? outline : null, rect, 1, 1);
                     _hits.Add((rect.Inflate(new Thickness(2, HitSlop)), change.StartLine, c));
                 }
@@ -127,14 +127,14 @@ internal sealed class DiffOverviewRuler : Control
                 continue;
             }
 
-            Point center = new Point(AddedLane + (LaneWidth / 2), Top(documentLine) + 3);
+            Point center = new(AddedLane + (LaneWidth / 2), Top(documentLine) + 3);
             DiffGutterMargin.DrawMarkerShape(context, _owner, marker, center, marker.IsCurrent ? 9 : 7);
             _hits.Add((new Rect(center.X - 5, center.Y - 5, 10, 10), documentLine, -1));
         }
 
         // The visible part of the file.
         double viewport = view.Bounds.Height;
-        Rect band = new Rect(0.5, view.VerticalOffset * scale, Bounds.Width - 0.5, Math.Max(12, viewport * scale));
+        Rect band = new(0.5, view.VerticalOffset * scale, Bounds.Width - 0.5, Math.Max(12, viewport * scale));
         context.DrawRectangle(_owner.Brush("Ruler.Thumb"), new Pen(_owner.Brush("Ruler.ThumbEdge"), 1), band, 2, 2);
     }
 

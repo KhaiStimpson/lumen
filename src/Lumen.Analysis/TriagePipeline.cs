@@ -80,10 +80,10 @@ public sealed class TriagePipeline(IReadOnlyList<IHunkClassifier> classifiers)
     public TriageResult Run(PullRequestSnapshot snapshot, TriageSources? sources = null)
     {
         sources ??= TriageSources.None;
-        TriageWorkspace workspace = new TriageWorkspace();
-        List<HunkTriage> hunks = new List<HunkTriage>();
-        List<string> groupKeys = new List<string>();
-        Dictionary<string, (ChangeClass Class, string Title, List<HunkTriage> Members)> groupInfo = new Dictionary<string, (ChangeClass Class, string Title, List<HunkTriage> Members)>(StringComparer.Ordinal);
+        TriageWorkspace workspace = new();
+        List<HunkTriage> hunks = new();
+        List<string> groupKeys = new();
+        Dictionary<string, (ChangeClass Class, string Title, List<HunkTriage> Members)> groupInfo = new(StringComparer.Ordinal);
 
         foreach (ChangedFile file in snapshot.Files)
         {
@@ -113,7 +113,7 @@ public sealed class TriagePipeline(IReadOnlyList<IHunkClassifier> classifiers)
                     }
 
                     string? groupId = part.Group is { } claim ? GroupId(claim.Key, groupKeys) : null;
-                    HunkTriage triage = new HunkTriage
+                    HunkTriage triage = new()
                     {
                         Path = file.Path,
                         OldStart = partSpan.OldStart,

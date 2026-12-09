@@ -110,7 +110,7 @@ internal sealed class FakeGitHub : IGitHubClient
 
     public Task<TimelineItem> PostIssueCommentAsync(PullRequestKey key, string body, CancellationToken cancellationToken)
     {
-        TimelineItem item = new TimelineItem { Id = $"IC_{IssueComments.Count + 1}", Kind = TimelineItemKind.Comment, Author = "reviewer", Body = body, CreatedAt = DateTimeOffset.UtcNow };
+        TimelineItem item = new() { Id = $"IC_{IssueComments.Count + 1}", Kind = TimelineItemKind.Comment, Author = "reviewer", Body = body, CreatedAt = DateTimeOffset.UtcNow };
         IssueComments.Add(item);
         return Task.FromResult(item);
     }
@@ -120,7 +120,7 @@ internal sealed class FakeGitHub : IGitHubClient
         lock (_gate)
         {
             int index = Threads.FindIndex(t => t.Id == threadId);
-            ThreadComment comment = new ThreadComment { Id = $"C_{++_ids}", Author = "reviewer", Body = body, CreatedAt = DateTimeOffset.UtcNow, IsPending = pendingReviewId is not null, ReviewId = pendingReviewId };
+            ThreadComment comment = new() { Id = $"C_{++_ids}", Author = "reviewer", Body = body, CreatedAt = DateTimeOffset.UtcNow, IsPending = pendingReviewId is not null, ReviewId = pendingReviewId };
             Threads[index] = Threads[index] with { Comments = [.. Threads[index].Comments, comment] };
             if (pendingReviewId is not null && Pending is { } pending)
             {
@@ -281,7 +281,7 @@ internal sealed class DirectoryCheckout(string root, IReadOnlyDictionary<string,
 
     public Task<string> GetDiffAsync(CancellationToken cancellationToken)
     {
-        StringBuilder diff = new System.Text.StringBuilder();
+        StringBuilder diff = new();
         foreach ((string path, string text) in addedFiles)
         {
             string[] lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
@@ -319,7 +319,7 @@ internal static class WorkerScenario
 
     public static IPullRequestCheckout CreateCheckout(string root)
     {
-        Dictionary<string, string> existing = new Dictionary<string, string>
+        Dictionary<string, string> existing = new()
         {
             ["src/Infrastructure/QueueClaimService.cs"] = """
                 namespace Acme.Infrastructure;
@@ -362,7 +362,7 @@ internal static class WorkerScenario
                 """;
         }
 
-        Dictionary<string, string> added = new Dictionary<string, string>
+        Dictionary<string, string> added = new()
         {
             [NewWorkerPath] = """
                 namespace Acme.Workers;

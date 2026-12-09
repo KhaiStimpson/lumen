@@ -227,8 +227,8 @@ public static partial class MarkupReaders
     /// </summary>
     internal static List<MarkupRef> ElementAttributes(string text)
     {
-        List<MarkupRef> found = new List<MarkupRef>();
-        HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+        List<MarkupRef> found = new();
+        HashSet<string> seen = new(StringComparer.Ordinal);
         int line = 1;
         int counted = 0;
         int LineAt(int offset)
@@ -245,7 +245,7 @@ public static partial class MarkupReaders
         }
 
         static bool NameChar(char c) => char.IsLetterOrDigit(c) || c is '-' or '_' or ':' or '.' or '@';
-        List<(string, int)> pairs = new List<(string, int)>();
+        List<(string, int)> pairs = new();
         for (int i = text.IndexOf('<'); i >= 0 && i < text.Length; i = text.IndexOf('<', i + 1))
         {
             if (i + 1 >= text.Length || !char.IsLetter(text[i + 1]))
@@ -372,7 +372,7 @@ public static partial class MarkupReaders
     /// </summary>
     internal static List<HandlerRef> HandlerTargets(string text)
     {
-        List<HandlerRef> found = new List<HandlerRef>();
+        List<HandlerRef> found = new();
         foreach (Match m in AspPageHandler().Matches(text))
         {
             int start = text.LastIndexOf('<', m.Index);
@@ -434,8 +434,8 @@ public static partial class MarkupReaders
     /// </summary>
     internal static List<MarkupRef> CodeNames(string text)
     {
-        List<MarkupRef> found = new List<MarkupRef>();
-        HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+        List<MarkupRef> found = new();
+        HashSet<string> seen = new(StringComparer.Ordinal);
         void Take(int start, int end)
         {
             if (end <= start)
@@ -618,8 +618,8 @@ public static partial class MarkupReaders
     public static ScriptFile ReadScript(string path, string text)
     {
         string[] lines = Lines(text);
-        List<MarkupRef> literal = new List<MarkupRef>();
-        List<MarkupRef> built = new List<MarkupRef>();
+        List<MarkupRef> literal = new();
+        List<MarkupRef> built = new();
         for (int i = 0; i < lines.Length; i++)
         {
             foreach (Match m in AjaxLiteral().Matches(lines[i]))
@@ -641,7 +641,7 @@ public static partial class MarkupReaders
         }
 
         HashSet<int> resolvedLines = literal.Concat(built).Select(r => r.Line).ToHashSet();
-        List<MarkupRef> loose = new List<MarkupRef>();
+        List<MarkupRef> loose = new();
         for (int i = 0; i < lines.Length; i++)
         {
             if (resolvedLines.Contains(i + 1))
@@ -683,7 +683,7 @@ public static partial class MarkupReaders
 
     private static List<MarkupRef> GlobalDefinitions(string[] lines)
     {
-        List<MarkupRef> found = new List<MarkupRef>();
+        List<MarkupRef> found = new();
         for (int i = 0; i < lines.Length; i++)
         {
             Match m = GlobalDefinition().Match(lines[i]);
@@ -702,7 +702,7 @@ public static partial class MarkupReaders
 
     private static List<MarkupRef> GlobalUses(string[] lines)
     {
-        List<MarkupRef> found = new List<MarkupRef>();
+        List<MarkupRef> found = new();
         for (int i = 0; i < lines.Length; i++)
         {
             string line = lines[i];
@@ -736,7 +736,7 @@ public static partial class MarkupReaders
     /// </summary>
     private static List<MarkupRef> ScriptIds(string[] lines)
     {
-        List<MarkupRef> found = new List<MarkupRef>();
+        List<MarkupRef> found = new();
         for (int i = 0; i < lines.Length; i++)
         {
             string line = lines[i];
@@ -769,7 +769,7 @@ public static partial class MarkupReaders
     /// </summary>
     private static string UrlPattern(string line, int start)
     {
-        StringBuilder pattern = new System.Text.StringBuilder();
+        StringBuilder pattern = new();
         int i = start;
         while (i < line.Length && line[i] is not (',' or ')' or ';' or '}'))
         {
@@ -807,7 +807,7 @@ public static partial class MarkupReaders
     /// <summary>Module specifiers that point at a file (start with ./, ../ or /), skipping comment lines.</summary>
     private static List<MarkupRef> ModuleImports(string[] lines)
     {
-        List<MarkupRef> found = new List<MarkupRef>();
+        List<MarkupRef> found = new();
         for (int i = 0; i < lines.Length; i++)
         {
             string line = lines[i].TrimStart();
@@ -834,8 +834,8 @@ public static partial class MarkupReaders
     public static StyleFile ReadStyle(string path, string text)
     {
         string[] lines = Lines(StripCssComments(text));
-        List<MarkupRef> imports = new List<MarkupRef>();
-        List<MarkupRef> ids = new List<MarkupRef>();
+        List<MarkupRef> imports = new();
+        List<MarkupRef> ids = new();
         for (int i = 0; i < lines.Length; i++)
         {
             string line = lines[i];
@@ -900,7 +900,7 @@ public static partial class MarkupReaders
     /// <summary>bundleconfig.json / compilerconfig.json: an array of { outputFileName|outputFile, inputFiles|inputFile }.</summary>
     public static BuildConfigFile ReadBuildConfig(string path, string text)
     {
-        List<BuildOutput> outputs = new List<BuildOutput>();
+        List<BuildOutput> outputs = new();
         using JsonDocument json = System.Text.Json.JsonDocument.Parse(text, new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true });
         if (json.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array)
         {
@@ -911,7 +911,7 @@ public static partial class MarkupReaders
         foreach (JsonElement entry in json.RootElement.EnumerateArray().Where(e => e.ValueKind == System.Text.Json.JsonValueKind.Object))
         {
             string? output = null;
-            List<string> inputs = new List<string>();
+            List<string> inputs = new();
             foreach (JsonProperty property in entry.EnumerateObject())
             {
                 if (property.Name is "outputFileName" or "outputFile" && property.Value.ValueKind == System.Text.Json.JsonValueKind.String)
@@ -971,7 +971,7 @@ public static partial class MarkupReaders
 
     private static List<MarkupRef> Find(string[] lines, Regex pattern, string group)
     {
-        List<MarkupRef> found = new List<MarkupRef>();
+        List<MarkupRef> found = new();
         for (int i = 0; i < lines.Length; i++)
         {
             foreach (Match m in pattern.Matches(lines[i]))

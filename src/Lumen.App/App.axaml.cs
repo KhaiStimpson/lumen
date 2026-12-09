@@ -43,11 +43,11 @@ public sealed class App : Application
             ? new FixtureReviewSource(fixture)
             : new EngineReviewSource(new EngineLauncher(EngineEndpoint.DefaultName));
 
-        MainWindowViewModel viewModel = new MainWindowViewModel(source, settings, settingsPath);
+        MainWindowViewModel viewModel = new(source, settings, settingsPath);
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            MainWindow window = new MainWindow { DataContext = viewModel };
+            MainWindow window = new() { DataContext = viewModel };
             desktop.MainWindow = window;
             desktop.ShutdownRequested += async (_, _) => await source.DisposeAsync().ConfigureAwait(false);
 
@@ -110,7 +110,7 @@ public sealed record LaunchOptions
 
     public static LaunchOptions Parse(string[] args)
     {
-        LaunchOptions options = new LaunchOptions();
+        LaunchOptions options = new();
         for (int i = 0; i < args.Length; i++)
         {
             string? Next() => i + 1 < args.Length ? args[++i] : null;

@@ -28,7 +28,7 @@ public sealed class SlicingReportExportTests
     {
         await using AppSession session = await AppSession.OpenAsync();
         MainWindowViewModel vm = session.ViewModel;
-        FakeSaver saver = new FakeSaver();
+        FakeSaver saver = new();
         vm.ReportSaver = saver;
 
         vm.Palette.Query = ">anonymized";
@@ -61,7 +61,7 @@ public sealed class SlicingReportExportTests
     {
         await using AppSession session = await AppSession.OpenAsync();
         MainWindowViewModel vm = session.ViewModel;
-        FakeSaver saver = new FakeSaver();
+        FakeSaver saver = new();
         vm.ReportSaver = saver;
         session.Source.SlicingReport = new SlicingReportReply
         {

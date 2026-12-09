@@ -199,7 +199,7 @@ public sealed partial class PullRequestViewModel
         _initialModeApplied = true;
         string viewer = ViewerLogin.Length > 0 ? ViewerLogin : details.ViewerLogin;
         TimelineItem? mine = ViewerReviews().LastOrDefault();
-        OpenContext context = new OpenContext(
+        OpenContext context = new(
             IsLocal,
             ViewerIsAuthor,
             details.Reviewers.Any(r => FeedbackRules.SameLogin(r.Login, viewer) && r.IsRequested),
@@ -480,12 +480,12 @@ public sealed partial class PullRequestViewModel
     private List<FeedbackGroupViewModel> StateGroups(List<FeedbackItemViewModel> shown)
     {
         IEnumerable<FeedbackItemViewModel> In(FeedbackState state) => shown.Where(i => i.State == state).OrderBy(LabelOrder).ThenBy(WrittenAt);
-        FeedbackGroupViewModel waiting = new FeedbackGroupViewModel("state:author", ViewerIsAuthor ? "Needs you" : "Waiting on the author", [.. In(FeedbackState.WaitingOnAuthor)],
+        FeedbackGroupViewModel waiting = new("state:author", ViewerIsAuthor ? "Needs you" : "Waiting on the author", [.. In(FeedbackState.WaitingOnAuthor)],
             Collapsed("state:author", false))
         { Hint = ViewerIsAuthor ? "J / K to move" : "a reviewer has the last word" };
-        FeedbackGroupViewModel reviewer = new FeedbackGroupViewModel("state:reviewer", "Waiting on reviewer", [.. In(FeedbackState.WaitingOnReviewer)], Collapsed("state:reviewer", false))
+        FeedbackGroupViewModel reviewer = new("state:reviewer", "Waiting on reviewer", [.. In(FeedbackState.WaitingOnReviewer)], Collapsed("state:reviewer", false))
         { Hint = ViewerIsAuthor ? "you replied last" : "the author replied last" };
-        FeedbackGroupViewModel resolved = new FeedbackGroupViewModel("state:resolved", "Resolved", [.. In(FeedbackState.Resolved)], Collapsed("state:resolved", true));
+        FeedbackGroupViewModel resolved = new("state:resolved", "Resolved", [.. In(FeedbackState.Resolved)], Collapsed("state:resolved", true));
         return [waiting, reviewer, resolved];
     }
 
@@ -494,7 +494,7 @@ public sealed partial class PullRequestViewModel
         List<TimelineItem> reviews = Timeline.Select(t => t.Model).Where(t => t.Kind == TimelineItemKind.Review && !FeedbackRules.SameLogin(t.Author, Author)).ToList();
         List<string> logins = reviews.Select(r => r.Author).Concat(shown.Select(i => i.Reviewer)).Where(l => l.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        List<FeedbackGroupViewModel> groups = new List<FeedbackGroupViewModel>();
+        List<FeedbackGroupViewModel> groups = new();
         foreach (string login in logins)
         {
             List<FeedbackItemViewModel> theirs = shown.Where(i => FeedbackRules.SameLogin(i.Reviewer, login)).OrderBy(WrittenAt).ToList();
@@ -549,7 +549,7 @@ public sealed partial class PullRequestViewModel
             return "no review submitted";
         }
 
-        List<string> parts = new List<string> { InboxItemViewModel.Age(review.CreatedAt?.ToDateTimeOffset() ?? Now, Now) };
+        List<string> parts = new() { InboxItemViewModel.Age(review.CreatedAt?.ToDateTimeOffset() ?? Now, Now) };
         if (allSettledBot)
         {
             parts.Add(string.Create(CultureInfo.InvariantCulture, $"{comments} {(comments == 1 ? "comment" : "comments")}, all settled"));
@@ -595,7 +595,7 @@ public sealed partial class PullRequestViewModel
 
     private void BuildFeedbackReviewers()
     {
-        List<FeedbackReviewerViewModel> people = new List<FeedbackReviewerViewModel>();
+        List<FeedbackReviewerViewModel> people = new();
         IEnumerable<string> logins = _reviewerModels.Select(r => r.Login)
             .Concat(Timeline.Where(t => t.IsReview).Select(t => t.Author))
             .Concat(_feedbackItems.Select(i => i.Reviewer))
@@ -1120,7 +1120,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>Who the since page can compare from: each reviewer's latest review, the viewer's own first.</summary>
     public IReadOnlyList<(string Login, string Sha)> SinceBases()
     {
-        List<(string, string)> bases = new List<(string, string)>();
+        List<(string, string)> bases = new();
         List<TimelineItem> reviews = Timeline.Select(t => t.Model).Where(t => t.Kind == TimelineItemKind.Review && !FeedbackRules.SameLogin(t.Author, Author))
             .OrderBy(t => t.CreatedAt?.ToDateTimeOffset() ?? DateTimeOffset.MinValue).ToList();
         // People first, newest review first; bots after them.
@@ -1189,11 +1189,11 @@ public sealed partial class PullRequestViewModel
 
     private void BuildSinceTimeline()
     {
-        List<(DateTimeOffset At, TimelineStopViewModel Stop)> stops = new List<(DateTimeOffset At, TimelineStopViewModel Stop)>();
+        List<(DateTimeOffset At, TimelineStopViewModel Stop)> stops = new();
         List<CommitViewModel> commits = Commits.ToList();
         List<TimelineItem> reviews = Timeline.Where(t => t.IsReview && !FeedbackRules.SameLogin(t.Author, Author)).Select(t => t.Model)
             .OrderBy(t => t.CreatedAt?.ToDateTimeOffset() ?? DateTimeOffset.MinValue).ToList();
-        List<CommitViewModel> run = new List<CommitViewModel>();
+        List<CommitViewModel> run = new();
         void Flush()
         {
             if (run.Count == 0)
@@ -1306,11 +1306,11 @@ public sealed partial class PullRequestViewModel
         IsSinceLoading = true;
         try
         {
-            CommitRange range = new CommitRange { FromSha = chip.BaseSha, ToSha = head };
+            CommitRange range = new() { FromSha = chip.BaseSha, ToSha = head };
             DiffRange diffRange = await _source.GetDiffRangeAsync(new GetDiffRangeRequest { PullRequest = Ref, Range = range }, _lifetime.Token).ConfigureAwait(true);
-            List<SinceFileViewModel> files = new List<SinceFileViewModel>();
+            List<SinceFileViewModel> files = new();
             List<FeedbackItemViewModel> theirs = _feedbackItems.Where(i => !i.IsResolved && FeedbackRules.SameLogin(i.Reviewer, login)).ToList();
-            HashSet<string> placed = new HashSet<string>(StringComparer.Ordinal);
+            HashSet<string> placed = new(StringComparer.Ordinal);
             int added = 0, removed = 0;
             foreach (ChangedFileSummary summary in diffRange.Files.Where(f => !f.IsMechanical))
             {
@@ -1320,7 +1320,7 @@ public sealed partial class PullRequestViewModel
                     return;
                 }
 
-                List<SinceRowViewModel> rows = new List<SinceRowViewModel>();
+                List<SinceRowViewModel> rows = new();
                 List<FeedbackItemViewModel> inFile = theirs.Where(i => i.Path == summary.Path).ToList();
                 int fileAdded = 0, fileRemoved = 0;
                 foreach (DiffHunk hunk in diff.Hunks)

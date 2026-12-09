@@ -106,7 +106,7 @@ internal static class DevCaptureNavigation
             return null;
         }
 
-        DocumentPosition position = new DocumentPosition(match.DocumentLine, match.Column + 1);
+        DocumentPosition position = new(match.DocumentLine, match.Column + 1);
         if (moveCaret)
         {
             editor.TextEditor.TextArea.Focus();

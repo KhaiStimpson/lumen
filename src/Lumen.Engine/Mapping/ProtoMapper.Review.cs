@@ -53,7 +53,7 @@ public static partial class ProtoMapper
 
     public static Contracts.CheckRun ToProto(CheckRunInfo check)
     {
-        CheckRun proto = new Contracts.CheckRun
+        CheckRun proto = new()
         {
             Name = check.Name,
             State = (Contracts.CheckState)check.State,
@@ -76,7 +76,7 @@ public static partial class ProtoMapper
 
     public static Contracts.PullRequestDetails ToProto(D.PullRequestDetails details, string? lastReviewedSha, bool lastReviewedIsOpen)
     {
-        Contracts.PullRequestDetails proto = new Contracts.PullRequestDetails
+        Contracts.PullRequestDetails proto = new()
         {
             PullRequest = ToProto(details.Key),
             Title = details.Title,
@@ -121,10 +121,10 @@ public static partial class ProtoMapper
 
     public static Contracts.ThreadChanges ToProto(string headSha, IEnumerable<Sessions.ThreadChange> changes)
     {
-        ThreadChanges proto = new Contracts.ThreadChanges { HeadSha = headSha };
+        ThreadChanges proto = new() { HeadSha = headSha };
         foreach (Sessions.ThreadChange change in changes)
         {
-            ThreadChange item = new Contracts.ThreadChange
+            ThreadChange item = new()
             {
                 ThreadId = change.ThreadId,
                 Changed = change.Changed,
@@ -147,7 +147,7 @@ public static partial class ProtoMapper
 
     public static Contracts.ReviewThread ToProto(D.ReviewThread thread)
     {
-        Contracts.ReviewThread proto = new Contracts.ReviewThread
+        Contracts.ReviewThread proto = new()
         {
             Id = thread.Id,
             Path = thread.Path,
@@ -182,14 +182,14 @@ public static partial class ProtoMapper
 
     public static ThreadsUpdated ToProto(IEnumerable<D.ReviewThread> threads)
     {
-        ThreadsUpdated proto = new ThreadsUpdated();
+        ThreadsUpdated proto = new();
         proto.Threads.AddRange(threads.Select(ToProto));
         return proto;
     }
 
     public static Contracts.PendingReview ToProto(D.PendingReview? review)
     {
-        Contracts.PendingReview proto = new Contracts.PendingReview();
+        Contracts.PendingReview proto = new();
         if (review is null)
         {
             return proto;

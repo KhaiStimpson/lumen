@@ -73,13 +73,13 @@ public sealed class NavigationTests
             Array.Empty<CardAnchor>());
         using EditorHost host = await EditorHost.OpenAsync(document);
         DiffEditor editor = host.Editor;
-        FileSymbols head = new FileSymbols { Status = SymbolStatus.Ready, Path = "src/Orders.cs" };
+        FileSymbols head = new() { Status = SymbolStatus.Ready, Path = "src/Orders.cs" };
         head.Classifications.Add(new ClassifiedSpan { Line = 1, Column = 0, Length = 5, Classification = "keyword" });
         head.Classifications.Add(new ClassifiedSpan { Line = 1, Column = 6, Length = 5, Classification = "class name" });
         head.Classifications.Add(new ClassifiedSpan { Line = 2, Column = 4, Length = 5, Classification = "class name" });
         head.Classifications.Add(new ClassifiedSpan { Line = 2, Column = 10, Length = 5, Classification = "field name" });
-        FileSymbols notYet = new FileSymbols { Status = SymbolStatus.SideNotAvailable, Path = "src/Orders.cs" };
-        FilePosition typeOnRemoved = new FilePosition(LineSide.Left, 2, 4);
+        FileSymbols notYet = new() { Status = SymbolStatus.SideNotAvailable, Path = "src/Orders.cs" };
+        FilePosition typeOnRemoved = new(LineSide.Left, 2, 4);
         Color? textMateBefore = ForegroundAt(editor, typeOnRemoved);
 
         editor.Symbols = new CodeSymbols("src/Orders.cs", head, notYet);
@@ -93,7 +93,7 @@ public sealed class NavigationTests
         Assert.NotEqual(Token(editor, SyntaxToken.Type), ForegroundAt(editor, typeOnRemoved));
 
         // When the base side arrives, its rows are coloured from it.
-        FileSymbols @base = new FileSymbols { Status = SymbolStatus.Ready, Path = "src/Orders.cs", Side = CodeSide.Base };
+        FileSymbols @base = new() { Status = SymbolStatus.Ready, Path = "src/Orders.cs", Side = CodeSide.Base };
         @base.Classifications.Add(new ClassifiedSpan { Line = 2, Column = 4, Length = 5, Classification = "struct name" });
         editor.Symbols = new CodeSymbols("src/Orders.cs", head, @base);
         await Fixture.PumpAsync();
@@ -407,8 +407,8 @@ public sealed class NavigationTests
     [Fact]
     public void HistoryKeepsBackAndForwardLikeABrowser()
     {
-        NavigationHistory history = new NavigationHistory();
-        NavigationPlace At(string path, int line) => new(path, false, LineSide.Right, line, 0, line * 10, false, line);
+        NavigationHistory history = new();
+        static NavigationPlace At(string path, int line) => new(path, false, LineSide.Right, line, 0, line * 10, false, line);
         history.Record(At("a/One.cs", 10));
         history.Record(At("a/One.cs", 10));
         history.Record(At("b/Two.cs", 20));

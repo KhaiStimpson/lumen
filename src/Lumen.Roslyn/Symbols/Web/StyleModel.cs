@@ -39,9 +39,9 @@ internal sealed partial class StyleModel
 
     public static StyleModel Analyze(string text, bool sass, bool less)
     {
-        StyleModel model = new StyleModel();
+        StyleModel model = new();
         string clean = Blank(text, sass || less, model);
-        List<(int Start, int OutlineIndex)> stack = new List<(int Start, int OutlineIndex)>();
+        List<(int Start, int OutlineIndex)> stack = new();
         int statement = 0;
         for (int i = 0; i < clean.Length; i++)
         {
@@ -257,7 +257,7 @@ internal sealed partial class StyleModel
     /// <summary>Comments and strings blanked with spaces (line breaks kept), so offsets hold; block comments become folds.</summary>
     private static string Blank(string text, bool lineComments, StyleModel model)
     {
-        StringBuilder result = new StringBuilder(text);
+        StringBuilder result = new(text);
         for (int i = 0; i < text.Length; i++)
         {
             char c = text[i];

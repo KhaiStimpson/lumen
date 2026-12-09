@@ -185,7 +185,7 @@ public sealed partial class FileTreeNode : ObservableObject
 
     public static IReadOnlyList<FileTreeNode> Build(IEnumerable<FileEntryViewModel> files)
     {
-        FileTreeNode root = new FileTreeNode("", "", null);
+        FileTreeNode root = new("", "", null);
         foreach (FileEntryViewModel file in files.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase))
         {
             FileTreeNode node = root;

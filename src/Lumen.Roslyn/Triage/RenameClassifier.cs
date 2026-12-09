@@ -66,8 +66,8 @@ public static class IdentifierMap
             return null;
         }
 
-        Dictionary<string, string> map = new Dictionary<string, string>(StringComparer.Ordinal);
-        Dictionary<string, string> reverse = new Dictionary<string, string>(StringComparer.Ordinal);
+        Dictionary<string, string> map = new(StringComparer.Ordinal);
+        Dictionary<string, string> reverse = new(StringComparer.Ordinal);
         for (int i = 0; i < before.Count; i++)
         {
             (SyntaxToken a, SyntaxToken b) = (before[i], after[i]);

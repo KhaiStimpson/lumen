@@ -19,7 +19,7 @@ public static class CodeLinkFinder
         ArgumentNullException.ThrowIfNull(sources);
         List<(string Path, CompilationUnitSyntax Root)> trees = sources.Select(s => (Path: s.Key, Root: TypeFactsExtractor.Parse(s.Key, s.Value).GetCompilationUnitRoot())).ToList();
 
-        Dictionary<string, List<string>> declaredIn = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        Dictionary<string, List<string>> declaredIn = new(StringComparer.Ordinal);
         foreach ((string path, CompilationUnitSyntax root) in trees)
         {
             foreach (string name in TypeFactsExtractor.DeclaredTypeNames(root.SyntaxTree).Distinct(StringComparer.Ordinal))
@@ -33,7 +33,7 @@ public static class CodeLinkFinder
             }
         }
 
-        Dictionary<(string From, string To), LinkKind> links = new Dictionary<(string From, string To), LinkKind>();
+        Dictionary<(string From, string To), LinkKind> links = new();
         foreach ((string path, CompilationUnitSyntax root) in trees)
         {
             bool isTest = TestPaths.IsTest(path);

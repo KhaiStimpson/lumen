@@ -24,8 +24,8 @@ public sealed class SymbolStructureProvider(Func<CodeSymbols> symbols, ICodeStru
     /// <summary>The outline and folds of one file as structure ranges (lines clamped to the text shown).</summary>
     public static CodeStructure From(FileSymbols file, int lineCount)
     {
-        List<StructureRange> ranges = new List<StructureRange>();
-        HashSet<(int, int)> named = new HashSet<(int, int)>();
+        List<StructureRange> ranges = new();
+        HashSet<(int, int)> named = new();
         foreach (OutlineItem item in file.Outline)
         {
             int end = Math.Min(Math.Max(item.EndLine, item.Line), lineCount);

@@ -124,13 +124,13 @@ internal static class DevCaptureCodeArea
 
     private static FileDiff Sample(string path, params (DiffLineKind Kind, int Old, int New, string Text)[] lines)
     {
-        DiffHunk hunk = new DiffHunk { Header = "@@ -1 +1 @@" };
+        DiffHunk hunk = new() { Header = "@@ -1 +1 @@" };
         foreach ((DiffLineKind kind, int old, int @new, string text) in lines)
         {
             hunk.Lines.Add(new DiffLine { Kind = kind, OldNumber = old, NewNumber = @new, Text = text });
         }
 
-        FileDiff diff = new FileDiff { Path = path };
+        FileDiff diff = new() { Path = path };
         diff.Hunks.Add(hunk);
         return diff;
     }

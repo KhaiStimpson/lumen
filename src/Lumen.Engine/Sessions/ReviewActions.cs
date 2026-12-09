@@ -79,7 +79,7 @@ public sealed partial class ReviewActions(
             bool isForcePush = !await checkout.IsAncestorAsync(fromSha, toSha, ct).ConfigureAwait(false);
             string diff = await checkout.GetRangeDiffAsync(fromSha, toSha, ignoreWhitespace, null, ct).ConfigureAwait(false);
             IReadOnlyList<ChangedFile> files = ChangedFiles.FromUnifiedDiff(diff, reviewSettings.Resolve(session.Key.Repository).MechanicalPaths);
-            DiffRangeResult result = new DiffRangeResult(
+            DiffRangeResult result = new(
                 files,
                 isForcePush,
                 isForcePush ? $"History was rewritten since {Short(fromSha)}; comparing file contents." : null);
@@ -345,7 +345,7 @@ public sealed partial class ReviewActions(
         IReadOnlyList<string> requestReviewers,
         CancellationToken ct)
     {
-        List<string> problems = new List<string>();
+        List<string> problems = new();
         foreach (string threadId in resolveThreadIds.Where(id => id.Length > 0).Distinct(StringComparer.Ordinal))
         {
             try

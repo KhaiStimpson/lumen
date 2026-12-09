@@ -27,7 +27,7 @@ public static class CodeText
     public static IReadOnlyList<(string Text, bool IsCode)> Segments(string? text)
     {
         string[] parts = (text ?? "").Split('`');
-        List<(string, bool)> segments = new List<(string, bool)>();
+        List<(string, bool)> segments = new();
         for (int i = 0; i < parts.Length; i++)
         {
             // An even number of parts means the last backtick is unmatched: what follows it is plain text, backtick included.
@@ -44,10 +44,10 @@ public static class CodeText
 
     private static void Apply(TextBlock block, string? text)
     {
-        InlineCollection inlines = new InlineCollection();
+        InlineCollection inlines = new();
         foreach ((string segment, bool isCode) in Segments(text))
         {
-            Run run = new Run(segment);
+            Run run = new(segment);
             if (isCode && Application.Current?.TryFindResource("CodeFont", out object? font) == true && font is FontFamily family)
             {
                 run.FontFamily = family;

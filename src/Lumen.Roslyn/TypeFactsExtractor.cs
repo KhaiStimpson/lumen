@@ -32,7 +32,7 @@ public static class TypeFactsExtractor
     public static IReadOnlyList<TypeFacts> Extract(SyntaxTree tree, string path, bool isTest)
     {
         CompilationUnitSyntax root = tree.GetCompilationUnitRoot();
-        List<TypeFacts> results = new List<TypeFacts>();
+        List<TypeFacts> results = new();
 
         foreach (ClassDeclarationSyntax type in root.DescendantNodes().OfType<ClassDeclarationSyntax>())
         {
@@ -50,8 +50,8 @@ public static class TypeFactsExtractor
 
     private static TypeFacts ExtractType(ClassDeclarationSyntax type, string path, bool isTest)
     {
-        Dictionary<string, TraitOccurrence> traits = new Dictionary<string, TraitOccurrence>(StringComparer.Ordinal);
-        Dictionary<string, string> fieldTypes = new Dictionary<string, string>(StringComparer.Ordinal);
+        Dictionary<string, TraitOccurrence> traits = new(StringComparer.Ordinal);
+        Dictionary<string, string> fieldTypes = new(StringComparer.Ordinal);
         int? constructorLine = null;
 
         void Add(Trait trait, SyntaxNode node)

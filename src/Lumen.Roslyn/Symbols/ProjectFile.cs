@@ -143,7 +143,7 @@ public static partial class ProjectFileReader
         ProjectSdk sdk = legacy ? ProjectSdk.Legacy : SdkKind(sdkName);
 
         // Pass 1 twice: once to learn the frameworks, once more with the chosen one so conditions on it hold.
-        Evaluation reader = new Evaluation(read, exists);
+        Evaluation reader = new(read, exists);
         reader.Seed(projectPath, sdk, null);
         reader.Load(projectPath, project, legacy);
         List<TargetFramework> frameworks = FrameworksOf(reader.Properties);
@@ -163,8 +163,8 @@ public static partial class ProjectFileReader
         string Item(XElement e, string name) => reader.Substitute((string?)e.Attribute(name) ?? (string?)e.Elements().FirstOrDefault(c => c.Name.LocalName == name) ?? "");
         IEnumerable<(XElement Element, string Directory)> Of(string kind) => items.Where(i => i.Element.Name.LocalName == kind);
 
-        List<UsingItem> usings = new List<UsingItem>();
-        List<string> removedUsings = new List<string>();
+        List<UsingItem> usings = new();
+        List<string> removedUsings = new();
         foreach ((XElement element, string _) in Of("Using"))
         {
             if (Item(element, "Remove") is { Length: > 0 } removed)
@@ -190,7 +190,7 @@ public static partial class ProjectFileReader
             }
         }
 
-        List<PackageRequest> packages = new List<PackageRequest>();
+        List<PackageRequest> packages = new();
         foreach ((XElement element, string _) in Of("PackageReference").Concat(Of("GlobalPackageReference")))
         {
             foreach (string id in Split(Item(element, "Include")))
@@ -205,7 +205,7 @@ public static partial class ProjectFileReader
             }
         }
 
-        List<string> projectReferences = new List<string>();
+        List<string> projectReferences = new();
         foreach ((XElement element, string itemDirectory) in Of("ProjectReference"))
         {
             foreach (string include in Split(Item(element, "Include")))
@@ -217,8 +217,8 @@ public static partial class ProjectFileReader
             }
         }
 
-        List<string> compileIncludes = new List<string>();
-        List<string> compileRemoves = new List<string>();
+        List<string> compileIncludes = new();
+        List<string> compileRemoves = new();
         foreach ((XElement element, string itemDirectory) in Of("Compile"))
         {
             compileIncludes.AddRange(Split(Item(element, "Include")).Select(i => RepoPath.Combine(itemDirectory, i)).OfType<string>());
@@ -233,7 +233,7 @@ public static partial class ProjectFileReader
             }
         }
 
-        List<AssemblyReferenceItem> references = new List<AssemblyReferenceItem>();
+        List<AssemblyReferenceItem> references = new();
         foreach ((XElement element, string itemDirectory) in Of("Reference"))
         {
             string include = Item(element, "Include");
@@ -352,7 +352,7 @@ public static partial class ProjectFileReader
                 return item;
             }
 
-            XElement copy = new XElement(item);
+            XElement copy = new(item);
             foreach (XElement node in copy.DescendantsAndSelf())
             {
                 foreach (XAttribute attribute in node.Attributes())
@@ -561,7 +561,7 @@ public static partial class ProjectFileReader
 
             try
             {
-                ConditionParser parser = new ConditionParser(Substitute(condition), path => exists(RepoPath.Combine(RepoPath.DirectoryOf(_currentFile), path) ?? path));
+                ConditionParser parser = new(Substitute(condition), path => exists(RepoPath.Combine(RepoPath.DirectoryOf(_currentFile), path) ?? path));
                 return parser.Parse() ?? true;
             }
             catch (FormatException)

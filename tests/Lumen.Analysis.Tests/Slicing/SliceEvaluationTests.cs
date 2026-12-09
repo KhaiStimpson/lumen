@@ -153,10 +153,10 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
     {
         using JsonDocument key = JsonDocument.Parse(File.ReadAllText(Path.Combine(FixtureRepository.FixtureDirectory, "answer-key.json")));
         JsonElement root = key.RootElement;
-        StringBuilder text = new StringBuilder();
+        StringBuilder text = new();
         int tp = 0, predicted = 0, expected = 0, mtp = 0, mpredicted = 0, mexpected = 0;
         List<Slice> features = result.Slices.Where(s => s.Kind == SliceKind.Feature).ToList();
-        HashSet<string> matched = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> matched = new(StringComparer.Ordinal);
         text.AppendLine(CultureInfo.InvariantCulture, $"{"slice",-34} {"exp",4} {"got",4} {"tp",4}  missing / extra");
         // One home per file: what the key lists in two slices is expected in a shared group.
         HashSet<string> inSeveral = root.GetProperty("slices").EnumerateArray().SelectMany(s => s.GetProperty("files").EnumerateArray().Select(f => f.GetString()!))

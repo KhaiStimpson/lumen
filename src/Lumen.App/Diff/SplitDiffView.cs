@@ -43,12 +43,12 @@ public sealed class SplitDiffView : UserControl
 
     public SplitDiffView()
     {
-        Grid grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,*") };
+        Grid grid = new() { ColumnDefinitions = new ColumnDefinitions("*,Auto,*") };
         grid.ColumnDefinitions[0].MinWidth = 120;
         grid.ColumnDefinitions[2].MinWidth = 120;
         grid.Children.Add(_left);
         // A 1px line, with a wider transparent splitter on top so the panes can be resized by dragging the middle.
-        Border divider = new Border
+        Border divider = new()
         {
             Width = 1,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -57,7 +57,7 @@ public sealed class SplitDiffView : UserControl
         };
         Grid.SetColumn(divider, 1);
         grid.Children.Add(divider);
-        GridSplitter splitter = new GridSplitter
+        GridSplitter splitter = new()
         {
             Name = "SplitDivider",
             Width = 5,
@@ -236,7 +236,7 @@ public sealed class SplitDiffView : UserControl
             return;
         }
 
-        FindMatch? Map(FindMatch match, IReadOnlyList<int> lines) =>
+        static FindMatch? Map(FindMatch match, IReadOnlyList<int> lines) =>
             match.DocumentLine < lines.Count && lines[match.DocumentLine] > 0 ? match with { DocumentLine = lines[match.DocumentLine] } : null;
 
         _left.FindMatches = [.. FindMatches.Select(m => Map(m, _split.LeftLines)).OfType<FindMatch>()];
@@ -269,7 +269,7 @@ public sealed class SplitDiffView : UserControl
         if (id.StartsWith("spacer:", StringComparison.Ordinal))
         {
             string cardId = id["spacer:".Length..];
-            Border spacer = new Border { Height = _heights.GetValueOrDefault(cardId, opposite.CardFor(cardId)?.Bounds.Height ?? 80) };
+            Border spacer = new() { Height = _heights.GetValueOrDefault(cardId, opposite.CardFor(cardId)?.Bounds.Height ?? 80) };
             _spacers[cardId] = spacer;
             return spacer;
         }

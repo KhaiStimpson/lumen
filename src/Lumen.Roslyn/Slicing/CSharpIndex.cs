@@ -121,7 +121,7 @@ public static class CSharpReader
         CompilationUnitSyntax root = tree.GetCompilationUnitRoot();
 
         // Every query below reads this one walk of the tree instead of walking it again.
-        SyntaxWalk walk = new SyntaxWalk(root);
+        SyntaxWalk walk = new(root);
         string fileNamespace = root.Members.OfType<FileScopedNamespaceDeclarationSyntax>().FirstOrDefault()?.Name.ToString()
             ?? walk.Namespaces.FirstOrDefault()?.Name.ToString()
             ?? "";
@@ -144,7 +144,7 @@ public static class CSharpReader
         usings = [.. usings.Distinct(StringComparer.Ordinal)];
         List<string> globals = root.Usings.Where(u => u.GlobalKeyword.IsKind(SyntaxKind.GlobalKeyword) && u.Name is not null).Select(u => u.Name!.ToString()).ToList();
 
-        List<TypeInfo> types = new List<TypeInfo>();
+        List<TypeInfo> types = new();
         foreach (BaseTypeDeclarationSyntax type in walk.Types)
         {
             types.Add(ReadType(tree, walk, type, NamespaceOf(type) ?? fileNamespace));
@@ -205,10 +205,10 @@ public static class CSharpReader
         List<TypeRef> bases = type.BaseList?.Types.Select(b => Ref(b.Type)).ToList() ?? [];
         List<AttributeSyntax> attributes = type.AttributeLists.SelectMany(l => l.Attributes).ToList();
 
-        List<TypeRef> injected = new List<TypeRef>();
-        Dictionary<string, TypeRef> memberTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-        List<MemberInfo> members = new List<MemberInfo>();
-        Dictionary<string, string> dbSets = new Dictionary<string, string>(StringComparer.Ordinal);
+        List<TypeRef> injected = new();
+        Dictionary<string, TypeRef> memberTypes = new(StringComparer.Ordinal);
+        List<MemberInfo> members = new();
+        Dictionary<string, string> dbSets = new(StringComparer.Ordinal);
         if (type is TypeDeclarationSyntax typed)
         {
             // A class's primary constructor is how it is injected; a record's is its data, not a dependency.
@@ -281,7 +281,7 @@ public static class CSharpReader
     /// <summary>Names the type declares for something that is not a type: members, parameters, locals, range and pattern variables.</summary>
     private static HashSet<string> Declared(SyntaxWalk walk, SyntaxNode type)
     {
-        HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> names = new(StringComparer.Ordinal);
         foreach (SyntaxNode node in walk.Within(type, walk.Declarations))
         {
             SyntaxToken token = DeclaredIdentifier(node);
@@ -321,7 +321,7 @@ public static class CSharpReader
     /// </summary>
     private static HashSet<string> TypeNames(SyntaxWalk walk, SyntaxNode scope, HashSet<string> declared, Dictionary<string, TypeRef>? fields)
     {
-        HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> names = new(StringComparer.Ordinal);
         foreach (SimpleNameSyntax name in walk.Within(scope, walk.SimpleNames))
         {
             string text = name.Identifier.ValueText;
@@ -494,7 +494,7 @@ public static class CSharpReader
     /// <summary><c>AddScoped&lt;IOrderService, OrderService&gt;()</c> and <c>AddScoped&lt;OrderService&gt;()</c>.</summary>
     private static List<(string, string, int)> Registrations(SyntaxTree tree, SyntaxWalk walk)
     {
-        List<(string, string, int)> found = new List<(string, string, int)>();
+        List<(string, string, int)> found = new();
         foreach (InvocationExpressionSyntax call in walk.Invocations)
         {
             if (call.Expression is MemberAccessExpressionSyntax { Name: GenericNameSyntax g }
@@ -519,7 +519,7 @@ public static class CSharpReader
     /// <summary>The first string argument of <c>GetAsync</c>, <c>PostAsync</c>… and of <c>new HttpRequestMessage(method, "…")</c>, when it is a rooted path.</summary>
     private static List<string> RequestPaths(SyntaxWalk walk)
     {
-        List<string> found = new List<string>();
+        List<string> found = new();
         void Take(ArgumentListSyntax? arguments)
         {
             foreach (ArgumentSyntax argument in arguments?.Arguments ?? default)
@@ -584,7 +584,7 @@ internal sealed class SyntaxWalk
     public SyntaxWalk(SyntaxNode root)
     {
         // An explicit stack: a long chain of `+` or calls nests deeper than recursion safely goes.
-        Stack<(SyntaxNode Node, int Start, ChildSyntaxList.Enumerator Children)> stack = new Stack<(SyntaxNode Node, int Start, ChildSyntaxList.Enumerator Children)>();
+        Stack<(SyntaxNode Node, int Start, ChildSyntaxList.Enumerator Children)> stack = new();
         stack.Push((root, Visit(root), root.ChildNodesAndTokens().GetEnumerator()));
         while (stack.Count > 0)
         {

@@ -47,7 +47,7 @@ public sealed partial class GitHubRestClient : IGitHubClient
         PullRequestDto pr = await GetAsync(PullRequestUri(key, string.Empty), GitHubJsonContext.Default.PullRequestDto, cancellationToken)
             .ConfigureAwait(false);
 
-        PullRequestMetadata metadata = new PullRequestMetadata(
+        PullRequestMetadata metadata = new(
             pr.Title,
             pr.User?.Login ?? DeletedUser,
             pr.Merged == true ? "merged" : pr.State,
@@ -65,7 +65,7 @@ public sealed partial class GitHubRestClient : IGitHubClient
     {
         ArgumentNullException.ThrowIfNull(comment);
 
-        NewReviewCommentDto payload = new NewReviewCommentDto(
+        NewReviewCommentDto payload = new(
             comment.Body,
             comment.CommitSha,
             comment.Path,
@@ -73,7 +73,7 @@ public sealed partial class GitHubRestClient : IGitHubClient
             SideName(comment.Side),
             comment.StartLine,
             comment.StartLine is null ? null : SideName(comment.StartSide ?? comment.Side));
-        using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, PullRequestUri(comment.Key, "/comments"))
+        using HttpRequestMessage request = new(HttpMethod.Post, PullRequestUri(comment.Key, "/comments"))
         {
             Content = new StringContent(
                 JsonSerializer.Serialize(payload, GitHubJsonContext.Default.NewReviewCommentDto),
@@ -102,7 +102,7 @@ public sealed partial class GitHubRestClient : IGitHubClient
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        HashSet<string> viewed = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> viewed = new(StringComparer.Ordinal);
         string? after = null;
         do
         {
@@ -182,7 +182,7 @@ public sealed partial class GitHubRestClient : IGitHubClient
         JsonTypeInfo<GraphQlResponse<TData>> responseType,
         CancellationToken cancellationToken)
     {
-        using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, new Uri("graphql", UriKind.Relative))
+        using HttpRequestMessage request = new(HttpMethod.Post, new Uri("graphql", UriKind.Relative))
         {
             Content = new StringContent(JsonSerializer.Serialize(body, requestType), Encoding.UTF8, "application/json"),
         };
@@ -206,7 +206,7 @@ public sealed partial class GitHubRestClient : IGitHubClient
 
     private async Task<T> GetAsync<T>(Uri uri, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken)
     {
-        using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, uri);
+        using HttpRequestMessage request = new(HttpMethod.Get, uri);
         using HttpResponseMessage response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         return await ReadAsync(response, typeInfo, cancellationToken).ConfigureAwait(false);
     }

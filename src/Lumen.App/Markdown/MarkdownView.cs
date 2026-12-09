@@ -30,9 +30,9 @@ public static partial class MarkdownParser
 {
     public static IReadOnlyList<MarkdownBlock> Parse(string? markdown)
     {
-        List<MarkdownBlock> blocks = new List<MarkdownBlock>();
+        List<MarkdownBlock> blocks = new();
         string[] lines = WithoutHtml(markdown ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        StringBuilder paragraph = new StringBuilder();
+        StringBuilder paragraph = new();
 
         void FlushParagraph()
         {
@@ -53,7 +53,7 @@ public static partial class MarkdownParser
                 FlushParagraph();
                 string fence = trimmed[..3];
                 string language = trimmed[3..].Trim();
-                List<string> code = new List<string>();
+                List<string> code = new();
                 for (i++; i < lines.Length && !lines[i].TrimStart().StartsWith(fence, StringComparison.Ordinal); i++)
                 {
                     code.Add(lines[i]);
@@ -86,7 +86,7 @@ public static partial class MarkdownParser
             if (trimmed.StartsWith('>'))
             {
                 FlushParagraph();
-                List<string> quote = new List<string>();
+                List<string> quote = new();
                 for (; i < lines.Length && lines[i].TrimStart().StartsWith('>'); i++)
                 {
                     quote.Add(lines[i].TrimStart()[1..].TrimStart());
@@ -101,8 +101,8 @@ public static partial class MarkdownParser
             {
                 FlushParagraph();
                 bool ordered = char.IsDigit(first.Groups[2].Value[0]);
-                List<string> items = new List<string>();
-                List<bool?> checks = new List<bool?>();
+                List<string> items = new();
+                List<bool?> checks = new();
                 for (; i < lines.Length; i++)
                 {
                     if (ListItem().Match(lines[i]) is { Success: true } item && char.IsDigit(item.Groups[2].Value[0]) == ordered)
@@ -290,7 +290,7 @@ public sealed class MarkdownView : UserControl
 
     private StackPanel Render()
     {
-        StackPanel panel = new StackPanel { Spacing = 8 };
+        StackPanel panel = new() { Spacing = 8 };
         foreach (MarkdownBlock block in MarkdownParser.Parse(Markdown))
         {
             panel.Children.Add(block switch
@@ -316,7 +316,7 @@ public sealed class MarkdownView : UserControl
 
     private SelectableTextBlock Text(string text, string classes, FontWeight? weight)
     {
-        SelectableTextBlock block = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, LineHeight = 19 };
+        SelectableTextBlock block = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, LineHeight = 19 };
         foreach (string cls in classes.Split(' '))
         {
             block.Classes.Add(cls);
@@ -333,10 +333,10 @@ public sealed class MarkdownView : UserControl
 
     private InlineCollection Inlines(string text)
     {
-        InlineCollection inlines = new InlineCollection();
+        InlineCollection inlines = new();
         foreach ((string? content, bool bold, bool italic, bool code, string? link) in MarkdownParser.Inlines(text))
         {
-            Run run = new Run(content);
+            Run run = new(content);
             if (bold)
             {
                 run.FontWeight = FontWeight.SemiBold;
@@ -368,7 +368,7 @@ public sealed class MarkdownView : UserControl
 
     private StackPanel List(ListBlock list)
     {
-        StackPanel panel = new StackPanel { Spacing = 3 };
+        StackPanel panel = new() { Spacing = 3 };
         for (int i = 0; i < list.Items.Count; i++)
         {
             string marker = list.Checked[i] switch
@@ -377,7 +377,7 @@ public sealed class MarkdownView : UserControl
                 false => "☐",
                 _ => list.Ordered ? $"{i + 1}." : "•",
             };
-            Grid row = new Grid { ColumnDefinitions = new ColumnDefinitions("20,*") };
+            Grid row = new() { ColumnDefinitions = new ColumnDefinitions("20,*") };
             row.Children.Add(new TextBlock { Text = marker, FontSize = 12.5, Classes = { "secondary" } });
             SelectableTextBlock item = Text(list.Items[i], "body", null);
             Grid.SetColumn(item, 1);
@@ -390,7 +390,7 @@ public sealed class MarkdownView : UserControl
 
     private Border Code(string code, string language)
     {
-        CodeSnippet snippet = new CodeSnippet { Code = code, Path = LanguagePath(language) ?? Path ?? "", StartLine = 1, ShowLineNumbers = false };
+        CodeSnippet snippet = new() { Code = code, Path = LanguagePath(language) ?? Path ?? "", StartLine = 1, ShowLineNumbers = false };
         return new Border
         {
             CornerRadius = new CornerRadius(6),
@@ -403,7 +403,7 @@ public sealed class MarkdownView : UserControl
     /// <summary>A suggested change reads as a small diff: the lines it replaces, then the suggestion.</summary>
     private Border Suggestion(string code)
     {
-        StackPanel panel = new StackPanel();
+        StackPanel panel = new();
         panel.Children.Add(new TextBlock
         {
             Text = "Suggested change",
@@ -417,7 +417,7 @@ public sealed class MarkdownView : UserControl
         {
             foreach (string line in text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n'))
             {
-                Border row = new Border
+                Border row = new()
                 {
                     Padding = new Thickness(10, 0),
                     [!Border.BackgroundProperty] = this.GetResourceObservable(background).ToBinding(),

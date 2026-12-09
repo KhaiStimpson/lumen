@@ -123,7 +123,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private List<PaletteItemViewModel> PaletteSources()
     {
         PullRequestViewModel? pr = PullRequest;
-        List<PaletteItemViewModel> items = new List<PaletteItemViewModel>();
+        List<PaletteItemViewModel> items = new();
         PaletteItemViewModel Action(string title, string shortcut, Func<Task> run, string detail = "") =>
             new(PaletteItemKind.Action, title, detail, shortcut, run);
         Task Do(Action action)
@@ -243,7 +243,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>"Feedback: …": open it (Shift+F), group by reviewer, or the changes since someone's review.</summary>
     private static void FeedbackActions(PullRequestViewModel pr, List<PaletteItemViewModel> items)
     {
-        PaletteItemViewModel Action(string title, string shortcut, Func<Task> run, string detail = "") =>
+        static PaletteItemViewModel Action(string title, string shortcut, Func<Task> run, string detail = "") =>
             new(PaletteItemKind.Action, title, detail, shortcut, run);
 
         items.Add(pr.IsFeedbackMode
@@ -328,7 +328,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Home.SetRecent(_settings.RecentPullRequests);
         Home.Error = null;
 
-        PullRequestViewModel pullRequest = new PullRequestViewModel(_source, new PullRequestRef
+        PullRequestViewModel pullRequest = new(_source, new PullRequestRef
         {
             Owner = key.Repository.Owner,
             Name = key.Repository.Name,
@@ -431,7 +431,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
 
         Home.Error = null;
-        PullRequestViewModel review = new PullRequestViewModel(_source, new WatchPullRequestRequest { Local = local.Clone() })
+        PullRequestViewModel review = new(_source, new WatchPullRequestRequest { Local = local.Clone() })
         {
             IsSplitView = _settings.SplitView,
             StartSliceId = sliceId,

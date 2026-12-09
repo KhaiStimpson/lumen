@@ -21,7 +21,7 @@ public static class ReportLeakCheck
     /// <summary>Name-like tokens of the repository at head, the change and the slicer's output, by what they are.</summary>
     public static Dictionary<string, string> RepositoryTokens(RepositoryIndex index, IEnumerable<string> changedPaths, SliceResult? result, IEnumerable<string> extra)
     {
-        Dictionary<string, string> tokens = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> tokens = new(StringComparer.OrdinalIgnoreCase);
         void Add(string? text, string what)
         {
             if (string.IsNullOrEmpty(text))

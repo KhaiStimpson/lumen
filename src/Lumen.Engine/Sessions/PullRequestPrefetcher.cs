@@ -31,7 +31,7 @@ public sealed partial class PullRequestPrefetcher(
             return;
         }
 
-        TaskCompletionSource started = new TaskCompletionSource();
+        TaskCompletionSource started = new();
         if (!_inFlight.TryAdd(key, started.Task))
         {
             return;

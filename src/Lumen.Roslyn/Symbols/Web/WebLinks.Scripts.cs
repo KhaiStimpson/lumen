@@ -12,7 +12,7 @@ internal sealed partial class WebCode
         private WebFile Script(string path, ScriptModel model)
         {
             string text = _web.TextOf(path) ?? "";
-            WebFile file = new WebFile(path, WebFileKind.Script, text);
+            WebFile file = new(path, WebFileKind.Script, text);
             ScriptNames(file, path, model);
             ScriptPatterns(file, path, text, 0, text.Length, inView: false);
             file.Outline.Sort((a, b) => a.Line != b.Line ? a.Line.CompareTo(b.Line) : a.Column.CompareTo(b.Column));
@@ -26,7 +26,7 @@ internal sealed partial class WebCode
             string name = FileName(path);
 
             // What each import binding stands for in the module it comes from.
-            Dictionary<int, PlaceTarget> imported = new Dictionary<int, PlaceTarget>();
+            Dictionary<int, PlaceTarget> imported = new();
             foreach (ScriptImport import in model.Imports)
             {
                 string? target = _nav.Import(path, import.Spec);
@@ -131,7 +131,7 @@ internal sealed partial class WebCode
                 int offset = start + url.Index;
                 int line = file.Lines.Position(offset).Line;
                 Match handler = HandlerInUrl().Match(url.Value);
-                List<WebTarget> targets = new List<WebTarget>();
+                List<WebTarget> targets = new();
                 foreach (Link link in _graph.From(path).Where(l => l.Line == line && l.To.Length > 0 && l.Kind is EdgeKind.Ajax or EdgeKind.Possible))
                 {
                     if (link.To.Contains("::", StringComparison.Ordinal))
@@ -229,7 +229,7 @@ internal sealed partial class WebCode
         private WebFile Style(string path, StyleModel model)
         {
             string text = _web.TextOf(path) ?? "";
-            WebFile file = new WebFile(path, WebFileKind.Style, text);
+            WebFile file = new(path, WebFileKind.Style, text);
             string name = FileName(path);
             StyleFile? style = _index.Styles.GetValueOrDefault(path);
             foreach (StyleImportRef import in model.Imports)
@@ -262,9 +262,9 @@ internal sealed partial class WebCode
             }
 
             // Sass and Less names: this file's own, then what it imports (at any depth), then the one definition anywhere.
-            List<string> imported = new List<string>();
-            Queue<string> queue = new Queue<string>([path]);
-            HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+            List<string> imported = new();
+            Queue<string> queue = new([path]);
+            HashSet<string> seen = new(StringComparer.Ordinal);
             while (queue.Count > 0)
             {
                 string next = queue.Dequeue();

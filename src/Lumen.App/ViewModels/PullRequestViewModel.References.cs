@@ -66,14 +66,14 @@ public sealed partial class PullRequestViewModel
 
         // A new search replaces the old one (and stops it if it is still running).
         References?.Close();
-        ReferencesViewModel panel = new ReferencesViewModel(search, subject, OpenReferenceAsync, CloseReferences, _lifetime.Token);
+        ReferencesViewModel panel = new(search, subject, OpenReferenceAsync, CloseReferences, _lifetime.Token);
         if (search == UsageSearch.References)
         {
             References = panel;
             ReferencesFocusRequested?.Invoke(this, EventArgs.Empty);
         }
 
-        FindUsagesRequest request = new FindUsagesRequest { PullRequest = Ref, Path = at.Path, Side = at.Side, Line = at.Line, Column = at.Column, Search = search };
+        FindUsagesRequest request = new() { PullRequest = Ref, Path = at.Path, Side = at.Side, Line = at.Line, Column = at.Column, Search = search };
         try
         {
             await foreach (UsagesUpdate update in _source.FindUsagesAsync(request, panel.Token).ConfigureAwait(true))
@@ -226,9 +226,9 @@ public sealed partial class PullRequestViewModel
     internal void ShowSearchInProgress(UsageSearch search, string symbol, CodeSymbolKind kind, IReadOnlyList<SymbolUsage> found, int searched, int total)
     {
         References?.Close();
-        ReferencesViewModel panel = new ReferencesViewModel(search, symbol, OpenReferenceAsync, CloseReferences, _lifetime.Token);
+        ReferencesViewModel panel = new(search, symbol, OpenReferenceAsync, CloseReferences, _lifetime.Token);
         panel.Apply(new UsagesUpdate { Status = SymbolStatus.Ready, Symbol = symbol, SymbolKind = kind });
-        UsagesUpdate batch = new UsagesUpdate { Status = SymbolStatus.Ready, SearchedDocuments = searched, TotalDocuments = total };
+        UsagesUpdate batch = new() { Status = SymbolStatus.Ready, SearchedDocuments = searched, TotalDocuments = total };
         batch.Usages.AddRange(found);
         panel.Apply(batch);
         References = panel;

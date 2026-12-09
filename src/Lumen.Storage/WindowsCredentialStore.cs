@@ -47,7 +47,7 @@ public sealed partial class WindowsCredentialStore : ISecretStore
         nint blob = Marshal.StringToHGlobalUni(secret);
         try
         {
-            Credential credential = new Credential
+            Credential credential = new()
             {
                 Type = GenericCredential,
                 TargetName = target,

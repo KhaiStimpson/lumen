@@ -51,7 +51,7 @@ public sealed partial class Tracking(
         }
 
         IReadOnlyList<Domain.ReviewMark> stored = await marks.GetMarksAsync(session.Target, ct).ConfigureAwait(false);
-        MarksUpdated reply = new MarksUpdated();
+        MarksUpdated reply = new();
         reply.Marks.AddRange(stored.Select(m => new Contracts.ReviewMark { Unit = m.Unit, Fingerprint = m.Fingerprint }));
         if (marked && session.Target.CanPost)
         {
@@ -84,7 +84,7 @@ public sealed partial class Tracking(
 
     private async Task<List<string>> SyncViewedAsync(PullRequestSession session, IReadOnlyList<Domain.ReviewMark> stored, IReadOnlyList<string> changed, CancellationToken ct)
     {
-        List<string> ticked = new List<string>();
+        List<string> ticked = new();
         if (session.Slices is not { FellBack: false } slices)
         {
             return ticked;
@@ -132,7 +132,7 @@ public sealed partial class Tracking(
     {
         Domain.PullRequestSnapshot snapshot = session.Snapshot ?? throw new ReviewActionException(ReviewActionError.Loading, "The change is still loading.");
         IPullRequestCheckout checkout = session.Checkout ?? throw new ReviewActionException(ReviewActionError.Loading, "The change is still loading.");
-        SinceLastLook reply = new SinceLastLook { NewHeadSha = snapshot.HeadSha };
+        SinceLastLook reply = new() { NewHeadSha = snapshot.HeadSha };
         if (session.PreviousVisit?.LastOpenedHead is not { Length: > 0 } old || old == snapshot.HeadSha)
         {
             reply.OldHeadSha = session.PreviousVisit?.LastOpenedHead ?? "";

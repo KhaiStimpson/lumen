@@ -64,10 +64,10 @@ public sealed class LocalFixtureRecorder
         await engine.StartAsync();
 
         using GrpcChannel channel = EngineEndpoint.CreateChannel(pipe);
-        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
-        PullRequestRef pr = new PullRequestRef { Owner = key.Repository.Owner, Name = key.Repository.Name, Number = key.Number };
-        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-        List<PullRequestEvent> events = new List<PullRequestEvent>();
+        ReviewEngine.ReviewEngineClient client = new(channel);
+        PullRequestRef pr = new() { Owner = key.Repository.Owner, Name = key.Repository.Name, Number = key.Number };
+        using CancellationTokenSource cts = new(TimeSpan.FromMinutes(5));
+        List<PullRequestEvent> events = new();
         using (AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(new WatchPullRequestRequest { PullRequest = pr }, cancellationToken: cts.Token))
         {
             await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
@@ -83,14 +83,14 @@ public sealed class LocalFixtureRecorder
 
         Assert.DoesNotContain(events, e => e.Failed is not null);
         Contracts.PullRequestSnapshot snapshot = events.First(e => e.Snapshot is not null).Snapshot;
-        List<FileDiff> diffs = new List<FileDiff>();
+        List<FileDiff> diffs = new();
         foreach (ChangedFileSummary file in snapshot.Files.Where(f => !f.IsMechanical))
         {
             diffs.Add(await client.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = pr, Path = file.Path }));
         }
 
         Directory.CreateDirectory(output);
-        JsonFormatter formatter = new JsonFormatter(JsonFormatter.Settings.Default);
+        JsonFormatter formatter = new(JsonFormatter.Settings.Default);
         await File.WriteAllLinesAsync(Path.Combine(output, "events.jsonl"), events.Select(e => formatter.Format(e)));
         await File.WriteAllLinesAsync(Path.Combine(output, "diffs.jsonl"), diffs.Select(d => formatter.Format(d)));
         await engine.StopAsync();
@@ -101,7 +101,7 @@ public sealed class LocalFixtureRecorder
     {
         string archive = Path.Combine(target, "..", "tree.tar");
         Assert.NotNull(await Git(repo, "archive", "--format=tar", "-o", Path.GetFullPath(archive), sha));
-        ProcessStartInfo psi = new ProcessStartInfo("tar", ["-xf", Path.GetFullPath(archive), "-C", target]) { RedirectStandardError = true };
+        ProcessStartInfo psi = new("tar", ["-xf", Path.GetFullPath(archive), "-C", target]) { RedirectStandardError = true };
         using Process process = Process.Start(psi)!;
         await process.WaitForExitAsync();
         Assert.Equal(0, process.ExitCode);
@@ -109,7 +109,7 @@ public sealed class LocalFixtureRecorder
 
     internal static async Task<string?> Git(string repo, params string[] args)
     {
-        ProcessStartInfo psi = new ProcessStartInfo("git", ["-C", repo, .. args]) { RedirectStandardOutput = true, RedirectStandardError = true };
+        ProcessStartInfo psi = new("git", ["-C", repo, .. args]) { RedirectStandardOutput = true, RedirectStandardError = true };
         using Process process = Process.Start(psi)!;
         string text = await process.StandardOutput.ReadToEndAsync();
         await process.WaitForExitAsync();

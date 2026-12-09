@@ -101,7 +101,7 @@ public sealed partial class InboxService(
 
     public InboxSettings GetSettings()
     {
-        InboxSettings reply = new InboxSettings();
+        InboxSettings reply = new();
         reply.WatchedRepositories.AddRange(settings.Current.Inbox.WatchedRepositories);
         reply.SavedViews.AddRange(settings.Current.Inbox.SavedViews.Select(v => new SavedInboxView { Name = v.Name, Query = v.Query }));
         return reply;
@@ -235,7 +235,7 @@ public sealed partial class InboxService(
 
     private Contracts.Inbox EmptyInbox(bool watching)
     {
-        Contracts.Inbox inbox = new Contracts.Inbox { FetchedAt = Timestamp.FromDateTimeOffset(time.GetUtcNow()) };
+        Contracts.Inbox inbox = new() { FetchedAt = Timestamp.FromDateTimeOffset(time.GetUtcNow()) };
         inbox.Sections.Add(Section(ReviewRequested, [], new Dictionary<PullRequestKey, PullRequestVisit>(), []));
         inbox.Sections.Add(Section(Mine, [], new Dictionary<PullRequestKey, PullRequestVisit>(), []));
         inbox.Sections.Add(Section(Watched, [], new Dictionary<PullRequestKey, PullRequestVisit>(), [], watching));
@@ -244,14 +244,14 @@ public sealed partial class InboxService(
 
     private Contracts.Inbox Build(InboxSearchResult result, IReadOnlyDictionary<PullRequestKey, PullRequestVisit> opened, bool watching)
     {
-        Contracts.Inbox inbox = new Contracts.Inbox
+        Contracts.Inbox inbox = new()
         {
             ViewerLogin = result.ViewerLogin,
             FetchedAt = Timestamp.FromDateTimeOffset(time.GetUtcNow()),
         };
 
         // A pull request shows once: review requests first, then the viewer's own, then the rest of the watched repositories.
-        HashSet<PullRequestKey> shown = new HashSet<PullRequestKey>();
+        HashSet<PullRequestKey> shown = new();
         foreach (string id in new[] { ReviewRequested, Mine, Watched })
         {
             IReadOnlyList<Domain.InboxItem> items = result.Results.GetValueOrDefault(id) ?? [];
@@ -268,7 +268,7 @@ public sealed partial class InboxService(
         HashSet<PullRequestKey> shown,
         bool watching = true)
     {
-        InboxSection section = new InboxSection
+        InboxSection section = new()
         {
             Id = id,
             Title = id switch

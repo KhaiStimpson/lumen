@@ -56,10 +56,10 @@ internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbo
     /// <param name="headDirectory">The head's code in place of <see cref="FixtureHead"/> (a copy a test edited), same line numbers.</param>
     public static async Task<SymbolReviewSource> CreateForFixtureAsync(string fixtureDirectory, bool withBase = false, string? headDirectory = null)
     {
-        FixtureReviewSource inner = new FixtureReviewSource(fixtureDirectory);
-        PullRequestRef pullRequest = new PullRequestRef { Owner = "contoso", Name = "shop", Number = 42 };
-        Dictionary<string, IEnumerable<int>> changed = new Dictionary<string, IEnumerable<int>>(StringComparer.Ordinal);
-        Dictionary<string, IEnumerable<int>> removed = new Dictionary<string, IEnumerable<int>>(StringComparer.Ordinal);
+        FixtureReviewSource inner = new(fixtureDirectory);
+        PullRequestRef pullRequest = new() { Owner = "contoso", Name = "shop", Number = 42 };
+        Dictionary<string, IEnumerable<int>> changed = new(StringComparer.Ordinal);
+        Dictionary<string, IEnumerable<int>> removed = new(StringComparer.Ordinal);
         foreach (string line in await File.ReadAllLinesAsync(Path.Combine(fixtureDirectory, "diffs.jsonl")))
         {
             if (line.Trim().Length == 0)

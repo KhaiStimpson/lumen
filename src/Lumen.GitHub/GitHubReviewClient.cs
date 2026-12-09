@@ -45,7 +45,7 @@ public sealed partial class GitHubRestClient
     {
         ArgumentNullException.ThrowIfNull(queries);
 
-        StringBuilder query = new StringBuilder("query(");
+        StringBuilder query = new("query(");
         query.Append(string.Join(", ", queries.Select((_, i) => string.Create(CultureInfo.InvariantCulture, $"$q{i}: String!"))));
         if (queries.Count == 0)
         {
@@ -57,7 +57,7 @@ public sealed partial class GitHubRestClient
         }
 
         query.Append(" viewer { login } rateLimit { remaining resetAt }");
-        JsonObject variables = new JsonObject();
+        JsonObject variables = new();
         for (int i = 0; i < queries.Count; i++)
         {
             query.Append(CultureInfo.InvariantCulture, $" s{i}: search(query: $q{i}, type: ISSUE, first: 50) {{ nodes {{ ...InboxPullRequest }} }}");
@@ -67,7 +67,7 @@ public sealed partial class GitHubRestClient
         query.Append(" }\n").Append(queries.Count == 0 ? "" : InboxFields);
         JsonObject data = await GraphQlNodeAsync(query.ToString(), variables, cancellationToken).ConfigureAwait(false);
 
-        Dictionary<string, IReadOnlyList<InboxItem>> results = new Dictionary<string, IReadOnlyList<InboxItem>>(StringComparer.Ordinal);
+        Dictionary<string, IReadOnlyList<InboxItem>> results = new(StringComparer.Ordinal);
         for (int i = 0; i < queries.Count; i++)
         {
             JsonArray nodes = data[string.Create(CultureInfo.InvariantCulture, $"s{i}")]?["nodes"]?.AsArray() ?? [];
@@ -171,7 +171,7 @@ public sealed partial class GitHubRestClient
             .OrderBy(t => t.CreatedAt)
             .ToList();
 
-        List<PullRequestReviewer> reviewers = new List<PullRequestReviewer>();
+        List<PullRequestReviewer> reviewers = new();
         foreach (JsonObject node in Nodes(pr["latestOpinionatedReviews"]))
         {
             reviewers.Add(new PullRequestReviewer(Login(node["author"]), false, false, Verdict(Str(node["state"])), Str(node["commit"]?["oid"])));
@@ -365,7 +365,7 @@ public sealed partial class GitHubRestClient
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        List<ReviewThread> threads = new List<ReviewThread>();
+        List<ReviewThread> threads = new();
         JsonObject? pendingNode = null;
         string? after = null;
         do
@@ -392,7 +392,7 @@ public sealed partial class GitHubRestClient
         if (pendingNode is not null)
         {
             string reviewId = Str(pendingNode["id"]);
-            List<PendingComment> comments = new List<PendingComment>();
+            List<PendingComment> comments = new();
             foreach (JsonObject comment in Nodes(pendingNode["comments"]))
             {
                 string id = Str(comment["id"]);
@@ -458,12 +458,12 @@ public sealed partial class GitHubRestClient
         ArgumentNullException.ThrowIfNull(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(body);
 
-        Uri uri = new Uri(
+        Uri uri = new(
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"repos/{Uri.EscapeDataString(key.Repository.Owner)}/{Uri.EscapeDataString(key.Repository.Name)}/issues/{key.Number}/comments"),
             UriKind.Relative);
-        using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, uri)
+        using HttpRequestMessage request = new(HttpMethod.Post, uri)
         {
             Content = new StringContent(
                 JsonSerializer.Serialize(new NewIssueCommentDto(body), GitHubJsonContext.Default.NewIssueCommentDto),
@@ -488,7 +488,7 @@ public sealed partial class GitHubRestClient
         ArgumentException.ThrowIfNullOrEmpty(threadId);
         ArgumentException.ThrowIfNullOrWhiteSpace(body);
 
-        JsonObject input = new JsonObject { ["pullRequestReviewThreadId"] = threadId, ["body"] = body };
+        JsonObject input = new() { ["pullRequestReviewThreadId"] = threadId, ["body"] = body };
         if (pendingReviewId is not null)
         {
             input["pullRequestReviewId"] = pendingReviewId;
@@ -533,13 +533,13 @@ public sealed partial class GitHubRestClient
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(logins);
 
-        JsonArray reviewers = new JsonArray();
+        JsonArray reviewers = new();
         foreach (string login in logins)
         {
             reviewers.Add(login);
         }
 
-        using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, PullRequestUri(key, "/requested_reviewers"))
+        using HttpRequestMessage request = new(HttpMethod.Post, PullRequestUri(key, "/requested_reviewers"))
         {
             Content = new StringContent(new JsonObject { ["reviewers"] = reviewers }.ToJsonString(), Encoding.UTF8, "application/json"),
         };
@@ -568,7 +568,7 @@ public sealed partial class GitHubRestClient
         ArgumentException.ThrowIfNullOrEmpty(reviewId);
         ArgumentNullException.ThrowIfNull(comment);
 
-        JsonObject input = new JsonObject
+        JsonObject input = new()
         {
             ["pullRequestReviewId"] = reviewId,
             ["path"] = comment.Path,
@@ -631,7 +631,7 @@ public sealed partial class GitHubRestClient
     public async Task<SubmittedReview> SubmitReviewAsync(string reviewId, ReviewEvent reviewEvent, string body, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(reviewId);
-        JsonObject input = new JsonObject
+        JsonObject input = new()
         {
             ["pullRequestReviewId"] = reviewId,
             ["event"] = reviewEvent switch
@@ -698,8 +698,8 @@ public sealed partial class GitHubRestClient
     /// <summary>A GraphQL request whose result is read as a tree; errors become exceptions.</summary>
     private async Task<JsonObject> GraphQlNodeAsync(string query, JsonObject variables, CancellationToken cancellationToken)
     {
-        JsonObject body = new JsonObject { ["query"] = query, ["variables"] = variables };
-        using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, new Uri("graphql", UriKind.Relative))
+        JsonObject body = new() { ["query"] = query, ["variables"] = variables };
+        using HttpRequestMessage request = new(HttpMethod.Post, new Uri("graphql", UriKind.Relative))
         {
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
         };

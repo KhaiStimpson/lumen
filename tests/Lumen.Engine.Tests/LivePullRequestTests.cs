@@ -27,8 +27,8 @@ public sealed class LivePullRequestTests(ITestOutputHelper output)
         await engine.StartAsync();
 
         using GrpcChannel channel = EngineEndpoint.CreateChannel(pipe);
-        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
-        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        ReviewEngine.ReviewEngineClient client = new(channel);
+        using CancellationTokenSource cts = new(TimeSpan.FromMinutes(10));
         DateTime started = DateTime.UtcNow;
 
         using AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(

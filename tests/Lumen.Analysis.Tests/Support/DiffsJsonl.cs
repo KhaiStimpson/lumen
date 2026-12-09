@@ -8,7 +8,7 @@ internal static class DiffsJsonl
 {
     public static IReadOnlyList<ChangedFile> Load(string path)
     {
-        List<ChangedFile> files = new List<ChangedFile>();
+        List<ChangedFile> files = new();
         foreach (string line in File.ReadLines(path).Where(l => !string.IsNullOrWhiteSpace(l)))
         {
             using JsonDocument doc = JsonDocument.Parse(line);

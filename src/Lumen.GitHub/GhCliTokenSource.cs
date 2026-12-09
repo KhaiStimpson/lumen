@@ -73,7 +73,7 @@ public sealed class GhCliTokenSource : IGitHubTokenSource, IDisposable
 
     private async Task<string> ReadFromGhAsync(CancellationToken cancellationToken)
     {
-        ProcessStartInfo startInfo = new ProcessStartInfo(_ghExecutable)
+        ProcessStartInfo startInfo = new(_ghExecutable)
         {
             UseShellExecute = false,
             RedirectStandardOutput = true,
@@ -83,7 +83,7 @@ public sealed class GhCliTokenSource : IGitHubTokenSource, IDisposable
         startInfo.ArgumentList.Add("auth");
         startInfo.ArgumentList.Add("token");
 
-        using Process process = new Process { StartInfo = startInfo };
+        using Process process = new() { StartInfo = startInfo };
         try
         {
             process.Start();

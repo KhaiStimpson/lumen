@@ -31,10 +31,10 @@ internal sealed class GitRunner
         bool throwOnError = true,
         string? standardInput = null)
     {
-        List<string> args = new List<string> { "-c", "core.quotepath=false" };
+        List<string> args = new() { "-c", "core.quotepath=false" };
         args.AddRange(arguments);
 
-        ProcessStartInfo startInfo = new ProcessStartInfo(executable)
+        ProcessStartInfo startInfo = new(executable)
         {
             WorkingDirectory = workingDirectory,
             UseShellExecute = false,
@@ -64,9 +64,9 @@ internal sealed class GitRunner
             }
         }
 
-        using CancellationTokenSource timeoutSource = new CancellationTokenSource(timeout ?? DefaultTimeout);
+        using CancellationTokenSource timeoutSource = new(timeout ?? DefaultTimeout);
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
-        using Process process = new Process { StartInfo = startInfo };
+        using Process process = new() { StartInfo = startInfo };
 
         process.Start();
         Task stdin = WriteInputAsync(process, standardInput);
@@ -87,7 +87,7 @@ internal sealed class GitRunner
         }
 
         await stdin.ConfigureAwait(false);
-        GitResult result = new GitResult(
+        GitResult result = new(
             process.ExitCode,
             await stdout.ConfigureAwait(false),
             await stderr.ConfigureAwait(false));

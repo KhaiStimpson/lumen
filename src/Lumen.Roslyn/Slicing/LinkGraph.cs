@@ -204,14 +204,14 @@ public sealed class RepositoryIndex
     /// </summary>
     public static RepositoryIndex Build(IEnumerable<KeyValuePair<string, string>> files, ParsedFileCache? cache)
     {
-        Dictionary<string, CSharpFile> csharp = new Dictionary<string, CSharpFile>(StringComparer.Ordinal);
-        Dictionary<string, RazorFile> razor = new Dictionary<string, RazorFile>(StringComparer.Ordinal);
-        Dictionary<string, ScriptFile> scripts = new Dictionary<string, ScriptFile>(StringComparer.Ordinal);
-        Dictionary<string, WebFormsFile> webForms = new Dictionary<string, WebFormsFile>(StringComparer.Ordinal);
-        Dictionary<string, StyleFile> styles = new Dictionary<string, StyleFile>(StringComparer.Ordinal);
-        Dictionary<string, BuildConfigFile> buildConfigs = new Dictionary<string, BuildConfigFile>(StringComparer.Ordinal);
-        HashSet<string> all = new HashSet<string>(StringComparer.Ordinal);
-        List<(string Path, string Text)> toParse = new List<(string Path, string Text)>();
+        Dictionary<string, CSharpFile> csharp = new(StringComparer.Ordinal);
+        Dictionary<string, RazorFile> razor = new(StringComparer.Ordinal);
+        Dictionary<string, ScriptFile> scripts = new(StringComparer.Ordinal);
+        Dictionary<string, WebFormsFile> webForms = new(StringComparer.Ordinal);
+        Dictionary<string, StyleFile> styles = new(StringComparer.Ordinal);
+        Dictionary<string, BuildConfigFile> buildConfigs = new(StringComparer.Ordinal);
+        HashSet<string> all = new(StringComparer.Ordinal);
+        List<(string Path, string Text)> toParse = new();
         foreach ((string rawPath, string text) in files)
         {
             string path = rawPath.Replace('\\', '/');

@@ -49,12 +49,12 @@ internal static class SyntheticRepository
 {
     public static (Dictionary<string, string> Files, List<ChangedFileFacts> Facts) Create(int areas, int changedAreas)
     {
-        Dictionary<string, string> files = new Dictionary<string, string>(StringComparer.Ordinal);
+        Dictionary<string, string> files = new(StringComparer.Ordinal);
         const string web = "src/Acme.Web";
 
         // Shared: one DbContext naming every entity, a base service and page model, constants and helpers used everywhere.
-        StringBuilder db = new StringBuilder("using Microsoft.EntityFrameworkCore;\nnamespace Acme.Web.Data;\npublic class AppDbContext : DbContext\n{\n");
-        StringBuilder program = new StringBuilder("using Acme.Web.Services;\nvar builder = WebApplication.CreateBuilder(args);\n");
+        StringBuilder db = new("using Microsoft.EntityFrameworkCore;\nnamespace Acme.Web.Data;\npublic class AppDbContext : DbContext\n{\n");
+        StringBuilder program = new("using Acme.Web.Services;\nvar builder = WebApplication.CreateBuilder(args);\n");
         for (int i = 0; i < areas; i++)
         {
             db.Append(System.Globalization.CultureInfo.InvariantCulture, $"    public DbSet<Area{i}Item> Area{i}Items => Set<Area{i}Item>();\n");
@@ -84,7 +84,7 @@ internal static class SyntheticRepository
         files[$"{web}/bundleconfig.json"] = "[ { \"outputFileName\": \"wwwroot/css/pages.min.css\", \"inputFiles\": [ \"wwwroot/css/pages/*.css\" ] } ]";
 
         // Vendored, minified script outside wwwroot/lib (Scripts/kendo is common in older apps): one 3 MB line.
-        StringBuilder vendor = new StringBuilder();
+        StringBuilder vendor = new();
         for (int v = 0; vendor.Length < 3_000_000; v++)
         {
             vendor.Append(System.Globalization.CultureInfo.InvariantCulture, $"var a{v}=function(e){{return $(\"#k{v % 50}\").data(e)||$.ajax({{url:\"/x?handler=h{v}\"}})}};");
@@ -128,7 +128,7 @@ internal static class SyntheticRepository
         files["tests/Acme.Web.Tests/TestDb.cs"] = "using Acme.Web.Data;\nnamespace Acme.Web.Tests;\npublic static class TestDb\n{\n    public static AppDbContext Create() => new();\n}\n";
 
         // The change: every file of a dozen areas, plus the shared files a big PR touches.
-        List<string> changed = new List<string>
+        List<string> changed = new()
         {
             $"{web}/Data/AppDbContext.cs", $"{web}/Program.cs", $"{web}/Helpers/Grid.cs", $"{web}/Helpers/GridModel.cs",
             $"{web}/Pages/Shared/_Grid.cshtml", $"{web}/wwwroot/js/site.js", $"{web}/Services/ServiceBase.cs",

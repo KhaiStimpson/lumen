@@ -26,7 +26,7 @@ public partial class HoverCardView : UserControl
         signature.Inlines ??= [];
         foreach (SignatureRun run in hover.Signature)
         {
-            Run inline = new Run(run.Text);
+            Run inline = new(run.Text);
             inline[!TextElement.ForegroundProperty] = this.GetResourceObservable(run.Token).ToBinding();
             signature.Inlines.Add(inline);
         }

@@ -131,7 +131,7 @@ public sealed class HoverCardViewModel
         TypeParameters = [.. hover.TypeParameters.Where(p => p.Text.Length > 0).Select(p => new HoverParameterLine(p.Name, p.Text.Trim()))];
         Returns = hover.Returns.Trim();
         Remarks = hover.Remarks.Trim();
-        List<string> where = new List<string>();
+        List<string> where = new();
         if (hover.ContainingType.Length > 0)
         {
             where.Add($"in {hover.ContainingType}");
@@ -276,7 +276,7 @@ public static class SignatureColours
     /// <summary>A guess from the words, for a signature the engine sent without parts.</summary>
     public static IReadOnlyList<SignatureRun> Runs(string signature, CodeSymbolKind kind)
     {
-        List<SignatureRun> runs = new List<SignatureRun>();
+        List<SignatureRun> runs = new();
         int depth = 0;
         int i = 0;
         while (i < signature.Length)
@@ -357,7 +357,7 @@ public static class SignatureColours
 
     private static List<SignatureRun> Merge(List<SignatureRun> runs)
     {
-        List<SignatureRun> merged = new List<SignatureRun>();
+        List<SignatureRun> merged = new();
         foreach (SignatureRun run in runs)
         {
             if (merged.Count > 0 && merged[^1].Token == run.Token)

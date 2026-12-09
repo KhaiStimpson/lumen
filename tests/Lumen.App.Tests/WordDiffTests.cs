@@ -67,14 +67,14 @@ public sealed class WordDiffTests
     [Fact]
     public void TheDocumentPairsRemovedAndAddedLinesOfAReplacedRunAndFollowsThemIntoSplitView()
     {
-        DiffHunk hunk = new DiffHunk { Header = "@@ -1,4 +1,4 @@" };
+        DiffHunk hunk = new() { Header = "@@ -1,4 +1,4 @@" };
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 1, NewNumber = 1, Text = "{" });
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Removed, OldNumber = 2, Text = "\tvar tax = subtotal * 0.2m;" });
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Removed, OldNumber = 3, Text = "\treturn subtotal + tax;" });
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, NewNumber = 2, Text = "\tvar tax = subtotal * rate;" });
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, NewNumber = 3, Text = "\treturn Math.Round(subtotal + tax - discount, 2, MidpointRounding.ToEven);" });
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 4, NewNumber = 4, Text = "}" });
-        FileDiff diff = new FileDiff { Path = "src/Tax.cs" };
+        FileDiff diff = new() { Path = "src/Tax.cs" };
         diff.Hunks.Add(hunk);
 
         // A card between the removed and added lines doesn't break the run.

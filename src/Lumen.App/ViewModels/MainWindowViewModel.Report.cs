@@ -24,7 +24,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        SlicingReportViewModel report = new SlicingReportViewModel(_source, pr.Ref, () => ReportSaver, CloseSlicingReport);
+        SlicingReportViewModel report = new(_source, pr.Ref, () => ReportSaver, CloseSlicingReport);
         SlicingReport = report;
         await report.LoadAsync(CancellationToken.None).ConfigureAwait(true);
     }

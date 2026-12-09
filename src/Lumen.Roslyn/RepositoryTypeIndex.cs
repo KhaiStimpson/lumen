@@ -25,9 +25,9 @@ public sealed class RepositoryTypeIndex
     /// <summary>Builds an index from in-memory sources keyed by repository-relative path ('/' separators).</summary>
     public static RepositoryTypeIndex FromSources(IEnumerable<KeyValuePair<string, string>> sources)
     {
-        List<TypeFacts> types = new List<TypeFacts>();
-        Dictionary<string, string[]> lines = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        HashSet<string> declared = new HashSet<string>(StringComparer.Ordinal);
+        List<TypeFacts> types = new();
+        Dictionary<string, string[]> lines = new(StringComparer.Ordinal);
+        HashSet<string> declared = new(StringComparer.Ordinal);
 
         foreach ((string path, string text) in sources)
         {
@@ -69,7 +69,7 @@ public sealed class RepositoryTypeIndex
     /// <summary>Uses the supplied revision's text for snippets while retaining the indexed head facts.</summary>
     public RepositoryTypeIndex WithSourceOverrides(IReadOnlyDictionary<string, string> sources)
     {
-        Dictionary<string, string[]> lines = new Dictionary<string, string[]>(_lines, StringComparer.Ordinal);
+        Dictionary<string, string[]> lines = new(_lines, StringComparer.Ordinal);
         foreach ((string path, string text) in sources)
         {
             lines[path] = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
@@ -102,7 +102,7 @@ public sealed class RepositoryTypeIndex
 
     private static IEnumerable<string> EnumerateSourceFiles(string root)
     {
-        Stack<string> pending = new Stack<string>();
+        Stack<string> pending = new();
         pending.Push(root);
         while (pending.Count > 0)
         {

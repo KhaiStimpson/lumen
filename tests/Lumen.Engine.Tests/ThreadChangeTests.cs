@@ -134,7 +134,7 @@ public sealed class ThreadChangeTests : IDisposable
     {
         Write(FilePath, Lines(1, 10).Replace("line 5\n", "line five\n", StringComparison.Ordinal));
         Commit("Spell out five");
-        string gone = new string('e', 40);
+        string gone = new('e', 40);
 
         ThreadChange stillThere = await FindAsync(Thread(line: 4) with { OriginalCommitSha = gone, DiffHunk = "@@ -0,0 +1,4 @@\n+line 1\n+line 2\n+line 3\n+line 4" });
         ThreadChange edited = await FindAsync(Thread(line: 5) with { OriginalCommitSha = gone, DiffHunk = "@@ -0,0 +1,5 @@\n+line 1\n+line 2\n+line 3\n+line 4\n+line 5" });
@@ -195,7 +195,7 @@ public sealed class ThreadChangeTests : IDisposable
 
     private string Git(params string[] args)
     {
-        ProcessStartInfo start = new ProcessStartInfo("git")
+        ProcessStartInfo start = new("git")
         {
             WorkingDirectory = _root,
             RedirectStandardOutput = true,

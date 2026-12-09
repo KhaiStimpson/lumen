@@ -17,9 +17,9 @@ public sealed class LivePendingReviewTests
             return;
         }
 
-        using HttpClient http = new HttpClient();
-        using GhCliTokenSource tokens = new GhCliTokenSource();
-        GitHubRestClient client = new GitHubRestClient(http, tokens);
+        using HttpClient http = new();
+        using GhCliTokenSource tokens = new();
+        GitHubRestClient client = new(http, tokens);
         PullRequestInfo info = await client.GetPullRequestAsync(key, CancellationToken.None);
         ReviewThreadsResult before = await client.GetReviewThreadsAsync(key, CancellationToken.None);
         Assert.Null(before.PendingReview);

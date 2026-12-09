@@ -277,7 +277,7 @@ public sealed partial class GuardRemovedDetector : IRedFlagDetector
         }
 
         List<string> added = file.Added.Select(l => l.Text).ToList();
-        Dictionary<string, int> guarded = new Dictionary<string, int>(StringComparer.Ordinal);
+        Dictionary<string, int> guarded = new(StringComparer.Ordinal);
         // Moved elsewhere in the file is not removed.
         foreach (DiffLine line in file.Removed.Where(l => !IsCommentLine(l.Text) && !file.HeadContains(RedFlag.Normalise(l.Text))))
         {
@@ -736,7 +736,7 @@ public sealed partial class SecurityConfigDetector : IRedFlagDetector
     /// <summary>The key on a line and the keys of the sections around it, found by indentation.</summary>
     private static List<string?> JsonPath(string[] lines, int index)
     {
-        List<string?> path = new List<string?> { JsonKey(lines[index]) };
+        List<string?> path = new() { JsonKey(lines[index]) };
         int indent = Indent(lines[index]);
         for (int i = index - 1; i >= 0 && indent > 0; i--)
         {

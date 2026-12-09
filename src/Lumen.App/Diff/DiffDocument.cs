@@ -227,7 +227,7 @@ public sealed class DiffDocument
     public static DiffDocument Build(FileDiff diff, IEnumerable<CardAnchor> cards, string? headText = null, IReadOnlyList<DiffFold>? folds = null)
     {
         folds ??= [];
-        HashSet<string> shownFolds = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> shownFolds = new(StringComparer.Ordinal);
         List<CardAnchor> anchors = cards.ToList();
         Dictionary<int, List<string>> cardsBeforeLine = anchors
             .Where(c => c.Side == LineSide.Right && c.Line > 0 && c.Before)
@@ -242,8 +242,8 @@ public sealed class DiffDocument
             .GroupBy(c => c.Line)
             .ToDictionary(g => g.Key, g => g.Select(c => c.Id).ToList());
 
-        List<DiffRow> rows = new List<DiffRow>();
-        StringBuilder text = new StringBuilder();
+        List<DiffRow> rows = new();
+        StringBuilder text = new();
 
         void Append(DiffRow row, string content)
         {
@@ -369,8 +369,8 @@ public sealed class DiffDocument
     public SplitDocument Split()
     {
         string[] lines = Text.Split('\n');
-        List<(DiffRow Row, string Text)> left = new List<(DiffRow Row, string Text)>();
-        List<(DiffRow Row, string Text)> right = new List<(DiffRow Row, string Text)>();
+        List<(DiffRow Row, string Text)> left = new();
+        List<(DiffRow Row, string Text)> right = new();
         int[] leftMap = new int[Rows.Count + 1];
         int[] rightMap = new int[Rows.Count + 1];
 
@@ -402,7 +402,7 @@ public sealed class DiffDocument
         int i = 0;
         List<(string, int)> CardsAfter(ref int index)
         {
-            List<(string, int)> cards = new List<(string, int)>();
+            List<(string, int)> cards = new();
             while (index < Rows.Count && Rows[index].Kind == DiffRowKind.Card)
             {
                 cards.Add((Rows[index].CardId!, index + 1));
@@ -419,10 +419,10 @@ public sealed class DiffDocument
             DiffRow row = Rows[i];
             if (row.Kind is DiffRowKind.Removed or DiffRowKind.Added)
             {
-                List<(DiffRow Row, string Text, int Unified, List<(string, int)> Cards)> removed = new List<(DiffRow Row, string Text, int Unified, List<(string, int)> Cards)>();
-                List<(DiffRow Row, string Text, int Unified, List<(string, int)> Cards)> added = new List<(DiffRow Row, string Text, int Unified, List<(string, int)> Cards)>();
-                Dictionary<int, List<(string, int)>> above = new Dictionary<int, List<(string, int)>>();
-                List<(string, int)> lenses = new List<(string, int)>();
+                List<(DiffRow Row, string Text, int Unified, List<(string, int)> Cards)> removed = new();
+                List<(DiffRow Row, string Text, int Unified, List<(string, int)> Cards)> added = new();
+                Dictionary<int, List<(string, int)>> above = new();
+                List<(string, int)> lenses = new();
                 while (i < Rows.Count && Rows[i].Kind is DiffRowKind.Removed or DiffRowKind.Added)
                 {
                     DiffRow current = Rows[i];
@@ -484,7 +484,7 @@ public sealed class DiffDocument
         // Word highlights are found once on the unified rows and follow each line to its side.
         Dictionary<int, IReadOnlyList<LineSpan>> MapWords(int[] map)
         {
-            Dictionary<int, IReadOnlyList<LineSpan>> mapped = new Dictionary<int, IReadOnlyList<LineSpan>>();
+            Dictionary<int, IReadOnlyList<LineSpan>> mapped = new();
             foreach ((int line, IReadOnlyList<LineSpan> segments) in _wordChanges ??= FindWordChanges())
             {
                 if (map[line] > 0)
@@ -508,7 +508,7 @@ public sealed class DiffDocument
 
     private static List<DiffChange> FindChanges(IReadOnlyList<DiffRow> rows)
     {
-        List<DiffChange> changes = new List<DiffChange>();
+        List<DiffChange> changes = new();
         int start = 0, end = 0, added = 0, removed = 0, fillers = 0;
         void Flush()
         {
@@ -554,7 +554,7 @@ public sealed class DiffDocument
     /// </summary>
     private Dictionary<int, IReadOnlyList<LineSpan>> FindWordChanges()
     {
-        Dictionary<int, IReadOnlyList<LineSpan>> result = new Dictionary<int, IReadOnlyList<LineSpan>>();
+        Dictionary<int, IReadOnlyList<LineSpan>> result = new();
         if (Rows.Count == 0)
         {
             return result;
@@ -570,8 +570,8 @@ public sealed class DiffDocument
                 continue;
             }
 
-            List<int> removed = new List<int>();
-            List<int> added = new List<int>();
+            List<int> removed = new();
+            List<int> added = new();
             while (i < Rows.Count && Rows[i].Kind is DiffRowKind.Removed or DiffRowKind.Added or DiffRowKind.Card)
             {
                 if (Rows[i].Kind == DiffRowKind.Removed)

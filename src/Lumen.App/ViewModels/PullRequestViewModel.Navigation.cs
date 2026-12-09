@@ -325,7 +325,7 @@ public sealed partial class PullRequestViewModel
         DefinitionPicker = new CodeListViewModel(
             string.Create(CultureInfo.InvariantCulture, $"{definitions.Count} definitions of {Describe(definitions[0].SymbolName)}"),
             items,
-            list => { if (DefinitionPicker == list) DefinitionPicker = null; });
+            list => { if (DefinitionPicker == list) { DefinitionPicker = null; } });
     }
 
     private static string FileOf(string path) => path[(path.LastIndexOf('/') + 1)..];
@@ -643,7 +643,7 @@ public sealed partial class PullRequestViewModel
         CodeListAnchor = anchor;
         bool onCode = at is not null;
         SymbolAtRequest? request = at is null ? null : SymbolRequestAt(at.Path, at.Position);
-        List<CodeListItem> items = new List<CodeListItem>
+        List<CodeListItem> items = new()
         {
             new("Go to definition", "", "F12", onCode, () => at is null ? Task.CompletedTask : GoToDefinitionAsync(at)),
             new("Peek definition", "", "Alt+F12", onCode, () => at is null ? Task.CompletedTask : PeekDefinitionAsync(at)),
@@ -669,7 +669,7 @@ public sealed partial class PullRequestViewModel
             first = false;
         }
 
-        CodeMenu = new CodeListViewModel("", items, list => { if (CodeMenu == list) CodeMenu = null; });
+        CodeMenu = new CodeListViewModel("", items, list => { if (CodeMenu == list) { CodeMenu = null; } });
     }
 
     /// <summary>Closes the menu and the definition picker.</summary>

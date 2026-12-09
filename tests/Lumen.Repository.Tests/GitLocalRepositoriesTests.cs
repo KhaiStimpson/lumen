@@ -68,7 +68,7 @@ public sealed class GitLocalRepositoriesTests : IDisposable
     {
         _repo.Write("src/Shop.Web/Uncommitted.cs", "namespace Shop.Web;\n\npublic sealed class Uncommitted { }\n");
         _repo.Write("src/Shop.Web/Program.cs", File.ReadAllText(_repo.PathOf("src/Shop.Web/Program.cs")) + "// edited, not committed\n");
-        LocalBranchTarget target = new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.WorkingTree);
+        LocalBranchTarget target = new(_repo.Root, "main", LocalHeadKind.WorkingTree);
 
         LocalReview review = await Repositories.OpenAsync(target, CancellationToken.None);
 
@@ -89,7 +89,7 @@ public sealed class GitLocalRepositoriesTests : IDisposable
     public async Task TheSameUncommittedChangesGetTheSameSnapshotHash()
     {
         _repo.Write("notes.txt", "uncommitted\n");
-        LocalBranchTarget target = new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.WorkingTree);
+        LocalBranchTarget target = new(_repo.Root, "main", LocalHeadKind.WorkingTree);
 
         LocalReview first = await Repositories.OpenAsync(target, CancellationToken.None);
         LocalReview second = await Repositories.OpenAsync(target, CancellationToken.None);

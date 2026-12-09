@@ -64,9 +64,9 @@ public class TriageRunnerTests
     [Fact]
     public async Task ComputesWithSourcesThenServesFromTheStore()
     {
-        MemoryStore store = new MemoryStore();
-        TriageRunner runner = new TriageRunner(store, NullLogger<TriageRunner>.Instance);
-        Checkout checkout = new Checkout("class A { }\n", "class A {  }\n");
+        MemoryStore store = new();
+        TriageRunner runner = new(store, NullLogger<TriageRunner>.Instance);
+        Checkout checkout = new("class A { }\n", "class A {  }\n");
 
         TriageResult? first = await runner.RunAsync(Snapshot(), checkout, ReviewSettings.Default, CancellationToken.None);
         int readsAfterFirst = checkout.Reads;
@@ -80,9 +80,9 @@ public class TriageRunnerTests
     [Fact]
     public async Task ChangedMechanicalPathRulesAreADifferentCacheEntry()
     {
-        MemoryStore store = new MemoryStore();
-        TriageRunner runner = new TriageRunner(store, NullLogger<TriageRunner>.Instance);
-        Checkout checkout = new Checkout("class A { }\n", "class A {  }\n");
+        MemoryStore store = new();
+        TriageRunner runner = new(store, NullLogger<TriageRunner>.Instance);
+        Checkout checkout = new("class A { }\n", "class A {  }\n");
 
         await runner.RunAsync(Snapshot(), checkout, ReviewSettings.Default, CancellationToken.None);
         await runner.RunAsync(Snapshot(), checkout, ReviewSettings.Default with { MechanicalPaths = ["gen/**"] }, CancellationToken.None);
@@ -93,13 +93,13 @@ public class TriageRunnerTests
     [Fact]
     public async Task RetargetedPullRequestDoesNotReuseTriageFromADifferentMergeBase()
     {
-        MemoryStore store = new MemoryStore();
-        TriageRunner runner = new TriageRunner(store, NullLogger<TriageRunner>.Instance);
-        Checkout firstCheckout = new Checkout("class A { }\n", "class A {  }\n");
+        MemoryStore store = new();
+        TriageRunner runner = new(store, NullLogger<TriageRunner>.Instance);
+        Checkout firstCheckout = new("class A { }\n", "class A {  }\n");
         await runner.RunAsync(Snapshot(), firstCheckout, ReviewSettings.Default, CancellationToken.None);
 
         PullRequestSnapshot retargeted = Snapshot() with { MergeBaseSha = new string('c', 40) };
-        Checkout secondCheckout = new Checkout("class A { int Value; }\n", "class A {  }\n");
+        Checkout secondCheckout = new("class A { int Value; }\n", "class A {  }\n");
         await runner.RunAsync(retargeted, secondCheckout, ReviewSettings.Default, CancellationToken.None);
 
         Assert.Equal(2, store.Saved.Count);
@@ -109,7 +109,7 @@ public class TriageRunnerTests
     [Fact]
     public async Task AFailureNeverBreaksTheReview()
     {
-        TriageRunner runner = new TriageRunner(new MemoryStore { FailWith = new IOException("disk full") }, NullLogger<TriageRunner>.Instance);
+        TriageRunner runner = new(new MemoryStore { FailWith = new IOException("disk full") }, NullLogger<TriageRunner>.Instance);
 
         TriageResult? result = await runner.RunAsync(Snapshot(), new Checkout("", ""), ReviewSettings.Default, CancellationToken.None);
 

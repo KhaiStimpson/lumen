@@ -20,12 +20,12 @@ public sealed class FoldEvaluationTests(ITestOutputHelper output)
         FixtureChange change = FixtureChange.Value;
         using JsonDocument key = JsonDocument.Parse(File.ReadAllText(Path.Combine(FixtureRepository.FixtureDirectory, "answer-key.json")));
         JsonElement folds = key.RootElement.GetProperty("folds");
-        StringBuilder text = new StringBuilder();
+        StringBuilder text = new();
 
         bool Folded(string path, int start, int end, FoldKind kind) => change.Triage.Hunks.Any(h =>
             h.Path == path && h.Fold == kind && h.NewStart is { } s && h.NewEnd is { } e && s <= end && e >= start);
 
-        List<string> wrong = new List<string>();
+        List<string> wrong = new();
         foreach (JsonElement region in folds.GetProperty("mustNotFold").EnumerateArray())
         {
             (string path, int start, int end) = (region.GetProperty("path").GetString()!, region.GetProperty("startLine").GetInt32(), region.GetProperty("endLine").GetInt32());

@@ -117,14 +117,14 @@ public sealed class PullRequestSession : IDisposable
 
         if (previous is null || !previous.Timeline.Select(t => (t.Id, t.Body)).SequenceEqual(details.Timeline.Select(t => (t.Id, t.Body))))
         {
-            TimelineUpdated timeline = new TimelineUpdated();
+            TimelineUpdated timeline = new();
             timeline.Timeline.AddRange(details.Timeline.Select(Mapping.ProtoMapper.ToProto));
             Publish(new PullRequestEvent { TimelineUpdated = timeline });
         }
 
         if (previous is null || !previous.Checks.SequenceEqual(details.Checks))
         {
-            ChecksUpdated checks = new ChecksUpdated { HeadSha = details.HeadSha };
+            ChecksUpdated checks = new() { HeadSha = details.HeadSha };
             checks.Checks.AddRange(details.Checks.Select(Mapping.ProtoMapper.ToProto));
             Publish(new PullRequestEvent { ChecksUpdated = checks });
         }

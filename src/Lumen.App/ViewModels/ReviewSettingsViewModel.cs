@@ -141,10 +141,10 @@ public sealed partial class ReviewSettingsViewModel(IReviewSource source) : Obse
         }
 
         PullRequestRef? repository = IsRepositoryScope ? _repository : null;
-        ReviewRules rules = new ReviewRules();
+        ReviewRules rules = new();
         rules.MechanicalPaths.AddRange(MechanicalPaths);
         rules.SkippedPaths.AddRange(SkippedPaths);
-        UpdateReviewSettingsRequest request = new UpdateReviewSettingsRequest { Owner = repository?.Owner ?? "", Name = repository?.Name ?? "", Rules = rules };
+        UpdateReviewSettingsRequest request = new() { Owner = repository?.Owner ?? "", Name = repository?.Name ?? "", Rules = rules };
         return RunAsync(ct => source.UpdateReviewSettingsAsync(request, ct), announce: true);
     }
 

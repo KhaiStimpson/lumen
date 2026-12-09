@@ -96,8 +96,8 @@ public static partial class RedFlags
             .Where(f => !f.IsBinary && !settings.IsSkipped(f.Path))
             .Select(f => new FlagFile(f, f.Kind == FileChangeKind.Added ? null : sources.Base(f.Path), f.Kind == FileChangeKind.Deleted ? null : sources.Head(f.Path)))
             .ToList();
-        FlagContext context = new FlagContext(files);
-        List<RedFlag> flags = new List<RedFlag>();
+        FlagContext context = new(files);
+        List<RedFlag> flags = new();
         foreach (FlagFile file in files)
         {
             IEnumerable<IRedFlagDetector> detectors = file.File.Mechanical.IsMechanical ? Detectors().OfType<DependenciesDetector>().Cast<IRedFlagDetector>() : Detectors();
@@ -127,7 +127,7 @@ public static partial class RedFlags
             ? h.NewStart is { } s && h.NewEnd is { } e && f.Line >= s && f.Line <= e
             : h.OldStart is { } os && h.OldEnd is { } oe && f.Line >= os && f.Line <= oe);
 
-        Dictionary<HunkTriage, HunkTriage> opened = new Dictionary<HunkTriage, HunkTriage>(ReferenceEqualityComparer.Instance);
+        Dictionary<HunkTriage, HunkTriage> opened = new(ReferenceEqualityComparer.Instance);
         foreach (HunkTriage hunk in triage.Hunks.Where(h => h.Fold != FoldKind.Open))
         {
             if (flags.FirstOrDefault(f => Contains(hunk, f)) is { } flag)
@@ -199,7 +199,7 @@ public static partial class RedFlags
 
     internal static IReadOnlySet<string> BoundTypes(IEnumerable<FlagFile> files)
     {
-        HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> names = new(StringComparer.Ordinal);
         foreach (SyntaxNode root in files.Select(f => f.HeadTree?.GetRoot()).OfType<SyntaxNode>())
         {
             foreach (PropertyDeclarationSyntax property in root.DescendantNodes().OfType<PropertyDeclarationSyntax>().Where(p => HasAttribute(p.AttributeLists, "BindProperty")))

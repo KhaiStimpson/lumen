@@ -93,7 +93,7 @@ public sealed partial class InboxViewModel
     /// <summary>Moves every finished <c>key:value</c> word of the text into a chip; free words stay as text.</summary>
     public void CommitText()
     {
-        List<string> kept = new List<string>();
+        List<string> kept = new();
         foreach (string word in InboxQuery.Tokens(QueryText))
         {
             if (InboxQuery.ParseTerm(word) is { IsText: false, IsEmpty: false } term)
@@ -114,7 +114,7 @@ public sealed partial class InboxViewModel
     public void SetQuery(string query)
     {
         Chips.Clear();
-        List<string> text = new List<string>();
+        List<string> text = new();
         foreach (QueryTerm term in InboxQuery.Parse(query).Terms)
         {
             if (!term.IsText && !term.IsEmpty)
@@ -401,8 +401,8 @@ public sealed partial class InboxViewModel
     /// <summary>Rebuilds the rows from the sections and local branches, then everything that depends on them.</summary>
     private void RebuildRows()
     {
-        List<InboxRow> rows = new List<InboxRow>();
-        HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+        List<InboxRow> rows = new();
+        HashSet<string> seen = new(StringComparer.Ordinal);
         foreach (InboxSectionViewModel section in Sections)
         {
             InboxRowSource source = section.Id switch
@@ -432,8 +432,8 @@ public sealed partial class InboxViewModel
     {
         InboxQuery query = ParsedQuery;
         QueryContext context = QueryContext;
-        List<InboxRow> matched = new List<InboxRow>();
-        List<InboxRow> unknown = new List<InboxRow>();
+        List<InboxRow> matched = new();
+        List<InboxRow> unknown = new();
         foreach (InboxRow row in _rows)
         {
             switch (query.Match(row, context))
@@ -449,8 +449,8 @@ public sealed partial class InboxViewModel
 
         List<string> words = query.Words.ToList();
         string? keep = Selected?.Row.Key;
-        List<object> entries = new List<object>();
-        List<InboxRowViewModel> rows = new List<InboxRowViewModel>();
+        List<object> entries = new();
+        List<InboxRowViewModel> rows = new();
         void AddGroup(string title, IEnumerable<InboxRow> members, string? hint = null, string? countLabel = null)
         {
             List<InboxRow> list = members.ToList();
@@ -459,7 +459,7 @@ public sealed partial class InboxViewModel
                 return;
             }
 
-            InboxGroupViewModel header = new InboxGroupViewModel(title, countLabel ?? list.Count.ToString(CultureInfo.InvariantCulture), hint ?? "", _collapsed.Contains(title), ToggleGroup);
+            InboxGroupViewModel header = new(title, countLabel ?? list.Count.ToString(CultureInfo.InvariantCulture), hint ?? "", _collapsed.Contains(title), ToggleGroup);
             entries.Add(header);
             if (header.IsCollapsed)
             {
@@ -468,7 +468,7 @@ public sealed partial class InboxViewModel
 
             foreach (InboxRow row in list)
             {
-                InboxRowViewModel vm = new InboxRowViewModel(row, words, context.Now, unknown.Contains(row), SelectRow, OpenRowAsync);
+                InboxRowViewModel vm = new(row, words, context.Now, unknown.Contains(row), SelectRow, OpenRowAsync);
                 entries.Add(vm);
                 rows.Add(vm);
             }
@@ -863,7 +863,7 @@ public sealed partial class InboxViewModel
         try
         {
             InboxSettings current = await _source.GetInboxSettingsAsync(CancellationToken.None).ConfigureAwait(true);
-            InboxSettings update = new InboxSettings();
+            InboxSettings update = new();
             update.WatchedRepositories.AddRange(current.WatchedRepositories);
             update.SavedViews.AddRange(views);
             InboxSettings saved = await _source.UpdateInboxSettingsAsync(update, CancellationToken.None).ConfigureAwait(true);

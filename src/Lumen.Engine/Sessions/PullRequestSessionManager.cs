@@ -45,7 +45,7 @@ public sealed partial class PullRequestSessionManager(
 
             existing?.Cancel();
             existing?.Symbols?.Dispose();
-            PullRequestSession session = new PullRequestSession(target);
+            PullRequestSession session = new(target);
             _sessions[key] = session;
             session.Completion = Task.Run(() => RunAsync(session));
             return session;
@@ -174,7 +174,7 @@ public sealed partial class PullRequestSessionManager(
         Progress(session, "diff", "Reading changes…");
         ReviewSettings settings = reviewSettings.Resolve(key.Repository);
         IReadOnlyList<ChangedFile> files = ChangedFiles.FromUnifiedDiff(await checkout.GetDiffAsync(ct).ConfigureAwait(false), settings.MechanicalPaths);
-        Domain.PullRequestSnapshot snapshot = new Domain.PullRequestSnapshot(key, info.BaseSha, info.HeadSha, checkout.MergeBaseSha, info.Metadata, files, reviewState.Threads);
+        Domain.PullRequestSnapshot snapshot = new(key, info.BaseSha, info.HeadSha, checkout.MergeBaseSha, info.Metadata, files, reviewState.Threads);
         session.SetSnapshot(snapshot, checkout);
         session.ViewerLogin = viewer;
         session.Publish(new PullRequestEvent { Snapshot = ProtoMapper.ToProto(snapshot, viewer, viewed) });
@@ -198,7 +198,7 @@ public sealed partial class PullRequestSessionManager(
         Progress(session, "diff", "Reading changes…");
         ReviewSettings settings = reviewSettings.Resolve(session.Key.Repository);
         IReadOnlyList<ChangedFile> files = ChangedFiles.FromUnifiedDiff(await checkout.GetDiffAsync(ct).ConfigureAwait(false), settings.MechanicalPaths);
-        PullRequestMetadata metadata = new PullRequestMetadata(
+        PullRequestMetadata metadata = new(
             $"{local.HeadLabel} vs {target.BaseRef}",
             local.Author,
             "local",
@@ -208,7 +208,7 @@ public sealed partial class PullRequestSessionManager(
             "",
             local.HasUncommittedChanges ? "Includes uncommitted changes in the working tree." : null,
             time.GetUtcNow());
-        Domain.PullRequestSnapshot snapshot = new Domain.PullRequestSnapshot(session.Key, checkout.BaseSha, checkout.HeadSha, checkout.MergeBaseSha, metadata, files, [])
+        Domain.PullRequestSnapshot snapshot = new(session.Key, checkout.BaseSha, checkout.HeadSha, checkout.MergeBaseSha, metadata, files, [])
         {
             Target = target,
         };
@@ -328,7 +328,7 @@ public sealed partial class PullRequestSessionManager(
 
             await all.ConfigureAwait(false);
             (PullRequestInfo info, string viewer, ReviewThreadsResult state) = (live, await viewerTask.ConfigureAwait(false), await threadsTask.ConfigureAwait(false));
-            CachedPullRequest cached = new CachedPullRequest(info, viewer, [.. state.Threads]);
+            CachedPullRequest cached = new(info, viewer, [.. state.Threads]);
             await store.SetCacheAsync(cacheKey, JsonSerializer.Serialize(cached), ct).ConfigureAwait(false);
             return (info, viewer, state, await viewedTask.ConfigureAwait(false));
         }

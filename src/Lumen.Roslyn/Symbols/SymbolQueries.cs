@@ -99,7 +99,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
     private static async Task<List<ClassifiedRun>> ClassifyAsync(Document document, SourceText text, CancellationToken ct, Func<TextSpan, TextSpan?>? map = null, SourceText? target = null)
     {
         IEnumerable<ClassifiedSpan> spans = await Classifier.GetClassifiedSpansAsync(document, new TextSpan(0, text.Length), ct).ConfigureAwait(false);
-        List<ClassifiedRun> runs = new List<ClassifiedRun>();
+        List<ClassifiedRun> runs = new();
         foreach (IGrouping<TextSpan, ClassifiedSpan> group in spans.Where(s => s.ClassificationType != ClassificationTypeNames.WhiteSpace).GroupBy(s => s.TextSpan).OrderBy(g => g.Key.Start))
         {
             string? primary = group.Select(s => s.ClassificationType).FirstOrDefault(t => !Additive.Contains(t));
@@ -143,8 +143,8 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
 
     private List<NavigableRun> Navigable(SemanticModel model, SyntaxNode root, SourceText text, CancellationToken ct, Func<int, LinePosition?>? map = null)
     {
-        List<NavigableRun> runs = new List<NavigableRun>();
-        Dictionary<ISymbol, SymbolPlace?> places = new Dictionary<ISymbol, SymbolPlace?>(SymbolEqualityComparer.Default);
+        List<NavigableRun> runs = new();
+        Dictionary<ISymbol, SymbolPlace?> places = new(SymbolEqualityComparer.Default);
         foreach (SyntaxToken token in root.DescendantTokens())
         {
             if (!token.IsKind(SyntaxKind.IdentifierToken) || token.Parent is not SimpleNameSyntax name)
@@ -207,7 +207,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
 
     private List<OutlineEntry> Outline(SemanticModel model, SyntaxNode root, SourceText text, string path, CancellationToken ct, Func<int, LinePosition?>? map = null)
     {
-        List<OutlineEntry> entries = new List<OutlineEntry>();
+        List<OutlineEntry> entries = new();
         IReadOnlySet<int> changed = change.ChangedLines(RepoPath.Normalize(path));
         void Visit(SyntaxNode node, int depth)
         {
@@ -290,7 +290,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
 
     private static List<FoldRun> Folds(SyntaxNode root, SourceText text)
     {
-        List<FoldRun> folds = new List<FoldRun>();
+        List<FoldRun> folds = new();
         int Line(int position) => text.Lines.GetLineFromPosition(position).LineNumber + 1;
         void AddRange(int startLine, int endLine, CodeFoldKind kind, string label)
         {
@@ -323,7 +323,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
         }
 
         // #region … #endregion.
-        Stack<DirectiveTriviaSyntax> open = new Stack<DirectiveTriviaSyntax>();
+        Stack<DirectiveTriviaSyntax> open = new();
         foreach (DirectiveTriviaSyntax directive in root.DescendantTrivia().Where(t => t.IsDirective).Select(t => t.GetStructure()).OfType<DirectiveTriviaSyntax>())
         {
             if (directive is RegionDirectiveTriviaSyntax)
@@ -455,7 +455,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
         }
 
         IReadOnlyList<ISymbol> symbols = await SymbolsAtAsync(path, line, column, ct).ConfigureAwait(false);
-        List<DefinitionResult> results = new List<DefinitionResult>();
+        List<DefinitionResult> results = new();
         foreach (ISymbol found in symbols)
         {
             ISymbol symbol = StandIn(found);
@@ -526,9 +526,9 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
 
     public async Task<IReadOnlyList<Usage>> ReferencesAsync(ISymbol symbol, IProgress<UsageProgress>? progress, CancellationToken ct)
     {
-        ReferenceListener listener = new ReferenceListener(this, progress);
+        ReferenceListener listener = new(this, progress);
         IEnumerable<ReferencedSymbol> found = await SymbolFinder.FindReferencesAsync(symbol, workspace.Solution, listener, documents: null, ct).ConfigureAwait(false);
-        List<Usage> usages = new List<Usage>();
+        List<Usage> usages = new();
         foreach (SymbolPlace definition in DeclarationPlaces(symbol))
         {
             usages.Add(new Usage(definition, UsageKind.Definition, definition.Container));
@@ -554,7 +554,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
     private async Task<IReadOnlyList<Usage>> ImplementationsAsync(ISymbol symbol, IProgress<UsageProgress>? progress, CancellationToken ct)
     {
         Solution solution = workspace.Solution;
-        List<(ISymbol Symbol, UsageKind Kind)> results = new List<(ISymbol Symbol, UsageKind Kind)>();
+        List<(ISymbol Symbol, UsageKind Kind)> results = new();
         switch (symbol)
         {
             case INamedTypeSymbol { TypeKind: TypeKind.Interface } type:
@@ -585,7 +585,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
 
     private List<Usage> Bases(ISymbol symbol, IProgress<UsageProgress>? progress)
     {
-        List<ISymbol> bases = new List<ISymbol>();
+        List<ISymbol> bases = new();
         switch (symbol)
         {
             case INamedTypeSymbol type:
@@ -632,7 +632,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
     private async Task<IReadOnlyList<Usage>> CallersAsync(ISymbol symbol, IProgress<UsageProgress>? progress, CancellationToken ct)
     {
         IEnumerable<SymbolCallerInfo> callers = await SymbolFinder.FindCallersAsync(symbol, workspace.Solution, ct).ConfigureAwait(false);
-        List<Usage> usages = new List<Usage>();
+        List<Usage> usages = new();
         foreach (SymbolCallerInfo caller in callers)
         {
             foreach (Location location in caller.Locations)
@@ -869,7 +869,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
     /// <summary>Where a symbol is declared in the repository, every part of it (partial types, partial methods).</summary>
     public List<SymbolPlace> DeclarationPlaces(ISymbol symbol)
     {
-        List<ISymbol> symbols = new List<ISymbol> { symbol };
+        List<ISymbol> symbols = new() { symbol };
         if (symbol is IMethodSymbol { PartialImplementationPart: { } implementation })
         {
             symbols.Add(implementation);
@@ -939,7 +939,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
         SymbolDisplayFormat format = symbol is INamedTypeSymbol or INamespaceSymbol
             ? TypeSignatureFormat
             : IsProjectionClass(symbol.ContainingType) ? SignatureFormat.RemoveMemberOptions(SymbolDisplayMemberOptions.IncludeContainingType) : SignatureFormat;
-        List<SignaturePiece> pieces = new List<SignaturePiece>();
+        List<SignaturePiece> pieces = new();
         foreach (SymbolDisplayPart part in symbol.ToDisplayParts(format))
         {
             string text = part.ToString();

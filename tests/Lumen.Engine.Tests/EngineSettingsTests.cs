@@ -66,9 +66,9 @@ public sealed class EngineSettingsTests : IDisposable
     [Fact]
     public void NullEntriesInRepositoryOverridesAreIgnored()
     {
-        EngineSettingsStore engine = new EngineSettingsStore(new EngineSettings(), _directory);
-        ReviewSettingsStore store = new ReviewSettingsStore(engine, _directory);
-        RepositoryRef repository = new RepositoryRef("acme", "billing");
+        EngineSettingsStore engine = new(new EngineSettings(), _directory);
+        ReviewSettingsStore store = new(engine, _directory);
+        RepositoryRef repository = new("acme", "billing");
         string path = store.PathFor(repository);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, """{"mechanicalPaths":[null," src/Gen/** "],"skippedPaths":null}""");

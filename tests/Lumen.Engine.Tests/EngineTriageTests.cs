@@ -59,7 +59,7 @@ public sealed class EngineTriageTests : IAsyncLifetime
     public async Task CachedTriageIsServedWithItsFoldsAndGroups()
     {
         using GrpcChannel channel = EngineEndpoint.CreateChannel(_pipe);
-        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
+        ReviewEngine.ReviewEngineClient client = new(channel);
 
         TriageReady ready = await TriageAsync(client, refresh: false);
 
@@ -73,7 +73,7 @@ public sealed class EngineTriageTests : IAsyncLifetime
 
     private static async Task<TriageReady> TriageAsync(ReviewEngine.ReviewEngineClient client, bool refresh)
     {
-        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(30));
         using AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(new WatchPullRequestRequest { PullRequest = Pr, Refresh = refresh }, cancellationToken: cts.Token);
         TriageReady? ready = null;
         await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
@@ -93,7 +93,7 @@ public sealed class EngineTriageTests : IAsyncLifetime
     {
         public Task<TriageResult?> FindTriageAsync(ReviewTarget key, string headSha, string version, CancellationToken cancellationToken)
         {
-            Domain.HunkTriage hunk = new Domain.HunkTriage
+            Domain.HunkTriage hunk = new()
             {
                 Path = WorkerScenario.NewWorkerPath,
                 NewStart = 1,

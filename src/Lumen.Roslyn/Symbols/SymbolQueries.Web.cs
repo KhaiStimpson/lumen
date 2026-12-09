@@ -39,9 +39,9 @@ public sealed partial class SymbolQueries
             return null;
         }
 
-        List<ClassifiedRun> classified = new List<ClassifiedRun>();
+        List<ClassifiedRun> classified = new();
         List<NavigableRun> navigable = await LinkRunsAsync(web, file, ct).ConfigureAwait(false);
-        List<OutlineEntry> outline = new List<OutlineEntry>(file.Outline);
+        List<OutlineEntry> outline = new(file.Outline);
         if (web.ProjectionOf(path) is { } projection && workspace.GeneratedDocument(projection.GeneratedPath) is { } generated)
         {
             SourceText text = await generated.GetTextAsync(ct).ConfigureAwait(false);
@@ -93,8 +93,8 @@ public sealed partial class SymbolQueries
     /// <summary>A file's links as navigable runs, each with its first target as the place Ctrl+click lands.</summary>
     private async Task<List<NavigableRun>> LinkRunsAsync(WebCode web, WebFile file, CancellationToken ct)
     {
-        List<NavigableRun> runs = new List<NavigableRun>();
-        Dictionary<string, SymbolPlace?> resolved = new Dictionary<string, SymbolPlace?>(StringComparer.Ordinal);
+        List<NavigableRun> runs = new();
+        Dictionary<string, SymbolPlace?> resolved = new(StringComparer.Ordinal);
         foreach (WebLink link in file.Links)
         {
             WebTarget target = link.Targets[0];
@@ -224,7 +224,7 @@ public sealed partial class SymbolQueries
 
         if (file.LinkAt(line, column) is { } link)
         {
-            List<DefinitionResult> places = new List<DefinitionResult>();
+            List<DefinitionResult> places = new();
             foreach (WebTarget target in link.Targets)
             {
                 places.AddRange((await TargetPlacesAsync(web, target, ct).ConfigureAwait(false)).Select(p => new DefinitionResult(p, false, "")));
@@ -252,7 +252,7 @@ public sealed partial class SymbolQueries
 
         if (file.LinkAt(line, column) is { } link)
         {
-            List<SymbolPlace> places = new List<SymbolPlace>();
+            List<SymbolPlace> places = new();
             ISymbol? symbol = null;
             foreach (WebTarget target in link.Targets)
             {
@@ -311,7 +311,7 @@ public sealed partial class SymbolQueries
             return [];
         }
 
-        List<SignaturePiece> pieces = new List<SignaturePiece>();
+        List<SignaturePiece> pieces = new();
         if (at > 0)
         {
             string before = declaration.Detail[..at];
@@ -449,7 +449,7 @@ public sealed partial class SymbolQueries
     /// <summary>Markup links reaching any of <paramref name="keys"/>, and the markup declarations behind them.</summary>
     private List<Usage> WebUsages(WebCode web, IReadOnlyList<string> keys, bool definitionsOnly = false)
     {
-        List<Usage> usages = new List<Usage>();
+        List<Usage> usages = new();
         foreach (string key in keys)
         {
             foreach ((string path, WebDeclaration declaration) in web.DeclarationsOf(key))
@@ -496,7 +496,7 @@ public sealed partial class SymbolQueries
     private async Task<(int References, int Outside)> CountReferencesAsync(ISymbol symbol, CancellationToken ct)
     {
         IEnumerable<ReferencedSymbol> references = await SymbolFinder.FindReferencesAsync(symbol, workspace.Solution, ct).ConfigureAwait(false);
-        HashSet<(string Path, int Line, int Column)> places = new HashSet<(string Path, int Line, int Column)>();
+        HashSet<(string Path, int Line, int Column)> places = new();
         foreach (ReferenceLocation location in references.SelectMany(r => r.Locations).Where(l => !l.IsImplicit && l.Location.IsInSource))
         {
             if (Place(location.Location, symbol) is { } place)

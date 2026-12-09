@@ -58,7 +58,7 @@ public static class HunkApplier
             return null;
         }
 
-        List<(string Content, string Ending)> replacement = new List<(string Content, string Ending)>();
+        List<(string Content, string Ending)> replacement = new();
         int consumed = 0;
         foreach (DiffLine line in hunk.Lines)
         {
@@ -82,7 +82,7 @@ public static class HunkApplier
         }
 
         // An added line that lands at the very end of a file without a final newline must not glue onto what follows.
-        StringBuilder sb = new StringBuilder(baseText.Length + 256);
+        StringBuilder sb = new(baseText.Length + 256);
         foreach ((string content, string ending) in lines.Take(index))
         {
             sb.Append(content).Append(ending);
@@ -106,7 +106,7 @@ public static class HunkApplier
 
     private static List<(string Content, string Ending)> SplitKeepingEndings(string text)
     {
-        List<(string, string)> lines = new List<(string, string)>();
+        List<(string, string)> lines = new();
         int start = 0;
         for (int i = 0; i < text.Length; i++)
         {

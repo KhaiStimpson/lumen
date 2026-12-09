@@ -20,7 +20,7 @@ public static partial class ProtoMapper
 
     public static Contracts.PullRequestSnapshot ToProto(D.PullRequestSnapshot snapshot, string viewer, IReadOnlySet<string> viewedFiles)
     {
-        Contracts.PullRequestSnapshot proto = new Contracts.PullRequestSnapshot
+        Contracts.PullRequestSnapshot proto = new()
         {
             PullRequest = ToProto(snapshot.Key),
             Title = snapshot.Metadata.Title,
@@ -65,7 +65,7 @@ public static partial class ProtoMapper
         D.PullRequestSnapshot snapshot,
         IReadOnlySet<string> viewedFiles)
     {
-        TriageReady ready = new TriageReady { Summary = Summarise(triage) };
+        TriageReady ready = new() { Summary = Summarise(triage) };
         ready.Hunks.AddRange(triage.Hunks.Select(ToProto));
         ready.Groups.AddRange(triage.Groups.Select(g => new Contracts.TriageGroup
         {
@@ -102,7 +102,7 @@ public static partial class ProtoMapper
 
     public static Contracts.HunkTriage ToProto(D.HunkTriage h)
     {
-        Contracts.HunkTriage proto = new Contracts.HunkTriage
+        Contracts.HunkTriage proto = new()
         {
             Path = h.Path,
             OldStart = h.OldStart ?? 0,
@@ -134,7 +134,7 @@ public static partial class ProtoMapper
 
     public static FoldLines FoldLinesOf(IEnumerable<D.HunkTriage> hunks)
     {
-        FoldLines lines = new FoldLines();
+        FoldLines lines = new();
         foreach (D.HunkTriage h in hunks)
         {
             switch (h.Fold)
@@ -212,10 +212,10 @@ public static partial class ProtoMapper
 
     public static FileDiff ToProto(ChangedFile file)
     {
-        FileDiff diff = new FileDiff { Path = file.Path };
+        FileDiff diff = new() { Path = file.Path };
         foreach (D.DiffHunk hunk in file.Hunks)
         {
-            Contracts.DiffHunk h = new Contracts.DiffHunk
+            Contracts.DiffHunk h = new()
             {
                 OldStart = hunk.OldStart,
                 OldCount = hunk.OldCount,

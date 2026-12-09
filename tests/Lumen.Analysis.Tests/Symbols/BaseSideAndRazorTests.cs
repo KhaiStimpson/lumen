@@ -23,7 +23,7 @@ public sealed class BaseSideAndRazorTests
     [Fact]
     public async Task ARemovedLineNavigatesOnTheBaseAndItsTargetStaysOnTheBase()
     {
-        SymbolQueries queries = new SymbolQueries(await Base.Value, SymbolChange.BaseOf(FixtureChange.Value.Snapshot.Files));
+        SymbolQueries queries = new(await Base.Value, SymbolChange.BaseOf(FixtureChange.Value.Snapshot.Files));
 
         // Base line 28: "var order = await _orderService.GetOrder(id, cancellationToken);", renamed GetOrderAsync at head.
         string[] text = File.ReadAllLines(Path.Combine(FixtureRepository.FixtureDirectory, "base", EditModel));
@@ -48,7 +48,7 @@ public sealed class BaseSideAndRazorTests
     [Fact]
     public async Task TheBasesViewsNavigateToo()
     {
-        SymbolQueries queries = new SymbolQueries(await Base.Value, SymbolChange.BaseOf(FixtureChange.Value.Snapshot.Files));
+        SymbolQueries queries = new(await Base.Value, SymbolChange.BaseOf(FixtureChange.Value.Snapshot.Files));
 
         FileSemantics file = Must(await queries.FileAsync("src/Shop.Web/Pages/Orders/Edit.cshtml"));
 
@@ -148,7 +148,7 @@ public sealed class BaseSideAndRazorTests
                 public class Unused { }
             }
             """;
-        Dictionary<string, string> files = new Dictionary<string, string>
+        Dictionary<string, string> files = new()
         {
             ["Demo.Web/Demo.Web.csproj"] = "<Project Sdk=\"Microsoft.NET.Sdk.Web\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>",
             ["Demo.Web/Pages/Index.cshtml"] = view,
@@ -158,7 +158,7 @@ public sealed class BaseSideAndRazorTests
             Task.FromResult<IReadOnlyDictionary<string, string>>(wanted.Where(files.ContainsKey).ToDictionary(p => p, p => files[p]))));
         WebStats stats = await workspace.WebReadyAsync();
         Assert.Equal(1, stats.ViewsProjected);
-        SymbolQueries queries = new SymbolQueries(workspace, SymbolChange.None);
+        SymbolQueries queries = new(workspace, SymbolChange.None);
         string[] lines = view.Split('\n');
 
         async Task<string> NameAt(string needle, int occurrence = 1, int offset = 1)

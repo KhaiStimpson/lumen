@@ -212,7 +212,7 @@ public sealed partial class ReviewEngineService(
     private ReviewSettingsReply ReviewSettingsReply(RepositoryRef? repository)
     {
         ReviewSettings global = reviewSettings.Global;
-        ReviewSettingsReply reply = new ReviewSettingsReply
+        ReviewSettingsReply reply = new()
         {
             Global = ToProto(global.MechanicalPaths, global.SkippedPaths),
             SettingsPath = reviewSettings.SettingsPath,
@@ -246,7 +246,7 @@ public sealed partial class ReviewEngineService(
 
     private static ReviewRules ToProto(IEnumerable<string> mechanicalPaths, IEnumerable<string> skippedPaths)
     {
-        ReviewRules rules = new ReviewRules();
+        ReviewRules rules = new();
         rules.MechanicalPaths.AddRange(mechanicalPaths);
         rules.SkippedPaths.AddRange(skippedPaths);
         return rules;
@@ -309,7 +309,7 @@ public sealed partial class ReviewEngineService(
         }
 
         DiffRangeResult result = await Run(() => actions.GetRangeAsync(session, range.FromSha, range.ToSha, request.IgnoreWhitespace, context.CancellationToken)).ConfigureAwait(false);
-        DiffRange reply = new Contracts.DiffRange { Range = range, IsForcePush = result.IsForcePush, Note = result.Note ?? "" };
+        DiffRange reply = new() { Range = range, IsForcePush = result.IsForcePush, Note = result.Note ?? "" };
         reply.Files.AddRange(result.Files.Select(f => ProtoMapper.ToSummary(f, false)));
         return reply;
     }
@@ -404,7 +404,7 @@ public sealed partial class ReviewEngineService(
     {
         PullRequestSession session = RequirePostableSession(request.PullRequest);
         IReadOnlyList<PullRequestReviewer> reviewers = await Run(() => actions.RequestReviewersAsync(session, [.. request.Logins], context.CancellationToken)).ConfigureAwait(false);
-        RequestReviewersReply reply = new RequestReviewersReply();
+        RequestReviewersReply reply = new();
         reply.Reviewers.AddRange(reviewers.Select(ProtoMapper.ToProto));
         return reply;
     }
@@ -457,7 +457,7 @@ public sealed partial class ReviewEngineService(
 
     public override async Task<LocalBranches> ListLocalBranches(ListLocalBranchesRequest request, ServerCallContext context)
     {
-        LocalBranches reply = new LocalBranches();
+        LocalBranches reply = new();
         IReadOnlyDictionary<string, PullRequestVisit> recorded = await visits.GetVisitsAsync(context.CancellationToken).ConfigureAwait(false);
         foreach (PullRequestVisit visit in recorded.Values.Where(v => v.Target is LocalBranchTarget).OrderByDescending(v => v.LastOpenedAt))
         {

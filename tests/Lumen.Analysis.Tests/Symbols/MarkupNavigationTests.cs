@@ -259,7 +259,7 @@ public sealed class MarkupNavigationTests
     {
         CodeWorkspace workspace = await Head.Value;
         (int line, int _) = At(EditModel, "OnPostSaveAsync");
-        SymbolQueries queries = new SymbolQueries(workspace, SymbolChange.Of(new Dictionary<string, IEnumerable<int>> { [EditModel] = [line] }));
+        SymbolQueries queries = new(workspace, SymbolChange.Of(new Dictionary<string, IEnumerable<int>> { [EditModel] = [line] }));
 
         MemberLens lens = Assert.Single(await queries.LensesAsync(EditModel), l => l.Name == "OnPostSaveAsync");
 

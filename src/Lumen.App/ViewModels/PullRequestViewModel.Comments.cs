@@ -123,7 +123,7 @@ public sealed partial class PullRequestViewModel
             return existing;
         }
 
-        CommentDraftViewModel draft = new CommentDraftViewModel(
+        CommentDraftViewModel draft = new(
             string.Create(CultureInfo.InvariantCulture, $"draft:{++_draftIds}"),
             file.Path,
             side,
