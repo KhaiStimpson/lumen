@@ -139,7 +139,7 @@ public sealed partial class PullRequestViewModel
 
         if (IsReviewMode)
         {
-            _reviewPosition = new ReviewPosition(Tab, ShowFileList, CurrentSlice?.Id, SelectedFile?.Path, CurrentPlace());
+            _reviewPosition = new ReviewPosition(Tab, ShowFileList, Slices.CurrentSlice?.Id, SelectedFile?.Path, CurrentPlace());
         }
 
         SetMode(ReviewMode.Feedback, chosen);
@@ -171,9 +171,9 @@ public sealed partial class PullRequestViewModel
         _reviewPosition = null;
         ShowFileList = position.FileList;
         Tab = position.Tab;
-        if (position.SliceId is { } sliceId && CurrentSlice?.Id != sliceId && Slices.FirstOrDefault(s => s.Id == sliceId) is { } slice)
+        if (position.SliceId is { } sliceId && Slices.CurrentSlice?.Id != sliceId && Slices.All.FirstOrDefault(s => s.Id == sliceId) is { } slice)
         {
-            await SelectSliceAsync(slice).ConfigureAwait(true);
+            await Slices.SelectSliceAsync(slice).ConfigureAwait(true);
         }
 
         if (position.FilePath is { } path && (SelectedFile?.Path != path || IsSourceView)

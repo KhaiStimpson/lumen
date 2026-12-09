@@ -42,6 +42,13 @@ public sealed partial class PullRequestViewModel
 
     public bool IsReviewTab => PaneTab == PaneTab.Review && CanPost;
 
+    /// <summary>Collapsible; the view starts it closed below about 1400px wide. Flags stay reachable from the slice header.</summary>
+    [ObservableProperty]
+    public partial bool IsRightPaneOpen { get; set; } = true;
+
+    [RelayCommand]
+    public void ToggleRightPane() => IsRightPaneOpen = !IsRightPaneOpen;
+
     partial void OnIsRightPaneOpenChanged(bool value) => OnPropertyChanged(nameof(IsTrayOpen));
 
     /// <summary>The Review tab shows fresh quotes and checks each time it opens.</summary>
@@ -367,7 +374,7 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        List<SliceViewModel> order = SliceOrder();
+        List<SliceViewModel> order = Slices.SliceOrder();
         bool changed = DossierSignature == SignatureState.Changed;
         int number = 0;
         foreach (SymbolUsage usage in calls
@@ -401,7 +408,7 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        HashSet<string> marked = SliceOrder().SelectMany(s => s.Files).Where(f => f.IsMarked).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> marked = Slices.SliceOrder().SelectMany(s => s.Files).Where(f => f.IsMarked).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         HashSet<string> viewed = Files.Where(f => f.IsViewed).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         foreach (DossierCallerViewModel caller in DossierCallers)
         {

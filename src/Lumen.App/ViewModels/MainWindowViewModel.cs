@@ -50,7 +50,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             if (e.PropertyName == nameof(AppearanceViewModel.TestsInOneSlice) && PullRequest is { } pr)
             {
-                pr.TestsInOneSlice = Appearance.TestsInOneSlice;
+                pr.Slices.TestsInOneSlice = Appearance.TestsInOneSlice;
             }
         };
         Review.Saved += (_, _) =>
@@ -337,7 +337,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             Number = key.Number,
         }, _time)
         {
-            StartSliceId = sliceId,
+            Slices = { StartSliceId = sliceId },
         };
         pullRequest.IsSplitView = _settings.SplitView;
         FollowFeedbackSettings(pullRequest, canonical);
@@ -389,12 +389,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
             }
         };
 
-        review.TestsInOneSlice = Appearance.TestsInOneSlice;
-        review.PropertyChanged += (_, e) =>
+        review.Slices.TestsInOneSlice = Appearance.TestsInOneSlice;
+        review.Slices.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(PullRequestViewModel.TestsInOneSlice))
+            if (e.PropertyName == nameof(SlicesViewModel.TestsInOneSlice))
             {
-                Appearance.TestsInOneSlice = review.TestsInOneSlice;
+                Appearance.TestsInOneSlice = review.Slices.TestsInOneSlice;
             }
         };
     }
@@ -436,7 +436,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         PullRequestViewModel review = new(_source, new WatchPullRequestRequest { Local = local.Clone() }, _time)
         {
             IsSplitView = _settings.SplitView,
-            StartSliceId = sliceId,
+            Slices = { StartSliceId = sliceId },
         };
         FollowTestsSetting(review);
         Current = review;

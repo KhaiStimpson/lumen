@@ -353,12 +353,12 @@ public sealed class InboxWorkbenchTests
             await PressAsync(window, PhysicalKey.Digit2);
             PullRequestViewModel pr = vm.PullRequest!;
             Assert.Equal(42, pr.Ref.Number);
-            Assert.Equal("s-other", pr.StartSliceId);
+            Assert.Equal("s-other", pr.Slices.StartSliceId);
             await Fixture.WaitUntilAsync(() => !pr.IsAnalysing && pr.HasDetails);
             source.Publish(new PullRequestEvent { SlicesReady = SliceTests.Slices(pr) });
-            await Fixture.WaitUntilAsync(() => pr.CurrentSlice is not null);
-            Assert.Equal("s-other", pr.CurrentSlice!.Id);
-            Assert.Null(pr.StartSliceId);
+            await Fixture.WaitUntilAsync(() => pr.Slices.CurrentSlice is not null);
+            Assert.Equal("s-other", pr.Slices.CurrentSlice!.Id);
+            Assert.Null(pr.Slices.StartSliceId);
 
             await vm.GoHomeCommand.ExecuteAsync(null);
             await Fixture.PumpAsync();

@@ -128,7 +128,7 @@ public sealed class NavigationTests
         // A file in the change opens the normal way: its slice and reading order follow, and the note says it changed.
         Assert.False(pr.IsSourceView);
         Assert.Contains("changed in this change (line 28)", pr.DefinitionNote, StringComparison.Ordinal);
-        Assert.Equal(NavigationSession.InvoiceService, pr.CurrentSliceFile?.Path ?? NavigationSession.InvoiceService);
+        Assert.Equal(NavigationSession.InvoiceService, pr.Slices.CurrentSliceFile?.Path ?? NavigationSession.InvoiceService);
         Assert.Equal(new FilePosition(LineSide.Right, 28, 31), session.Editor.CaretFilePosition);
         Assert.Equal(session.Editor.CaretPosition.Line, session.Editor.FlashLine);
         Assert.True(pr.CanGoBack);

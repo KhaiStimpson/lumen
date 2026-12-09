@@ -142,7 +142,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
     {
         if (_viewModel is not null)
         {
-            await _viewModel.GoToFlagAsync(id).ConfigureAwait(true);
+            await _viewModel.Slices.GoToFlagAsync(id).ConfigureAwait(true);
         }
     }
 
@@ -226,7 +226,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             return new ThreadCardView { DataContext = new ThreadCardContext(_viewModel, thread) };
         }
 
-        return _viewModel.ResolveFlagCard(cardId) is { } flag ? new FlagCardView { DataContext = flag } : null;
+        return _viewModel.Slices.ResolveFlagCard(cardId) is { } flag ? new FlagCardView { DataContext = flag } : null;
     }
 
     /// <summary>Focuses a new comment draft's composer once its card is on screen.</summary>

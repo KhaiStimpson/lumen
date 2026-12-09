@@ -21,7 +21,7 @@ public sealed class SliceDeletedFilesTests
         ready.Slices.Add(deleted);
         ready.Units.Add(new UnitFingerprint { Unit = path, Path = path, Fingerprint = "fp-deleted", OpenLines = 12 });
         source.Publish(new PullRequestEvent { SlicesReady = ready });
-        await Fixture.WaitUntilAsync(() => pr.HasSlices && pr.SelectedFile is not null);
+        await Fixture.WaitUntilAsync(() => pr.Slices.HasSlices && pr.SelectedFile is not null);
         return (pr, source, path);
     }
 
@@ -31,8 +31,8 @@ public sealed class SliceDeletedFilesTests
         (PullRequestViewModel pr, FixtureReviewSource _, string path) = await LoadAsync();
         try
         {
-            Assert.Equal(["Pages", "Shared code", "No changed entry point", "Deleted"], pr.SliceGroups.Select(g => g.Title));
-            SliceViewModel deleted = Assert.Single(pr.SliceGroups[3].Slices);
+            Assert.Equal(["Pages", "Shared code", "No changed entry point", "Deleted"], pr.Slices.SliceGroups.Select(g => g.Title));
+            SliceViewModel deleted = Assert.Single(pr.Slices.SliceGroups[3].Slices);
             Assert.True(deleted.IsDeleted);
             Assert.False(deleted.IsUnlinked);
             Assert.True(deleted.ShowsCaption);
@@ -40,8 +40,8 @@ public sealed class SliceDeletedFilesTests
             Assert.Equal([path], deleted.Files.Select(f => f.Path));
 
             // It counts as a slice to review, and the first page still opens first.
-            Assert.Equal("5", pr.SliceCountLabel);
-            Assert.Equal("Orders / Edit", pr.CurrentSlice!.Title);
+            Assert.Equal("5", pr.Slices.SliceCountLabel);
+            Assert.Equal("Orders / Edit", pr.Slices.CurrentSlice!.Title);
         }
         finally
         {
@@ -55,9 +55,9 @@ public sealed class SliceDeletedFilesTests
         (PullRequestViewModel pr, FixtureReviewSource source, string path) = await LoadAsync();
         try
         {
-            SliceViewModel deleted = pr.Slices.Single(s => s.IsDeleted);
-            await pr.OpenSliceFromListAsync(deleted);
-            await pr.MarkSliceReviewedAsync();
+            SliceViewModel deleted = pr.Slices.All.Single(s => s.IsDeleted);
+            await pr.Slices.OpenSliceFromListAsync(deleted);
+            await pr.Slices.MarkSliceReviewedAsync();
 
             SetMarkedRequest request = Assert.Single(source.MarkRequests);
             Assert.True(request.Marked);
@@ -80,9 +80,9 @@ public sealed class SliceDeletedFilesTests
         deleted.Files.Add(new SliceFile { Path = "Services/Legacy.cs" });
         deleted.Files.Add(new SliceFile { Path = "tests/LegacyTests.cs" });
 
-        List<Slice> gathered = PullRequestViewModel.GatherTests([page, deleted]);
+        List<Slice> gathered = SlicesViewModel.GatherTests([page, deleted]);
 
-        Assert.Equal(["s-p", "s-d", PullRequestViewModel.TestsSliceId], gathered.Select(s => s.Id));
+        Assert.Equal(["s-p", "s-d", SlicesViewModel.TestsSliceId], gathered.Select(s => s.Id));
         Assert.Equal(["Services/Legacy.cs", "tests/LegacyTests.cs"], gathered[1].Files.Select(f => f.Path));
         Assert.Equal(["tests/IndexModelTests.cs"], gathered[2].Files.Select(f => f.Path));
     }

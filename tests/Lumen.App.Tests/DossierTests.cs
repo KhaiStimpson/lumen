@@ -259,7 +259,7 @@ public sealed class DossierTests
         await using NavigationSession session = await NavigationSession.OpenAsync(OrderService, withBase: true);
         PullRequestViewModel pr = session.PullRequest;
         await Fixture.PumpAsync(20);
-        Assert.True(pr.HasCurrentSlice);
+        Assert.True(pr.Slices.HasCurrentSlice);
 
         StackPanel title = session.Find<StackPanel>("SliceTitle");
         StackPanel why = Assert.IsType<StackPanel>(ToolTip.GetTip(title));
@@ -270,7 +270,7 @@ public sealed class DossierTests
         await Fixture.PumpAsync(10);
         Assert.Same(pr, why.DataContext);
         ItemsControl edges = why.GetLogicalDescendants().OfType<ItemsControl>().First();
-        Assert.Equal(pr.CurrentSlice!.Edges.Count, edges.ItemCount);
+        Assert.Equal(pr.Slices.CurrentSlice!.Edges.Count, edges.ItemCount);
         ToolTip.SetIsOpen(title, false);
         Assert.DoesNotContain(session.Window.GetVisualDescendants().OfType<Control>(), c => c.Name == "WhySection");
     }

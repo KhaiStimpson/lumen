@@ -67,7 +67,7 @@
             <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
               <Path Data="{StaticResource Icon.Risk}" Classes="stroke" Width="13" Height="13" />
               <TextBlock Grid.Column="1" Text="Slices" />
-              <TextBlock Grid.Column="2" Classes="count" Text="{Binding SliceCountLabel}" />
+              <TextBlock Grid.Column="2" Classes="count" Text="{Binding Slices.SliceCountLabel}" />
             </Grid>
           </RadioButton>
           <RadioButton Name="TabFiles" Classes="navitem" GroupName="PrTab" IsChecked="{Binding IsFilesNav, Mode=OneWay}"
@@ -232,15 +232,15 @@
               <TextBlock Grid.Column="1" Classes="caption" Text="{Binding ViewedSummary}" ToolTip.Tip="GitHub's Viewed ticks" IsVisible="{Binding CanPost}" />
             </Grid>
             <Button Name="BackToSlices" Classes="link" HorizontalAlignment="Left" Content="Back to slices" Command="{Binding ShowSlicesCommand}"
-                    IsVisible="{Binding HasSlices}" />
+                    IsVisible="{Binding Slices.HasSlices}" />
             <!-- Slicing runs in the background after the diff is readable; it can take minutes on a big change -->
-            <Border Name="SlicingBanner" IsVisible="{Binding IsSlicing}" Background="{DynamicResource Accent.Soft}"
+            <Border Name="SlicingBanner" IsVisible="{Binding Slices.IsSlicing}" Background="{DynamicResource Accent.Soft}"
                     CornerRadius="{StaticResource Radius.Control}" Padding="10,8" Margin="0,4,0,0">
               <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="2">
                 <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="Building feature slices" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="2" Name="SlicingElapsed" Classes="caption" FontFamily="{StaticResource CodeFont}"
-                           Text="{Binding SlicingElapsedLabel}" VerticalAlignment="Center" />
+                           Text="{Binding Slices.SlicingElapsedLabel}" VerticalAlignment="Center" />
                 <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="caption" TextWrapping="Wrap"
                            Text="Read the files while you wait; the slices replace this list when they're ready." />
               </Grid>
@@ -356,23 +356,23 @@
         <!-- The current slice: what it is, how much is left to read, the reading order, and its flags
              (reachable here even with the right pane closed). -->
         <Border Name="SliceHeader" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="22,10,22,10"
-                IsVisible="{Binding HasCurrentSlice}">
+                IsVisible="{Binding Slices.HasCurrentSlice}">
           <StackPanel Spacing="6">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
               <StackPanel Name="SliceTitle" Spacing="2" Background="Transparent">
                 <ToolTip.Tip>
                   <StackPanel Name="WhyTogether" Spacing="6" MaxWidth="460">
                     <TextBlock Classes="section" Text="Why these files are together" />
-                    <ItemsControl ItemsSource="{Binding CurrentSlice.Edges, FallbackValue={x:Null}}">
+                    <ItemsControl ItemsSource="{Binding Slices.CurrentSlice.Edges, FallbackValue={x:Null}}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:SliceEdgeViewModel">
                           <TextBlock Classes="caption" TextWrapping="Wrap" Margin="0,2" views:CodeText.Text="{Binding Reason}" />
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <StackPanel Spacing="4" IsVisible="{Binding CurrentSlice.HasPossibleLinks, FallbackValue=False}" Margin="0,4,0,0">
+                    <StackPanel Spacing="4" IsVisible="{Binding Slices.CurrentSlice.HasPossibleLinks, FallbackValue=False}" Margin="0,4,0,0">
                       <TextBlock Classes="caption" FontWeight="SemiBold" Text="Possible links (not merged in)" />
-                      <ItemsControl ItemsSource="{Binding CurrentSlice.PossibleLinks, FallbackValue={x:Null}}">
+                      <ItemsControl ItemsSource="{Binding Slices.CurrentSlice.PossibleLinks, FallbackValue={x:Null}}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="vm:SliceEdgeViewModel">
                             <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Margin="0,2" views:CodeText.Text="{Binding Reason}" />
@@ -380,9 +380,9 @@
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
                     </StackPanel>
-                    <StackPanel Spacing="4" IsVisible="{Binding CurrentSlice.HasPageLinks, FallbackValue=False}" Margin="0,4,0,0">
+                    <StackPanel Spacing="4" IsVisible="{Binding Slices.CurrentSlice.HasPageLinks, FallbackValue=False}" Margin="0,4,0,0">
                       <TextBlock Classes="caption" FontWeight="SemiBold" Text="Links to other pages" />
-                      <ItemsControl ItemsSource="{Binding CurrentSlice.PageLinks, FallbackValue={x:Null}}">
+                      <ItemsControl ItemsSource="{Binding Slices.CurrentSlice.PageLinks, FallbackValue={x:Null}}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="vm:SliceEdgeViewModel">
                             <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Margin="0,2" views:CodeText.Text="{Binding Reason}" />
@@ -392,24 +392,24 @@
                     </StackPanel>
                   </StackPanel>
                 </ToolTip.Tip>
-                <TextBlock Classes="h2" Text="{Binding CurrentSlice.Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="h2" Text="{Binding Slices.CurrentSlice.Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Classes="caption" TextTrimming="CharacterEllipsis">
-                  <Run Text="{Binding CurrentSlice.Caption, FallbackValue='', Mode=OneWay}" FontFamily="{StaticResource CodeFont}" FontSize="11.5" />
-                  <Run Text="{Binding CurrentSlice.SectionsSuffix, FallbackValue='', Mode=OneWay}" />
-                  <Run Text="{Binding CurrentSlice.UsesSuffix, FallbackValue='', Mode=OneWay}" />
-                  <Run Text=" · " /><Run Text="{Binding CurrentSlice.LinesLabel, FallbackValue='', Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+                  <Run Text="{Binding Slices.CurrentSlice.Caption, FallbackValue='', Mode=OneWay}" FontFamily="{StaticResource CodeFont}" FontSize="11.5" />
+                  <Run Text="{Binding Slices.CurrentSlice.SectionsSuffix, FallbackValue='', Mode=OneWay}" />
+                  <Run Text="{Binding Slices.CurrentSlice.UsesSuffix, FallbackValue='', Mode=OneWay}" />
+                  <Run Text=" · " /><Run Text="{Binding Slices.CurrentSlice.LinesLabel, FallbackValue='', Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
                 </TextBlock>
               </StackPanel>
-              <Button Name="SliceFlags" Grid.Column="1" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding CurrentSlice.HasFlags, FallbackValue=False}"
+              <Button Name="SliceFlags" Grid.Column="1" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding Slices.CurrentSlice.HasFlags, FallbackValue=False}"
                       ToolTip.Tip="Flags in this slice (G)">
-                <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding CurrentSlice.FlagLabel, FallbackValue=''}" />
+                <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding Slices.CurrentSlice.FlagLabel, FallbackValue=''}" />
                 <Button.Flyout>
                   <Flyout Placement="BottomEdgeAlignedRight">
-                    <ItemsControl ItemsSource="{Binding CurrentSliceFlags}" MinWidth="280">
+                    <ItemsControl ItemsSource="{Binding Slices.CurrentSliceFlags}" MinWidth="280">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:FlagViewModel">
                           <Button Classes="row" Padding="8,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                  Command="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).SelectFlagCommand}" CommandParameter="{Binding}">
+                                  Command="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).Slices.SelectFlagCommand}" CommandParameter="{Binding}">
                             <StackPanel Spacing="1">
                               <TextBlock FontSize="12.5"><Run Text="Flag " FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" /><Run Text="{Binding KindLabel, Mode=OneWay}" /></TextBlock>
                               <TextBlock Classes="caption tertiary" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding LocationLabel}" />
@@ -421,9 +421,9 @@
                   </Flyout>
                 </Button.Flyout>
               </Button>
-              <Button Name="SliceMarkReviewed" Grid.Column="2" Classes="subtle" VerticalAlignment="Center" Command="{Binding MarkSliceReviewedCommand}"
-                      Classes.primary="{Binding MarkReviewed.IsArmed}" ToolTip.Tip="Mark the slice reviewed (M)">
-                <TextBlock Text="{Binding MarkReviewed.Label}" />
+              <Button Name="SliceMarkReviewed" Grid.Column="2" Classes="subtle" VerticalAlignment="Center" Command="{Binding Slices.MarkSliceReviewedCommand}"
+                      Classes.primary="{Binding Slices.MarkReviewed.IsArmed}" ToolTip.Tip="Mark the slice reviewed (M)">
+                <TextBlock Text="{Binding Slices.MarkReviewed.Label}" />
               </Button>
             </Grid>
             <!-- To read / boilerplate / mechanical; the segments are 3:1 apart and the words say the same -->
@@ -432,30 +432,30 @@
               <ToolTip.Tip>
                   <Grid MinWidth="220" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="3">
                     <TextBlock Classes="caption" Text="Changed" />
-                    <TextBlock Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding CurrentSlice.ChangedLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
+                    <TextBlock Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding Slices.CurrentSlice.ChangedLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6">
                       <Border Width="9" Height="9" CornerRadius="2" Background="{DynamicResource Bar.Boilerplate}" VerticalAlignment="Center" />
                       <TextBlock Classes="caption" Text="Boilerplate, not verified" />
                     </StackPanel>
-                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding CurrentSlice.BoilerplateLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding Slices.CurrentSlice.BoilerplateLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
                     <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6">
                       <Border Width="9" Height="9" CornerRadius="2" Background="{DynamicResource Bar.Mechanical}" BorderBrush="{DynamicResource Gauge.LineCtl}" BorderThickness="1" VerticalAlignment="Center" />
                       <TextBlock Classes="caption" Text="Mechanical, proven" />
                     </StackPanel>
-                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding CurrentSlice.MechanicalLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding Slices.CurrentSlice.MechanicalLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
                     <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="6">
                       <Border Width="9" Height="9" CornerRadius="2" Background="{DynamicResource Bar.ToRead}" VerticalAlignment="Center" />
                       <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="To read" />
                     </StackPanel>
                     <TextBlock Grid.Row="3" Grid.Column="1" Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" HorizontalAlignment="Right"
-                               Text="{Binding CurrentSlice.OpenLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
+                               Text="{Binding Slices.CurrentSlice.OpenLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
                   </Grid>
               </ToolTip.Tip>
               <Grid Name="SliceBar" Height="6" ClipToBounds="True">
                 <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="{Binding CurrentSlice.OpenLines, Converter={x:Static views:Converters.LinesToStar}, FallbackValue=0}" />
-                  <ColumnDefinition Width="{Binding CurrentSlice.BoilerplateLines, Converter={x:Static views:Converters.LinesToStar}, FallbackValue=0}" />
-                  <ColumnDefinition Width="{Binding CurrentSlice.MechanicalLines, Converter={x:Static views:Converters.LinesToStar}, FallbackValue=0}" />
+                  <ColumnDefinition Width="{Binding Slices.CurrentSlice.OpenLines, Converter={x:Static views:Converters.LinesToStar}, FallbackValue=0}" />
+                  <ColumnDefinition Width="{Binding Slices.CurrentSlice.BoilerplateLines, Converter={x:Static views:Converters.LinesToStar}, FallbackValue=0}" />
+                  <ColumnDefinition Width="{Binding Slices.CurrentSlice.MechanicalLines, Converter={x:Static views:Converters.LinesToStar}, FallbackValue=0}" />
                 </Grid.ColumnDefinitions>
                 <Border Grid.Column="0" Background="{DynamicResource Bar.ToRead}" CornerRadius="3,0,0,3" />
                 <Border Grid.Column="1" Background="{DynamicResource Bar.Boilerplate}" />
@@ -463,11 +463,11 @@
               </Grid>
             </Border>
             <TextBlock Name="SliceMarkHint" Classes="caption" Foreground="{DynamicResource Gauge.Warn}" TextWrapping="Wrap"
-                       IsVisible="{Binding MarkReviewed.HasHint}">
-              <Run Text="Still open: " /><Run Text="{Binding MarkReviewed.Hint, Mode=OneWay}" FontWeight="SemiBold" />
+                       IsVisible="{Binding Slices.MarkReviewed.HasHint}">
+              <Run Text="Still open: " /><Run Text="{Binding Slices.MarkReviewed.Hint, Mode=OneWay}" FontWeight="SemiBold" />
             </TextBlock>
             <!-- Mechanical only: its groups, not its files -->
-            <ItemsControl Name="MechanicalGroups" ItemsSource="{Binding MechanicalGroups}" IsVisible="{Binding IsMechanicalSlice}">
+            <ItemsControl Name="MechanicalGroups" ItemsSource="{Binding Slices.MechanicalGroups}" IsVisible="{Binding Slices.IsMechanicalSlice}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="x:String">
                   <TextBlock Classes="caption" Margin="0,1" views:CodeText.Text="{Binding}" />
@@ -504,10 +504,10 @@
                      ToolTip.Tip="{Binding SelectedFile.Model.OldPath, StringFormat='Renamed from {0}', FallbackValue=''}"><Run Text="{Binding SelectedFile.PathChange.Head, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Text.Tertiary}" /><Run Text="{Binding SelectedFile.PathChange.OldMiddle, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Diff.Removed.Sign}" Background="{DynamicResource Diff.Removed.Bg}" TextDecorations="Strikethrough" /><Run Text=" → " Foreground="{DynamicResource Text.Tertiary}" /><Run Text="{Binding SelectedFile.PathChange.NewMiddle, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Diff.Added.Sign}" Background="{DynamicResource Diff.Added.Bg}" FontWeight="Medium" /><Run Text="{Binding SelectedFile.PathChange.Tail, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Text.Tertiary}" /></TextBlock>
 
           <Grid Name="WhyHere" Grid.Row="2" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" Margin="0,4,0,0"
-                IsVisible="{Binding CurrentSliceFile, Converter={x:Static ObjectConverters.IsNotNull}}">
+                IsVisible="{Binding Slices.CurrentSliceFile, Converter={x:Static ObjectConverters.IsNotNull}}">
             <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}"
-                       Text="{Binding CurrentSliceFile.PositionLabel, FallbackValue='', StringFormat='{}{0} · '}" />
-            <TextBlock Grid.Column="1" Classes="caption" TextWrapping="Wrap" views:CodeText.Text="{Binding CurrentSliceFile.WhyLine, FallbackValue=''}" />
+                       Text="{Binding Slices.CurrentSliceFile.PositionLabel, FallbackValue='', StringFormat='{}{0} · '}" />
+            <TextBlock Grid.Column="1" Classes="caption" TextWrapping="Wrap" views:CodeText.Text="{Binding Slices.CurrentSliceFile.WhyLine, FallbackValue=''}" />
           </Grid>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="16,0,0,0">
             <!-- Back / forward through jumps (Alt+Left / Alt+Right, the mouse's back and forward buttons) -->

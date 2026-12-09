@@ -236,7 +236,7 @@ public sealed partial class MainWindow : Window
                     await pr.PreviousThreadAsync().ConfigureAwait(true);
                     break;
                 case Key.G:
-                    await pr.PreviousFlagAsync().ConfigureAwait(true);
+                    await pr.Slices.PreviousFlagAsync().ConfigureAwait(true);
                     break;
                 case Key.O:
                     pr.OpenSliceFolds();
@@ -303,10 +303,10 @@ public sealed partial class MainWindow : Window
         switch (e.Key)
         {
             case Key.J:
-                await pr.NextSliceAsync().ConfigureAwait(true);
+                await pr.Slices.NextSliceAsync().ConfigureAwait(true);
                 break;
             case Key.K:
-                await pr.PreviousSliceAsync().ConfigureAwait(true);
+                await pr.Slices.PreviousSliceAsync().ConfigureAwait(true);
                 break;
             case Key.OemPeriod:
                 await pr.NextFileAsync().ConfigureAwait(true);
@@ -315,16 +315,16 @@ public sealed partial class MainWindow : Window
                 await pr.PreviousFileAsync().ConfigureAwait(true);
                 break;
             case Key.G:
-                await pr.NextFlagAsync().ConfigureAwait(true);
+                await pr.Slices.NextFlagAsync().ConfigureAwait(true);
                 break;
             case Key.O:
                 pr.ToggleFileFolds();
                 break;
             case Key.M:
-                await pr.MarkSliceReviewedAsync().ConfigureAwait(true);
+                await pr.Slices.MarkSliceReviewedAsync().ConfigureAwait(true);
                 break;
             case Key.U:
-                pr.ToggleSinceLastLook();
+                pr.Slices.ToggleSinceLastLook();
                 break;
             case Key.T:
                 pr.ToggleFileList();

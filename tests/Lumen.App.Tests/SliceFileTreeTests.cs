@@ -20,7 +20,7 @@ public sealed class SliceFileTreeTests
         ready.Slices[0].Files.Insert(0, new SliceFile { Path = PageTest, Order = 0, Why = "`EditModelTests` tests `EditModel` (constructs it)" });
         ready.Slices[3].Files.Add(new SliceFile { Path = UnlinkedTest, Order = 0, Why = "`CustomerMergerTests` tests `CustomerMerger`" });
         source.Publish(new PullRequestEvent { SlicesReady = ready });
-        await Fixture.WaitUntilAsync(() => pr.HasSlices && pr.SelectedFile is not null);
+        await Fixture.WaitUntilAsync(() => pr.Slices.HasSlices && pr.SelectedFile is not null);
         return pr;
     }
 
@@ -30,20 +30,20 @@ public sealed class SliceFileTreeTests
         PullRequestViewModel pr = await LoadAsync();
         try
         {
-            SliceViewModel page = pr.CurrentSlice!;
+            SliceViewModel page = pr.Slices.CurrentSlice!;
             Assert.True(page.IsExpanded);
-            Assert.All(pr.Slices.Where(s => s != page), s => Assert.False(s.IsExpanded));
+            Assert.All(pr.Slices.All.Where(s => s != page), s => Assert.False(s.IsExpanded));
 
-            await pr.OpenSliceFromListAsync(page);
+            await pr.Slices.OpenSliceFromListAsync(page);
             Assert.False(page.IsExpanded);
-            Assert.Same(page, pr.CurrentSlice);
+            Assert.Same(page, pr.Slices.CurrentSlice);
 
-            await pr.OpenSliceFromListAsync(page);
+            await pr.Slices.OpenSliceFromListAsync(page);
             Assert.True(page.IsExpanded);
 
-            SliceViewModel other = pr.Slices.Single(s => s.Title == "Orders / Index");
-            await pr.OpenSliceFromListAsync(other);
-            Assert.Same(other, pr.CurrentSlice);
+            SliceViewModel other = pr.Slices.All.Single(s => s.Title == "Orders / Index");
+            await pr.Slices.OpenSliceFromListAsync(other);
+            Assert.Same(other, pr.Slices.CurrentSlice);
             Assert.True(other.IsExpanded);
             Assert.False(page.IsExpanded);
         }
@@ -59,7 +59,7 @@ public sealed class SliceFileTreeTests
         PullRequestViewModel pr = await LoadAsync();
         try
         {
-            SliceViewModel page = pr.CurrentSlice!;
+            SliceViewModel page = pr.Slices.CurrentSlice!;
             Assert.Equal(PageTest, page.Files[^1].Path);
             Assert.Equal("4", page.Files[^1].PositionLabel);
             Assert.Equal(3, page.CodeFiles.Count);
@@ -86,21 +86,21 @@ public sealed class SliceFileTreeTests
         {
             string reading = pr.SelectedFile!.Path;
 
-            pr.TestsInOneSlice = true;
+            pr.Slices.TestsInOneSlice = true;
 
-            Assert.Equal(["Pages", "Tests", "Shared code", "No changed entry point"], pr.SliceGroups.Select(g => g.Title));
-            SliceViewModel tests = pr.Slices.Single(s => s.IsTestsSlice);
+            Assert.Equal(["Pages", "Tests", "Shared code", "No changed entry point"], pr.Slices.SliceGroups.Select(g => g.Title));
+            SliceViewModel tests = pr.Slices.All.Single(s => s.IsTestsSlice);
             Assert.Equal([UnlinkedTest, PageTest], tests.Files.Select(f => f.Path));
-            Assert.All(pr.Slices.Where(s => !s.IsTestsSlice), s => Assert.DoesNotContain(s.Files, f => f.IsTest));
+            Assert.All(pr.Slices.All.Where(s => !s.IsTestsSlice), s => Assert.DoesNotContain(s.Files, f => f.IsTest));
             Assert.Equal("every changed test, each saying what it tests", tests.Caption);
 
             // Regrouping keeps your place.
             Assert.Equal(reading, pr.SelectedFile!.Path);
-            Assert.Equal("Orders / Edit", pr.CurrentSlice!.Title);
+            Assert.Equal("Orders / Edit", pr.Slices.CurrentSlice!.Title);
 
-            pr.TestsInOneSlice = false;
-            Assert.Equal(["Pages", "Shared code", "No changed entry point"], pr.SliceGroups.Select(g => g.Title));
-            Assert.Contains(pr.Slices.Single(s => s.Title == "Orders / Edit").Files, f => f.Path == PageTest);
+            pr.Slices.TestsInOneSlice = false;
+            Assert.Equal(["Pages", "Shared code", "No changed entry point"], pr.Slices.SliceGroups.Select(g => g.Title));
+            Assert.Contains(pr.Slices.All.Single(s => s.Title == "Orders / Edit").Files, f => f.Path == PageTest);
         }
         finally
         {
@@ -116,9 +116,9 @@ public sealed class SliceFileTreeTests
         Slice mechanical = new() { Id = "s-m", Title = "Mechanical only", Kind = SliceKind.MechanicalOnly };
         mechanical.Files.Add(new SliceFile { Path = "tests/RenamedTests.cs" });
 
-        List<Slice> gathered = PullRequestViewModel.GatherTests([onlyTests, mechanical]);
+        List<Slice> gathered = SlicesViewModel.GatherTests([onlyTests, mechanical]);
 
-        Assert.Equal(["s-m", PullRequestViewModel.TestsSliceId], gathered.Select(s => s.Id));
+        Assert.Equal(["s-m", SlicesViewModel.TestsSliceId], gathered.Select(s => s.Id));
         Assert.Equal(["tests/OrphanTests.cs"], gathered[1].Files.Select(f => f.Path));
         Assert.Equal(["tests/RenamedTests.cs"], gathered[0].Files.Select(f => f.Path));
     }

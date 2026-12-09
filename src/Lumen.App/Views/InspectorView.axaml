@@ -206,37 +206,37 @@
 
         <!-- ============ Off a member: the slice ============ -->
         <StackPanel Name="DossierSlice" Spacing="18" IsVisible="{Binding IsDossierQuiet}">
-          <StackPanel Spacing="8" IsVisible="{Binding HasCurrentSlice}">
+          <StackPanel Spacing="8" IsVisible="{Binding Slices.HasCurrentSlice}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Classes="h3" FontSize="14" Text="{Binding CurrentSlice.Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-              <Button Name="MarkReviewed" Grid.Column="1" Classes="subtle" Classes.primary="{Binding MarkReviewed.IsArmed}"
-                      Command="{Binding MarkSliceReviewedCommand}" ToolTip.Tip="Mark every file in this slice reviewed (M)">
+              <TextBlock Classes="h3" FontSize="14" Text="{Binding Slices.CurrentSlice.Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <Button Name="MarkReviewed" Grid.Column="1" Classes="subtle" Classes.primary="{Binding Slices.MarkReviewed.IsArmed}"
+                      Command="{Binding Slices.MarkSliceReviewedCommand}" ToolTip.Tip="Mark every file in this slice reviewed (M)">
                 <StackPanel Orientation="Horizontal" Spacing="7">
-                  <TextBlock Text="{Binding MarkReviewed.Label}" />
+                  <TextBlock Text="{Binding Slices.MarkReviewed.Label}" />
                   <Border Classes="kbd"><TextBlock Text="M" /></Border>
                 </StackPanel>
               </Button>
             </Grid>
             <TextBlock Name="MarkHint" Classes="caption" Foreground="{DynamicResource Gauge.Warn}" TextWrapping="Wrap"
-                       IsVisible="{Binding MarkReviewed.HasHint}">
-              <Run Text="Still open: " /><Run Text="{Binding MarkReviewed.Hint, Mode=OneWay}" FontWeight="SemiBold" />
+                       IsVisible="{Binding Slices.MarkReviewed.HasHint}">
+              <Run Text="Still open: " /><Run Text="{Binding Slices.MarkReviewed.Hint, Mode=OneWay}" FontWeight="SemiBold" />
             </TextBlock>
 
-            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding CurrentSlice.LinesLabel, FallbackValue=''}"
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Slices.CurrentSlice.LinesLabel, FallbackValue=''}"
                        ToolTip.Tip="The numbers and why these files are together are on the slice header above the code" />
           </StackPanel>
 
           <!-- Flags in this slice (or in the whole change when there are no slices) -->
-          <StackPanel Name="FlagsSection" Spacing="6" IsVisible="{Binding HasFlags}">
+          <StackPanel Name="FlagsSection" Spacing="6" IsVisible="{Binding Slices.HasFlags}">
             <TextBlock Classes="section">
-              <Run Text="Flags" /><Run Text=" · " /><Run Text="{Binding CurrentSliceFlagCount, Mode=OneWay}" />
+              <Run Text="Flags" /><Run Text=" · " /><Run Text="{Binding Slices.CurrentSliceFlagCount, Mode=OneWay}" />
             </TextBlock>
-            <TextBlock Classes="caption tertiary" Text="None in this slice." IsVisible="{Binding !CurrentSliceFlagCount}" />
-            <ItemsControl Name="FlagList" ItemsSource="{Binding CurrentSliceFlags}">
+            <TextBlock Classes="caption tertiary" Text="None in this slice." IsVisible="{Binding !Slices.CurrentSliceFlagCount}" />
+            <ItemsControl Name="FlagList" ItemsSource="{Binding Slices.CurrentSliceFlags}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:FlagViewModel">
                   <Button Classes="row" Margin="-8,0" Padding="8,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                          Command="{Binding $parent[views:InspectorView].((vm:PullRequestViewModel)DataContext).SelectFlagCommand}" CommandParameter="{Binding}"
+                          Command="{Binding $parent[views:InspectorView].((vm:PullRequestViewModel)DataContext).Slices.SelectFlagCommand}" CommandParameter="{Binding}"
                           ToolTip.Tip="{Binding Message}">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                       <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" Text="Flag" VerticalAlignment="Center" />
@@ -251,7 +251,7 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <ItemsControl Name="FixedFlagList" ItemsSource="{Binding FixedFlags}" IsVisible="{Binding FixedFlags.Count, Converter={x:Static views:Converters.IsPositive}}">
+            <ItemsControl Name="FixedFlagList" ItemsSource="{Binding Slices.FixedFlags}" IsVisible="{Binding Slices.FixedFlags.Count, Converter={x:Static views:Converters.IsPositive}}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:FlagViewModel">
                   <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,4">
@@ -266,10 +266,10 @@
             </ItemsControl>
           </StackPanel>
 
-          <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="{Binding SliceFallbackReason}"
-                     IsVisible="{Binding SliceFallbackReason, Converter={x:Static ObjectConverters.IsNotNull}}" />
-          <TextBlock Name="SlicingStep" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding IsSlicing}">
-            <Run Text="{Binding SlicingStatus, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding SlicingElapsedLabel, Mode=OneWay}" />
+          <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="{Binding Slices.SliceFallbackReason}"
+                     IsVisible="{Binding Slices.SliceFallbackReason, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <TextBlock Name="SlicingStep" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding Slices.IsSlicing}">
+            <Run Text="{Binding Slices.SlicingStatus, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Slices.SlicingElapsedLabel, Mode=OneWay}" />
           </TextBlock>
           <TextBlock Classes="caption tertiary" TextWrapping="Wrap"
                      Text="Put the caret in a method or property of a C# file to see its callers and how it changed." />
