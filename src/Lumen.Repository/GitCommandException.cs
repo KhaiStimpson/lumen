@@ -1,6 +1,5 @@
 namespace Lumen.Repository;
 
-/// <summary>A git invocation exited with a non-zero status.</summary>
 public sealed class GitCommandException : Exception
 {
     public GitCommandException()

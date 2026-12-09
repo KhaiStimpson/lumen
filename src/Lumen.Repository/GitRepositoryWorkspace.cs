@@ -172,7 +172,6 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         return new WorktreeCleanupResult(removed, bytes, failed);
     }
 
-    /// <summary>Every bare clone under the cache root.</summary>
     private List<string> ListRepositories()
     {
         string reposRoot = Path.Combine(_options.CacheRoot, "repos");
@@ -270,7 +269,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         // The partial-clone filter is inherited from remote.origin.partialclonefilter; passing
         // --filter explicitly fails when the clone fell back to a full (unfiltered) clone. A base the clone lacks (its
         // branch moved on) comes in the same fetch: one round trip instead of two. A server that won't hand out a commit
-        // by SHA fails the pair, and the steps below fetch them one at a time as before.
+        // by SHA fails the pair, and the steps below fetch them one at a time.
         string pullHead = $"+refs/pull/{number}/head:{prefix}/head";
         if (await HasCommitAsync(gitDir, baseSha, ct).ConfigureAwait(false)
             || !await TryFetchAsync(gitDir, [pullHead, $"+{baseSha}:{prefix}/base"], env, ct).ConfigureAwait(false))
