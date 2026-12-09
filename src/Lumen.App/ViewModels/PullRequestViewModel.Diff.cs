@@ -171,7 +171,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>Searches the shown text (diff or full file) with the chosen options, skipping card placeholders.</summary>
     private void RunFind(bool keepPosition)
     {
-        var query = FindQuery;
+        string query = FindQuery;
         if (query.Length == 0 || CurrentDiff is not { } diff)
         {
             FindError = null;
@@ -180,10 +180,10 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var result = TextSearch.Search(diff, query, new SearchOptions(FindMatchCase, FindWholeWord, FindUseRegex));
+        SearchResult result = TextSearch.Search(diff, query, new SearchOptions(FindMatchCase, FindWholeWord, FindUseRegex));
         FindError = result.Error;
-        var matches = result.Matches.ToList();
-        var previous = CurrentFindMatch;
+        List<FindMatch> matches = result.Matches.ToList();
+        FindMatch? previous = CurrentFindMatch;
         FindMatches = matches;
         FindIndex = matches.Count == 0 ? -1
             : keepPosition && previous is not null ? Math.Max(0, matches.FindIndex(m => m.DocumentLine >= previous.DocumentLine))
@@ -227,9 +227,9 @@ public sealed partial class PullRequestViewModel
     /// </summary>
     public async Task<bool> StepFileAsync(int direction)
     {
-        var ordered = NavigableFiles();
-        var at = SelectedFile is null ? -1 : ordered.FindIndex(f => f.Path == SelectedFile.Path);
-        for (var i = at + direction; i >= 0 && i < ordered.Count; i += direction)
+        List<FileEntryViewModel> ordered = NavigableFiles();
+        int at = SelectedFile is null ? -1 : ordered.FindIndex(f => f.Path == SelectedFile.Path);
+        for (int i = at + direction; i >= 0 && i < ordered.Count; i += direction)
         {
             if (ordered[i].Model.Additions + ordered[i].Model.Deletions > 0)
             {

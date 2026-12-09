@@ -19,8 +19,8 @@ public sealed partial class TriageRunner(ITriageStore store, ILogger<TriageRunne
     /// <summary>The cache version includes the classifier, mechanical path rules and the diff's merge base.</summary>
     public static string VersionFor(ReviewSettings settings, string mergeBaseSha)
     {
-        var rules = string.Join("\n", settings.MechanicalPaths);
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rules)))[..12];
+        string rules = string.Join("\n", settings.MechanicalPaths);
+        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rules)))[..12];
         return $"{ClassifierVersion}:{hash}:{mergeBaseSha}";
     }
 
@@ -31,7 +31,7 @@ public sealed partial class TriageRunner(ITriageStore store, ILogger<TriageRunne
         CancellationToken cancellationToken)
     {
         // Retargeting a PR can change its diff without changing the head commit.
-        var version = VersionFor(settings, snapshot.MergeBaseSha);
+        string version = VersionFor(settings, snapshot.MergeBaseSha);
         try
         {
             if (await store.FindTriageAsync(snapshot.Target, snapshot.HeadSha, version, cancellationToken).ConfigureAwait(false) is { } cached)
@@ -39,9 +39,9 @@ public sealed partial class TriageRunner(ITriageStore store, ILogger<TriageRunne
                 return cached;
             }
 
-            var sources = await TriageSources.LoadAsync(snapshot, checkout, cancellationToken).ConfigureAwait(false);
+            TriageSources sources = await TriageSources.LoadAsync(snapshot, checkout, cancellationToken).ConfigureAwait(false);
             // Red flags read the same sources; a fold never hides one.
-            var result = await Task.Run(() => RedFlags.OpenFlaggedFolds(RoslynTriage.CreatePipeline().Run(snapshot, sources), RedFlags.Detect(snapshot, sources, settings)), cancellationToken).ConfigureAwait(false);
+            TriageResult result = await Task.Run(() => RedFlags.OpenFlaggedFolds(RoslynTriage.CreatePipeline().Run(snapshot, sources), RedFlags.Detect(snapshot, sources, settings)), cancellationToken).ConfigureAwait(false);
             await store.SaveTriageAsync(snapshot.Target, snapshot.HeadSha, version, result, cancellationToken).ConfigureAwait(false);
             LogTriaged(logger, snapshot.Key, result.Hunks.Count, result.Groups.Count);
             return result;

@@ -36,15 +36,15 @@ public class DestructiveMigrationClassifierTests
     [Fact]
     public void DropColumnIsCriticalAndTheRestStaysSkip()
     {
-        var hunks = Added("""
+        IReadOnlyList<HunkTriage> hunks = Added("""
                     migrationBuilder.DropColumn(
                         name: "Total",
                         table: "Invoices");
             """);
 
-        var critical = Assert.Single(hunks, h => h.Fold == FoldKind.Open);
+        HunkTriage critical = Assert.Single(hunks, h => h.Fold == FoldKind.Open);
         Assert.Equal(["drops column `Invoices.Total`"], critical.Reasons);
-        var line = TestDiffs.LineOf(Migration("migrationBuilder.DropColumn("), "migrationBuilder.DropColumn(");
+        int line = TestDiffs.LineOf(Migration("migrationBuilder.DropColumn("), "migrationBuilder.DropColumn(");
         Assert.Equal((line, line + 2), (critical.NewStart, critical.NewEnd));
         Assert.All(hunks.Where(h => h != critical), h => Assert.Equal((ChangeClass.Generated, FoldKind.Mechanical), (h.Class, h.Fold)));
     }
@@ -60,7 +60,7 @@ public class DestructiveMigrationClassifierTests
     [InlineData("migrationBuilder.AlterColumn<string>(name: \"Email\", table: \"Users\", nullable: false, oldNullable: true);", "makes column `Users.Email` required")]
     public void DestructiveOperationsAreCriticalInWords(string statement, string reason)
     {
-        var critical = Assert.Single(Added("        " + statement), h => h.Fold == FoldKind.Open);
+        HunkTriage critical = Assert.Single(Added("        " + statement), h => h.Fold == FoldKind.Open);
 
         Assert.Equal([reason], critical.Reasons);
     }
@@ -68,7 +68,7 @@ public class DestructiveMigrationClassifierTests
     [Fact]
     public void WideningAlterColumnIsNotCritical()
     {
-        var hunks = Added("        migrationBuilder.AlterColumn<string>(name: \"Code\", table: \"Invoices\", maxLength: 200, oldMaxLength: 100);");
+        IReadOnlyList<HunkTriage> hunks = Added("        migrationBuilder.AlterColumn<string>(name: \"Code\", table: \"Invoices\", maxLength: 200, oldMaxLength: 100);");
 
         Assert.DoesNotContain(hunks, h => h.Fold == FoldKind.Open);
     }
@@ -76,7 +76,7 @@ public class DestructiveMigrationClassifierTests
     [Fact]
     public void DropsInDownAreNotCritical()
     {
-        var hunks = Added(string.Empty);
+        IReadOnlyList<HunkTriage> hunks = Added(string.Empty);
 
         Assert.All(hunks, h => Assert.Equal((ChangeClass.Generated, FoldKind.Mechanical), (h.Class, h.Fold)));
     }
@@ -84,9 +84,9 @@ public class DestructiveMigrationClassifierTests
     [Fact]
     public void AddedMigrationWorksWithoutLoadedSources()
     {
-        var diff = TriageHarness.Diff(Path, null, Migration("        migrationBuilder.DropTable(name: \"Payments\");"));
+        string diff = TriageHarness.Diff(Path, null, Migration("        migrationBuilder.DropTable(name: \"Payments\");"));
 
-        var hunks = Roslyn.Triage.RoslynTriage.CreatePipeline().Run(TestDiffs.Snapshot(diff)).Hunks;
+        IReadOnlyList<HunkTriage> hunks = Roslyn.Triage.RoslynTriage.CreatePipeline().Run(TestDiffs.Snapshot(diff)).Hunks;
 
         Assert.Contains(hunks, h => h.Fold == FoldKind.Open && h.Reasons.SequenceEqual(["drops table `Payments`"]));
     }

@@ -12,7 +12,7 @@ public sealed class SymbolStructureProvider(Func<CodeSymbols> symbols, ICodeStru
 {
     public ValueTask<CodeStructure> GetStructureAsync(string path, LineSide side, string text, CancellationToken cancellationToken)
     {
-        var current = symbols();
+        CodeSymbols current = symbols();
         if (current.Path != path || current.For(side) is not { Status: SymbolStatus.Ready } file || (file.Outline.Count == 0 && file.Folds.Count == 0))
         {
             return fallback.GetStructureAsync(path, side, text, cancellationToken);
@@ -24,11 +24,11 @@ public sealed class SymbolStructureProvider(Func<CodeSymbols> symbols, ICodeStru
     /// <summary>The outline and folds of one file as structure ranges (lines clamped to the text shown).</summary>
     public static CodeStructure From(FileSymbols file, int lineCount)
     {
-        var ranges = new List<StructureRange>();
-        var named = new HashSet<(int, int)>();
-        foreach (var item in file.Outline)
+        List<StructureRange> ranges = new List<StructureRange>();
+        HashSet<(int, int)> named = new HashSet<(int, int)>();
+        foreach (OutlineItem item in file.Outline)
         {
-            var end = Math.Min(Math.Max(item.EndLine, item.Line), lineCount);
+            int end = Math.Min(Math.Max(item.EndLine, item.Line), lineCount);
             if (item.Line < 1 || item.Line > lineCount)
             {
                 continue;
@@ -38,9 +38,9 @@ public sealed class SymbolStructureProvider(Func<CodeSymbols> symbols, ICodeStru
             named.Add((item.Line, end));
         }
 
-        foreach (var fold in file.Folds)
+        foreach (FoldRange fold in file.Folds)
         {
-            var end = Math.Min(fold.EndLine, lineCount);
+            int end = Math.Min(fold.EndLine, lineCount);
             if (fold.StartLine < 1 || end <= fold.StartLine || named.Contains((fold.StartLine, end)))
             {
                 continue;
@@ -76,7 +76,7 @@ public sealed class SymbolStructureProvider(Func<CodeSymbols> symbols, ICodeStru
     /// <summary>"class InvoiceService", "GetInvoices(DateOnly, DateOnly)", "Total": as the brace reader names them.</summary>
     private static string Name(OutlineItem item)
     {
-        var keyword = item.Kind switch
+        string keyword = item.Kind switch
         {
             CodeSymbolKind.Class => "class ",
             CodeSymbolKind.Struct => "struct ",

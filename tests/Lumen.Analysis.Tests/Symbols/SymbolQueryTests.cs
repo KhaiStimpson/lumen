@@ -24,10 +24,10 @@ public sealed class SymbolQueryTests
     [Fact]
     public async Task DefinitionGoesToTheDeclarationAndSaysItIsInTheChange()
     {
-        var queries = await QueriesAsync();
+        SymbolQueries queries = await QueriesAsync();
 
         // _invoices.GetInvoicesForPeriodAsync(…) on line 61.
-        var definition = Assert.Single(await queries.DefinitionAsync(ExportService, 61, 40));
+        DefinitionResult definition = Assert.Single(await queries.DefinitionAsync(ExportService, 61, 40));
 
         Assert.False(definition.InMetadata);
         Assert.Equal(InvoiceService, definition.Place.Path);
@@ -44,14 +44,14 @@ public sealed class SymbolQueryTests
     [Fact]
     public async Task APartialTypeHasSeveralDefinitionsAndAFrameworkTypeNamesItsAssembly()
     {
-        var queries = await QueriesAsync();
+        SymbolQueries queries = await QueriesAsync();
 
-        var parts = await queries.DefinitionAsync(Migration, 9, 25);
+        IReadOnlyList<DefinitionResult> parts = await queries.DefinitionAsync(Migration, 9, 25);
         Assert.Equal(2, parts.Count);
         Assert.Contains(parts, d => d.Place.Path.EndsWith("_InitialCreate.Designer.cs", StringComparison.Ordinal));
 
         // ": Migration" on the same line comes from Entity Framework.
-        var external = Assert.Single(await queries.DefinitionAsync(Migration, 9, 43));
+        DefinitionResult external = Assert.Single(await queries.DefinitionAsync(Migration, 9, 43));
         Assert.True(external.InMetadata);
         Assert.Equal("", external.Place.Path);
         Assert.StartsWith("Microsoft.EntityFrameworkCore.Relational ", external.Assembly, StringComparison.Ordinal);
@@ -60,9 +60,9 @@ public sealed class SymbolQueryTests
     [Fact]
     public async Task HoverGivesTheSignatureDocumentationAndContainer()
     {
-        var queries = await QueriesAsync();
+        SymbolQueries queries = await QueriesAsync();
 
-        var method = (await queries.HoverAsync(ExportService, 61, 40))!;
+        HoverResult method = (await queries.HoverAsync(ExportService, 61, 40))!;
         Assert.Equal("method", method.KindLabel);
         Assert.StartsWith("Task<List<Invoice>> InvoiceService.GetInvoicesForPeriodAsync(DateOnly from, DateOnly to, bool unpaidOnly", method.Signature, StringComparison.Ordinal);
         Assert.Equal("Shop.Web.Services.InvoiceService", method.ContainingType);
@@ -70,7 +70,7 @@ public sealed class SymbolQueryTests
         Assert.False(method.InMetadata);
 
         // _logger.LogWarning on line 64: an extension method with its XML doc from the package.
-        var external = (await queries.HoverAsync(ExportService, 64, 22))!;
+        HoverResult external = (await queries.HoverAsync(ExportService, 64, 22))!;
         Assert.Equal("extension method", external.KindLabel);
         Assert.True(external.InMetadata);
         Assert.StartsWith("Microsoft.Extensions.Logging.Abstractions", external.Assembly, StringComparison.Ordinal);
@@ -78,7 +78,7 @@ public sealed class SymbolQueryTests
         Assert.Contains(external.Documentation.Parameters, p => p.Key == "logger");
 
         // <inheritdoc /> on the override follows to Migration.Up.
-        var inherited = (await queries.HoverAsync(Migration, 12, 33))!;
+        HoverResult inherited = (await queries.HoverAsync(Migration, 12, 33))!;
         Assert.Contains("Up(MigrationBuilder migrationBuilder)", inherited.Signature, StringComparison.Ordinal);
         Assert.NotEqual("", inherited.Documentation.Summary);
 
@@ -88,16 +88,16 @@ public sealed class SymbolQueryTests
     [Fact]
     public async Task ReferencesStreamWithProgressAndCarryTheChange()
     {
-        var queries = await QueriesAsync();
-        var reports = new List<UsageProgress>();
-        var progress = new Collect(reports);
+        SymbolQueries queries = await QueriesAsync();
+        List<UsageProgress> reports = new List<UsageProgress>();
+        Collect progress = new Collect(reports);
 
-        var found = (await queries.FindUsagesAsync(ExportInterface, 5, 20, UsageSearch.References, progress))!.Value;
+        (Microsoft.CodeAnalysis.ISymbol Symbol, IReadOnlyList<Usage> Usages) found = (await queries.FindUsagesAsync(ExportInterface, 5, 20, UsageSearch.References, progress))!.Value;
 
         Assert.Equal("IInvoiceExportService", found.Symbol.Name);
-        var definition = Assert.Single(found.Usages, u => u.Kind == UsageKind.Definition);
+        Usage definition = Assert.Single(found.Usages, u => u.Kind == UsageKind.Definition);
         Assert.Equal(ExportInterface, definition.Place.Path);
-        var references = found.Usages.Where(u => u.Kind == UsageKind.Reference).ToList();
+        List<Usage> references = found.Usages.Where(u => u.Kind == UsageKind.Reference).ToList();
         Assert.Equal(4, references.Count);
         Assert.Contains(references, r => r.Place.Path == "src/Shop.Web/Program.cs" && r.Enclosing == "top-level statements");
         Assert.Contains(references, r => r.Place.Path == ExportService && r.Enclosing.Contains("InvoiceExportService", StringComparison.Ordinal));
@@ -109,35 +109,35 @@ public sealed class SymbolQueryTests
     [Fact]
     public async Task ImplementationsCallersAndBasesGoBothWays()
     {
-        var queries = await QueriesAsync();
+        SymbolQueries queries = await QueriesAsync();
 
-        var implementations = (await queries.FindUsagesAsync(ExportInterface, 7, 45, UsageSearch.Implementations, null))!.Value.Usages;
-        var implementation = Assert.Single(implementations);
+        IReadOnlyList<Usage> implementations = (await queries.FindUsagesAsync(ExportInterface, 7, 45, UsageSearch.Implementations, null))!.Value.Usages;
+        Usage implementation = Assert.Single(implementations);
         Assert.Equal(UsageKind.Implementation, implementation.Kind);
         Assert.Equal(ExportService, implementation.Place.Path);
 
-        var callers = (await queries.FindUsagesAsync(InvoiceService, 28, 35, UsageSearch.Callers, null))!.Value.Usages;
-        var call = Assert.Single(callers);
+        IReadOnlyList<Usage> callers = (await queries.FindUsagesAsync(InvoiceService, 28, 35, UsageSearch.Callers, null))!.Value.Usages;
+        Usage call = Assert.Single(callers);
         Assert.Equal(UsageKind.Call, call.Kind);
         Assert.Equal(61, call.Place.Line);
         Assert.StartsWith("LoadRowsAsync(", call.Enclosing, StringComparison.Ordinal);
 
-        var bases = (await queries.FindUsagesAsync(ExportService, 10, 15, UsageSearch.Bases, null))!.Value.Usages;
+        IReadOnlyList<Usage> bases = (await queries.FindUsagesAsync(ExportService, 10, 15, UsageSearch.Bases, null))!.Value.Usages;
         Assert.Equal(ExportInterface, Assert.Single(bases).Place.Path);
 
-        var overridden = (await queries.FindUsagesAsync(Migration, 12, 33, UsageSearch.Bases, null))!.Value.Usages;
+        IReadOnlyList<Usage> overridden = (await queries.FindUsagesAsync(Migration, 12, 33, UsageSearch.Bases, null))!.Value.Usages;
         Assert.True(Assert.Single(overridden).InMetadata);
     }
 
     [Fact]
     public async Task SearchMatchesCamelHumpsBestFirst()
     {
-        var queries = await QueriesAsync();
+        SymbolQueries queries = await QueriesAsync();
 
-        var humps = await queries.SearchAsync("GIFP", 10);
+        IReadOnlyList<SymbolPlace> humps = await queries.SearchAsync("GIFP", 10);
         Assert.Equal("GetInvoicesForPeriodAsync(DateOnly, DateOnly, bool, CancellationToken)", Assert.Single(humps).Name);
 
-        var exact = await queries.SearchAsync("ExportFile", 10);
+        IReadOnlyList<SymbolPlace> exact = await queries.SearchAsync("ExportFile", 10);
         Assert.Equal("ExportFile", exact[0].Name);
         Assert.Equal(CodeSymbolKind.Record, exact[0].Kind);
     }
@@ -145,11 +145,11 @@ public sealed class SymbolQueryTests
     [Fact]
     public async Task LensesCountReferencesInsideAndOutsideTheChange()
     {
-        var queries = await QueriesAsync();
+        SymbolQueries queries = await QueriesAsync();
 
-        var lenses = await queries.LensesAsync(InvoiceService);
+        IReadOnlyList<MemberLens> lenses = await queries.LensesAsync(InvoiceService);
 
-        var lens = Assert.Single(lenses, l => l.Name == "GetInvoicesForPeriodAsync");
+        MemberLens lens = Assert.Single(lenses, l => l.Name == "GetInvoicesForPeriodAsync");
         Assert.Equal(1, lens.References);
         Assert.Equal(0, lens.OutsideChange);
         Assert.All(lenses, l => Assert.InRange(l.OutsideChange, 0, l.References));
@@ -158,15 +158,15 @@ public sealed class SymbolQueryTests
     [Fact]
     public async Task FileSemanticsClassifyNavigateOutlineAndFold()
     {
-        var queries = await QueriesAsync();
+        SymbolQueries queries = await QueriesAsync();
 
-        var file = (await queries.FileAsync(ExportService))!;
+        FileSemantics file = (await queries.FileAsync(ExportService))!;
 
         Assert.Equal("Shop.Web", file.Project);
         Assert.Contains(file.Classifications, c => c.Line == 61 && c.Column == 39 && c.Classification == "method name");
         Assert.Contains(file.Classifications, c => c.Line == 61 && c.Classification == "keyword - control");
         Assert.All(file.Classifications, c => Assert.True(c.Length > 0));
-        var toSource = Assert.Single(file.Navigable, n => n.Line == 61 && n.Column == 39);
+        NavigableRun toSource = Assert.Single(file.Navigable, n => n.Line == 61 && n.Column == 39);
         Assert.Equal(NavigationTarget.Source, toSource.Target);
         Assert.Equal((InvoiceService, 28), (toSource.Place!.Path, toSource.Place.Line));
         Assert.Contains(file.Navigable, n => n.Line == 61 && n.Target == NavigationTarget.Metadata && n.Assembly.StartsWith("System.", StringComparison.Ordinal));
@@ -179,7 +179,7 @@ public sealed class SymbolQueryTests
     [Fact]
     public async Task AFileOutsideTheWorkspaceHasNoAnswers()
     {
-        var queries = await QueriesAsync();
+        SymbolQueries queries = await QueriesAsync();
 
         Assert.Null(await queries.FileAsync("src/Shop.Web/Pages/Missing.cshtml"));
         Assert.Null(await queries.FileAsync("nowhere.cs"));

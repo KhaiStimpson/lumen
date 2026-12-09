@@ -21,7 +21,7 @@ public sealed partial class PullRequestView
 
     private void InitialiseReferences()
     {
-        foreach (var editor in new[] { Editor, SplitEditor.Left, SplitEditor.Right })
+        foreach (DiffEditor editor in new[] { Editor, SplitEditor.Left, SplitEditor.Right })
         {
             editor.Scrolled += (_, _) => QueueReadingLine();
             editor.TextEditor.TextArea.Caret.PositionChanged += (_, _) => QueueReadingLine();
@@ -90,14 +90,14 @@ public sealed partial class PullRequestView
             return;
         }
 
-        var row = grid.RowDefinitions[2];
+        RowDefinition row = grid.RowDefinitions[2];
         if (!open && row.ActualHeight > 40)
         {
             _referencesHeight = row.ActualHeight;
         }
 
         // Never more than two thirds of the code area, so the code stays readable at 1280 x 800.
-        var limit = grid.Bounds.Height > 0 ? grid.Bounds.Height * 2 / 3 : _referencesHeight;
+        double limit = grid.Bounds.Height > 0 ? grid.Bounds.Height * 2 / 3 : _referencesHeight;
         row.Height = open ? new GridLength(Math.Min(_referencesHeight, limit)) : new GridLength(0);
         row.MinHeight = open ? 96 : 0;
     }
@@ -118,8 +118,8 @@ public sealed partial class PullRequestView
             return;
         }
 
-        var button = _viewModel.IsSourceView ? this.FindControl<Button>("SourceOutlineButton") : this.FindControl<Button>("OutlineButton");
-        var x = button?.TranslatePoint(new Point(0, 0), overlay) is { } at ? Math.Clamp(at.X, 8, Math.Max(8, overlay.Bounds.Width - 468)) : 8;
+        Button? button = _viewModel.IsSourceView ? this.FindControl<Button>("SourceOutlineButton") : this.FindControl<Button>("OutlineButton");
+        double x = button?.TranslatePoint(new Point(0, 0), overlay) is { } at ? Math.Clamp(at.X, 8, Math.Max(8, overlay.Bounds.Width - 468)) : 8;
         Canvas.SetLeft(host, x);
         Canvas.SetTop(host, 4);
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
@@ -146,14 +146,14 @@ public sealed partial class PullRequestView
             return;
         }
 
-        var editor = _viewModel.ShowsSplit ? SplitEditor.Right : Editor;
+        DiffEditor editor = _viewModel.ShowsSplit ? SplitEditor.Right : Editor;
         if (editor.Diff is not { } diff)
         {
             return;
         }
 
-        var documentLine = editor.IsCaretOnScreen ? editor.CaretPosition.Line : editor.TopDocumentLine;
-        for (var line = Math.Max(1, documentLine); line <= diff.Rows.Count; line++)
+        int documentLine = editor.IsCaretOnScreen ? editor.CaretPosition.Line : editor.TopDocumentLine;
+        for (int line = Math.Max(1, documentLine); line <= diff.Rows.Count; line++)
         {
             if (diff.RowAt(line) is { NewNumber: > 0, Kind: not DiffRowKind.Removed } row)
             {

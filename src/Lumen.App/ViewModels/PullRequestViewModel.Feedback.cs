@@ -119,7 +119,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>The thread the reader is on: the one at the caret's line, else the current one (N) in the shown file.</summary>
     private ThreadViewModel? ThreadAtCaret()
     {
-        var place = CurrentPlaceProvider?.Invoke();
+        NavigationPlace? place = CurrentPlaceProvider?.Invoke();
         if (place is { IsSource: false, Line: > 0 } && Threads.FirstOrDefault(t => t.Path == place.Path && !t.IsPendingOnly && !t.IsOutdated
                 && t.Side == place.Side && place.Line >= (t.Model.StartLine > 0 ? t.Model.StartLine : t.Model.Line) && place.Line <= t.Model.Line) is { } atCaret)
         {
@@ -197,9 +197,9 @@ public sealed partial class PullRequestViewModel
         }
 
         _initialModeApplied = true;
-        var viewer = ViewerLogin.Length > 0 ? ViewerLogin : details.ViewerLogin;
-        var mine = ViewerReviews().LastOrDefault();
-        var context = new OpenContext(
+        string viewer = ViewerLogin.Length > 0 ? ViewerLogin : details.ViewerLogin;
+        TimelineItem? mine = ViewerReviews().LastOrDefault();
+        OpenContext context = new OpenContext(
             IsLocal,
             ViewerIsAuthor,
             details.Reviewers.Any(r => FeedbackRules.SameLogin(r.Login, viewer) && r.IsRequested),
@@ -207,7 +207,7 @@ public sealed partial class PullRequestViewModel
             details.HeadSha.Length > 0 ? details.HeadSha : _headSha,
             OtherPeopleReviewed(),
             RememberedMode);
-        var (mode, sinceMine) = FeedbackRules.InitialMode(context);
+        (ReviewMode mode, bool sinceMine) = FeedbackRules.InitialMode(context);
         if (mode == ReviewMode.Feedback)
         {
             OpenFeedback(null, chosen: false);
@@ -281,7 +281,7 @@ public sealed partial class PullRequestViewModel
 
         FeedbackPage = FeedbackPage.Comments;
         FeedbackGrouping = FeedbackGrouping.Reviewer;
-        var key = reviewer.IsBot ? FeedbackGroups.FirstOrDefault(g => FeedbackRules.IsBot(g.Title))?.Key : ReviewerKey(reviewer.Login);
+        string? key = reviewer.IsBot ? FeedbackGroups.FirstOrDefault(g => FeedbackRules.IsBot(g.Title))?.Key : ReviewerKey(reviewer.Login);
         if (key is not null)
         {
             if (FeedbackGroups.FirstOrDefault(g => g.Key == key) is { IsCollapsed: true } group)
@@ -332,9 +332,9 @@ public sealed partial class PullRequestViewModel
                 return "";
             }
 
-            var peers = VisibleFeedback().Where(i => i.State == selected.State).ToList();
-            var index = peers.IndexOf(selected) + 1;
-            var what = selected.State switch
+            List<FeedbackItemViewModel> peers = VisibleFeedback().Where(i => i.State == selected.State).ToList();
+            int index = peers.IndexOf(selected) + 1;
+            string what = selected.State switch
             {
                 FeedbackState.WaitingOnAuthor => ViewerIsAuthor ? "needing you" : $"waiting on {Author}",
                 FeedbackState.WaitingOnReviewer => "waiting on reviewers",
@@ -363,13 +363,13 @@ public sealed partial class PullRequestViewModel
         _refreshingFeedback = true;
         try
         {
-            var author = Author;
-            var viewer = ViewerLogin;
-            var now = Now;
+            string author = Author;
+            string viewer = ViewerLogin;
+            DateTimeOffset now = Now;
             _feedbackItems = [.. Threads.Where(t => !FeedbackRules.IsDraftOnly(t.Model)).Select(t => ItemFor(t, author, viewer, now))];
-            foreach (var thread in Threads)
+            foreach (ThreadViewModel thread in Threads)
             {
-                var item = _feedbackItems.FirstOrDefault(i => i.Id == thread.Id);
+                FeedbackItemViewModel? item = _feedbackItems.FirstOrDefault(i => i.Id == thread.Id);
                 thread.FeedbackStateText = item is null || item.IsResolved ? "" : item.State switch
                 {
                     FeedbackState.WaitingOnAuthor => ViewerIsAuthor ? "Needs you" : "Waiting on the author",
@@ -421,9 +421,9 @@ public sealed partial class PullRequestViewModel
 
     private FeedbackItemViewModel ItemFor(ThreadViewModel thread, string author, string viewer, DateTimeOffset now)
     {
-        var queued = ViewerIsAuthor && !thread.IsResolved
+        bool queued = ViewerIsAuthor && !thread.IsResolved
                      && (FeedbackRules.HasQueuedReply(thread.Model, author) || PendingComments.Any(c => c.Model.IsReply && c.Model.ThreadId == thread.Id));
-        var state = queued ? FeedbackState.WaitingOnReviewer : FeedbackRules.StateOf(thread.Model, author);
+        FeedbackState state = queued ? FeedbackState.WaitingOnReviewer : FeedbackRules.StateOf(thread.Model, author);
         return new FeedbackItemViewModel(thread, state, _threadChanges.GetValueOrDefault(thread.Id), author, viewer, queued, queued && _resolveIntents.Contains(thread.Id), now);
     }
 
@@ -440,31 +440,31 @@ public sealed partial class PullRequestViewModel
 
     private static string ReviewerKey(string login) => "reviewer:" + login.ToLowerInvariant();
 
-    private bool Collapsed(string key, bool byDefault) => _groupCollapsed.TryGetValue(key, out var chosen) ? chosen : byDefault;
+    private bool Collapsed(string key, bool byDefault) => _groupCollapsed.TryGetValue(key, out bool chosen) ? chosen : byDefault;
 
     private void BuildFeedbackGroups()
     {
-        var filter = FeedbackFilter.Parse(FeedbackFilterText);
-        var shown = _feedbackItems.Where(i => filter.Matches(i.Model)).ToList();
-        var groups = FeedbackGrouping switch
+        FeedbackFilter filter = FeedbackFilter.Parse(FeedbackFilterText);
+        List<FeedbackItemViewModel> shown = _feedbackItems.Where(i => filter.Matches(i.Model)).ToList();
+        List<FeedbackGroupViewModel> groups = FeedbackGrouping switch
         {
             FeedbackGrouping.Reviewer => ReviewerGroups(shown),
             FeedbackGrouping.File => FileGroups(shown),
             _ => StateGroups(shown),
         };
 
-        foreach (var old in FeedbackGroups)
+        foreach (FeedbackGroupViewModel old in FeedbackGroups)
         {
             old.PropertyChanged -= OnGroupChanged;
         }
 
-        foreach (var group in groups)
+        foreach (FeedbackGroupViewModel group in groups)
         {
             group.PropertyChanged += OnGroupChanged;
         }
 
         FeedbackGroups.ReplaceWith(groups);
-        var keep = SelectedFeedback is { } selected ? shown.FirstOrDefault(i => i.Id == selected.Id) : null;
+        FeedbackItemViewModel? keep = SelectedFeedback is { } selected ? shown.FirstOrDefault(i => i.Id == selected.Id) : null;
         SelectFeedback(keep is not null && VisibleFeedback().Contains(keep) ? keep
             : VisibleFeedback().FirstOrDefault(i => i.State == FeedbackState.WaitingOnAuthor) ?? VisibleFeedback().FirstOrDefault());
     }
@@ -480,42 +480,42 @@ public sealed partial class PullRequestViewModel
     private List<FeedbackGroupViewModel> StateGroups(List<FeedbackItemViewModel> shown)
     {
         IEnumerable<FeedbackItemViewModel> In(FeedbackState state) => shown.Where(i => i.State == state).OrderBy(LabelOrder).ThenBy(WrittenAt);
-        var waiting = new FeedbackGroupViewModel("state:author", ViewerIsAuthor ? "Needs you" : "Waiting on the author", [.. In(FeedbackState.WaitingOnAuthor)],
+        FeedbackGroupViewModel waiting = new FeedbackGroupViewModel("state:author", ViewerIsAuthor ? "Needs you" : "Waiting on the author", [.. In(FeedbackState.WaitingOnAuthor)],
             Collapsed("state:author", false))
         { Hint = ViewerIsAuthor ? "J / K to move" : "a reviewer has the last word" };
-        var reviewer = new FeedbackGroupViewModel("state:reviewer", "Waiting on reviewer", [.. In(FeedbackState.WaitingOnReviewer)], Collapsed("state:reviewer", false))
+        FeedbackGroupViewModel reviewer = new FeedbackGroupViewModel("state:reviewer", "Waiting on reviewer", [.. In(FeedbackState.WaitingOnReviewer)], Collapsed("state:reviewer", false))
         { Hint = ViewerIsAuthor ? "you replied last" : "the author replied last" };
-        var resolved = new FeedbackGroupViewModel("state:resolved", "Resolved", [.. In(FeedbackState.Resolved)], Collapsed("state:resolved", true));
+        FeedbackGroupViewModel resolved = new FeedbackGroupViewModel("state:resolved", "Resolved", [.. In(FeedbackState.Resolved)], Collapsed("state:resolved", true));
         return [waiting, reviewer, resolved];
     }
 
     private List<FeedbackGroupViewModel> ReviewerGroups(List<FeedbackItemViewModel> shown)
     {
-        var reviews = Timeline.Select(t => t.Model).Where(t => t.Kind == TimelineItemKind.Review && !FeedbackRules.SameLogin(t.Author, Author)).ToList();
-        var logins = reviews.Select(r => r.Author).Concat(shown.Select(i => i.Reviewer)).Where(l => l.Length > 0)
+        List<TimelineItem> reviews = Timeline.Select(t => t.Model).Where(t => t.Kind == TimelineItemKind.Review && !FeedbackRules.SameLogin(t.Author, Author)).ToList();
+        List<string> logins = reviews.Select(r => r.Author).Concat(shown.Select(i => i.Reviewer)).Where(l => l.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var groups = new List<FeedbackGroupViewModel>();
-        foreach (var login in logins)
+        List<FeedbackGroupViewModel> groups = new List<FeedbackGroupViewModel>();
+        foreach (string login in logins)
         {
-            var theirs = shown.Where(i => FeedbackRules.SameLogin(i.Reviewer, login)).OrderBy(WrittenAt).ToList();
-            var all = _feedbackItems.Where(i => FeedbackRules.SameLogin(i.Reviewer, login)).ToList();
+            List<FeedbackItemViewModel> theirs = shown.Where(i => FeedbackRules.SameLogin(i.Reviewer, login)).OrderBy(WrittenAt).ToList();
+            List<FeedbackItemViewModel> all = _feedbackItems.Where(i => FeedbackRules.SameLogin(i.Reviewer, login)).ToList();
             if (theirs.Count == 0 && (HasFeedbackFilter || all.Count > 0))
             {
                 continue;
             }
 
-            var open = theirs.Where(i => !i.IsResolved).ToList();
-            for (var n = 0; n < open.Count; n++)
+            List<FeedbackItemViewModel> open = theirs.Where(i => !i.IsResolved).ToList();
+            for (int n = 0; n < open.Count; n++)
             {
                 open[n].Number = n + 1;
             }
 
-            var mine = reviews.Where(r => FeedbackRules.SameLogin(r.Author, login)).OrderBy(r => r.CreatedAt?.ToDateTimeOffset()).ToList();
-            var latest = mine.LastOrDefault();
-            var verdict = VerdictOf(login) ?? latest?.Verdict;
-            var settled = all.Count(i => i.State != FeedbackState.WaitingOnAuthor);
-            var isBot = FeedbackRules.IsBot(login);
-            var key = ReviewerKey(login);
+            List<TimelineItem> mine = reviews.Where(r => FeedbackRules.SameLogin(r.Author, login)).OrderBy(r => r.CreatedAt?.ToDateTimeOffset()).ToList();
+            TimelineItem? latest = mine.LastOrDefault();
+            ReviewVerdict? verdict = VerdictOf(login) ?? latest?.Verdict;
+            int settled = all.Count(i => i.State != FeedbackState.WaitingOnAuthor);
+            bool isBot = FeedbackRules.IsBot(login);
+            string key = ReviewerKey(login);
             groups.Add(new FeedbackGroupViewModel(key, login, open, Collapsed(key, isBot && settled == all.Count))
             {
                 IsReviewer = true,
@@ -549,7 +549,7 @@ public sealed partial class PullRequestViewModel
             return "no review submitted";
         }
 
-        var parts = new List<string> { InboxItemViewModel.Age(review.CreatedAt?.ToDateTimeOffset() ?? Now, Now) };
+        List<string> parts = new List<string> { InboxItemViewModel.Age(review.CreatedAt?.ToDateTimeOffset() ?? Now, Now) };
         if (allSettledBot)
         {
             parts.Add(string.Create(CultureInfo.InvariantCulture, $"{comments} {(comments == 1 ? "comment" : "comments")}, all settled"));
@@ -558,7 +558,7 @@ public sealed partial class PullRequestViewModel
 
         if (review.CommitSha.Length > 0)
         {
-            var behind = CommitsAfter(review.CommitSha);
+            int? behind = CommitsAfter(review.CommitSha);
             parts.Add($"reviewed {FeedbackRules.ShortSha(review.CommitSha)}");
             parts.Add(behind switch
             {
@@ -575,13 +575,13 @@ public sealed partial class PullRequestViewModel
     /// <summary>How many of the pull request's commits came after <paramref name="sha"/>; null when it isn't one of them.</summary>
     private int? CommitsAfter(string sha)
     {
-        var index = Commits.ToList().FindIndex(c => c.Model.Sha == sha || (sha.Length >= 7 && c.Model.Sha.StartsWith(sha, StringComparison.Ordinal)));
+        int index = Commits.ToList().FindIndex(c => c.Model.Sha == sha || (sha.Length >= 7 && c.Model.Sha.StartsWith(sha, StringComparison.Ordinal)));
         return index < 0 ? null : Commits.Count - index - 1;
     }
 
     private List<FeedbackGroupViewModel> FileGroups(List<FeedbackItemViewModel> shown)
     {
-        var order = Files.Select((f, i) => (f.Path, i)).ToDictionary(x => x.Path, x => x.i, StringComparer.Ordinal);
+        Dictionary<string, int> order = Files.Select((f, i) => (f.Path, i)).ToDictionary(x => x.Path, x => x.i, StringComparer.Ordinal);
         return [.. shown.GroupBy(i => i.Path, StringComparer.Ordinal)
             .OrderBy(g => order.GetValueOrDefault(g.Key, int.MaxValue)).ThenBy(g => g.Key, StringComparer.Ordinal)
             .Select(g => new FeedbackGroupViewModel("file:" + g.Key, g.Key, [.. g.Where(i => !i.IsResolved).OrderBy(i => i.Line)], Collapsed("file:" + g.Key, false))
@@ -595,26 +595,26 @@ public sealed partial class PullRequestViewModel
 
     private void BuildFeedbackReviewers()
     {
-        var people = new List<FeedbackReviewerViewModel>();
-        var logins = _reviewerModels.Select(r => r.Login)
+        List<FeedbackReviewerViewModel> people = new List<FeedbackReviewerViewModel>();
+        IEnumerable<string> logins = _reviewerModels.Select(r => r.Login)
             .Concat(Timeline.Where(t => t.IsReview).Select(t => t.Author))
             .Concat(_feedbackItems.Select(i => i.Reviewer))
             .Where(l => l.Length > 0 && !FeedbackRules.SameLogin(l, Author))
             .Distinct(StringComparer.OrdinalIgnoreCase);
-        foreach (var login in logins.Where(l => !FeedbackRules.IsBot(l)))
+        foreach (string login in logins.Where(l => !FeedbackRules.IsBot(l)))
         {
-            var model = _reviewerModels.FirstOrDefault(r => FeedbackRules.SameLogin(r.Login, login));
-            var reviewed = Timeline.LastOrDefault(t => t.IsReview && FeedbackRules.SameLogin(t.Author, login))?.Model;
-            var verdict = model is { HasVerdict: true } ? model.Verdict : reviewed?.Verdict;
-            var open = _feedbackItems.Count(i => FeedbackRules.SameLogin(i.Reviewer, login) && i.State == FeedbackState.WaitingOnAuthor);
-            var commented = reviewed is not null || _feedbackItems.Any(i => FeedbackRules.SameLogin(i.Reviewer, login));
+            Reviewer? model = _reviewerModels.FirstOrDefault(r => FeedbackRules.SameLogin(r.Login, login));
+            TimelineItem? reviewed = Timeline.LastOrDefault(t => t.IsReview && FeedbackRules.SameLogin(t.Author, login))?.Model;
+            ReviewVerdict? verdict = model is { HasVerdict: true } ? model.Verdict : reviewed?.Verdict;
+            int open = _feedbackItems.Count(i => FeedbackRules.SameLogin(i.Reviewer, login) && i.State == FeedbackState.WaitingOnAuthor);
+            bool commented = reviewed is not null || _feedbackItems.Any(i => FeedbackRules.SameLogin(i.Reviewer, login));
             people.Add(new FeedbackReviewerViewModel(login, verdict, model?.IsRequested == true, open, isBot: false) { HasFeedback = commented });
         }
 
-        var bots = _feedbackItems.Where(i => i.IsBot).ToList();
-        var botReviews = _reviewerModels.Where(r => FeedbackRules.IsBot(r.Login)).ToList();
+        List<FeedbackItemViewModel> bots = _feedbackItems.Where(i => i.IsBot).ToList();
+        List<Reviewer> botReviews = _reviewerModels.Where(r => FeedbackRules.IsBot(r.Login)).ToList();
         // The rail lists who said something; someone only asked to review has nothing to read yet.
-        var rail = people.Where(p => p.HasFeedback).OrderBy(p => p.IsChangesRequested ? 0 : 1).ToList();
+        List<FeedbackReviewerViewModel> rail = people.Where(p => p.HasFeedback).OrderBy(p => p.IsChangesRequested ? 0 : 1).ToList();
         FeedbackReviewers.ReplaceWith(bots.Count > 0
             ? rail.Append(new FeedbackReviewerViewModel("Bots", null, false, bots.Count(i => i.State == FeedbackState.WaitingOnAuthor), isBot: true))
             : rail);
@@ -654,14 +654,14 @@ public sealed partial class PullRequestViewModel
     /// <summary>J / K.</summary>
     public void MoveFeedback(int direction)
     {
-        var visible = VisibleFeedback();
+        List<FeedbackItemViewModel> visible = VisibleFeedback();
         if (visible.Count == 0)
         {
             return;
         }
 
-        var index = SelectedFeedback is null ? -1 : visible.IndexOf(SelectedFeedback);
-        var next = index < 0 ? visible[direction > 0 ? 0 : ^1] : visible[Math.Clamp(index + direction, 0, visible.Count - 1)];
+        int index = SelectedFeedback is null ? -1 : visible.IndexOf(SelectedFeedback);
+        FeedbackItemViewModel next = index < 0 ? visible[direction > 0 ? 0 : ^1] : visible[Math.Clamp(index + direction, 0, visible.Count - 1)];
         SelectFeedback(next);
         FeedbackRevealRequested?.Invoke(this, "selected");
     }
@@ -752,12 +752,12 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var thread = item.Thread;
+        ThreadViewModel thread = item.Thread;
         thread.IsBusy = true;
         thread.Error = null;
         try
         {
-            var pending = await _source.AddPendingCommentAsync(
+            PendingReview pending = await _source.AddPendingCommentAsync(
                 new AddPendingCommentRequest
                 {
                     PullRequest = Ref,
@@ -807,7 +807,7 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var thread = item.Thread;
+        ThreadViewModel thread = item.Thread;
         thread.IsBusy = true;
         thread.Error = null;
         try
@@ -885,7 +885,7 @@ public sealed partial class PullRequestViewModel
     [RelayCommand]
     public async Task RerequestAsync(string? login)
     {
-        var logins = login is { Length: > 0 } one ? [one] : RerequestCandidates.ToList();
+        List<string> logins = login is { Length: > 0 } one ? [one] : RerequestCandidates.ToList();
         if (logins.Count == 0)
         {
             return;
@@ -893,7 +893,7 @@ public sealed partial class PullRequestViewModel
 
         try
         {
-            var reply = await _source.RequestReviewersAsync(Ref, logins, _lifetime.Token).ConfigureAwait(true);
+            RequestReviewersReply reply = await _source.RequestReviewersAsync(Ref, logins, _lifetime.Token).ConfigureAwait(true);
             ApplyReviewers(reply.Reviewers);
             Toast = $"Asked {Names(logins)} to review again";
         }
@@ -905,7 +905,7 @@ public sealed partial class PullRequestViewModel
 
     private void ApplyReviewers(IEnumerable<Reviewer> reviewers)
     {
-        var list = reviewers.ToList();
+        List<Reviewer> list = reviewers.ToList();
         if (Details is { } details)
         {
             details.Reviewers.Clear();
@@ -933,7 +933,7 @@ public sealed partial class PullRequestViewModel
     // to the bot's "Changes requested").
     private List<FeedbackReviewerViewModel> PeopleWithVerdict(ReviewVerdict verdict)
     {
-        var anyPerson = ReadinessReviewers.Any(r => !r.IsBot);
+        bool anyPerson = ReadinessReviewers.Any(r => !r.IsBot);
         return [.. ReadinessReviewers.Where(r => (!anyPerson || !r.IsBot) && (verdict == ReviewVerdict.ChangesRequested ? r.IsChangesRequested : r.IsApproved))];
     }
 
@@ -948,19 +948,19 @@ public sealed partial class PullRequestViewModel
     {
         get
         {
-            var blocking = PeopleWithVerdict(ReviewVerdict.ChangesRequested);
+            List<FeedbackReviewerViewModel> blocking = PeopleWithVerdict(ReviewVerdict.ChangesRequested);
             if (blocking.Count > 0)
             {
                 return $"{Names([.. blocking.Select(b => b.Login)])} requested changes";
             }
 
-            var approved = PeopleWithVerdict(ReviewVerdict.Approved);
+            List<FeedbackReviewerViewModel> approved = PeopleWithVerdict(ReviewVerdict.Approved);
             if (approved.Count > 0)
             {
                 return $"by {Names([.. approved.Select(a => a.Login)])}";
             }
 
-            var requested = _reviewerModels.Where(r => r.IsRequested).Select(r => r.Login).ToList();
+            List<string> requested = _reviewerModels.Where(r => r.IsRequested).Select(r => r.Login).ToList();
             return requested.Count > 0 ? $"from {Names(requested)}" : ReadinessReviewers.Count > 0 ? "comments, no verdict yet" : "";
         }
     }
@@ -1014,10 +1014,10 @@ public sealed partial class PullRequestViewModel
     {
         get
         {
-            var waiting = FeedbackCount;
-            var addressed = _feedbackItems.Count(i => i.State == FeedbackState.WaitingOnAuthor && i.LooksAddressed);
-            var count = waiting == 1 ? "1 comment" : string.Create(CultureInfo.InvariantCulture, $"{waiting} comments");
-            var looks = addressed switch
+            int waiting = FeedbackCount;
+            int addressed = _feedbackItems.Count(i => i.State == FeedbackState.WaitingOnAuthor && i.LooksAddressed);
+            string count = waiting == 1 ? "1 comment" : string.Create(CultureInfo.InvariantCulture, $"{waiting} comments");
+            string looks = addressed switch
             {
                 0 => "",
                 1 when waiting == 1 => ", and it looks addressed",
@@ -1092,7 +1092,7 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        foreach (var other in SinceChips)
+        foreach (SinceChipViewModel other in SinceChips)
         {
             other.IsSelected = other == chip;
         }
@@ -1111,8 +1111,8 @@ public sealed partial class PullRequestViewModel
         }
 
         BuildSinceChrome();
-        var mine = FeedbackRules.SameLogin(login, ViewerLogin);
-        var chip = SinceChips.FirstOrDefault(c => mine ? c.Login == "" : FeedbackRules.SameLogin(c.Login, login)) ?? SinceChips.FirstOrDefault();
+        bool mine = FeedbackRules.SameLogin(login, ViewerLogin);
+        SinceChipViewModel? chip = SinceChips.FirstOrDefault(c => mine ? c.Login == "" : FeedbackRules.SameLogin(c.Login, login)) ?? SinceChips.FirstOrDefault();
         FeedbackPage = FeedbackPage.SinceReview;
         SelectSinceChip(chip);
     }
@@ -1120,13 +1120,13 @@ public sealed partial class PullRequestViewModel
     /// <summary>Who the since page can compare from: each reviewer's latest review, the viewer's own first.</summary>
     public IReadOnlyList<(string Login, string Sha)> SinceBases()
     {
-        var bases = new List<(string, string)>();
-        var reviews = Timeline.Select(t => t.Model).Where(t => t.Kind == TimelineItemKind.Review && !FeedbackRules.SameLogin(t.Author, Author))
+        List<(string, string)> bases = new List<(string, string)>();
+        List<TimelineItem> reviews = Timeline.Select(t => t.Model).Where(t => t.Kind == TimelineItemKind.Review && !FeedbackRules.SameLogin(t.Author, Author))
             .OrderBy(t => t.CreatedAt?.ToDateTimeOffset() ?? DateTimeOffset.MinValue).ToList();
         // People first, newest review first; bots after them.
-        foreach (var login in reviews.Select(r => r.Author).Distinct(StringComparer.OrdinalIgnoreCase).Reverse().OrderBy(FeedbackRules.IsBot))
+        foreach (string login in reviews.Select(r => r.Author).Distinct(StringComparer.OrdinalIgnoreCase).Reverse().OrderBy(FeedbackRules.IsBot))
         {
-            var sha = reviews.Last(r => FeedbackRules.SameLogin(r.Author, login)).CommitSha;
+            string sha = reviews.Last(r => FeedbackRules.SameLogin(r.Author, login)).CommitSha;
             if (sha.Length == 0)
             {
                 // No commit on the review: the newest commit their comments were written on.
@@ -1140,10 +1140,10 @@ public sealed partial class PullRequestViewModel
         }
 
         // The viewer's own review leads ("Since my review").
-        var mine = bases.FindIndex(b => FeedbackRules.SameLogin(b.Item1, ViewerLogin));
+        int mine = bases.FindIndex(b => FeedbackRules.SameLogin(b.Item1, ViewerLogin));
         if (mine > 0)
         {
-            var own = bases[mine];
+            (string, string) own = bases[mine];
             bases.RemoveAt(mine);
             bases.Insert(0, own);
         }
@@ -1154,9 +1154,9 @@ public sealed partial class PullRequestViewModel
     /// <summary>The chips, the timeline strip and the right panel: everything on the page that doesn't need git.</summary>
     private void BuildSinceChrome()
     {
-        var bases = SinceBases();
-        var selected = SinceBase;
-        var chips = bases.Select(b => FeedbackRules.SameLogin(b.Login, ViewerLogin)
+        IReadOnlyList<(string Login, string Sha)> bases = SinceBases();
+        SinceChipViewModel? selected = SinceBase;
+        List<SinceChipViewModel> chips = bases.Select(b => FeedbackRules.SameLogin(b.Login, ViewerLogin)
             ? new SinceChipViewModel("", "Since my review", b.Sha)
             : new SinceChipViewModel(b.Login, b.Login, b.Sha)).ToList();
         if (chips.Select(c => (c.Login, c.BaseSha)).SequenceEqual(SinceChips.Select(c => (c.Login, c.BaseSha))))
@@ -1169,11 +1169,11 @@ public sealed partial class PullRequestViewModel
         }
 
         // The author starts on whoever holds the pull request back; anyone else on their own review.
-        var keep = selected is null ? null : chips.FirstOrDefault(c => c.Login == selected.Login);
+        SinceChipViewModel? keep = selected is null ? null : chips.FirstOrDefault(c => c.Login == selected.Login);
         keep ??= chips.FirstOrDefault(c => c.Login == "")
                  ?? chips.FirstOrDefault(c => VerdictOf(c.Login) == ReviewVerdict.ChangesRequested)
                  ?? chips.FirstOrDefault();
-        foreach (var chip in chips)
+        foreach (SinceChipViewModel chip in chips)
         {
             chip.IsSelected = chip == keep;
         }
@@ -1189,11 +1189,11 @@ public sealed partial class PullRequestViewModel
 
     private void BuildSinceTimeline()
     {
-        var stops = new List<(DateTimeOffset At, TimelineStopViewModel Stop)>();
-        var commits = Commits.ToList();
-        var reviews = Timeline.Where(t => t.IsReview && !FeedbackRules.SameLogin(t.Author, Author)).Select(t => t.Model)
+        List<(DateTimeOffset At, TimelineStopViewModel Stop)> stops = new List<(DateTimeOffset At, TimelineStopViewModel Stop)>();
+        List<CommitViewModel> commits = Commits.ToList();
+        List<TimelineItem> reviews = Timeline.Where(t => t.IsReview && !FeedbackRules.SameLogin(t.Author, Author)).Select(t => t.Model)
             .OrderBy(t => t.CreatedAt?.ToDateTimeOffset() ?? DateTimeOffset.MinValue).ToList();
-        var run = new List<CommitViewModel>();
+        List<CommitViewModel> run = new List<CommitViewModel>();
         void Flush()
         {
             if (run.Count == 0)
@@ -1201,8 +1201,8 @@ public sealed partial class PullRequestViewModel
                 return;
             }
 
-            var opened = stops.Count == 0 && run[0].Index == 0;
-            var title = opened ? "Opened" : run.Count == 1 ? "Pushed" : string.Create(CultureInfo.InvariantCulture, $"{run.Count} pushes");
+            bool opened = stops.Count == 0 && run[0].Index == 0;
+            string title = opened ? "Opened" : run.Count == 1 ? "Pushed" : string.Create(CultureInfo.InvariantCulture, $"{run.Count} pushes");
             stops.Add((run[^1].Model.AuthoredAt?.ToDateTimeOffset() ?? DateTimeOffset.MinValue, new TimelineStopViewModel(title, (opened ? run[0] : run[^1]).ShortSha, "commit")));
             if (opened && run.Count > 1)
             {
@@ -1213,10 +1213,10 @@ public sealed partial class PullRequestViewModel
             run.Clear();
         }
 
-        var reviewIndex = 0;
-        foreach (var commit in commits)
+        int reviewIndex = 0;
+        foreach (CommitViewModel commit in commits)
         {
-            var at = commit.Model.AuthoredAt?.ToDateTimeOffset() ?? DateTimeOffset.MinValue;
+            DateTimeOffset at = commit.Model.AuthoredAt?.ToDateTimeOffset() ?? DateTimeOffset.MinValue;
             while (reviewIndex < reviews.Count && (reviews[reviewIndex].CreatedAt?.ToDateTimeOffset() ?? DateTimeOffset.MinValue) < at)
             {
                 Flush();
@@ -1232,20 +1232,20 @@ public sealed partial class PullRequestViewModel
             stops.Add(ReviewStop(reviews[reviewIndex++]));
         }
 
-        var list = stops.Select(s => s.Stop).ToList();
+        List<TimelineStopViewModel> list = stops.Select(s => s.Stop).ToList();
         list.Add(new TimelineStopViewModel("Now", "head", "now"));
         SinceTimeline.ReplaceWith(list);
 
         (DateTimeOffset, TimelineStopViewModel) ReviewStop(TimelineItem review)
         {
-            var at = review.CreatedAt?.ToDateTimeOffset() ?? DateTimeOffset.MinValue;
-            var (what, kind) = review.Verdict switch
+            DateTimeOffset at = review.CreatedAt?.ToDateTimeOffset() ?? DateTimeOffset.MinValue;
+            (string what, string kind) = review.Verdict switch
             {
                 ReviewVerdict.Approved => (" approved", "approved"),
                 ReviewVerdict.ChangesRequested => (": changes", "changes"),
                 _ => (" commented", "comment"),
             };
-            var who = FeedbackRules.IsBot(review.Author) ? review.Author[..^"[bot]".Length] : review.Author;
+            string who = FeedbackRules.IsBot(review.Author) ? review.Author[..^"[bot]".Length] : review.Author;
             return (at, new TimelineStopViewModel(who + what, InboxItemViewModel.Age(at, Now).Replace(" ago", "", StringComparison.Ordinal), kind));
         }
     }
@@ -1253,14 +1253,14 @@ public sealed partial class PullRequestViewModel
     /// <summary>The reviewer's open threads: which are ready to go back to them, and which aren't.</summary>
     private void BuildSinceChecklist()
     {
-        var login = SinceBase is { Login: "" } ? ViewerLogin : SinceBase?.Login;
-        var items = login is null ? [] : _feedbackItems.Where(i => !i.IsResolved && FeedbackRules.SameLogin(i.Reviewer, login)).OrderBy(i => LabelOrder(i)).ThenBy(WrittenAt).ToList();
+        string? login = SinceBase is { Login: "" } ? ViewerLogin : SinceBase?.Login;
+        List<FeedbackItemViewModel> items = login is null ? [] : _feedbackItems.Where(i => !i.IsResolved && FeedbackRules.SameLogin(i.Reviewer, login)).OrderBy(i => LabelOrder(i)).ThenBy(WrittenAt).ToList();
         SinceChecklist.ReplaceWith(items.Select(i =>
             i.IsReplyQueued ? new ChecklistItemViewModel(i, "✓", "ok", i.IsChanged ? "changed, reply queued" : "reply queued")
             : i.State == FeedbackState.WaitingOnReviewer ? new ChecklistItemViewModel(i, "✓", "ok", RepliedLabel(i))
             : i.IsChanged ? new ChecklistItemViewModel(i, "–", "none", "changed, no reply yet")
             : new ChecklistItemViewModel(i, "✗", "crit", "untouched, no reply")));
-        var mustFix = items.Count(i => i.IsMustFix && i.State == FeedbackState.WaitingOnAuthor);
+        int mustFix = items.Count(i => i.IsMustFix && i.State == FeedbackState.WaitingOnAuthor);
         SinceMustFixWarning = mustFix == 0 || login is null ? null
             : string.Create(CultureInfo.InvariantCulture, $"{(mustFix == 1 ? "1 Must fix is" : $"{mustFix} Must fix comments are")} still open. You can still post, but {login} will probably come back to {(mustFix == 1 ? "it" : "them")}.");
         OnPropertyChanged(nameof(SinceRerequestLabel));
@@ -1300,37 +1300,37 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var version = ++_sinceVersion;
-        var login = chip.Login == "" ? ViewerLogin : chip.Login;
-        var head = _headSha.Length > 0 ? _headSha : Details?.HeadSha ?? "";
+        int version = ++_sinceVersion;
+        string login = chip.Login == "" ? ViewerLogin : chip.Login;
+        string head = _headSha.Length > 0 ? _headSha : Details?.HeadSha ?? "";
         IsSinceLoading = true;
         try
         {
-            var range = new CommitRange { FromSha = chip.BaseSha, ToSha = head };
-            var diffRange = await _source.GetDiffRangeAsync(new GetDiffRangeRequest { PullRequest = Ref, Range = range }, _lifetime.Token).ConfigureAwait(true);
-            var files = new List<SinceFileViewModel>();
-            var theirs = _feedbackItems.Where(i => !i.IsResolved && FeedbackRules.SameLogin(i.Reviewer, login)).ToList();
-            var placed = new HashSet<string>(StringComparer.Ordinal);
+            CommitRange range = new CommitRange { FromSha = chip.BaseSha, ToSha = head };
+            DiffRange diffRange = await _source.GetDiffRangeAsync(new GetDiffRangeRequest { PullRequest = Ref, Range = range }, _lifetime.Token).ConfigureAwait(true);
+            List<SinceFileViewModel> files = new List<SinceFileViewModel>();
+            List<FeedbackItemViewModel> theirs = _feedbackItems.Where(i => !i.IsResolved && FeedbackRules.SameLogin(i.Reviewer, login)).ToList();
+            HashSet<string> placed = new HashSet<string>(StringComparer.Ordinal);
             int added = 0, removed = 0;
-            foreach (var summary in diffRange.Files.Where(f => !f.IsMechanical))
+            foreach (ChangedFileSummary summary in diffRange.Files.Where(f => !f.IsMechanical))
             {
-                var diff = await _source.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = Ref, Path = summary.Path, Range = range }, _lifetime.Token).ConfigureAwait(true);
+                FileDiff diff = await _source.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = Ref, Path = summary.Path, Range = range }, _lifetime.Token).ConfigureAwait(true);
                 if (version != _sinceVersion)
                 {
                     return;
                 }
 
-                var rows = new List<SinceRowViewModel>();
-                var inFile = theirs.Where(i => i.Path == summary.Path).ToList();
+                List<SinceRowViewModel> rows = new List<SinceRowViewModel>();
+                List<FeedbackItemViewModel> inFile = theirs.Where(i => i.Path == summary.Path).ToList();
                 int fileAdded = 0, fileRemoved = 0;
-                foreach (var hunk in diff.Hunks)
+                foreach (DiffHunk hunk in diff.Hunks)
                 {
                     if (rows.Count > 0)
                     {
                         rows.Add(SinceRowViewModel.Gap());
                     }
 
-                    foreach (var line in hunk.Lines)
+                    foreach (DiffLine line in hunk.Lines)
                     {
                         rows.Add(SinceRowViewModel.For(line));
                         fileAdded += line.Kind == DiffLineKind.Added ? 1 : 0;
@@ -1340,7 +1340,7 @@ public sealed partial class PullRequestViewModel
                             continue;
                         }
 
-                        foreach (var item in inFile.Where(i => i.Model.Line == line.NewNumber && placed.Add(i.Id)))
+                        foreach (FeedbackItemViewModel item in inFile.Where(i => i.Model.Line == line.NewNumber && placed.Add(i.Id)))
                         {
                             rows.Add(SinceRowViewModel.For(item));
                         }
@@ -1348,7 +1348,7 @@ public sealed partial class PullRequestViewModel
                 }
 
                 // Their threads in this file away from the changed lines still belong to it.
-                foreach (var item in inFile.Where(i => placed.Add(i.Id)).OrderBy(i => i.Line))
+                foreach (FeedbackItemViewModel item in inFile.Where(i => placed.Add(i.Id)).OrderBy(i => i.Line))
                 {
                     rows.Add(SinceRowViewModel.For(item));
                 }
@@ -1432,8 +1432,8 @@ public sealed partial class PullRequestViewModel
     {
         get
         {
-            var chosen = RerequestChoices.Where(c => c.IsChecked).Select(c => c.Login).ToList();
-            var what = PendingComments.Count == QueuedReplyCount ? RepliesWord(QueuedReplyCount)
+            List<string> chosen = RerequestChoices.Where(c => c.IsChecked).Select(c => c.Login).ToList();
+            string what = PendingComments.Count == QueuedReplyCount ? RepliesWord(QueuedReplyCount)
                 : PendingComments.Count == 1 ? "1 comment" : string.Create(CultureInfo.InvariantCulture, $"{PendingComments.Count} comments");
             return chosen.Count == 0 ? $"Post {what}" : $"Post {what} and re-request {Names(chosen)}";
         }
@@ -1448,16 +1448,16 @@ public sealed partial class PullRequestViewModel
     private void BuildReplies()
     {
         QueuedReplies.ReplaceWith(PendingComments.Where(c => c.Model.IsReply).Select(c => new QueuedReplyViewModel(c, _resolveIntents.Contains(c.Model.ThreadId))));
-        var candidates = RerequestCandidates;
+        IReadOnlyList<string> candidates = RerequestCandidates;
         if (!candidates.SequenceEqual(RerequestChoices.Select(c => c.Login), StringComparer.OrdinalIgnoreCase))
         {
-            foreach (var old in RerequestChoices)
+            foreach (RerequestChoiceViewModel old in RerequestChoices)
             {
                 old.PropertyChanged -= OnRerequestChoiceChanged;
             }
 
-            var choices = candidates.Select(l => new RerequestChoiceViewModel(l) { IsChecked = VerdictOf(l) == ReviewVerdict.ChangesRequested }).ToList();
-            foreach (var choice in choices)
+            List<RerequestChoiceViewModel> choices = candidates.Select(l => new RerequestChoiceViewModel(l) { IsChecked = VerdictOf(l) == ReviewVerdict.ChangesRequested }).ToList();
+            foreach (RerequestChoiceViewModel choice in choices)
             {
                 choice.PropertyChanged += OnRerequestChoiceChanged;
             }
@@ -1524,7 +1524,7 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var signature = _headSha + "|" + string.Join(",", Threads.Select(t => t.Id + ":" + t.Model.OriginalCommitSha));
+        string signature = _headSha + "|" + string.Join(",", Threads.Select(t => t.Id + ":" + t.Model.OriginalCommitSha));
         if (signature == _changesSignature)
         {
             return;
@@ -1538,14 +1538,14 @@ public sealed partial class PullRequestViewModel
     {
         try
         {
-            var changes = await _source.GetThreadChangesAsync(Ref, _lifetime.Token).ConfigureAwait(true);
+            ThreadChanges changes = await _source.GetThreadChangesAsync(Ref, _lifetime.Token).ConfigureAwait(true);
             if (version != _changesVersion)
             {
                 return;
             }
 
             _threadChanges.Clear();
-            foreach (var change in changes.Changes)
+            foreach (ThreadChange change in changes.Changes)
             {
                 _threadChanges[change.ThreadId] = change;
             }

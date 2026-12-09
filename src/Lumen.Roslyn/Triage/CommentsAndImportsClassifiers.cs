@@ -16,7 +16,7 @@ public sealed class CommentsOnlyClassifier : IHunkClassifier
             return null;
         }
 
-        var docs = proof.After.Root.DescendantTrivia().Any(IsDoc) || proof.Before.Root.DescendantTrivia().Any(IsDoc);
+        bool docs = proof.After.Root.DescendantTrivia().Any(IsDoc) || proof.Before.Root.DescendantTrivia().Any(IsDoc);
         return new(ChangeClass.CommentsOnly, FoldKind.Mechanical, [docs ? "comments and doc comments only" : "comments only"]);
     }
 
@@ -38,16 +38,16 @@ public sealed class ImportsOnlyClassifier : IHunkClassifier
             return null;
         }
 
-        var before = Split(proof.Before.Root);
-        var after = Split(proof.After.Root);
+        (List<SyntaxToken> Code, List<string> Imports) before = Split(proof.Before.Root);
+        (List<SyntaxToken> Code, List<string> Imports) after = Split(proof.After.Root);
         if (!CodeFingerprint.SameTokens(before.Code, after.Code))
         {
             return null;
         }
 
-        var added = after.Imports.Except(before.Imports, StringComparer.Ordinal).ToList();
-        var removed = before.Imports.Except(after.Imports, StringComparer.Ordinal).ToList();
-        var reason = (added.Count, removed.Count) switch
+        List<string> added = after.Imports.Except(before.Imports, StringComparer.Ordinal).ToList();
+        List<string> removed = before.Imports.Except(after.Imports, StringComparer.Ordinal).ToList();
+        string reason = (added.Count, removed.Count) switch
         {
             (0, 0) => "usings reordered",
             (_, 0) => "usings added: " + string.Join(", ", added),
@@ -61,9 +61,9 @@ public sealed class ImportsOnlyClassifier : IHunkClassifier
 
     private static (List<SyntaxToken> Code, List<string> Imports) Split(SyntaxNode root)
     {
-        var rest = new List<SyntaxToken>();
-        var imports = new List<string>();
-        foreach (var token in root.DescendantTokens().Where(t => !t.IsKind(SyntaxKind.EndOfFileToken)))
+        List<SyntaxToken> rest = new List<SyntaxToken>();
+        List<string> imports = new List<string>();
+        foreach (SyntaxToken token in root.DescendantTokens().Where(t => !t.IsKind(SyntaxKind.EndOfFileToken)))
         {
             if (token.Parent?.FirstAncestorOrSelf<UsingDirectiveSyntax>() is { } directive && IsPlain(directive))
             {

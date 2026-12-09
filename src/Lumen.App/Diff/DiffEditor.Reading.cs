@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using AvaloniaEdit;
+using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
 using Lumen.App.Diff.Outline;
 using Lumen.App.Motion;
@@ -86,10 +87,10 @@ public sealed partial class DiffEditor
 
     private void InitialiseReading(Panel codeHost)
     {
-        var area = _editor.TextArea;
+        TextArea area = _editor.TextArea;
         _occurrences = new OccurrenceHighlighter(this, area);
         // Word marks paint over the row backgrounds; occurrences sit under find's matches.
-        var renderers = area.TextView.BackgroundRenderers;
+        IList<IBackgroundRenderer> renderers = area.TextView.BackgroundRenderers;
         renderers.Insert(renderers.IndexOf(_background) + 1, new WordDiffRenderer(this));
         renderers.Insert(renderers.IndexOf(_background) + 2, _occurrences);
         _occurrences.Changed += (_, _) => _ruler.InvalidateVisual();
@@ -108,7 +109,7 @@ public sealed partial class DiffEditor
             {
                 // AvaloniaEdit keeps its default line height (used for every line not yet laid out, so for scrolling and
                 // the ruler's map) until an option changes; nudge one so it re-measures at the new size.
-                var factor = _editor.Options.LineHeightFactor;
+                double factor = _editor.Options.LineHeightFactor;
                 _editor.Options.LineHeightFactor = factor + 0.001;
                 _editor.Options.LineHeightFactor = factor;
 
@@ -202,8 +203,8 @@ public sealed partial class DiffEditor
     /// <summary>Reads the full file's structure (off the UI thread only if the provider is asynchronous) and applies it.</summary>
     private async Task LoadStructureAsync()
     {
-        var version = ++_structureVersion;
-        var diff = Diff;
+        int version = ++_structureVersion;
+        DiffDocument? diff = Diff;
         if (diff is not { IsFullFile: true, IsEmpty: false } || (!AllowOutlining && !ShowStickyScope))
         {
             _outlining.Detach();
@@ -213,8 +214,8 @@ public sealed partial class DiffEditor
             return;
         }
 
-        var (text, lines) = diff.HeadText();
-        var structure = await StructureProvider.GetStructureAsync(diff.Path, LineSide.Right, text, CancellationToken.None).ConfigureAwait(true);
+        (string text, IReadOnlyList<int> lines) = diff.HeadText();
+        CodeStructure structure = await StructureProvider.GetStructureAsync(diff.Path, LineSide.Right, text, CancellationToken.None).ConfigureAwait(true);
         if (version != _structureVersion || !ReferenceEquals(diff, Diff))
         {
             return;
@@ -248,15 +249,15 @@ public sealed partial class DiffEditor
         }
 
         // The line just under the header decides; find the first head line at or after it.
-        var probe = TextView.VerticalOffset + (_sticky.IsVisible ? _sticky.Bounds.Height : 0) + 1;
-        var top = TextView.GetDocumentLineByVisualTop(probe)?.LineNumber ?? 1;
-        var headLine = 0;
-        for (var line = top; line <= diff.Rows.Count && headLine == 0; line++)
+        double probe = TextView.VerticalOffset + (_sticky.IsVisible ? _sticky.Bounds.Height : 0) + 1;
+        int top = TextView.GetDocumentLineByVisualTop(probe)?.LineNumber ?? 1;
+        int headLine = 0;
+        for (int line = top; line <= diff.Rows.Count && headLine == 0; line++)
         {
             headLine = diff.Rows[line - 1] is { NewNumber: > 0, Kind: not DiffRowKind.Card } row ? row.NewNumber : 0;
         }
 
-        var scopes = headLine == 0 ? [] : Structure.EnclosingScopes(headLine)
+        List<StructureRange> scopes = headLine == 0 ? [] : Structure.EnclosingScopes(headLine)
             .Where(s => DocumentLineOfFileLine(s.StartLine) is { } start && start < top)
             .ToList();
         _sticky.Show(scopes, s => DocumentLineOfFileLine(s.StartLine));
@@ -298,9 +299,9 @@ public sealed partial class DiffEditor
             return false;
         }
 
-        var caret = _editor.TextArea.Caret;
-        var here = (caret.Line, Column: caret.Column - 1);
-        var index = occurrences.ToList().FindIndex(m => m.DocumentLine == here.Line && here.Column >= m.Column && here.Column <= m.Column + m.Length);
+        Caret caret = _editor.TextArea.Caret;
+        (int Line, int Column) here = (caret.Line, Column: caret.Column - 1);
+        int index = occurrences.ToList().FindIndex(m => m.DocumentLine == here.Line && here.Column >= m.Column && here.Column <= m.Column + m.Length);
         if (index < 0)
         {
             index = direction > 0
@@ -308,7 +309,7 @@ public sealed partial class DiffEditor
                 : occurrences.ToList().FindLastIndex(m => (m.DocumentLine, m.Column).CompareTo(here) < 0) + 1;
         }
 
-        var next = occurrences[((index + direction) % occurrences.Count + occurrences.Count) % occurrences.Count];
+        FindMatch next = occurrences[((index + direction) % occurrences.Count + occurrences.Count) % occurrences.Count];
         _outlining.Unfold(next.DocumentLine);
         caret.Line = next.DocumentLine;
         caret.Column = next.Column + 1;
@@ -321,13 +322,13 @@ public sealed partial class DiffEditor
     {
         get
         {
-            var selection = _editor.TextArea.Selection;
+            Selection selection = _editor.TextArea.Selection;
             if (selection.IsEmpty)
             {
                 return null;
             }
 
-            var text = selection.GetText();
+            string text = selection.GetText();
             return text.Length is > 0 and <= 200 && !text.Contains('\n', StringComparison.Ordinal) && !text.Contains(DiffDocument.CardPlaceholder, StringComparison.Ordinal)
                 ? text
                 : null;
@@ -342,12 +343,12 @@ public sealed partial class DiffEditor
             return;
         }
 
-        foreach (var visual in textView.VisualLines)
+        foreach (VisualLine visual in textView.VisualLines)
         {
             if (visual.FirstDocumentLine.LineNumber == line)
             {
-                var y = visual.VisualTop - textView.VerticalOffset;
-                var width = textView.Bounds.Width + textView.HorizontalOffset + 24;
+                double y = visual.VisualTop - textView.VerticalOffset;
+                double width = textView.Bounds.Width + textView.HorizontalOffset + 24;
                 drawingContext.FillRectangle(Brush("Diff.Focus.Bg"), new Rect(-textView.HorizontalOffset - 12, y, width, visual.Height));
                 // The view clips at its left edge, so the accent edge sits just inside it.
                 drawingContext.FillRectangle(Brush("Accent"), new Rect(0, y, 2, visual.Height));

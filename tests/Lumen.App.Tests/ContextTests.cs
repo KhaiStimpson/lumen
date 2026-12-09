@@ -17,8 +17,8 @@ public sealed class ContextTests
     [AvaloniaFact]
     public async Task HeaderShowsMergeabilityLabelsAndReviewers()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
 
         Assert.Equal("Blocked by required reviews or checks", pr.MergeabilityLabel);
         Assert.Equal("pending", pr.MergeabilityKind);
@@ -33,8 +33,8 @@ public sealed class ContextTests
     [AvaloniaFact]
     public async Task ConversationShowsDescriptionTimelineAndPostsATopLevelComment()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
 
         await session.ClickAsync(session.Find<RadioButton>("TabConversation"));
         Assert.Equal(PullRequestTab.Conversation, pr.Tab);
@@ -47,7 +47,7 @@ public sealed class ContextTests
         await Fixture.PumpAsync(10);
         session.Capture("21-conversation.png");
 
-        var box = session.Find<TextBox>("IssueComment");
+        TextBox box = session.Find<TextBox>("IssueComment");
         box.Focus();
         session.Window.KeyTextInput("Thanks — merging after the **CORS origin** is set.");
         await session.PressAsync(Avalonia.Input.PhysicalKey.Enter, Avalonia.Input.RawInputModifiers.Control);
@@ -61,8 +61,8 @@ public sealed class ContextTests
     [AvaloniaFact]
     public async Task ACommitLimitsTheFilesTabAndShowAllComesBack()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
         Assert.Equal("Commits · 3", pr.CommitsLabel);
 
         // The middle commit: its files only, and review points (head lines) stay out of it.
@@ -74,7 +74,7 @@ public sealed class ContextTests
         Assert.Equal(38, pr.ScopeFiles.Count);
         Assert.DoesNotContain(pr.ScopeFiles, f => f.Path.EndsWith("Program.cs", StringComparison.Ordinal));
         Assert.Empty(pr.Markers);
-        var request = session.Source.DiffRequests.Last();
+        GetFileDiffRequest request = session.Source.DiffRequests.Last();
         Assert.Equal(("1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d", LastReviewed), (request.Range.FromSha, request.Range.ToSha));
         await Fixture.PumpAsync(10);
         Assert.True(session.Find<Border>("ScopeBanner").IsEffectivelyVisible);
@@ -95,8 +95,8 @@ public sealed class ContextTests
     [AvaloniaFact]
     public async Task SinceLastReviewShowsTheDelta()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
         Assert.True(pr.CanShowSinceLastReview);
         Assert.Equal("Since your last review (5e6f708)", pr.LastReviewedLabel);
 
@@ -117,8 +117,8 @@ public sealed class ContextTests
     [AvaloniaFact]
     public async Task ChecksListFailuresFirstWithDurations()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
 
         pr.ShowTab(PullRequestTab.Checks);
         await Fixture.PumpAsync(5);
@@ -135,8 +135,8 @@ public sealed class ContextTests
     [AvaloniaFact]
     public async Task ANewPushOffersAReload()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
 
         await pr.ApplyAsync(new PullRequestEvent { HeadChanged = new HeadChanged { OldSha = "63363e3a18632703", NewSha = "77aa11ee22ff3344" } });
         await Fixture.PumpAsync();
@@ -148,7 +148,7 @@ public sealed class ContextTests
     [Fact]
     public void MarkdownHidesTheHtmlGitHubHidesAndKeepsTheText()
     {
-        var blocks = MarkdownParser.Parse("""
+        IReadOnlyList<MarkdownBlock> blocks = MarkdownParser.Parse("""
             <!-- coderabbit-ai-generated:v1 -->
 
             <picture><img src="https://x.io/amber.svg" width="16"></picture> Minor · Quick win
@@ -160,7 +160,7 @@ public sealed class ContextTests
             ```
             """);
 
-        var text = string.Join("|", blocks.Select(b => b switch { ParagraphBlock p => p.Text, CodeBlock c => c.Code, _ => "" }));
+        string text = string.Join("|", blocks.Select(b => b switch { ParagraphBlock p => p.Text, CodeBlock c => c.Code, _ => "" }));
         Assert.Equal("Minor · Quick win|Prompt See [the finding](https://x.io/f)|<!-- kept in code -->", text);
         Assert.Equal("Minor", MarkdownText.Plain("<!-- generated -->\n\nMinor <img src=\"a.svg\">").Trim());
     }
@@ -168,7 +168,7 @@ public sealed class ContextTests
     [Fact]
     public void MarkdownParsesTheBlocksReviewsUse()
     {
-        var blocks = MarkdownParser.Parse("""
+        IReadOnlyList<MarkdownBlock> blocks = MarkdownParser.Parse("""
             ## What it does
 
             Adds **providers** and `IInvoiceExportService`, see [docs](https://x.io).
@@ -191,11 +191,11 @@ public sealed class ContextTests
 
         Assert.IsType<HeadingBlock>(blocks[0]);
         Assert.Equal(2, ((HeadingBlock)blocks[0]).Level);
-        var paragraph = Assert.IsType<ParagraphBlock>(blocks[1]);
+        ParagraphBlock paragraph = Assert.IsType<ParagraphBlock>(blocks[1]);
         Assert.Contains(MarkdownParser.Inlines(paragraph.Text), i => i.Bold && i.Text == "providers");
         Assert.Contains(MarkdownParser.Inlines(paragraph.Text), i => i.Code && i.Text == "IInvoiceExportService");
         Assert.Contains(MarkdownParser.Inlines(paragraph.Text), i => i.Link == "https://x.io" && i.Text == "docs");
-        var list = Assert.IsType<ListBlock>(blocks[2]);
+        ListBlock list = Assert.IsType<ListBlock>(blocks[2]);
         Assert.Equal(["one", "done"], list.Items);
         Assert.Equal([null, true], list.Checked);
         Assert.IsType<ListBlock>(blocks[3]);

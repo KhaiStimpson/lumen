@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Lumen.Domain;
 
 namespace Lumen.Roslyn.Slicing;
@@ -52,18 +53,18 @@ public static class Slicer
     /// <summary>The slicer's view of a change: changed head lines per file, and what folds, from the snapshot and its triage.</summary>
     public static List<ChangedFileFacts> Facts(PullRequestSnapshot snapshot, TriageResult? triage)
     {
-        var byPath = (triage?.Hunks ?? []).ToLookup(h => h.Path, StringComparer.Ordinal);
+        ILookup<string, HunkTriage> byPath = (triage?.Hunks ?? []).ToLookup(h => h.Path, StringComparer.Ordinal);
         return
         [
             .. snapshot.Files.Select(f =>
             {
-                var lines = f.Hunks.SelectMany(h => h.Lines).Where(l => l.Kind == DiffLineKind.Added && l.NewNumber is not null).Select(l => l.NewNumber!.Value).ToHashSet();
+                HashSet<int> lines = f.Hunks.SelectMany(h => h.Lines).Where(l => l.Kind == DiffLineKind.Added && l.NewNumber is not null).Select(l => l.NewNumber!.Value).ToHashSet();
 
                 // A deletion has no head lines: the next head line marks where it happened.
-                foreach (var hunk in f.Hunks)
+                foreach (DiffHunk hunk in f.Hunks)
                 {
                     int? next = null;
-                    foreach (var line in hunk.Lines.Reverse())
+                    foreach (DiffLine line in hunk.Lines.Reverse())
                     {
                         if (line.NewNumber is { } n)
                         {
@@ -76,10 +77,10 @@ public static class Slicer
                     }
                 }
 
-                var hunks = byPath[f.Path].ToList();
-                var changedLines = f.Additions + f.Deletions;
-                var allMechanical = f.Mechanical.IsMechanical || (hunks.Count > 0 && hunks.All(h => h.Fold == FoldKind.Mechanical));
-                var open = hunks.Count == 0 ? (f.Mechanical.IsMechanical ? 0 : changedLines) : hunks.Where(h => h.Fold == FoldKind.Open).Sum(h => h.ChangedLines);
+                List<HunkTriage> hunks = byPath[f.Path].ToList();
+                int changedLines = f.Additions + f.Deletions;
+                bool allMechanical = f.Mechanical.IsMechanical || (hunks.Count > 0 && hunks.All(h => h.Fold == FoldKind.Mechanical));
+                int open = hunks.Count == 0 ? (f.Mechanical.IsMechanical ? 0 : changedLines) : hunks.Where(h => h.Fold == FoldKind.Open).Sum(h => h.ChangedLines);
                 return new ChangedFileFacts(f.Path, f.Kind, lines, changedLines, allMechanical, open);
             }),
         ];
@@ -88,20 +89,20 @@ public static class Slicer
     public static SliceResult Slice(LinkGraph graph, IReadOnlyList<ChangedFileFacts> changes, SlicerOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= new SlicerOptions();
-        var stopwatch = Stopwatch.StartNew();
-        var index = graph.Index;
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        RepositoryIndex index = graph.Index;
 
         // Deleted files have nothing at head to link from, so they are set aside and listed together at the end; a
         // deleted test is a deletion, not a test to place.
-        var deleted = changes.Where(c => c.Kind == FileChangeKind.Deleted).ToList();
+        List<ChangedFileFacts> deleted = changes.Where(c => c.Kind == FileChangeKind.Deleted).ToList();
         changes = [.. changes.Where(c => c.Kind != FileChangeKind.Deleted)];
-        var seeds = Seeds(index, changes);
+        List<Seed> seeds = Seeds(index, changes);
         if (seeds.Count == 0 && deleted.Count == 0 && !changes.Any(c => IsCode(index, c.Path)))
         {
             return SliceResult.Fallback("No changed code the slicer reads (C#, Razor, scripts, styles or WebForms): showing the file list.", stopwatch.Elapsed);
         }
 
-        var work = new Work(graph, changes, options, cancellationToken);
+        Work work = new Work(graph, changes, options, cancellationToken);
         return work.Run(seeds, deleted) with { Duration = stopwatch.Elapsed };
     }
 
@@ -176,19 +177,19 @@ public static class Slicer
             // Tests are placed afterwards, beside what they test: growth never reaches them. A layout, view imports or
             // the composition root is every page's, so no page takes it (a script selecting an id the layout declares
             // reaches the layout, and stops there).
-            var eligible = changes.Select(c => c.Path).Where(p => !TestPaths.IsTest(p) && !IsEveryPages(p)).ToHashSet(StringComparer.Ordinal);
-            var parts = Split(seeds, eligible, []);
-            var at = new List<int>();
-            for (var i = 0; i < seeds.Count; i++)
+            HashSet<string> eligible = changes.Select(c => c.Path).Where(p => !TestPaths.IsTest(p) && !IsEveryPages(p)).ToHashSet(StringComparer.Ordinal);
+            Parts parts = Split(seeds, eligible, []);
+            List<int> at = new List<int>();
+            for (int i = 0; i < seeds.Count; i++)
             {
                 at.Add(Add(new Draft(SliceKind.Feature, seeds[i].Key) { Title = seeds[i].Title, Seed = seeds[i], SeedPath = seeds[i].Key, Reached = parts.Reached[i] }));
             }
 
-            foreach (var (file, owner) in parts.Owner.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            foreach ((string file, int owner) in parts.Owner.OrderBy(kv => kv.Key, StringComparer.Ordinal))
             {
-                var seed = seeds[owner];
-                var own = seed.Files.Contains(file);
-                var via = own ? null : parts.Reached[owner].GetValueOrDefault(file);
+                Seed seed = seeds[owner];
+                bool own = seed.Files.Contains(file);
+                Link? via = own ? null : parts.Reached[owner].GetValueOrDefault(file);
                 Place(at[owner], file, own ? seed.Why : via?.Reason ?? "reached from the entry point", via);
             }
 
@@ -204,30 +205,30 @@ public static class Slicer
         /// </summary>
         private Parts Split(IReadOnlyList<Seed> seeds, HashSet<string> eligible, HashSet<string> walls, HashSet<string>? only = null)
         {
-            var own = new Dictionary<string, int>(StringComparer.Ordinal);
-            for (var i = 0; i < seeds.Count; i++)
+            Dictionary<string, int> own = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (int i = 0; i < seeds.Count; i++)
             {
-                foreach (var file in seeds[i].Files)
+                foreach (string file in seeds[i].Files)
                 {
                     own.TryAdd(file, i);
                 }
             }
 
-            var shared = new HashSet<string>(StringComparer.Ordinal);
+            HashSet<string> shared = new HashSet<string>(StringComparer.Ordinal);
             List<Dictionary<string, Link?>> reached = [];
             Dictionary<string, List<int>> reachers = [];
-            for (var round = 0; round < 24; round++)
+            for (int round = 0; round < 24; round++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var stops = new HashSet<string>(shared, StringComparer.Ordinal);
+                HashSet<string> stops = new HashSet<string>(shared, StringComparer.Ordinal);
                 stops.UnionWith(walls);
                 reached = [.. seeds.Select(seed => Grow(graph, seed.Files.Concat(seed.Nodes), seed, options.DepthCap, stops, only))];
                 reachers = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-                for (var i = 0; i < seeds.Count; i++)
+                for (int i = 0; i < seeds.Count; i++)
                 {
-                    foreach (var file in reached[i].Keys.Where(f => eligible.Contains(f) && !own.ContainsKey(f)))
+                    foreach (string file in reached[i].Keys.Where(f => eligible.Contains(f) && !own.ContainsKey(f)))
                     {
-                        if (!reachers.TryGetValue(file, out var by))
+                        if (!reachers.TryGetValue(file, out List<int>? by))
                         {
                             reachers[file] = by = [];
                         }
@@ -236,7 +237,7 @@ public static class Slicer
                     }
                 }
 
-                var more = reachers.Where(kv => kv.Value.Count >= 2 && !shared.Contains(kv.Key)).Select(kv => kv.Key).ToList();
+                List<string> more = reachers.Where(kv => kv.Value.Count >= 2 && !shared.Contains(kv.Key)).Select(kv => kv.Key).ToList();
                 if (more.Count > 0)
                 {
                     shared.UnionWith(more);
@@ -249,26 +250,26 @@ public static class Slicer
             // If the rounds ran out before settling, anything two seeds still reach is shared: never two homes.
             shared.UnionWith(reachers.Where(kv => kv.Value.Count >= 2).Select(kv => kv.Key));
 
-            var owner = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var (file, i) in own.Where(kv => eligible.Contains(kv.Key)))
+            Dictionary<string, int> owner = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach ((string file, int i) in own.Where(kv => eligible.Contains(kv.Key)))
             {
                 owner[file] = i;
             }
 
-            foreach (var (file, by) in reachers.Where(kv => kv.Value.Count == 1 && !shared.Contains(kv.Key)))
+            foreach ((string file, List<int> by) in reachers.Where(kv => kv.Value.Count == 1 && !shared.Contains(kv.Key)))
             {
                 owner[file] = by[0];
             }
 
-            var users = shared.ToDictionary(f => f, f => reachers.GetValueOrDefault(f) ?? [], StringComparer.Ordinal);
+            Dictionary<string, List<int>> users = shared.ToDictionary(f => f, f => reachers.GetValueOrDefault(f) ?? [], StringComparer.Ordinal);
 
             // What shared code reaches and no seed reaches directly is shared as well (a shared service's repository).
-            var via = new Dictionary<string, Link>(StringComparer.Ordinal);
+            Dictionary<string, Link> via = new Dictionary<string, Link>(StringComparer.Ordinal);
             if (shared.Count > 0)
             {
                 // Grown from the shared files the seeds reach themselves, so the rest get the link that leads to them.
-                var direct = shared.Where(f => users[f].Count > 0).OrderBy(f => f, StringComparer.Ordinal).ToList();
-                foreach (var (node, link) in Grow(graph, direct.Count > 0 ? direct : shared.OrderBy(f => f, StringComparer.Ordinal), null, options.DepthCap, walls, only))
+                List<string> direct = shared.Where(f => users[f].Count > 0).OrderBy(f => f, StringComparer.Ordinal).ToList();
+                foreach ((string? node, Link? link) in Grow(graph, direct.Count > 0 ? direct : shared.OrderBy(f => f, StringComparer.Ordinal), null, options.DepthCap, walls, only))
                 {
                     if (link is null || !eligible.Contains(node) || owner.ContainsKey(node))
                     {
@@ -298,7 +299,7 @@ public static class Slicer
         private void SharedGroups(Parts parts, List<int> draftOf)
         {
             // A proven-mechanical file is never worth a shared group: it is listed under Mechanical only.
-            var files = parts.Shared.Where(f => !_changed[f].AllMechanical).OrderBy(f => f, StringComparer.Ordinal).ToList();
+            List<string> files = parts.Shared.Where(f => !_changed[f].AllMechanical).OrderBy(f => f, StringComparer.Ordinal).ToList();
             if (files.Count == 0)
             {
                 return;
@@ -306,41 +307,41 @@ public static class Slicer
 
             // "Uses" is one shared file naming another. Passing through unchanged code would tie everything to
             // everything: a seeder or a composition root names half the repository.
-            var set = files.ToHashSet(StringComparer.Ordinal);
-            var stops = new HashSet<string>(parts.Shared, StringComparer.Ordinal);
+            HashSet<string> set = files.ToHashSet(StringComparer.Ordinal);
+            HashSet<string> stops = new HashSet<string>(parts.Shared, StringComparer.Ordinal);
             stops.UnionWith(_home.Keys);
-            var uses = files.ToDictionary(
+            Dictionary<string, List<string>> uses = files.ToDictionary(
                 f => f,
                 f => Grow(graph, [f], null, options.DepthCap, stops, set).Keys.Where(k => k != f && set.Contains(k)).ToList(),
                 StringComparer.Ordinal);
 
             // Except for a file only shared code reaches, and only through unchanged code: it goes with what reaches it.
-            var named = uses.Values.SelectMany(v => v).ToHashSet(StringComparer.Ordinal);
-            var orphans = files.Where(f => parts.Users[f].Count == 0 && !named.Contains(f)).ToHashSet(StringComparer.Ordinal);
+            HashSet<string> named = uses.Values.SelectMany(v => v).ToHashSet(StringComparer.Ordinal);
+            HashSet<string> orphans = files.Where(f => parts.Users[f].Count == 0 && !named.Contains(f)).ToHashSet(StringComparer.Ordinal);
             if (orphans.Count > 0)
             {
-                foreach (var file in files.Where(f => !orphans.Contains(f)))
+                foreach (string file in files.Where(f => !orphans.Contains(f)))
                 {
                     uses[file].AddRange(Grow(graph, [file], null, options.DepthCap, stops).Keys.Where(k => orphans.Contains(k) && !uses[file].Contains(k)));
                 }
             }
 
-            var tops = Tops(files, uses);
-            var owners = files.ToDictionary(f => f, _ => new SortedSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
-            foreach (var top in tops)
+            List<string> tops = Tops(files, uses);
+            Dictionary<string, SortedSet<string>> owners = files.ToDictionary(f => f, _ => new SortedSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
+            foreach (string top in tops)
             {
-                foreach (var file in Closure(top, uses))
+                foreach (string file in Closure(top, uses))
                 {
                     owners[file].Add(top);
                 }
             }
 
             // Then by who uses them: groups the same slices use are one group.
-            var groups = new List<(List<string> Files, SortedSet<int> Users)>();
-            foreach (var group in files.GroupBy(f => string.Join('|', owners[f]), StringComparer.Ordinal))
+            List<(List<string> Files, SortedSet<int> Users)> groups = new List<(List<string> Files, SortedSet<int> Users)>();
+            foreach (IGrouping<string, string> group in files.GroupBy(f => string.Join('|', owners[f]), StringComparer.Ordinal))
             {
-                var users = new SortedSet<int>(group.SelectMany(f => parts.Users[f]).Select(i => draftOf[i]));
-                var same = users.Count == 0 ? -1 : groups.FindIndex(g => g.Users.SetEquals(users));
+                SortedSet<int> users = new SortedSet<int>(group.SelectMany(f => parts.Users[f]).Select(i => draftOf[i]));
+                int same = users.Count == 0 ? -1 : groups.FindIndex(g => g.Users.SetEquals(users));
                 if (same >= 0)
                 {
                     groups[same].Files.AddRange(group);
@@ -351,17 +352,17 @@ public static class Slicer
                 }
             }
 
-            foreach (var (members, users) in groups)
+            foreach ((List<string> members, SortedSet<int> users) in groups)
             {
                 // Named after its behaviour rather than its data, then after what most slices use.
-                var lead = members.OrderBy(LeadRank).ThenByDescending(f => parts.Users[f].Count).ThenByDescending(f => _changed[f].OpenLines).ThenBy(f => f, StringComparer.Ordinal).First();
-                var draft = new Draft(SliceKind.Shared, lead) { Lead = lead };
+                string lead = members.OrderBy(LeadRank).ThenByDescending(f => parts.Users[f].Count).ThenByDescending(f => _changed[f].OpenLines).ThenBy(f => f, StringComparer.Ordinal).First();
+                Draft draft = new Draft(SliceKind.Shared, lead) { Lead = lead };
                 draft.Users.UnionWith(users);
-                var at = Add(draft);
-                foreach (var file in members)
+                int at = Add(draft);
+                foreach (string file in members)
                 {
-                    var by = parts.Users[file].Select(i => draftOf[i]).Distinct().ToList();
-                    var link = parts.Via.GetValueOrDefault(file);
+                    List<int> by = parts.Users[file].Select(i => draftOf[i]).Distinct().ToList();
+                    Link? link = parts.Via.GetValueOrDefault(file);
                     Place(at, file, by.Count > 1 ? UsedBy(by) : by.Count == 1 ? $"{UsedBy(by)} and by shared code" : link is not null ? $"{link.Reason} (shared code)" : "used by shared code", link);
                 }
             }
@@ -370,10 +371,10 @@ public static class Slicer
         /// <summary>The files no other file in the set uses; a ring of files that only use each other gets its leading file.</summary>
         private List<string> Tops(List<string> files, Dictionary<string, List<string>> uses)
         {
-            var used = uses.Values.SelectMany(v => v).ToHashSet(StringComparer.Ordinal);
-            var tops = files.Where(f => !used.Contains(f)).ToList();
-            var covered = tops.SelectMany(t => Closure(t, uses)).ToHashSet(StringComparer.Ordinal);
-            foreach (var file in files.OrderBy(LeadRank).ThenBy(f => f, StringComparer.Ordinal))
+            HashSet<string> used = uses.Values.SelectMany(v => v).ToHashSet(StringComparer.Ordinal);
+            List<string> tops = files.Where(f => !used.Contains(f)).ToList();
+            HashSet<string> covered = tops.SelectMany(t => Closure(t, uses)).ToHashSet(StringComparer.Ordinal);
+            foreach (string file in files.OrderBy(LeadRank).ThenBy(f => f, StringComparer.Ordinal))
             {
                 if (covered.Add(file))
                 {
@@ -387,11 +388,11 @@ public static class Slicer
 
         private static List<string> Closure(string start, Dictionary<string, List<string>> uses)
         {
-            var seen = new HashSet<string>(StringComparer.Ordinal) { start };
-            var order = new List<string> { start };
-            for (var i = 0; i < order.Count; i++)
+            HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal) { start };
+            List<string> order = new List<string> { start };
+            for (int i = 0; i < order.Count; i++)
             {
-                foreach (var next in uses.GetValueOrDefault(order[i]) ?? [])
+                foreach (string next in uses.GetValueOrDefault(order[i]) ?? [])
                 {
                     if (seen.Add(next))
                     {
@@ -412,7 +413,7 @@ public static class Slicer
         /// </summary>
         private void Leftovers()
         {
-            var leftover = changes
+            List<string> leftover = changes
                 .Where(c => IsCode(_index, c.Path) && !_home.ContainsKey(c.Path) && !c.AllMechanical && !TestPaths.IsTest(c.Path) && !IsSiteWide(c.Path))
                 .Select(c => c.Path).OrderBy(p => p, StringComparer.Ordinal).ToList();
             if (leftover.Count == 0)
@@ -420,24 +421,24 @@ public static class Slicer
                 return;
             }
 
-            var set = leftover.ToHashSet(StringComparer.Ordinal);
-            var walls = _home.Keys.ToHashSet(StringComparer.Ordinal);
-            var stops = new HashSet<string>(set, StringComparer.Ordinal);
+            HashSet<string> set = leftover.ToHashSet(StringComparer.Ordinal);
+            HashSet<string> walls = _home.Keys.ToHashSet(StringComparer.Ordinal);
+            HashSet<string> stops = new HashSet<string>(set, StringComparer.Ordinal);
             stops.UnionWith(walls);
-            var uses = leftover.ToDictionary(
+            Dictionary<string, List<string>> uses = leftover.ToDictionary(
                 f => f,
                 f => Grow(graph, [f], null, options.DepthCap, stops, set).Keys.Where(k => k != f && set.Contains(k)).ToList(),
                 StringComparer.Ordinal);
-            var tops = Tops(leftover, uses);
-            var seeds = tops.Select(t => new Seed(t, TypeTitle(t), null, [t], "nothing else in this change uses it")).ToList();
-            var parts = Split(seeds, set, walls, set);
+            List<string> tops = Tops(leftover, uses);
+            List<Seed> seeds = tops.Select(t => new Seed(t, TypeTitle(t), null, [t], "nothing else in this change uses it")).ToList();
+            Parts parts = Split(seeds, set, walls, set);
 
-            var at = new List<int>();
-            var singles = new List<int>();
-            for (var i = 0; i < seeds.Count; i++)
+            List<int> at = new List<int>();
+            List<int> singles = new List<int>();
+            for (int i = 0; i < seeds.Count; i++)
             {
-                var owned = parts.Owner.Count(kv => kv.Value == i);
-                var usesShared = parts.Users.Any(kv => kv.Value.Contains(i) && !_changed[kv.Key].AllMechanical);
+                int owned = parts.Owner.Count(kv => kv.Value == i);
+                bool usesShared = parts.Users.Any(kv => kv.Value.Contains(i) && !_changed[kv.Key].AllMechanical);
                 if (owned <= 1 && !usesShared)
                 {
                     at.Add(-1);
@@ -448,28 +449,28 @@ public static class Slicer
                 at.Add(Add(new Draft(SliceKind.Group, seeds[i].Key) { Lead = seeds[i].Key, Seed = seeds[i], SeedPath = seeds[i].Key, Reached = parts.Reached[i] }));
             }
 
-            foreach (var (file, owner) in parts.Owner.Where(kv => at[kv.Value] >= 0).OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            foreach ((string file, int owner) in parts.Owner.Where(kv => at[kv.Value] >= 0).OrderBy(kv => kv.Key, StringComparer.Ordinal))
             {
                 if (seeds[owner].Key == file)
                 {
-                    var callers = OutsideCallers(file);
-                    var where = WhereUsed(file, callers);
+                    int callers = OutsideCallers(file);
+                    string where = WhereUsed(file, callers);
                     _drafts[at[owner]].Caption = where;
                     Place(at[owner], file, where, null, callers);
                 }
                 else
                 {
-                    var via = parts.Reached[owner].GetValueOrDefault(file);
+                    Link? via = parts.Reached[owner].GetValueOrDefault(file);
                     Place(at[owner], file, via?.Reason ?? "used by the code above", via);
                 }
             }
 
             SharedGroups(parts, at);
 
-            foreach (var i in singles)
+            foreach (int i in singles)
             {
-                var file = seeds[i].Key;
-                var callers = OutsideCallers(file);
+                string file = seeds[i].Key;
+                int callers = OutsideCallers(file);
                 if (_index.Styles.ContainsKey(file))
                 {
                     Place(Bucket(SliceKind.Supporting, "styles", "Styles", "stylesheets no changed page loads on its own"), file,
@@ -479,7 +480,7 @@ public static class Slicer
 
                 if (callers > 0)
                 {
-                    var where = WhereUsed(file, callers);
+                    string where = WhereUsed(file, callers);
                     Place(Bucket(SliceKind.UnlinkedUsed, "unlinked-used", "Unlinked · used outside this change"), file,
                         where.StartsWith("reached from", StringComparison.Ordinal) ? where : "no changed page, handler or test reaches it", null, callers);
                     continue;
@@ -487,8 +488,8 @@ public static class Slicer
 
                 // Nothing names it (a mapping profile, a validator: found by convention). If everything it uses in this
                 // change sits in one slice, it is read there.
-                var into = graph.From(file).Where(l => l.MakesMembership && l.Kind != EdgeKind.Tests && _home.ContainsKey(LinkGraph.FileOf(l.To))).ToList();
-                var homes = into.Select(l => _home[LinkGraph.FileOf(l.To)]).Distinct().ToList();
+                List<Link> into = graph.From(file).Where(l => l.MakesMembership && l.Kind != EdgeKind.Tests && _home.ContainsKey(LinkGraph.FileOf(l.To))).ToList();
+                List<int> homes = into.Select(l => _home[LinkGraph.FileOf(l.To)]).Distinct().ToList();
                 if (homes is [var only] && _drafts[only].Kind is SliceKind.Feature or SliceKind.Shared or SliceKind.Group)
                 {
                     Place(only, file, $"{into[0].Reason}; nothing else uses it", into[0]);
@@ -509,7 +510,7 @@ public static class Slicer
         /// <summary>"reached from page `Orders/Details`, unchanged", "used by 3 unchanged files", "nothing outside this change uses it".</summary>
         private string WhereUsed(string file, int callers)
         {
-            var above = EntryPointsAbove(file);
+            List<string> above = EntryPointsAbove(file);
             return above.Count switch
             {
                 0 when callers == 0 => "nothing outside this change uses it",
@@ -523,22 +524,22 @@ public static class Slicer
         /// <summary>The unchanged pages, controllers and other entry points whose code leads to this file.</summary>
         private List<string> EntryPointsAbove(string start)
         {
-            var found = new List<string>();
-            var keys = new HashSet<string>(StringComparer.Ordinal);
-            var seen = new HashSet<string>(StringComparer.Ordinal) { start };
-            var queue = new Queue<(string File, int Depth)>([(start, 0)]);
-            var budget = 4000;
+            List<string> found = new List<string>();
+            HashSet<string> keys = new HashSet<string>(StringComparer.Ordinal);
+            HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal) { start };
+            Queue<(string File, int Depth)> queue = new Queue<(string File, int Depth)>([(start, 0)]);
+            int budget = 4000;
             while (queue.Count > 0 && budget-- > 0 && found.Count <= 3)
             {
-                var (file, depth) = queue.Dequeue();
+                (string file, int depth) = queue.Dequeue();
                 if (depth >= options.DepthCap)
                 {
                     continue;
                 }
 
-                foreach (var link in graph.To(file).Where(l => l.MakesMembership && l.Kind != EdgeKind.Tests))
+                foreach (Link link in graph.To(file).Where(l => l.MakesMembership && l.Kind != EdgeKind.Tests))
                 {
-                    var from = LinkGraph.FileOf(link.From);
+                    string from = LinkGraph.FileOf(link.From);
                     if (TestPaths.IsTest(from) || !seen.Add(from))
                     {
                         continue;
@@ -570,12 +571,12 @@ public static class Slicer
         /// </summary>
         private void Tests()
         {
-            var tests = changes.Where(c => TestPaths.IsTest(c.Path) && !_home.ContainsKey(c.Path) && !c.AllMechanical).Select(c => c.Path).OrderBy(p => p, StringComparer.Ordinal).ToList();
-            var helpers = new List<string>();
-            var loose = new List<string>();
-            foreach (var test in tests)
+            List<string> tests = changes.Where(c => TestPaths.IsTest(c.Path) && !_home.ContainsKey(c.Path) && !c.AllMechanical).Select(c => c.Path).OrderBy(p => p, StringComparer.Ordinal).ToList();
+            List<string> helpers = new List<string>();
+            List<string> loose = new List<string>();
+            foreach (string test in tests)
             {
-                if (!_index.CSharp.TryGetValue(test, out var cs))
+                if (!_index.CSharp.TryGetValue(test, out CSharpFile? cs))
                 {
                     loose.Add(test);
                     continue;
@@ -594,10 +595,10 @@ public static class Slicer
             }
 
             // A test helper (a factory, a fake) goes with the one slice whose changed tests use it.
-            foreach (var helper in helpers)
+            foreach (string helper in helpers)
             {
-                var users = graph.To(helper).Where(l => _home.ContainsKey(LinkGraph.FileOf(l.From)) && TestPaths.IsTest(LinkGraph.FileOf(l.From))).ToList();
-                var homes = users.Select(l => _home[LinkGraph.FileOf(l.From)]).Distinct().ToList();
+                List<Link> users = graph.To(helper).Where(l => _home.ContainsKey(LinkGraph.FileOf(l.From)) && TestPaths.IsTest(LinkGraph.FileOf(l.From))).ToList();
+                List<int> homes = users.Select(l => _home[LinkGraph.FileOf(l.From)]).Distinct().ToList();
                 if (homes is [var only])
                 {
                     Place(only, helper, users[0].Reason, users[0]);
@@ -608,9 +609,9 @@ public static class Slicer
                 }
             }
 
-            foreach (var test in loose)
+            foreach (string test in loose)
             {
-                var subject = graph.From(test).FirstOrDefault(l => l.Kind == EdgeKind.Tests);
+                Link? subject = graph.From(test).FirstOrDefault(l => l.Kind == EdgeKind.Tests);
                 Place(Bucket(SliceKind.Supporting, "tests", "Other tests", "tests and test helpers not tied to code in this change"), test,
                     subject is null ? "no changed code is tied to it" : $"{subject.Reason}, which did not change", null);
             }
@@ -618,29 +619,29 @@ public static class Slicer
 
         private bool PlaceTest(string test)
         {
-            var links = graph.From(test).Where(l => l.Kind == EdgeKind.Tests).ToList();
-            var name = Path.GetFileNameWithoutExtension(test);
-            var named = name.LastIndexOf("Test", StringComparison.Ordinal) is > 0 and var at
+            List<Link> links = graph.From(test).Where(l => l.Kind == EdgeKind.Tests).ToList();
+            string name = Path.GetFileNameWithoutExtension(test);
+            Link? named = name.LastIndexOf("Test", StringComparison.Ordinal) is > 0 and var at
                 ? links.FirstOrDefault(l => l.Reason.StartsWith($"`{name}` tests `{name[..at]}`", StringComparison.Ordinal))
                 : null;
-            var requesting = links.Where(l => l.Reason.EndsWith("(requests it)", StringComparison.Ordinal)).ToList();
-            var constructing = links.Where(l => l.Reason.EndsWith("(constructs it)", StringComparison.Ordinal)).ToList();
-            foreach (var pool in new[] { named is null ? [] : [named], requesting, constructing, links })
+            List<Link> requesting = links.Where(l => l.Reason.EndsWith("(requests it)", StringComparison.Ordinal)).ToList();
+            List<Link> constructing = links.Where(l => l.Reason.EndsWith("(constructs it)", StringComparison.Ordinal)).ToList();
+            foreach (List<Link> pool in new[] { named is null ? [] : [named], requesting, constructing, links })
             {
-                var candidates = pool.Select(l => (Link: l, Homes: HomesOf(l.To))).Where(c => c.Homes.Count > 0).Select(c => (c.Link, c.Homes, Spread: Spread(c.Homes))).ToList();
+                List<(Link Link, List<int> Homes, int Spread)> candidates = pool.Select(l => (Link: l, Homes: HomesOf(l.To))).Where(c => c.Homes.Count > 0).Select(c => (c.Link, c.Homes, Spread: Spread(c.Homes))).ToList();
                 if (candidates.Count == 0)
                 {
                     continue;
                 }
 
-                var fewest = candidates.Min(c => c.Spread);
-                var chosen = candidates.Where(c => c.Spread == fewest).ToList();
-                var homes = chosen.SelectMany(c => c.Homes).Distinct().Order().ToList();
-                var why = chosen[0].Link;
+                int fewest = candidates.Min(c => c.Spread);
+                List<(Link Link, List<int> Homes, int Spread)> chosen = candidates.Where(c => c.Spread == fewest).ToList();
+                List<int> homes = chosen.SelectMany(c => c.Homes).Distinct().Order().ToList();
+                Link why = chosen[0].Link;
 
                 // It tests shared code: read with that code. Else its one slice, or the slices it is spread over.
-                var users = homes.Where(h => _drafts[h].Kind is SliceKind.Feature or SliceKind.Group).ToList();
-                var only = homes.Count == 1 ? homes[0]
+                List<int> users = homes.Where(h => _drafts[h].Kind is SliceKind.Feature or SliceKind.Group).ToList();
+                int only = homes.Count == 1 ? homes[0]
                     : homes.FindIndex(h => _drafts[h].Kind == SliceKind.Shared) is >= 0 and var shared ? homes[shared]
                     : users.Count <= 1 ? users.DefaultIfEmpty(homes[0]).First()
                     : -1;
@@ -651,10 +652,10 @@ public static class Slicer
                 }
 
                 // Spread over several slices: one shared group for the tests of that same set of slices.
-                var group = _drafts.FindIndex(d => d.Kind == SliceKind.Shared && !d.Dropped && d.Users.SetEquals(users));
+                int group = _drafts.FindIndex(d => d.Kind == SliceKind.Shared && !d.Dropped && d.Users.SetEquals(users));
                 if (group < 0)
                 {
-                    var draft = new Draft(SliceKind.Shared, test) { Lead = test };
+                    Draft draft = new Draft(SliceKind.Shared, test) { Lead = test };
                     draft.Users.UnionWith(users);
                     group = Add(draft);
                 }
@@ -672,7 +673,7 @@ public static class Slicer
         /// <summary>Where a tested file is read: its own slice when it changed, else every slice or group that reaches it.</summary>
         private List<int> HomesOf(string file)
         {
-            if (_home.TryGetValue(file, out var home))
+            if (_home.TryGetValue(file, out int home))
             {
                 return _drafts[home].Kind is SliceKind.Feature or SliceKind.Shared or SliceKind.Group or SliceKind.UnlinkedUsed or SliceKind.UnlinkedUnused ? [home] : [];
             }
@@ -689,9 +690,9 @@ public static class Slicer
 
         private void Supporting()
         {
-            foreach (var change in changes.Where(c => !_home.ContainsKey(c.Path)).OrderBy(c => c.Path, StringComparer.Ordinal))
+            foreach (ChangedFileFacts change in changes.Where(c => !_home.ContainsKey(c.Path)).OrderBy(c => c.Path, StringComparer.Ordinal))
             {
-                var path = change.Path;
+                string path = change.Path;
                 if (change.AllMechanical)
                 {
                     Place(Bucket(SliceKind.MechanicalOnly, "mechanical", "Mechanical only"), path, "every change is proven mechanical", null);
@@ -710,7 +711,7 @@ public static class Slicer
                 }
                 else
                 {
-                    var (key, title, caption, why) = SupportingGroup(path);
+                    (string key, string title, string caption, string why) = SupportingGroup(path);
                     Place(Bucket(SliceKind.Supporting, key, title, caption), path, why, null, OutsideCallers(path));
                 }
             }
@@ -732,13 +733,13 @@ public static class Slicer
 
             if (_siteWide is null)
             {
-                var layouts = _index.Razor.Values.Where(v => v.IsLayout).Select(v => v.Path).Concat(_index.WebForms.Keys.Where(p => p.EndsWith(".master", StringComparison.OrdinalIgnoreCase))).ToList();
-                var found = new HashSet<string>(StringComparer.Ordinal);
-                var queue = new Queue<string>(layouts);
+                List<string> layouts = _index.Razor.Values.Where(v => v.IsLayout).Select(v => v.Path).Concat(_index.WebForms.Keys.Where(p => p.EndsWith(".master", StringComparison.OrdinalIgnoreCase))).ToList();
+                HashSet<string> found = new HashSet<string>(StringComparer.Ordinal);
+                Queue<string> queue = new Queue<string>(layouts);
                 while (queue.Count > 0)
                 {
-                    var from = queue.Dequeue();
-                    foreach (var link in graph.From(from).Where(l => l.To.Length > 0
+                    string from = queue.Dequeue();
+                    foreach (Link link in graph.From(from).Where(l => l.To.Length > 0
                         && l.Kind is EdgeKind.SiteWide or EdgeKind.Imports or EdgeKind.BuiltFrom or EdgeKind.UsesGlobal or EdgeKind.Partial or EdgeKind.ViewComponent or EdgeKind.Script))
                     {
                         if (found.Add(LinkGraph.FileOf(link.To)))
@@ -749,7 +750,7 @@ public static class Slicer
                 }
 
                 // A script or style tagged site-wide by any other route (a tag helper's script the layout uses).
-                foreach (var loaded in graph.All.Where(l => l.Kind == EdgeKind.SiteWide && l.To.Length > 0).Select(l => LinkGraph.FileOf(l.To)).ToList())
+                foreach (string loaded in graph.All.Where(l => l.Kind == EdgeKind.SiteWide && l.To.Length > 0).Select(l => LinkGraph.FileOf(l.To)).ToList())
                 {
                     found.Add(loaded);
                 }
@@ -763,24 +764,24 @@ public static class Slicer
         /// <summary>A layout, <c>_ViewStart</c>, <c>_ViewImports</c>, a master page, or the composition root: site-wide by what it is.</summary>
         private bool IsEveryPages(string path)
         {
-            var file = Path.GetFileName(path);
-            var name = Path.GetFileNameWithoutExtension(file.Replace(".cshtml", "", StringComparison.OrdinalIgnoreCase));
+            string file = Path.GetFileName(path);
+            string name = Path.GetFileNameWithoutExtension(file.Replace(".cshtml", "", StringComparison.OrdinalIgnoreCase));
             return file is "Program.cs" or "Startup.cs" || path.EndsWith(".master", StringComparison.OrdinalIgnoreCase)
                 || (path.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) && SiteWideNames.Any(n => name.StartsWith(n, StringComparison.OrdinalIgnoreCase)))
-                || (_index.Razor.TryGetValue(path, out var view) && (view.IsLayout || view.IsViewImports));
+                || (_index.Razor.TryGetValue(path, out RazorFile? view) && (view.IsLayout || view.IsViewImports));
         }
 
         private string SiteWideWhy(ChangedFileFacts change)
         {
-            var path = change.Path;
+            string path = change.Path;
             if (graph.To(path).FirstOrDefault(l => l.Kind == EdgeKind.SiteWide) is { } loaded)
             {
                 return $"{loaded.Reason}: site-wide";
             }
 
-            if (_index.Razor.TryGetValue(path, out var view) && (view.IsLayout || view.IsViewImports))
+            if (_index.Razor.TryGetValue(path, out RazorFile? view) && (view.IsLayout || view.IsViewImports))
             {
-                var views = graph.To(path).Where(l => l.Kind == EdgeKind.Layout).Select(l => LinkGraph.FileOf(l.From)).Distinct(StringComparer.Ordinal).Count();
+                int views = graph.To(path).Where(l => l.Kind == EdgeKind.Layout).Select(l => LinkGraph.FileOf(l.From)).Distinct(StringComparer.Ordinal).Count();
                 return views == 0 ? "site-wide: every page uses it"
                     : string.Create(CultureInfo.InvariantCulture, $"{(view.IsLayout ? "the layout of" : "applies to")} {views} {(views == 1 ? "view" : "views")}: site-wide");
             }
@@ -791,14 +792,14 @@ public static class Slicer
                 return $"{brought.Reason}: site-wide";
             }
 
-            if (!_index.CSharp.TryGetValue(path, out var cs))
+            if (!_index.CSharp.TryGetValue(path, out CSharpFile? cs))
             {
                 return "site-wide: every page uses it";
             }
 
             // The registrations it adds or changes say which slice each line belongs with.
-            var registered = cs.Registrations.Where(r => change.ChangedHeadLines.Contains(r.Line))
-                .Select(r => _index.Named(r.Implementation) is [var type] && _home.TryGetValue(type.Path, out var home)
+            List<string> registered = cs.Registrations.Where(r => change.ChangedHeadLines.Contains(r.Line))
+                .Select(r => _index.Named(r.Implementation) is [var type] && _home.TryGetValue(type.Path, out int home)
                     && _drafts[home] is { Dropped: false, Kind: SliceKind.Feature or SliceKind.Shared or SliceKind.Group } && TitleOf(home) != r.Implementation
                     ? $"`{r.Implementation}` ({TitleOf(home)})"
                     : $"`{r.Implementation}`")
@@ -813,10 +814,10 @@ public static class Slicer
 
         private static (string Key, string Title, string Caption, string Why) SupportingGroup(string path)
         {
-            var lower = path.ToLowerInvariant();
-            var file = Path.GetFileName(lower);
-            var extension = Path.GetExtension(lower);
-            var segments = lower.Split('/');
+            string lower = path.ToLowerInvariant();
+            string file = Path.GetFileName(lower);
+            string extension = Path.GetExtension(lower);
+            string[] segments = lower.Split('/');
             if (extension is ".css" or ".scss" or ".sass" or ".less")
             {
                 return ("styles", "Styles", "stylesheets no changed page loads on its own", "a stylesheet: not read for links");
@@ -851,46 +852,46 @@ public static class Slicer
         /// </summary>
         private void MergeThinPages()
         {
-            var thin = Enumerable.Range(0, _drafts.Count)
+            List<int> thin = Enumerable.Range(0, _drafts.Count)
                 .Where(i => _drafts[i] is { Kind: SliceKind.Feature, Dropped: false, Seed: { Kind: SeedKind.RazorPage or SeedKind.WebFormsPage } seed } draft
                     && !seed.Key.StartsWith("area:", StringComparison.Ordinal)
                     && draft.Files.Count > 0 && draft.Files.All(f => seed.Files.Contains(f.Path))
                     && draft.Files.Sum(f => _changed[f.Path].OpenLines) <= options.ThinPageLines)
                 .ToList();
-            foreach (var pages in thin.GroupBy(i => Folder(_drafts[i].Seed!.Key), StringComparer.Ordinal).Where(g => g.Count() >= 2))
+            foreach (IGrouping<string, int> pages in thin.GroupBy(i => Folder(_drafts[i].Seed!.Key), StringComparer.Ordinal).Where(g => g.Count() >= 2))
             {
-                var members = pages.ToList();
-                var title = string.Create(CultureInfo.InvariantCulture, $"{AreaTitle(pages.Key)} · {members.Count} pages");
-                var seed = new Seed("area:" + pages.Key, title, _drafts[members[0]].Seed!.Kind, [.. members.SelectMany(i => _drafts[i].Seed!.Files)], "");
-                var merged = new Draft(SliceKind.Feature, seed.Key) { Title = title, Seed = seed, SeedPath = pages.Key };
-                var at = Add(merged);
-                foreach (var i in members)
+                List<int> members = pages.ToList();
+                string title = string.Create(CultureInfo.InvariantCulture, $"{AreaTitle(pages.Key)} · {members.Count} pages");
+                Seed seed = new Seed("area:" + pages.Key, title, _drafts[members[0]].Seed!.Kind, [.. members.SelectMany(i => _drafts[i].Seed!.Files)], "");
+                Draft merged = new Draft(SliceKind.Feature, seed.Key) { Title = title, Seed = seed, SeedPath = pages.Key };
+                int at = Add(merged);
+                foreach (int i in members)
                 {
-                    var page = _drafts[i];
+                    Draft page = _drafts[i];
                     page.Dropped = true;
                     merged.Files.AddRange(page.Files);
-                    foreach (var (node, link) in page.Reached)
+                    foreach ((string? node, Link? link) in page.Reached)
                     {
                         merged.Reached.TryAdd(node, link);
                     }
 
-                    foreach (var file in page.Files)
+                    foreach (SliceFile file in page.Files)
                     {
                         _home[file.Path] = at;
                     }
 
-                    foreach (var other in _drafts.Where(d => d.Users.Remove(i)))
+                    foreach (Draft other in _drafts.Where(d => d.Users.Remove(i)))
                     {
                         other.Users.Add(at);
                     }
                 }
 
                 // What only these pages shared now has one user: it is read with them.
-                foreach (var shared in _drafts.Where(d => d is { Kind: SliceKind.Shared, Dropped: false } && d.Users.SetEquals([at])).ToList())
+                foreach (Draft shared in _drafts.Where(d => d is { Kind: SliceKind.Shared, Dropped: false } && d.Users.SetEquals([at])).ToList())
                 {
                     shared.Dropped = true;
                     merged.Files.AddRange(shared.Files);
-                    foreach (var file in shared.Files)
+                    foreach (SliceFile file in shared.Files)
                     {
                         _home[file.Path] = at;
                     }
@@ -908,7 +909,7 @@ public static class Slicer
                 return Path.GetFileName(folder) is { Length: > 0 } name ? name : "Pages";
             }
 
-            var parts = PageTitle(folder + "/_.cshtml").Split(" / ")[..^1];
+            string[] parts = PageTitle(folder + "/_.cshtml").Split(" / ")[..^1];
             return parts.Length == 0 ? "Pages" : string.Join(" / ", parts);
         }
 
@@ -917,36 +918,36 @@ public static class Slicer
         private SliceResult Emit(List<ChangedFileFacts> deleted)
         {
             // Names last: a group is named after its leading file and counts what ended up in it.
-            foreach (var draft in _drafts.Where(d => !d.Dropped && d.Lead is not null))
+            foreach (Draft draft in _drafts.Where(d => !d.Dropped && d.Lead is not null))
             {
-                var counted = draft.Files.Count(f => !TestPaths.IsTest(f.Path)) is > 0 and var code ? code : draft.Files.Count;
+                int counted = draft.Files.Count(f => !TestPaths.IsTest(f.Path)) is > 0 and var code ? code : draft.Files.Count;
                 draft.Title = counted > 1 ? string.Create(CultureInfo.InvariantCulture, $"{TypeTitle(draft.Lead!)} and {counted - 1} more") : TypeTitle(draft.Lead!);
             }
 
-            foreach (var draft in _drafts.Where(d => d.Kind == SliceKind.Shared && !d.Dropped))
+            foreach (Draft draft in _drafts.Where(d => d.Kind == SliceKind.Shared && !d.Dropped))
             {
-                var users = draft.Users.Where(i => !_drafts[i].Dropped).Order().ToList();
+                List<int> users = draft.Users.Where(i => !_drafts[i].Dropped).Order().ToList();
                 draft.Caption = users.Count == 0 ? "used by shared code" : UsedBy(users);
             }
 
-            var slices = new List<Domain.Slice>();
-            for (var i = 0; i < _drafts.Count; i++)
+            List<Slice> slices = new List<Domain.Slice>();
+            for (int i = 0; i < _drafts.Count; i++)
             {
-                var draft = _drafts[i];
+                Draft draft = _drafts[i];
                 if (draft.Dropped || draft.Files.Count == 0)
                 {
                     continue;
                 }
 
-                var files = draft.Files;
+                List<SliceFile> files = draft.Files;
                 if (draft.Kind == SliceKind.Feature && draft.Seed is { } seed && !seed.Key.StartsWith("area:", StringComparison.Ordinal))
                 {
                     files = Sections(graph, seed, files, _changed, options);
                 }
 
-                var uses = _drafts.Where(d => d.Kind == SliceKind.Shared && !d.Dropped && d.Files.Count > 0 && d.Users.Contains(i))
+                List<string> uses = _drafts.Where(d => d.Kind == SliceKind.Shared && !d.Dropped && d.Files.Count > 0 && d.Users.Contains(i))
                     .Select(d => Domain.Slice.IdFor(SliceKind.Shared, d.Key)).ToList();
-                var entry = draft.Kind == SliceKind.Feature && draft.Seed is not null;
+                bool entry = draft.Kind == SliceKind.Feature && draft.Seed is not null;
                 slices.Add(new Domain.Slice(Domain.Slice.IdFor(draft.Kind, draft.Key), draft.Title, draft.Kind, draft.SeedPath,
                     [.. files.OrderBy(f => f.Order).ThenBy(f => f.Path, StringComparer.Ordinal)])
                 {
@@ -970,7 +971,7 @@ public static class Slicer
             }
 
             // Entry points, then code with none, then what they share, then the rest. Mechanical only is always last.
-            var rank = new Dictionary<SliceKind, int>
+            Dictionary<SliceKind, int> rank = new Dictionary<SliceKind, int>
             {
                 [SliceKind.Feature] = 0,
                 [SliceKind.Group] = 1,
@@ -981,8 +982,8 @@ public static class Slicer
                 [SliceKind.Deleted] = 6,
                 [SliceKind.MechanicalOnly] = 7,
             };
-            var supporting = new[] { "site", "styles", "tests", "config", "infra", "docs", "other" };
-            var ordered = slices
+            string[] supporting = new[] { "site", "styles", "tests", "config", "infra", "docs", "other" };
+            List<Slice> ordered = slices
                 .OrderBy(s => rank[s.Kind])
                 .ThenBy(s => s.Kind == SliceKind.Supporting ? Array.FindIndex(supporting, k => Domain.Slice.IdFor(SliceKind.Supporting, k) == s.Id) : 0)
                 .ThenBy(s => s.Title, StringComparer.Ordinal)
@@ -1002,7 +1003,7 @@ public static class Slicer
         /// <summary>The one slice of its kind (Unlinked, Mechanical only, a supporting group), made when first needed.</summary>
         private int Bucket(SliceKind kind, string key, string title, string caption = "")
         {
-            var at = _drafts.FindIndex(d => d.Kind == kind && d.Key == key);
+            int at = _drafts.FindIndex(d => d.Kind == kind && d.Key == key);
             return at >= 0 ? at : Add(new Draft(kind, key) { Title = title, Caption = caption });
         }
 
@@ -1033,9 +1034,9 @@ public static class Slicer
         /// <summary>The type a file is about (the one named like the file, else its first), or the file's name.</summary>
         private string TypeTitle(string path)
         {
-            if (_index.CSharp.TryGetValue(path, out var cs) && cs.Types.Count > 0)
+            if (_index.CSharp.TryGetValue(path, out CSharpFile? cs) && cs.Types.Count > 0)
             {
-                var stem = Path.GetFileName(path).Split('.')[0];
+                string stem = Path.GetFileName(path).Split('.')[0];
                 return (cs.Types.FirstOrDefault(t => t.SimpleName == stem) ?? cs.Types.First(t => !t.Name.Contains('.', StringComparison.Ordinal))).SimpleName;
             }
 
@@ -1066,10 +1067,10 @@ public static class Slicer
 
     private static List<Seed> Seeds(RepositoryIndex index, IReadOnlyList<ChangedFileFacts> changes)
     {
-        var seeds = new Dictionary<string, Seed>(StringComparer.Ordinal);
-        foreach (var change in changes)
+        Dictionary<string, Seed> seeds = new Dictionary<string, Seed>(StringComparer.Ordinal);
+        foreach (ChangedFileFacts change in changes)
         {
-            var path = change.Path;
+            string path = change.Path;
             if (SeedFor(index, path) is { } seed)
             {
                 seeds.TryAdd(seed.Key, seed);
@@ -1077,9 +1078,9 @@ public static class Slicer
             }
 
             // Minimal-API routes whose lines changed: one slice per file that maps them.
-            if (index.CSharp.TryGetValue(path, out var cs) && cs.MinimalApis.Where(r => change.ChangedHeadLines.Contains(r.Line)).Select(r => r.Route).Distinct().ToList() is { Count: > 0 } routes)
+            if (index.CSharp.TryGetValue(path, out CSharpFile? cs) && cs.MinimalApis.Where(r => change.ChangedHeadLines.Contains(r.Line)).Select(r => r.Route).Distinct().ToList() is { Count: > 0 } routes)
             {
-                var title = routes.Count == 1 ? "Endpoint " + routes[0] : "Endpoints · " + Path.GetFileName(path);
+                string title = routes.Count == 1 ? "Endpoint " + routes[0] : "Endpoints · " + Path.GetFileName(path);
                 seeds.TryAdd($"{path}#endpoints", new Seed($"{path}#endpoints", title, SeedKind.MinimalApi, [path], "minimal API " + string.Join(", ", routes.Select(r => $"`{r}`"))));
             }
         }
@@ -1092,30 +1093,30 @@ public static class Slicer
     {
         if (path.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".cshtml.cs", StringComparison.OrdinalIgnoreCase))
         {
-            var view = path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? path[..^3] : path;
-            if (!index.Razor.TryGetValue(view, out var razor) || razor.PageRoute is null)
+            string view = path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? path[..^3] : path;
+            if (!index.Razor.TryGetValue(view, out RazorFile? razor) || razor.PageRoute is null)
             {
                 return null;
             }
 
-            var title = PageTitle(view);
+            string title = PageTitle(view);
             return new Seed(view, title, SeedKind.RazorPage, index.CSharp.ContainsKey(view + ".cs") ? [view, view + ".cs"] : [view], $"page `{title.Replace(" / ", "/", StringComparison.Ordinal)}`");
         }
 
         if (path.EndsWith(".aspx", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".aspx.cs", StringComparison.OrdinalIgnoreCase))
         {
-            var page = path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? path[..^3] : path;
+            string page = path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? path[..^3] : path;
             return new Seed(page, Path.GetFileNameWithoutExtension(page), SeedKind.WebFormsPage, index.CSharp.ContainsKey(page + ".cs") ? [page, page + ".cs"] : [page], $"WebForms page `{Path.GetFileName(page)}`");
         }
 
-        if (!index.CSharp.TryGetValue(path, out var cs) || TestPaths.IsTest(path))
+        if (!index.CSharp.TryGetValue(path, out CSharpFile? cs) || TestPaths.IsTest(path))
         {
             return null;
         }
 
-        foreach (var type in cs.Types.Where(t => t.Kind is "class" or "record"))
+        foreach (TypeInfo type in cs.Types.Where(t => t.Kind is "class" or "record"))
         {
-            var kind = type switch
+            SeedKind? kind = type switch
             {
                 _ when type.IsController => SeedKind.ApiController,
                 _ when type.DerivesFrom("BackgroundService") || type.DerivesFrom("IHostedService") => SeedKind.HostedService,
@@ -1143,11 +1144,11 @@ public static class Slicer
 
     public static string PageTitle(string viewPath)
     {
-        var rooted = "/" + viewPath;
-        var at = rooted.IndexOf("/Pages/", StringComparison.Ordinal);
-        var relative = at < 0 ? Path.GetFileNameWithoutExtension(viewPath) : rooted[(at + "/Pages/".Length)..^".cshtml".Length];
-        var area = System.Text.RegularExpressions.Regex.Match(rooted, "/Areas/(?<a>[^/]+)/");
-        var parts = (area.Success ? area.Groups["a"].Value + "/" : "") + relative;
+        string rooted = "/" + viewPath;
+        int at = rooted.IndexOf("/Pages/", StringComparison.Ordinal);
+        string relative = at < 0 ? Path.GetFileNameWithoutExtension(viewPath) : rooted[(at + "/Pages/".Length)..^".cshtml".Length];
+        Match area = System.Text.RegularExpressions.Regex.Match(rooted, "/Areas/(?<a>[^/]+)/");
+        string parts = (area.Success ? area.Groups["a"].Value + "/" : "") + relative;
         return string.Join(" / ", parts.Split('/'));
     }
 
@@ -1155,9 +1156,9 @@ public static class Slicer
 
     private static Dictionary<string, Link?> Grow(LinkGraph graph, IEnumerable<string> starts, Seed? seed, int depthCap, HashSet<string> stops, HashSet<string>? only = null)
     {
-        var reached = new Dictionary<string, Link?>(StringComparer.Ordinal);
-        var queue = new Queue<(string Node, int Depth)>();
-        foreach (var start in starts)
+        Dictionary<string, Link?> reached = new Dictionary<string, Link?>(StringComparer.Ordinal);
+        Queue<(string Node, int Depth)> queue = new Queue<(string Node, int Depth)>();
+        foreach (string start in starts)
         {
             reached[start] = null;
             queue.Enqueue((start, 0));
@@ -1165,15 +1166,15 @@ public static class Slicer
 
         while (queue.Count > 0)
         {
-            var (node, depth) = queue.Dequeue();
+            (string node, int depth) = queue.Dequeue();
             if (depth >= depthCap || (depth > 0 && (StopsGrowth(graph, node, seed) || stops.Contains(LinkGraph.FileOf(node)) || (only is not null && !only.Contains(LinkGraph.FileOf(node))))))
             {
                 continue;
             }
 
-            foreach (var link in graph.From(node).Where(l => l.MakesMembership && l.Kind != EdgeKind.Tests && l.To.Length > 0))
+            foreach (Link link in graph.From(node).Where(l => l.MakesMembership && l.Kind != EdgeKind.Tests && l.To.Length > 0))
             {
-                foreach (var target in new[] { link.To, LinkGraph.FileOf(link.To) }.Distinct(StringComparer.Ordinal))
+                foreach (string target in new[] { link.To, LinkGraph.FileOf(link.To) }.Distinct(StringComparer.Ordinal))
                 {
                     if (reached.TryAdd(target, link))
                     {
@@ -1185,7 +1186,7 @@ public static class Slicer
             // A file's handler members carry what the handlers use: walk them from the file.
             if (!node.Contains("::", StringComparison.Ordinal))
             {
-                foreach (var member in graph.To(node).Where(l => l.From.StartsWith(node + "::", StringComparison.Ordinal)).Select(l => l.From))
+                foreach (string member in graph.To(node).Where(l => l.From.StartsWith(node + "::", StringComparison.Ordinal)).Select(l => l.From))
                 {
                     if (reached.TryAdd(member, null))
                     {
@@ -1201,15 +1202,15 @@ public static class Slicer
     /// <summary>Layouts, view imports, the composition root and other pages are reached but never grown from.</summary>
     private static bool StopsGrowth(LinkGraph graph, string node, Seed? seed)
     {
-        var file = LinkGraph.FileOf(node);
-        var name = Path.GetFileNameWithoutExtension(file.Replace(".cshtml", "", StringComparison.Ordinal));
+        string file = LinkGraph.FileOf(node);
+        string name = Path.GetFileNameWithoutExtension(file.Replace(".cshtml", "", StringComparison.Ordinal));
         if (SiteWideNames.Any(n => name.StartsWith(n, StringComparison.OrdinalIgnoreCase)) || Path.GetFileName(file) == "Program.cs" || Path.GetFileName(file) == "Startup.cs")
         {
             return true;
         }
 
-        var view = file.EndsWith(".cshtml.cs", StringComparison.Ordinal) ? file[..^3] : file;
-        return !(seed?.Files.Contains(file) ?? false) && graph.Index.Razor.TryGetValue(view, out var razor) && razor.PageRoute is not null;
+        string view = file.EndsWith(".cshtml.cs", StringComparison.Ordinal) ? file[..^3] : file;
+        return !(seed?.Files.Contains(file) ?? false) && graph.Index.Razor.TryGetValue(view, out RazorFile? razor) && razor.PageRoute is not null;
     }
 
     // ---------------------------------------------------------------- order, members, sections
@@ -1224,7 +1225,7 @@ public static class Slicer
             return NodeRole.Test;
         }
 
-        var extension = Path.GetExtension(path).ToLowerInvariant();
+        string extension = Path.GetExtension(path).ToLowerInvariant();
         if (extension is ".cshtml" or ".aspx" or ".ascx" or ".master")
         {
             return NodeRole.View;
@@ -1250,7 +1251,7 @@ public static class Slicer
             return NodeRole.PageModel;
         }
 
-        var types = index.CSharp.TryGetValue(path, out var file) ? file.Types : [];
+        IReadOnlyList<TypeInfo> types = index.CSharp.TryGetValue(path, out CSharpFile? file) ? file.Types : [];
         if (types.Any(t => t.DerivesFrom("PageModel") || t.DerivesFrom("Controller") || t.DerivesFrom("ControllerBase") || t.DerivesFrom("ViewComponent") || t.DerivesFrom("TagHelper")))
         {
             return NodeRole.PageModel;
@@ -1276,17 +1277,17 @@ public static class Slicer
     /// </summary>
     public static IReadOnlyList<string> ChangedMembers(RepositoryIndex index, ChangedFileFacts change)
     {
-        if (!index.CSharp.TryGetValue(change.Path, out var file))
+        if (!index.CSharp.TryGetValue(change.Path, out CSharpFile? file))
         {
             return [];
         }
 
-        var found = new List<string>();
-        var newTypes = file.Types.Where(t => Enumerable.Range(t.StartLine, t.EndLine - t.StartLine + 1).All(change.ChangedHeadLines.Contains)).ToList();
-        foreach (var type in file.Types)
+        List<string> found = new List<string>();
+        List<TypeInfo> newTypes = file.Types.Where(t => Enumerable.Range(t.StartLine, t.EndLine - t.StartLine + 1).All(change.ChangedHeadLines.Contains)).ToList();
+        foreach (TypeInfo type in file.Types)
         {
             // A new type that only holds data is listed as itself; a new type with behaviour lists its members.
-            var isData = !type.Members.Any(m => m.Kind == "method");
+            bool isData = !type.Members.Any(m => m.Kind == "method");
             if (newTypes.Contains(type) && isData)
             {
                 if (!newTypes.Any(outer => outer != type && type.Name.StartsWith(outer.Name + ".", StringComparison.Ordinal)))
@@ -1297,8 +1298,8 @@ public static class Slicer
                 continue;
             }
 
-            var isNew = newTypes.Contains(type);
-            foreach (var member in type.Members.Where(m => m.Kind is not "field" && !(isNew && m.Kind == "constructor") && change.ChangedHeadLines.Any(l => l >= m.StartLine && l <= m.EndLine)))
+            bool isNew = newTypes.Contains(type);
+            foreach (MemberInfo member in type.Members.Where(m => m.Kind is not "field" && !(isNew && m.Kind == "constructor") && change.ChangedHeadLines.Any(l => l >= m.StartLine && l <= m.EndLine)))
             {
                 found.Add($"{type.Name}.{(member.Kind == "constructor" ? type.SimpleName : member.Name)}");
             }
@@ -1313,26 +1314,26 @@ public static class Slicer
     /// </summary>
     private static List<SliceFile> Sections(LinkGraph graph, Seed seed, List<SliceFile> files, Dictionary<string, ChangedFileFacts> changed, SlicerOptions options)
     {
-        var openLines = files.Sum(f => changed[f.Path].OpenLines);
+        int openLines = files.Sum(f => changed[f.Path].OpenLines);
         if (seed.Kind is not (SeedKind.RazorPage or SeedKind.ApiController) || (files.Count <= options.SectionFiles && openLines <= options.SectionLines))
         {
             return files;
         }
 
-        var model = seed.Kind == SeedKind.RazorPage ? seed.Files.FirstOrDefault(f => f.EndsWith(".cs", StringComparison.Ordinal)) : seed.Files[0];
-        if (model is null || !graph.Index.CSharp.TryGetValue(model, out var cs))
+        string? model = seed.Kind == SeedKind.RazorPage ? seed.Files.FirstOrDefault(f => f.EndsWith(".cs", StringComparison.Ordinal)) : seed.Files[0];
+        if (model is null || !graph.Index.CSharp.TryGetValue(model, out CSharpFile? cs))
         {
             return files;
         }
 
         // A page model split across files (Detail.cshtml.cs, Detail.Compose.cshtml.cs) has handlers in each of them.
-        var models = new List<string> { model };
+        List<string> models = new List<string> { model };
         if (seed.Kind == SeedKind.RazorPage)
         {
             models.AddRange(seed.Files.SelectMany(graph.From).Where(l => l.Kind == EdgeKind.PageModel && l.To.EndsWith(".cs", StringComparison.Ordinal)).Select(l => l.To).Where(f => f != model).Distinct(StringComparer.Ordinal));
         }
 
-        var entries = models.Where(graph.Index.CSharp.ContainsKey)
+        List<(string Node, string Name)> entries = models.Where(graph.Index.CSharp.ContainsKey)
             .SelectMany(f => graph.Index.CSharp[f].Types.SelectMany(t => t.Members.Where(m => LinkResolver.IsEntryMember(t, m)).Select(m => (Node: $"{f}::{t.SimpleName}.{m.Name}", m.Name))))
             .ToList();
         if (entries.Count < 2)
@@ -1341,9 +1342,9 @@ public static class Slicer
         }
 
         // What each one reaches on its own, and the scripts and views that call it.
-        var reach = entries.Select(e => (e.Name, Reached: Reach(graph, e.Node, options.DepthCap),
+        List<(string Name, HashSet<string> Reached, HashSet<string> Callers)> reach = entries.Select(e => (e.Name, Reached: Reach(graph, e.Node, options.DepthCap),
             Callers: graph.To(e.Node).Where(l => l.Kind == EdgeKind.Ajax).Select(l => LinkGraph.FileOf(l.From)).ToHashSet(StringComparer.Ordinal))).ToList();
-        var own = seed.Kind == SeedKind.RazorPage ? "Page" : "Controller";
+        string own = seed.Kind == SeedKind.RazorPage ? "Page" : "Controller";
         List<SliceFile> split =
         [
             .. files.Select(f =>
@@ -1353,7 +1354,7 @@ public static class Slicer
                     return f with { Section = own };
                 }
 
-                var by = reach.Where(r => r.Reached.Contains(f.Path) || r.Callers.Contains(f.Path)).Select(r => r.Name).Distinct(StringComparer.Ordinal).ToList();
+                List<string> by = reach.Where(r => r.Reached.Contains(f.Path) || r.Callers.Contains(f.Path)).Select(r => r.Name).Distinct(StringComparer.Ordinal).ToList();
                 return f with { Section = by is [var only] ? Trim(only) : own };
             }),
         ];
@@ -1366,17 +1367,17 @@ public static class Slicer
 
     private static HashSet<string> Reach(LinkGraph graph, string start, int depthCap)
     {
-        var seen = new HashSet<string>(StringComparer.Ordinal) { start };
-        var queue = new Queue<(string, int)>([(start, 0)]);
+        HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal) { start };
+        Queue<(string, int)> queue = new Queue<(string, int)>([(start, 0)]);
         while (queue.Count > 0)
         {
-            var (node, depth) = queue.Dequeue();
+            (string node, int depth) = queue.Dequeue();
             if (depth >= depthCap)
             {
                 continue;
             }
 
-            foreach (var link in graph.From(node).Where(l => l.MakesMembership && l.Kind is not (EdgeKind.Tests or EdgeKind.PageModel) && l.To.Length > 0 && !l.To.StartsWith(LinkGraph.FileOf(start), StringComparison.Ordinal)))
+            foreach (Link link in graph.From(node).Where(l => l.MakesMembership && l.Kind is not (EdgeKind.Tests or EdgeKind.PageModel) && l.To.Length > 0 && !l.To.StartsWith(LinkGraph.FileOf(start), StringComparison.Ordinal)))
             {
                 if (seen.Add(link.To))
                 {

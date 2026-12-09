@@ -69,11 +69,11 @@ public sealed partial class PullRequestViewModel
         SymbolsStatus = ready.Status == SymbolStatus.Ready
             ? ready.Message.Length > 0 ? ready.Message : string.Create(CultureInfo.InvariantCulture, $"Symbols ready: {ready.Files} files in {ready.Projects} projects")
             : $"No symbols: {(ready.Message.Length > 0 ? ready.Message : "the code couldn't be read")}";
-        var detail = ready.SkippedProjects.Select(s => $"Skipped {s}").Concat(ready.Notes).ToList();
+        List<string> detail = ready.SkippedProjects.Select(s => $"Skipped {s}").Concat(ready.Notes).ToList();
         SymbolsDetail = detail.Count == 0 ? null : string.Join('\n', detail);
 
         // Files asked about while the workspace was failing have their answer; anything not READY may be better now.
-        foreach (var key in _symbolCache.Where(p => p.Value.Status != SymbolStatus.Ready).Select(p => p.Key).ToList())
+        foreach ((string Path, CodeSide Side) key in _symbolCache.Where(p => p.Value.Status != SymbolStatus.Ready).Select(p => p.Key).ToList())
         {
             _symbolCache.Remove(key);
         }
@@ -93,7 +93,7 @@ public sealed partial class PullRequestViewModel
     /// </summary>
     public async Task<FileSymbols> GetFileSymbolsAsync(string path, CodeSide side, CancellationToken cancellationToken)
     {
-        if (_symbolCache.TryGetValue((path, side), out var cached))
+        if (_symbolCache.TryGetValue((path, side), out FileSymbols? cached))
         {
             return cached;
         }
@@ -126,10 +126,10 @@ public sealed partial class PullRequestViewModel
         // No await before this load is the current one: two selections in a row (the first file chosen on open, then the
         // reader's) would otherwise each wait on the same cancellation and resume in either order, and the older one
         // could clear the newer one's symbols after they arrived.
-        var previous = _symbolsLoad;
-        var load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, _watchCts.Token);
+        CancellationTokenSource? previous = _symbolsLoad;
+        CancellationTokenSource load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, _watchCts.Token);
         _symbolsLoad = load;
-        var token = load.Token;
+        CancellationToken token = load.Token;
         if (previous is not null)
         {
             await previous.CancelAsync().ConfigureAwait(true);
@@ -148,9 +148,9 @@ public sealed partial class PullRequestViewModel
 
         try
         {
-            var headTask = GetFileSymbolsAsync(path, CodeSide.Head, token);
-            var baseTask = GetFileSymbolsAsync(path, CodeSide.Base, token);
-            var head = await headTask.ConfigureAwait(true);
+            Task<FileSymbols> headTask = GetFileSymbolsAsync(path, CodeSide.Head, token);
+            Task<FileSymbols> baseTask = GetFileSymbolsAsync(path, CodeSide.Base, token);
+            FileSymbols head = await headTask.ConfigureAwait(true);
             if (load.IsCancellationRequested || ShownPath != path)
             {
                 return;
@@ -159,7 +159,7 @@ public sealed partial class PullRequestViewModel
             // Head first: most rows are head rows, and they shouldn't wait for the base.
             CurrentSymbols = new CodeSymbols(path, head, null);
             FileSymbolsNote = head.Status == SymbolStatus.Ready ? null : Reason(head);
-            var @base = await baseTask.ConfigureAwait(true);
+            FileSymbols @base = await baseTask.ConfigureAwait(true);
             if (!load.IsCancellationRequested && ShownPath == path && @base.Status == SymbolStatus.Ready)
             {
                 CurrentSymbols = new CodeSymbols(path, head, @base);

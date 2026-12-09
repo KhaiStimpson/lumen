@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text;
 using Lumen.Roslyn.Slicing;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -68,9 +69,9 @@ internal sealed partial class WebCode
 
     public IEnumerable<RazorProjection> Projections => _projections.Values;
 
-    public IReadOnlyList<(string Path, WebLink Link)> LinksTo(string key) => _linksTo.TryGetValue(key, out var links) ? links : [];
+    public IReadOnlyList<(string Path, WebLink Link)> LinksTo(string key) => _linksTo.TryGetValue(key, out List<(string Path, WebLink Link)>? links) ? links : [];
 
-    public IReadOnlyList<(string Path, WebDeclaration Declaration)> DeclarationsOf(string key) => _declarations.TryGetValue(key, out var found) ? found : [];
+    public IReadOnlyList<(string Path, WebDeclaration Declaration)> DeclarationsOf(string key) => _declarations.TryGetValue(key, out List<(string Path, WebDeclaration Declaration)>? found) ? found : [];
 
     public string? TextOf(string path) => _texts.GetValueOrDefault(path);
 
@@ -82,8 +83,8 @@ internal sealed partial class WebCode
             return "";
         }
 
-        var lines = new TextLines(text);
-        var from = Math.Max(1, line);
+        TextLines lines = new TextLines(text);
+        int from = Math.Max(1, line);
         return string.Join('\n', Enumerable.Range(from, Math.Max(0, Math.Min(count, lines.Count - from + 1))).Select(lines.LineText)).TrimEnd();
     }
 
@@ -101,14 +102,14 @@ internal sealed partial class WebCode
     /// <summary>"Shop.Web.Pages.Orders.EditModel.InputModel", as the slicer's index names types (no type parameters).</summary>
     public static string QualifiedName(INamedTypeSymbol type)
     {
-        var names = new List<string>();
-        for (var t = type; t is not null; t = t.ContainingType)
+        List<string> names = new List<string>();
+        for (INamedTypeSymbol t = type; t is not null; t = t.ContainingType)
         {
             names.Add(t.Name);
         }
 
         names.Reverse();
-        var ns = type.ContainingNamespace is { IsGlobalNamespace: false } n ? n.ToDisplayString() + "." : "";
+        string ns = type.ContainingNamespace is { IsGlobalNamespace: false } n ? n.ToDisplayString() + "." : "";
         return ns + string.Join('.', names);
     }
 
@@ -126,7 +127,7 @@ internal sealed partial class WebCode
 
     private void Count(string kind, int targets)
     {
-        var counts = _counts.GetOrAdd(kind, _ => new int[3]);
+        int[] counts = _counts.GetOrAdd(kind, _ => new int[3]);
         lock (counts)
         {
             counts[targets == 1 ? 0 : targets > 1 ? 1 : 2]++;
@@ -138,31 +139,31 @@ internal sealed partial class WebCode
     /// <summary>Builds the web side of <paramref name="workspace"/>; the views' projections are added to its projects.</summary>
     public static async Task<WebCode> BuildAsync(CodeWorkspace workspace, CancellationToken ct)
     {
-        var watch = Stopwatch.StartNew();
-        var texts = new Dictionary<string, string>(workspace.WebTexts, StringComparer.Ordinal);
-        foreach (var (path, text) in workspace.SourceTexts)
+        Stopwatch watch = Stopwatch.StartNew();
+        Dictionary<string, string> texts = new Dictionary<string, string>(workspace.WebTexts, StringComparer.Ordinal);
+        foreach ((string path, string text) in workspace.SourceTexts)
         {
             texts[path] = text;
         }
 
-        var web = new WebCode(texts);
-        var index = RepositoryIndex.Build(workspace.AllPaths.Select(p => KeyValuePair.Create(p, texts.GetValueOrDefault(p) ?? "")));
+        WebCode web = new WebCode(texts);
+        RepositoryIndex index = RepositoryIndex.Build(workspace.AllPaths.Select(p => KeyValuePair.Create(p, texts.GetValueOrDefault(p) ?? "")));
         ct.ThrowIfCancellationRequested();
-        var graph = LinkResolver.Build(index);
-        var nav = new LinkResolver.Navigator(index);
+        LinkGraph graph = LinkResolver.Build(index);
+        LinkResolver.Navigator nav = new LinkResolver.Navigator(index);
         ct.ThrowIfCancellationRequested();
 
-        var attributeKinds = await TagHelperAttributesAsync(workspace, index, ct).ConfigureAwait(false);
+        Dictionary<(string, string), RazorAttributeKind> attributeKinds = await TagHelperAttributesAsync(workspace, index, ct).ConfigureAwait(false);
         RazorAttributeKind AttributeKind(string element, string attribute) =>
-            attributeKinds.TryGetValue((element, attribute), out var kind) || attributeKinds.TryGetValue(("*", attribute), out kind) ? kind : RazorDocument.DefaultAttributeKind(element, attribute);
+            attributeKinds.TryGetValue((element, attribute), out RazorAttributeKind kind) || attributeKinds.TryGetValue(("*", attribute), out kind) ? kind : RazorDocument.DefaultAttributeKind(element, attribute);
 
         // Phase 1: parse every web file.
-        var razor = new ConcurrentDictionary<string, RazorDocument>(StringComparer.Ordinal);
-        var scripts = new ConcurrentDictionary<string, ScriptModel>(StringComparer.Ordinal);
-        var styles = new ConcurrentDictionary<string, StyleModel>(StringComparer.Ordinal);
+        ConcurrentDictionary<string, RazorDocument> razor = new ConcurrentDictionary<string, RazorDocument>(StringComparer.Ordinal);
+        ConcurrentDictionary<string, ScriptModel> scripts = new ConcurrentDictionary<string, ScriptModel>(StringComparer.Ordinal);
+        ConcurrentDictionary<string, StyleModel> styles = new ConcurrentDictionary<string, StyleModel>(StringComparer.Ordinal);
         Parallel.ForEach(texts.Where(kv => RepositoryIndex.IsIndexed(kv.Key)), new ParallelOptions { CancellationToken = ct }, kv =>
         {
-            var (path, text) = kv;
+            (string path, string text) = kv;
             try
             {
                 switch (KindOf(path))
@@ -173,11 +174,11 @@ internal sealed partial class WebCode
                     case WebFileKind.WebForms:
                         razor[path] = RazorDocument.Parse(text);
                         break;
-                    case WebFileKind.Script when !(index.Scripts.TryGetValue(path, out var file) && file.IsVendored):
+                    case WebFileKind.Script when !(index.Scripts.TryGetValue(path, out ScriptFile? file) && file.IsVendored):
                         scripts[path] = ScriptModel.Analyze(text, 0, text.Length);
                         break;
                     case WebFileKind.Style:
-                        var extension = System.IO.Path.GetExtension(path).ToLowerInvariant();
+                        string extension = System.IO.Path.GetExtension(path).ToLowerInvariant();
                         styles[path] = StyleModel.Analyze(text, extension is ".scss" or ".sass", extension == ".less");
                         break;
                 }
@@ -190,14 +191,14 @@ internal sealed partial class WebCode
         });
 
         // Inline scripts in views and WebForms pages: the view's own positions, Razor masked out.
-        var inline = new Dictionary<string, List<ScriptModel>>(StringComparer.Ordinal);
-        foreach (var (path, document) in razor)
+        Dictionary<string, List<ScriptModel>> inline = new Dictionary<string, List<ScriptModel>>(StringComparer.Ordinal);
+        foreach ((string path, RazorDocument document) in razor)
         {
-            foreach (var element in document.Elements.Where(e => e.Name.Equals("script", StringComparison.OrdinalIgnoreCase) && e.RawContent.Start >= 0 && e.Attribute("src") is null && e.RawContent.Length > 0))
+            foreach (RazorElement element in document.Elements.Where(e => e.Name.Equals("script", StringComparison.OrdinalIgnoreCase) && e.RawContent.Start >= 0 && e.Attribute("src") is null && e.RawContent.Length > 0))
             {
-                var masked = MaskRazor(document, element.RawContent.Start, element.RawContent.Length);
-                var model = ScriptModel.Analyze(masked, element.RawContent.Start, element.RawContent.Length);
-                if (!inline.TryGetValue(path, out var list))
+                string masked = MaskRazor(document, element.RawContent.Start, element.RawContent.Length);
+                ScriptModel model = ScriptModel.Analyze(masked, element.RawContent.Start, element.RawContent.Length);
+                if (!inline.TryGetValue(path, out List<ScriptModel>? list))
                 {
                     inline[path] = list = [];
                 }
@@ -207,18 +208,18 @@ internal sealed partial class WebCode
         }
 
         // Phase 2: the views' C# projections, added to their projects.
-        var projected = web.Project(workspace, index, nav, razor);
+        int projected = web.Project(workspace, index, nav, razor);
 
         // Phase 3: what links need across files.
-        var context = new Context(web, workspace, index, graph, nav, razor, scripts, styles, inline);
+        Context context = new Context(web, workspace, index, graph, nav, razor, scripts, styles, inline);
 
         // Phase 4: every file's links, declarations, outline and folds.
-        foreach (var path in texts.Keys.Order(StringComparer.Ordinal))
+        foreach (string path in texts.Keys.Order(StringComparer.Ordinal))
         {
             ct.ThrowIfCancellationRequested();
             try
             {
-                var file = context.FileFor(path);
+                WebFile? file = context.FileFor(path);
                 if (file is not null)
                 {
                     web._files[path] = file;
@@ -231,13 +232,13 @@ internal sealed partial class WebCode
         }
 
         // Phase 5: the reverse index.
-        foreach (var file in web._files.Values)
+        foreach (WebFile file in web._files.Values)
         {
-            foreach (var link in file.Links.Where(l => l.IsUsage))
+            foreach (WebLink link in file.Links.Where(l => l.IsUsage))
             {
-                foreach (var key in link.Targets.Select(t => t.Key).Distinct(StringComparer.Ordinal))
+                foreach (string key in link.Targets.Select(t => t.Key).Distinct(StringComparer.Ordinal))
                 {
-                    if (!web._linksTo.TryGetValue(key, out var list))
+                    if (!web._linksTo.TryGetValue(key, out List<(string Path, WebLink Link)>? list))
                     {
                         web._linksTo[key] = list = [];
                     }
@@ -246,9 +247,9 @@ internal sealed partial class WebCode
                 }
             }
 
-            foreach (var declaration in file.Declarations)
+            foreach (WebDeclaration declaration in file.Declarations)
             {
-                if (!web._declarations.TryGetValue(declaration.Key, out var list))
+                if (!web._declarations.TryGetValue(declaration.Key, out List<(string Path, WebDeclaration Declaration)>? list))
                 {
                     web._declarations[declaration.Key] = list = [];
                 }
@@ -285,28 +286,28 @@ internal sealed partial class WebCode
     /// <summary>The view's text with every piece of Razor in a script replaced by underscores, so JavaScript parses it.</summary>
     private static string MaskRazor(RazorDocument document, int start, int length)
     {
-        var text = document.Text.ToCharArray();
-        var end = start + length;
-        foreach (var (s, l) in document.CSharpSpans)
+        char[] text = document.Text.ToCharArray();
+        int end = start + length;
+        foreach ((int s, int l) in document.CSharpSpans)
         {
             if (s < start || s >= end)
             {
                 continue;
             }
 
-            var from = s;
+            int from = s;
             while (from > start && from > s - 2 && text[from - 1] is '@' or '(' or '{')
             {
                 from--;
             }
 
-            var to = Math.Min(end, s + l);
+            int to = Math.Min(end, s + l);
             if (to < end && text[to] is ')' or '}' && document.Text.AsSpan(from, s - from).IndexOfAny('(', '{') >= 0)
             {
                 to++;
             }
 
-            for (var k = from; k < to; k++)
+            for (int k = from; k < to; k++)
             {
                 if (text[k] is not ('\n' or '\r'))
                 {
@@ -316,13 +317,13 @@ internal sealed partial class WebCode
         }
 
         // A Razor comment or a stray transition: blank the @ itself.
-        for (var k = start; k < end; k++)
+        for (int k = start; k < end; k++)
         {
             if (text[k] == '@' && k + 1 < end && text[k + 1] == '*')
             {
-                var close = document.Text.IndexOf("*@", k + 2, StringComparison.Ordinal);
-                var stop = close < 0 || close + 2 > end ? end : close + 2;
-                for (var m = k; m < stop; m++)
+                int close = document.Text.IndexOf("*@", k + 2, StringComparison.Ordinal);
+                int stop = close < 0 || close + 2 > end ? end : close + 2;
+                for (int m = k; m < stop; m++)
                 {
                     if (text[m] is not ('\n' or '\r'))
                     {
@@ -340,8 +341,8 @@ internal sealed partial class WebCode
     /// <summary>Writes each view's projection and adds it to the project that owns the view; returns how many were added.</summary>
     private int Project(CodeWorkspace workspace, RepositoryIndex index, LinkResolver.Navigator nav, ConcurrentDictionary<string, RazorDocument> razor)
     {
-        var added = new List<(ProjectId Project, string Path, string Text)>();
-        foreach (var (path, document) in razor.Where(kv => KindOf(kv.Key) == WebFileKind.Razor).OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        List<(ProjectId Project, string Path, string Text)> added = new List<(ProjectId Project, string Path, string Text)>();
+        foreach ((string path, RazorDocument document) in razor.Where(kv => KindOf(kv.Key) == WebFileKind.Razor).OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
             if (workspace.ProjectFor(path) is not { } owner || workspace.FlavorOf(owner.Id) is not { } flavor)
             {
@@ -350,11 +351,11 @@ internal sealed partial class WebCode
 
             try
             {
-                var imports = nav.AppliesTo(path, "_ViewImports.cshtml").Where(razor.ContainsKey).Select(p => (p, razor[p])).ToList();
-                var ns = index.Razor.TryGetValue(path, out var file) ? nav.Names.RazorScope(file).Namespace : "";
-                var relative = owner.File.Directory.Length == 0 ? path : path[(owner.File.Directory.Length + 1)..];
-                var generated = (owner.File.Directory.Length == 0 ? "" : owner.File.Directory + "/") + RazorProjection.GeneratedFolder + relative + ".g.cs";
-                var projection = RazorProjection.Write(new RazorProjection.Input(path, document, imports, ns, file?.PageRoute is not null, flavor, generated));
+                List<(string p, RazorDocument)> imports = nav.AppliesTo(path, "_ViewImports.cshtml").Where(razor.ContainsKey).Select(p => (p, razor[p])).ToList();
+                string ns = index.Razor.TryGetValue(path, out RazorFile? file) ? nav.Names.RazorScope(file).Namespace : "";
+                string relative = owner.File.Directory.Length == 0 ? path : path[(owner.File.Directory.Length + 1)..];
+                string generated = (owner.File.Directory.Length == 0 ? "" : owner.File.Directory + "/") + RazorProjection.GeneratedFolder + relative + ".g.cs";
+                RazorProjection projection = RazorProjection.Write(new RazorProjection.Input(path, document, imports, ns, file?.PageRoute is not null, flavor, generated));
                 _projections[path] = projection;
                 _byGenerated[generated] = projection;
                 added.Add((owner.Id, generated, projection.Text));
@@ -376,39 +377,39 @@ internal sealed partial class WebCode
     /// </summary>
     private static async Task<Dictionary<(string, string), RazorAttributeKind>> TagHelperAttributesAsync(CodeWorkspace workspace, RepositoryIndex index, CancellationToken ct)
     {
-        var kinds = new Dictionary<(string, string), RazorAttributeKind>();
-        foreach (var type in index.Types.Where(t => t.DerivesFrom("TagHelper")))
+        Dictionary<(string, string), RazorAttributeKind> kinds = new Dictionary<(string, string), RazorAttributeKind>();
+        foreach (Slicing.TypeInfo type in index.Types.Where(t => t.DerivesFrom("TagHelper")))
         {
             if (workspace.DocumentFor(type.Path) is not { } document || await document.GetSyntaxRootAsync(ct).ConfigureAwait(false) is not { } root)
             {
                 continue;
             }
 
-            var declaration = root.DescendantNodes().OfType<ClassDeclarationSyntax>().FirstOrDefault(c => c.Identifier.ValueText == type.SimpleName);
+            ClassDeclarationSyntax? declaration = root.DescendantNodes().OfType<ClassDeclarationSyntax>().FirstOrDefault(c => c.Identifier.ValueText == type.SimpleName);
             if (declaration is null)
             {
                 continue;
             }
 
-            var elements = type.AttributeText.Where(a => a.StartsWith("HtmlTargetElement", StringComparison.Ordinal))
+            List<string> elements = type.AttributeText.Where(a => a.StartsWith("HtmlTargetElement", StringComparison.Ordinal))
                 .Select(a => System.Text.RegularExpressions.Regex.Match(a, @"^HtmlTargetElement\s*\(\s*""(?<t>[^""]+)""") is { Success: true } m ? m.Groups["t"].Value.ToLowerInvariant() : "*")
                 .DefaultIfEmpty(Kebab(type.SimpleName.EndsWith("TagHelper", StringComparison.Ordinal) ? type.SimpleName[..^"TagHelper".Length] : type.SimpleName))
                 .ToList();
-            foreach (var property in declaration.Members.OfType<PropertyDeclarationSyntax>().Where(p => p.Modifiers.Any(m => m.ValueText == "public")))
+            foreach (PropertyDeclarationSyntax property in declaration.Members.OfType<PropertyDeclarationSyntax>().Where(p => p.Modifiers.Any(m => m.ValueText == "public")))
             {
                 if (property.AttributeLists.SelectMany(l => l.Attributes).Any(a => a.Name.ToString() is "HtmlAttributeNotBound" or "HtmlAttributeNotBoundAttribute" or "ViewContext"))
                 {
                     continue;
                 }
 
-                var named = property.AttributeLists.SelectMany(l => l.Attributes)
+                ExpressionSyntax? named = property.AttributeLists.SelectMany(l => l.Attributes)
                     .FirstOrDefault(a => a.Name.ToString() is "HtmlAttributeName" or "HtmlAttributeNameAttribute")?.ArgumentList?.Arguments.FirstOrDefault()?.Expression;
-                var name = named is LiteralExpressionSyntax literal ? literal.Token.ValueText : Kebab(property.Identifier.ValueText);
-                var typeName = property.Type.ToString().TrimEnd('?');
-                var kind = typeName is "ModelExpression" or "Microsoft.AspNetCore.Mvc.ViewFeatures.ModelExpression" ? RazorAttributeKind.ModelExpression
+                string name = named is LiteralExpressionSyntax literal ? literal.Token.ValueText : Kebab(property.Identifier.ValueText);
+                string typeName = property.Type.ToString().TrimEnd('?');
+                RazorAttributeKind kind = typeName is "ModelExpression" or "Microsoft.AspNetCore.Mvc.ViewFeatures.ModelExpression" ? RazorAttributeKind.ModelExpression
                     : typeName is "string" or "String" or "System.String" ? RazorAttributeKind.Markup
                     : RazorAttributeKind.Expression;
-                foreach (var element in elements)
+                foreach (string element in elements)
                 {
                     kinds[(element, name.ToLowerInvariant())] = kind;
                 }
@@ -421,10 +422,10 @@ internal sealed partial class WebCode
     /// <summary>"CurrencyInput" → "currency-input", as Razor names tag helpers and their attributes.</summary>
     public static string Kebab(string pascal)
     {
-        var text = new System.Text.StringBuilder();
-        for (var i = 0; i < pascal.Length; i++)
+        StringBuilder text = new System.Text.StringBuilder();
+        for (int i = 0; i < pascal.Length; i++)
         {
-            var c = pascal[i];
+            char c = pascal[i];
             if (char.IsUpper(c) && i > 0 && (char.IsLower(pascal[i - 1]) || (i + 1 < pascal.Length && char.IsLower(pascal[i + 1]))))
             {
                 text.Append('-');

@@ -34,7 +34,7 @@ public sealed partial class Tracking(
             throw new ReviewActionException(ReviewActionError.Invalid, "Name at least one unit to mark.");
         }
 
-        foreach (var unit in units)
+        foreach (string unit in units)
         {
             if (!marked)
             {
@@ -42,7 +42,7 @@ public sealed partial class Tracking(
                 continue;
             }
 
-            if (!session.Units.TryGetValue(unit, out var fingerprint))
+            if (!session.Units.TryGetValue(unit, out Domain.UnitFingerprint? fingerprint))
             {
                 throw new ReviewActionException(ReviewActionError.NotFound, $"'{unit}' isn't part of this change.");
             }
@@ -50,8 +50,8 @@ public sealed partial class Tracking(
             await marks.SetMarkAsync(session.Target, new Domain.ReviewMark(unit, fingerprint.Fingerprint, time.GetUtcNow()), ct).ConfigureAwait(false);
         }
 
-        var stored = await marks.GetMarksAsync(session.Target, ct).ConfigureAwait(false);
-        var reply = new MarksUpdated();
+        IReadOnlyList<Domain.ReviewMark> stored = await marks.GetMarksAsync(session.Target, ct).ConfigureAwait(false);
+        MarksUpdated reply = new MarksUpdated();
         reply.Marks.AddRange(stored.Select(m => new Contracts.ReviewMark { Unit = m.Unit, Fingerprint = m.Fingerprint }));
         if (marked && session.Target.CanPost)
         {
@@ -69,28 +69,28 @@ public sealed partial class Tracking(
         IReadOnlyList<Domain.ReviewMark> marks,
         IEnumerable<string> changedUnits)
     {
-        var marked = marks.ToDictionary(m => m.Unit, m => m.Fingerprint, StringComparer.Ordinal);
-        bool UnitReviewed(string unit) => units.TryGetValue(unit, out var fp) && marked.TryGetValue(unit, out var at) && at == fp.Fingerprint;
+        Dictionary<string, string> marked = marks.ToDictionary(m => m.Unit, m => m.Fingerprint, StringComparer.Ordinal);
+        bool UnitReviewed(string unit) => units.TryGetValue(unit, out Domain.UnitFingerprint? fp) && marked.TryGetValue(unit, out string? at) && at == fp.Fingerprint;
         IEnumerable<string> UnitsOfFile(string path) => units.Values.Where(u => u.Path == path).Select(u => u.Unit);
         bool SliceReviewed(Domain.Slice slice) => slice.Files.SelectMany(f => UnitsOfFile(f.Path)).All(UnitReviewed);
 
-        var paths = changedUnits.Select(u => units.TryGetValue(u, out var fp) ? fp.Path : u.Split("::", 2)[0]).Distinct(StringComparer.Ordinal);
+        IEnumerable<string> paths = changedUnits.Select(u => units.TryGetValue(u, out Domain.UnitFingerprint? fp) ? fp.Path : u.Split("::", 2)[0]).Distinct(StringComparer.Ordinal);
         return [.. paths.Where(path =>
         {
-            var holding = slices.Slices.Where(s => s.Files.Any(f => f.Path == path)).ToList();
+            List<Domain.Slice> holding = slices.Slices.Where(s => s.Files.Any(f => f.Path == path)).ToList();
             return holding.Count > 0 && holding.All(SliceReviewed);
         })];
     }
 
     private async Task<List<string>> SyncViewedAsync(PullRequestSession session, IReadOnlyList<Domain.ReviewMark> stored, IReadOnlyList<string> changed, CancellationToken ct)
     {
-        var ticked = new List<string>();
+        List<string> ticked = new List<string>();
         if (session.Slices is not { FellBack: false } slices)
         {
             return ticked;
         }
 
-        foreach (var path in FilesNowReviewed(slices, session.Units, stored, changed))
+        foreach (string path in FilesNowReviewed(slices, session.Units, stored, changed))
         {
             try
             {
@@ -130,9 +130,9 @@ public sealed partial class Tracking(
 
     public async Task<SinceLastLook> SinceLastLookAsync(PullRequestSession session, CancellationToken ct)
     {
-        var snapshot = session.Snapshot ?? throw new ReviewActionException(ReviewActionError.Loading, "The change is still loading.");
-        var checkout = session.Checkout ?? throw new ReviewActionException(ReviewActionError.Loading, "The change is still loading.");
-        var reply = new SinceLastLook { NewHeadSha = snapshot.HeadSha };
+        Domain.PullRequestSnapshot snapshot = session.Snapshot ?? throw new ReviewActionException(ReviewActionError.Loading, "The change is still loading.");
+        IPullRequestCheckout checkout = session.Checkout ?? throw new ReviewActionException(ReviewActionError.Loading, "The change is still loading.");
+        SinceLastLook reply = new SinceLastLook { NewHeadSha = snapshot.HeadSha };
         if (session.PreviousVisit?.LastOpenedHead is not { Length: > 0 } old || old == snapshot.HeadSha)
         {
             reply.OldHeadSha = session.PreviousVisit?.LastOpenedHead ?? "";
@@ -141,10 +141,10 @@ public sealed partial class Tracking(
         }
 
         reply.OldHeadSha = old;
-        var settings = reviewSettings.Resolve(session.Key.Repository);
+        ReviewSettings settings = reviewSettings.Resolve(session.Key.Repository);
         if (await checkout.EnsureCommitAsync(old, ct).ConfigureAwait(false))
         {
-            foreach (var file in await ChangedSinceAsync(checkout, snapshot, old, settings, ct).ConfigureAwait(false))
+            foreach (ChangedFile file in await ChangedSinceAsync(checkout, snapshot, old, settings, ct).ConfigureAwait(false))
             {
                 reply.Files.Add(ProtoMapper.ToProto(file));
             }
@@ -154,18 +154,18 @@ public sealed partial class Tracking(
             // The old head is gone (history rewritten): compare each unit's changed lines with what was remembered.
             reply.HistoryRewritten = true;
             reply.Note = $"The head you last looked at ({Short(old)}) no longer exists: history was rewritten, so files were compared by their changed lines.";
-            var before = await LoadAsync<List<Domain.UnitFingerprint>>(FingerprintKey(session.Target, old), ct).ConfigureAwait(false) ?? [];
-            var was = before.ToDictionary(u => u.Unit, u => u.Fingerprint, StringComparer.Ordinal);
-            var changedPaths = session.Units.Values.Where(u => !was.TryGetValue(u.Unit, out var fp) || fp != u.Fingerprint).Select(u => u.Path).ToHashSet(StringComparer.Ordinal);
-            foreach (var file in snapshot.Files.Where(f => changedPaths.Contains(f.Path)))
+            List<Domain.UnitFingerprint> before = await LoadAsync<List<Domain.UnitFingerprint>>(FingerprintKey(session.Target, old), ct).ConfigureAwait(false) ?? [];
+            Dictionary<string, string> was = before.ToDictionary(u => u.Unit, u => u.Fingerprint, StringComparer.Ordinal);
+            HashSet<string> changedPaths = session.Units.Values.Where(u => !was.TryGetValue(u.Unit, out string? fp) || fp != u.Fingerprint).Select(u => u.Path).ToHashSet(StringComparer.Ordinal);
+            foreach (ChangedFile file in snapshot.Files.Where(f => changedPaths.Contains(f.Path)))
             {
                 reply.Files.Add(ProtoMapper.ToProto(file));
             }
         }
 
-        var oldFlags = await LoadAsync<List<Domain.RedFlag>>(FlagsKey(session.Target, old), ct).ConfigureAwait(false) ?? [];
-        var oldIds = oldFlags.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
-        var newIds = session.Flags.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        List<Domain.RedFlag> oldFlags = await LoadAsync<List<Domain.RedFlag>>(FlagsKey(session.Target, old), ct).ConfigureAwait(false) ?? [];
+        HashSet<string> oldIds = oldFlags.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> newIds = session.Flags.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
         reply.NewFlagIds.AddRange(session.Flags.Where(f => !oldIds.Contains(f.Id)).Select(f => f.Id));
         reply.FixedFlags.AddRange(oldFlags.Where(f => !newIds.Contains(f.Id)).Select(ProtoMapper.ToProto));
         return reply;
@@ -182,11 +182,11 @@ public sealed partial class Tracking(
         ReviewSettings settings,
         CancellationToken ct)
     {
-        var oldMergeBase = await MergeBaseAsync(checkout, old, snapshot, ct).ConfigureAwait(false);
-        var oldFiles = ChangedFiles.FromUnifiedDiff(await checkout.GetRangeDiffAsync(oldMergeBase, old, false, null, ct).ConfigureAwait(false), settings.MechanicalPaths)
+        string oldMergeBase = await MergeBaseAsync(checkout, old, snapshot, ct).ConfigureAwait(false);
+        Dictionary<string, ChangedFile> oldFiles = ChangedFiles.FromUnifiedDiff(await checkout.GetRangeDiffAsync(oldMergeBase, old, false, null, ct).ConfigureAwait(false), settings.MechanicalPaths)
             .ToDictionary(f => f.Path, StringComparer.Ordinal);
-        var newFiles = snapshot.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
-        var changed = oldFiles.Keys.Union(newFiles.Keys, StringComparer.Ordinal)
+        Dictionary<string, ChangedFile> newFiles = snapshot.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
+        List<string> changed = oldFiles.Keys.Union(newFiles.Keys, StringComparer.Ordinal)
             .Where(path => Patch(oldFiles.GetValueOrDefault(path)) != Patch(newFiles.GetValueOrDefault(path)))
             .ToList();
         if (changed.Count == 0)
@@ -194,7 +194,7 @@ public sealed partial class Tracking(
             return [];
         }
 
-        var range = ChangedFiles.FromUnifiedDiff(await checkout.GetRangeDiffAsync(old, snapshot.HeadSha, false, null, ct).ConfigureAwait(false), settings.MechanicalPaths)
+        Dictionary<string, ChangedFile> range = ChangedFiles.FromUnifiedDiff(await checkout.GetRangeDiffAsync(old, snapshot.HeadSha, false, null, ct).ConfigureAwait(false), settings.MechanicalPaths)
             .ToDictionary(f => f.Path, StringComparer.Ordinal);
         return [.. changed.Select(path => range.GetValueOrDefault(path) ?? newFiles.GetValueOrDefault(path) ?? oldFiles[path])];
     }
@@ -209,7 +209,7 @@ public sealed partial class Tracking(
     private static async Task<string> MergeBaseAsync(IPullRequestCheckout checkout, string old, Domain.PullRequestSnapshot snapshot, CancellationToken ct)
     {
         // The old head's own fork point: if the base moved on since, the newer base still descends from the old one.
-        foreach (var candidate in new[] { snapshot.MergeBaseSha, snapshot.BaseSha })
+        foreach (string candidate in new[] { snapshot.MergeBaseSha, snapshot.BaseSha })
         {
             if (await checkout.IsAncestorAsync(candidate, old, ct).ConfigureAwait(false))
             {
@@ -224,7 +224,7 @@ public sealed partial class Tracking(
     private async Task<T?> LoadAsync<T>(string key, CancellationToken ct)
         where T : class
     {
-        var json = await cache.GetCacheAsync(key, ct).ConfigureAwait(false);
+        string? json = await cache.GetCacheAsync(key, ct).ConfigureAwait(false);
         return json is null ? null : JsonSerializer.Deserialize<T>(json, Json);
     }
 

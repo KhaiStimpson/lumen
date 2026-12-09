@@ -48,9 +48,9 @@ public sealed class SliceGroupingTests
 
     private static SliceResult Slice(IEnumerable<string> changed, SlicerOptions? options = null, IEnumerable<string>? mechanical = null, IEnumerable<string>? deleted = null)
     {
-        var graph = LinkResolver.Build(RepositoryIndex.Build(Repository.Select(f => new KeyValuePair<string, string>(f.Path, f.Text))));
-        var folded = (mechanical ?? []).ToHashSet(StringComparer.Ordinal);
-        var facts = changed.Select(p => new ChangedFileFacts(p, FileChangeKind.Modified, new HashSet<int> { 1, 2 }, 5, folded.Contains(p), folded.Contains(p) ? 0 : 5))
+        LinkGraph graph = LinkResolver.Build(RepositoryIndex.Build(Repository.Select(f => new KeyValuePair<string, string>(f.Path, f.Text))));
+        HashSet<string> folded = (mechanical ?? []).ToHashSet(StringComparer.Ordinal);
+        List<ChangedFileFacts> facts = changed.Select(p => new ChangedFileFacts(p, FileChangeKind.Modified, new HashSet<int> { 1, 2 }, 5, folded.Contains(p), folded.Contains(p) ? 0 : 5))
             .Concat((deleted ?? []).Select(p => new ChangedFileFacts(p, FileChangeKind.Deleted, new HashSet<int>(), 9, false, 9)))
             .ToList();
         return Slicer.Slice(graph, facts, options);
@@ -61,13 +61,13 @@ public sealed class SliceGroupingTests
     [Fact]
     public void AFileTwoPagesUseIsReadOnceInASharedGroupNamedAfterIt()
     {
-        var result = Slice([.. OrdersPages, "Services/OrderService.cs", "Data/OrderRepository.cs", "Services/EditHelper.cs"]);
+        SliceResult result = Slice([.. OrdersPages, "Services/OrderService.cs", "Data/OrderRepository.cs", "Services/EditHelper.cs"]);
 
         // One home each: nothing is listed in two slices.
-        var all = result.Slices.SelectMany(s => s.Files).Select(f => f.Path).ToList();
+        List<string> all = result.Slices.SelectMany(s => s.Files).Select(f => f.Path).ToList();
         Assert.Equal(all.Count, all.Distinct(StringComparer.Ordinal).Count());
 
-        var shared = Holding(result, "Services/OrderService.cs");
+        Slice shared = Holding(result, "Services/OrderService.cs");
         Assert.Equal(SliceKind.Shared, shared.Kind);
         Assert.Equal("OrderService and 1 more", shared.Title);
         Assert.Equal("used by Orders / Edit and Orders / Index", shared.Caption);
@@ -77,7 +77,7 @@ public sealed class SliceGroupingTests
         Assert.Equal("`OrderService` injects `OrderRepository` (shared code)", shared.Files.Single(f => f.Path == "Data/OrderRepository.cs").Why);
 
         // Each page keeps what only it uses, and points at the group it shares.
-        var edit = result.Slices.Single(s => s.Title == "Orders / Edit");
+        Slice edit = result.Slices.Single(s => s.Title == "Orders / Edit");
         Assert.Equal(["Pages/Orders/Edit.cshtml", "Pages/Orders/Edit.cshtml.cs", "Pages/Orders/_Lines.cshtml", "Services/EditHelper.cs"], edit.Files.Select(f => f.Path).Order(StringComparer.Ordinal));
         Assert.Equal([shared.Id], edit.Uses);
         Assert.Equal([shared.Id], result.Slices.Single(s => s.Title == "Orders / Index").Uses);
@@ -87,7 +87,7 @@ public sealed class SliceGroupingTests
     [Fact]
     public void AFileProvenMechanicalNeverMakesASharedGroup()
     {
-        var result = Slice([.. OrdersPages, "Services/OrderService.cs"], mechanical: ["Services/OrderService.cs"]);
+        SliceResult result = Slice([.. OrdersPages, "Services/OrderService.cs"], mechanical: ["Services/OrderService.cs"]);
 
         Assert.DoesNotContain(result.Slices, s => s.Kind == SliceKind.Shared);
         Assert.Equal(SliceKind.MechanicalOnly, Holding(result, "Services/OrderService.cs").Kind);
@@ -96,10 +96,10 @@ public sealed class SliceGroupingTests
     [Fact]
     public void CodeNoChangedPageReachesIsGroupedFromTheFileAtItsTop()
     {
-        var result = Slice(["Reports/ReportBuilder.cs", "Reports/ReportFormatter.cs", "Reports/ReportColumns.cs"]);
+        SliceResult result = Slice(["Reports/ReportBuilder.cs", "Reports/ReportFormatter.cs", "Reports/ReportColumns.cs"]);
 
         Assert.False(result.FellBack);
-        var group = Assert.Single(result.Slices);
+        Slice group = Assert.Single(result.Slices);
         Assert.Equal(SliceKind.Group, group.Kind);
         Assert.Equal("ReportBuilder and 2 more", group.Title);
         Assert.Equal("reached from page `Reports/Index`, unchanged", group.Caption);
@@ -114,11 +114,11 @@ public sealed class SliceGroupingTests
     [Fact]
     public void ASingleFileWithNothingBesideItStaysInUnlinkedAndSaysWhatReachesIt()
     {
-        var result = Slice(["Reports/ReportFormatter.cs", "Util/Orphan.cs"]);
+        SliceResult result = Slice(["Reports/ReportFormatter.cs", "Util/Orphan.cs"]);
 
-        var used = result.Slices.Single(s => s.Kind == SliceKind.UnlinkedUsed).Files.Single();
+        SliceFile used = result.Slices.Single(s => s.Kind == SliceKind.UnlinkedUsed).Files.Single();
         Assert.Equal(("Reports/ReportFormatter.cs", "reached from page `Reports/Index`, unchanged", 1), (used.Path, used.Why, used.OutsideCallers));
-        var unused = result.Slices.Single(s => s.Kind == SliceKind.UnlinkedUnused).Files.Single();
+        SliceFile unused = result.Slices.Single(s => s.Kind == SliceKind.UnlinkedUnused).Files.Single();
         Assert.Equal(("Util/Orphan.cs", "nothing uses it"), (unused.Path, unused.Why));
     }
 
@@ -126,9 +126,9 @@ public sealed class SliceGroupingTests
     public void AClassNothingNamesIsReadWithTheOneSliceItIsAbout()
     {
         // A mapping profile is found by convention: nothing names it. It only uses the Edit page's helper.
-        var result = Slice([.. OrdersPages, "Services/EditHelper.cs", "Mapping/EditProfile.cs"]);
+        SliceResult result = Slice([.. OrdersPages, "Services/EditHelper.cs", "Mapping/EditProfile.cs"]);
 
-        var profile = result.Slices.Single(s => s.Title == "Orders / Edit").Files.Single(f => f.Path == "Mapping/EditProfile.cs");
+        SliceFile profile = result.Slices.Single(s => s.Title == "Orders / Edit").Files.Single(f => f.Path == "Mapping/EditProfile.cs");
         Assert.Equal("`EditProfile` uses `EditHelper`; nothing else uses it", profile.Why);
         Assert.DoesNotContain(result.Slices, s => s.Kind is SliceKind.UnlinkedUnused or SliceKind.UnlinkedUsed);
     }
@@ -136,9 +136,9 @@ public sealed class SliceGroupingTests
     [Fact]
     public void PagesThatChangedOnlyThemselvesAreReadTogetherByFolder()
     {
-        var result = Slice(["Pages/Orders/Index.cshtml", "Pages/Orders/Details.cshtml", "Pages/Orders/Print.cshtml", "Pages/Reports/Index.cshtml"]);
+        SliceResult result = Slice(["Pages/Orders/Index.cshtml", "Pages/Orders/Details.cshtml", "Pages/Orders/Print.cshtml", "Pages/Reports/Index.cshtml"]);
 
-        var orders = Holding(result, "Pages/Orders/Details.cshtml");
+        Slice orders = Holding(result, "Pages/Orders/Details.cshtml");
         Assert.Equal((SliceKind.Feature, "Orders · 3 pages", "Pages/Orders", SeedKind.RazorPage), (orders.Kind, orders.Title, orders.SeedPath, orders.Seed));
         Assert.Equal(["Pages/Orders/Details.cshtml", "Pages/Orders/Index.cshtml", "Pages/Orders/Print.cshtml"], orders.Files.Select(f => f.Path));
         Assert.Equal("page `Orders/Print`", orders.Files[2].Why);
@@ -152,9 +152,9 @@ public sealed class SliceGroupingTests
     public void WhatOnlyThosePagesShareIsReadWithThem()
     {
         // Index and Edit changed nothing but themselves, and both use the changed service: one slice, not three.
-        var result = Slice(["Pages/Orders/Index.cshtml.cs", "Pages/Orders/Edit.cshtml.cs", "Services/OrderService.cs", "tests/App.Tests/OrderServiceTests.cs"]);
+        SliceResult result = Slice(["Pages/Orders/Index.cshtml.cs", "Pages/Orders/Edit.cshtml.cs", "Services/OrderService.cs", "tests/App.Tests/OrderServiceTests.cs"]);
 
-        var orders = Assert.Single(result.Slices);
+        Slice orders = Assert.Single(result.Slices);
         Assert.Equal("Orders · 2 pages", orders.Title);
         Assert.Equal(["Services/OrderService.cs", "Pages/Orders/Edit.cshtml.cs", "Pages/Orders/Index.cshtml.cs", "tests/App.Tests/OrderServiceTests.cs"], orders.Files.Select(f => f.Path));
         Assert.Equal("used by Orders / Edit and Orders / Index", orders.Files[0].Why);
@@ -164,7 +164,7 @@ public sealed class SliceGroupingTests
     public void APageWithMoreThanItsOwnFilesOrALotToReadKeepsItsOwnSlice()
     {
         // Edit brings its partial; with the limit at 4 lines, Details (5 lines) is too much to fold in with Print.
-        var result = Slice(["Pages/Orders/Edit.cshtml", "Pages/Orders/_Lines.cshtml", "Pages/Orders/Details.cshtml", "Pages/Orders/Print.cshtml"], new SlicerOptions { ThinPageLines = 4 });
+        SliceResult result = Slice(["Pages/Orders/Edit.cshtml", "Pages/Orders/_Lines.cshtml", "Pages/Orders/Details.cshtml", "Pages/Orders/Print.cshtml"], new SlicerOptions { ThinPageLines = 4 });
 
         Assert.Equal(["Orders / Details", "Orders / Edit", "Orders / Print"], result.Slices.Select(s => s.Title));
     }
@@ -172,13 +172,13 @@ public sealed class SliceGroupingTests
     [Fact]
     public void WhatIsNotLinkedCodeGetsAGroupThatSaysWhatItIs()
     {
-        var result = Slice([
+        SliceResult result = Slice([
             "Pages/Orders/Index.cshtml", "Pages/Shared/_Layout.cshtml", "wwwroot/js/site.js", "Program.cs", "wwwroot/css/theme.scss",
             "docs/guide.md", "App.csproj", "appsettings.json", "infra/main.bicep", ".github/workflows/build.yml", "assets/logo.png",
         ]);
 
         Assert.DoesNotContain(result.Slices, s => s.Kind is SliceKind.UnlinkedUnused or SliceKind.UnlinkedUsed);
-        var groups = result.Slices.Where(s => s.Kind == SliceKind.Supporting).ToDictionary(s => s.Title, s => s.Files.Select(f => f.Path).Order(StringComparer.Ordinal).ToList());
+        Dictionary<string, List<string>> groups = result.Slices.Where(s => s.Kind == SliceKind.Supporting).ToDictionary(s => s.Title, s => s.Files.Select(f => f.Path).Order(StringComparer.Ordinal).ToList());
         Assert.Equal(["Site-wide and startup", "Styles", "Build and config", "Infrastructure and pipelines", "Docs", "Other files"], result.Slices.Where(s => s.Kind == SliceKind.Supporting).Select(s => s.Title));
         Assert.Equal(["Pages/Shared/_Layout.cshtml", "Program.cs", "wwwroot/js/site.js"], groups["Site-wide and startup"]);
         Assert.Equal(["wwwroot/css/theme.scss"], groups["Styles"]);
@@ -187,7 +187,7 @@ public sealed class SliceGroupingTests
         Assert.Equal(["docs/guide.md"], groups["Docs"]);
         Assert.Equal(["assets/logo.png"], groups["Other files"]);
 
-        var site = result.Slices.Single(s => s.Title == "Site-wide and startup");
+        Slice site = result.Slices.Single(s => s.Title == "Site-wide and startup");
         Assert.Equal("`_Layout.cshtml` loads `site.js`: site-wide", site.Files.Single(f => f.Path == "wwwroot/js/site.js").Why);
         Assert.Equal("the layout of 6 views: site-wide", site.Files.Single(f => f.Path == "Pages/Shared/_Layout.cshtml").Why);
         Assert.Equal("not read for links (.png)", result.Slices.Single(s => s.Title == "Other files").Files.Single().Why);
@@ -196,7 +196,7 @@ public sealed class SliceGroupingTests
     [Fact]
     public void ALayoutIsNeverTakenByAPageEvenWhenThePagesScriptSelectsAnIdItDeclares()
     {
-        var graph = LinkResolver.Build(RepositoryIndex.Build(new (string Path, string Text)[]
+        LinkGraph graph = LinkResolver.Build(RepositoryIndex.Build(new (string Path, string Text)[]
         {
             ("Pages/Shared/_Layout.cshtml", "<html><body><span id=\"inboxBadge\"></span>@RenderBody()</body></html>"),
             ("Pages/_ViewStart.cshtml", "@{ Layout = \"_Layout\"; }"),
@@ -206,7 +206,7 @@ public sealed class SliceGroupingTests
         ChangedFileFacts Changed(string path) => new(path, FileChangeKind.Modified, new HashSet<int> { 1 }, 5, false, 5);
         List<ChangedFileFacts> facts = [Changed("Pages/Shared/_Layout.cshtml"), Changed("Pages/Inbox/Index.cshtml"), Changed("wwwroot/js/inbox.js")];
 
-        var result = Slicer.Slice(graph, facts);
+        SliceResult result = Slicer.Slice(graph, facts);
 
         Assert.Equal(["Pages/Inbox/Index.cshtml", "wwwroot/js/inbox.js"], result.Slices.Single(s => s.Kind == SliceKind.Feature).Files.Select(f => f.Path));
         Assert.Equal("Site-wide and startup", Holding(result, "Pages/Shared/_Layout.cshtml").Title);
@@ -215,7 +215,7 @@ public sealed class SliceGroupingTests
     [Fact]
     public void StartupSaysWhichSliceEachRegistrationItChangedBelongsWith()
     {
-        var result = Slice([.. OrdersPages, "Services/OrderService.cs", "Program.cs"]);
+        SliceResult result = Slice([.. OrdersPages, "Services/OrderService.cs", "Program.cs"]);
 
         Assert.Equal("app startup; registers `OrderService`", Holding(result, "Program.cs").Files.Single().Why);
     }
@@ -223,15 +223,15 @@ public sealed class SliceGroupingTests
     [Fact]
     public void ATestJoinsTheOneSliceOfWhatItTests()
     {
-        var result = Slice([.. OrdersPages, "Services/OrderService.cs", "tests/App.Tests/OrderServiceTests.cs", "tests/App.Tests/EditPageTests.cs", "tests/App.Tests/TestFactory.cs"]);
+        SliceResult result = Slice([.. OrdersPages, "Services/OrderService.cs", "tests/App.Tests/OrderServiceTests.cs", "tests/App.Tests/EditPageTests.cs", "tests/App.Tests/TestFactory.cs"]);
 
         // Named for the service, which is shared: read with it, once.
-        var shared = Holding(result, "Services/OrderService.cs");
+        Slice shared = Holding(result, "Services/OrderService.cs");
         Assert.Equal("`OrderServiceTests` tests `OrderService` (constructs it)", shared.Files.Single(f => f.Path == "tests/App.Tests/OrderServiceTests.cs").Why);
         Assert.Equal("OrderService", shared.Title);
 
         // An integration test belongs with the page it requests, and its helper follows it.
-        var edit = result.Slices.Single(s => s.Title == "Orders / Edit");
+        Slice edit = result.Slices.Single(s => s.Title == "Orders / Edit");
         Assert.Equal("`EditPageTests` tests page `Orders/Edit` (requests it)", edit.Files.Single(f => f.Path == "tests/App.Tests/EditPageTests.cs").Why);
         Assert.Equal("`EditPageTests` injects `TestFactory`", edit.Files.Single(f => f.Path == "tests/App.Tests/TestFactory.cs").Why);
     }
@@ -239,9 +239,9 @@ public sealed class SliceGroupingTests
     [Fact]
     public void ATestSpreadOverSeveralSlicesIsSharedBetweenThemNotCopiedIntoEach()
     {
-        var result = Slice([.. OrdersPages, "tests/App.Tests/OrdersJourneyTests.cs"]);
+        SliceResult result = Slice([.. OrdersPages, "tests/App.Tests/OrdersJourneyTests.cs"]);
 
-        var journey = Holding(result, "tests/App.Tests/OrdersJourneyTests.cs");
+        Slice journey = Holding(result, "tests/App.Tests/OrdersJourneyTests.cs");
         Assert.Equal((SliceKind.Shared, "OrdersJourneyTests", "used by Orders / Edit and Orders / Index"), (journey.Kind, journey.Title, journey.Caption));
         Assert.All(result.Slices.Where(s => s.Kind == SliceKind.Feature), s => Assert.Equal([journey.Id], s.Uses));
     }
@@ -249,9 +249,9 @@ public sealed class SliceGroupingTests
     [Fact]
     public void ATestOfCodeThatDidNotChangeSaysSoUnderOtherTests()
     {
-        var result = Slice(["Pages/Orders/Details.cshtml", "tests/App.Tests/OrderServiceTests.cs"]);
+        SliceResult result = Slice(["Pages/Orders/Details.cshtml", "tests/App.Tests/OrderServiceTests.cs"]);
 
-        var tests = result.Slices.Single(s => s.Kind == SliceKind.Supporting);
+        Slice tests = result.Slices.Single(s => s.Kind == SliceKind.Supporting);
         Assert.Equal(("Other tests", "tests and test helpers not tied to code in this change"), (tests.Title, tests.Caption));
         Assert.Equal("`OrderServiceTests` tests `OrderService` (constructs it), which did not change", tests.Files.Single().Why);
     }
@@ -259,12 +259,12 @@ public sealed class SliceGroupingTests
     [Fact]
     public void OnlyAChangeWithNoCodeFallsBackToTheFileList()
     {
-        var docs = Slice(["docs/guide.md", "App.csproj"]);
+        SliceResult docs = Slice(["docs/guide.md", "App.csproj"]);
         Assert.True(docs.FellBack);
         Assert.Contains("file list", docs.FallbackReason, StringComparison.Ordinal);
 
         // Deletions are always worth their slice, even with nothing else to group.
-        var removed = Slice([], deleted: ["Services/Legacy.cs"]);
+        SliceResult removed = Slice([], deleted: ["Services/Legacy.cs"]);
         Assert.False(removed.FellBack);
         Assert.Equal(SliceKind.Deleted, Assert.Single(removed.Slices).Kind);
     }
@@ -272,8 +272,8 @@ public sealed class SliceGroupingTests
     [Fact]
     public void SliceIdsAreStableAndSayWhatTheSliceIs()
     {
-        var first = Slice([.. OrdersPages, "Services/OrderService.cs", "Reports/ReportBuilder.cs", "Reports/ReportFormatter.cs", "docs/guide.md"]);
-        var second = Slice([.. OrdersPages, "Services/OrderService.cs", "Reports/ReportBuilder.cs", "Reports/ReportFormatter.cs", "docs/guide.md"]);
+        SliceResult first = Slice([.. OrdersPages, "Services/OrderService.cs", "Reports/ReportBuilder.cs", "Reports/ReportFormatter.cs", "docs/guide.md"]);
+        SliceResult second = Slice([.. OrdersPages, "Services/OrderService.cs", "Reports/ReportBuilder.cs", "Reports/ReportFormatter.cs", "docs/guide.md"]);
 
         Assert.Equal(first.Slices.Select(s => s.Id), second.Slices.Select(s => s.Id));
         Assert.Equal(Domain.Slice.IdFor(SliceKind.Shared, "Services/OrderService.cs"), first.Slices.Single(s => s.Kind == SliceKind.Shared).Id);
@@ -311,13 +311,13 @@ public sealed class SliceGroupingTests
     [Fact]
     public void ALargeControllerSliceIsSplitByActionAndWhatSeveralActionsUseStaysWithTheController()
     {
-        var graph = LinkResolver.Build(RepositoryIndex.Build(Controllers.Select(f => new KeyValuePair<string, string>(f.Path, f.Text))));
-        var facts = Controllers.Select(f => new ChangedFileFacts(f.Path, FileChangeKind.Modified, new HashSet<int> { 1 }, 5, false, 5)).ToList();
+        LinkGraph graph = LinkResolver.Build(RepositoryIndex.Build(Controllers.Select(f => new KeyValuePair<string, string>(f.Path, f.Text))));
+        List<ChangedFileFacts> facts = Controllers.Select(f => new ChangedFileFacts(f.Path, FileChangeKind.Modified, new HashSet<int> { 1 }, 5, false, 5)).ToList();
 
-        var slice = Assert.Single(Slicer.Slice(graph, facts, new SlicerOptions { SectionFiles = 3 }).Slices);
+        Slice slice = Assert.Single(Slicer.Slice(graph, facts, new SlicerOptions { SectionFiles = 3 }).Slices);
 
         Assert.Equal(["Controller", "Mail", "Sms"], slice.Sections);
-        var sections = slice.Files.ToDictionary(f => Path.GetFileNameWithoutExtension(f.Path), f => f.Section);
+        Dictionary<string, string> sections = slice.Files.ToDictionary(f => Path.GetFileNameWithoutExtension(f.Path), f => f.Section);
         Assert.Equal("Controller", sections["WebhooksController"]);
         Assert.Equal("Sms", sections["SmsInbox"]);
         Assert.Equal("Sms", sections["SmsParser"]);

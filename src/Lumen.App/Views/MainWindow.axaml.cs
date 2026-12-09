@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using Lumen.App.Diff;
 using Lumen.App.ViewModels;
 
 namespace Lumen.App.Views;
@@ -42,7 +43,7 @@ public sealed partial class MainWindow : Window
                 vm.ReportSaver = new WindowReportSaver(this);
                 vm.OpenUrlRequested += async (_, url) =>
                 {
-                    if (Services.WebLink.TryParse(url, out var uri))
+                    if (Services.WebLink.TryParse(url, out Uri? uri))
                     {
                         await Launcher.LaunchUriAsync(uri).ConfigureAwait(true);
                     }
@@ -117,7 +118,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var focused = FocusManager?.GetFocusedElement() as TextBox;
+        TextBox? focused = FocusManager?.GetFocusedElement() as TextBox;
         if (e.Key == Key.K && e.KeyModifiers == KeyModifiers.Control)
         {
             _paletteChord = DateTime.UtcNow;
@@ -195,7 +196,7 @@ public sealed partial class MainWindow : Window
         if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
         {
             // Visual Studio pre-fills find with the selected text.
-            var selection = focused is null ? CodeView?.CodeSelection : null;
+            string? selection = focused is null ? CodeView?.CodeSelection : null;
             pr.ShowTab(ViewModels.PullRequestTab.Files);
             pr.OpenFindWith(selection);
             e.Handled = true;
@@ -396,7 +397,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private async Task<bool> OnFeedbackKeyAsync(ViewModels.PullRequestViewModel pr, TextBox? focused, KeyEventArgs e)
     {
-        var plain = e.KeyModifiers == KeyModifiers.None;
+        bool plain = e.KeyModifiers == KeyModifiers.None;
         if (focused is not null)
         {
             switch (focused.Name)
@@ -488,9 +489,9 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private async Task<bool> OnTypingKeyAsync(ViewModels.PullRequestViewModel pr, TextBox box, KeyEventArgs e)
     {
-        var context = box.FindAncestorOfType<UserControl>()?.DataContext;
-        var ctrlEnter = e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Control;
-        var ctrlShiftEnter = e.Key == Key.Enter && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift);
+        object? context = box.FindAncestorOfType<UserControl>()?.DataContext;
+        bool ctrlEnter = e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Control;
+        bool ctrlShiftEnter = e.Key == Key.Enter && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift);
 
         if (box.Name == "GoToLineBox")
         {
@@ -643,7 +644,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private static bool OnCodeAreaKey(ViewModels.PullRequestViewModel pr, KeyEventArgs e)
     {
-        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+        bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Alt);
         if (ctrl && e.Key is Key.OemPlus or Key.Add)
         {
             Diff.CodeAreaSettings.Current.ZoomIn();
@@ -696,7 +697,7 @@ public sealed partial class MainWindow : Window
             _chord = null;
             if (DateTime.UtcNow - chord.At <= ChordTimeout && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Control)
             {
-                var editor = CodeView?.CaretEditor;
+                DiffEditor? editor = CodeView?.CaretEditor;
                 switch (chord.First, e.Key)
                 {
                     case (Key.M, Key.M):
@@ -806,7 +807,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var properties = e.GetCurrentPoint(this).Properties;
+        PointerPointProperties properties = e.GetCurrentPoint(this).Properties;
         if (properties.IsXButton1Pressed)
         {
             e.Handled = true;

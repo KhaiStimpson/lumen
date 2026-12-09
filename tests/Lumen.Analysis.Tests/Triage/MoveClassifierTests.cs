@@ -35,13 +35,13 @@ public class MoveClassifierTests
     [Fact]
     public void MethodMovedWithinFileIsMoveAndGrouped()
     {
-        var before = Class("Order", Round, Price, Tax);
-        var after = Class("Order", Price, Tax, Round);
+        string before = Class("Order", Round, Price, Tax);
+        string after = Class("Order", Price, Tax, Round);
 
-        var result = TriageHarness.Run(new TestFile("src/Order.cs", before, after));
+        TriageResult result = TriageHarness.Run(new TestFile("src/Order.cs", before, after));
 
         Assert.All(result.Hunks, h => Assert.Equal((ChangeClass.Move, FoldKind.Mechanical), (h.Class, h.Fold)));
-        var group = Assert.Single(result.Groups);
+        TriageGroup group = Assert.Single(result.Groups);
         Assert.Equal("Moved `Round` within Order.cs", group.Title);
         Assert.Equal(2, group.Members.Count);
     }
@@ -49,12 +49,12 @@ public class MoveClassifierTests
     [Fact]
     public void MethodMovedBetweenPartialFilesIsSkip()
     {
-        var result = TriageHarness.Run(
+        TriageResult result = TriageHarness.Run(
             new TestFile("src/Order.cs", Class("Order", Round, Price), Class("Order", Price)),
             new TestFile("src/Order.Rounding.cs", Class("Order", Tax), Class("Order", Tax, Round)));
 
         Assert.All(result.Hunks, h => Assert.Equal((ChangeClass.Move, FoldKind.Mechanical), (h.Class, h.Fold)));
-        var group = Assert.Single(result.Groups);
+        TriageGroup group = Assert.Single(result.Groups);
         Assert.Equal("Moved `Round` from Order.cs to Order.Rounding.cs", group.Title);
         Assert.Equal(["src/Order.Rounding.cs", "src/Order.cs"], group.Members.Select(m => m.Path).Order(StringComparer.Ordinal));
     }
@@ -62,7 +62,7 @@ public class MoveClassifierTests
     [Fact]
     public void MethodMovedIntoAnotherClassIsSkimNotSkip()
     {
-        var result = TriageHarness.Run(
+        TriageResult result = TriageHarness.Run(
             new TestFile("src/Order.cs", Class("Order", Round, Price), Class("Order", Price)),
             new TestFile("src/Money.cs", Class("Money", Tax), Class("Money", Tax, Round)));
 
@@ -74,33 +74,33 @@ public class MoveClassifierTests
     public void TypeMovedToANewFileIsSkip()
     {
         const string helper = "public static class Rounding\n{\n    public static int Up(int v) => v + 1;\n}\n";
-        var before = Header + "public class Order\n{\n}\n\n" + helper;
-        var after = Header + "public class Order\n{\n}\n";
+        string before = Header + "public class Order\n{\n}\n\n" + helper;
+        string after = Header + "public class Order\n{\n}\n";
 
-        var result = TriageHarness.Run(
+        TriageResult result = TriageHarness.Run(
             new TestFile("src/Order.cs", before, after),
             new TestFile("src/Rounding.cs", null, Header + helper));
 
-        var group = Assert.Single(result.Groups);
+        TriageGroup group = Assert.Single(result.Groups);
         Assert.Equal("Moved `Rounding` from Order.cs to Rounding.cs", group.Title);
         Assert.All(group.Members, h => Assert.Equal((ChangeClass.Move, FoldKind.Mechanical), (h.Class, h.Fold)));
 
         // The new file's `using`/`namespace` header is not part of the move: it is new code.
-        var rest = Assert.Single(result.Hunks, h => h.GroupId is null);
+        HunkTriage rest = Assert.Single(result.Hunks, h => h.GroupId is null);
         Assert.Equal((ChangeClass.NewCode, "src/Rounding.cs", 1, 3), (rest.Class, rest.Path, rest.NewStart, rest.NewEnd));
     }
 
     [Fact]
     public void NearMissMoveThatAlsoChangesOneLineFlagsOnlyThatLine()
     {
-        var edited = Round.Replace("return cents * 100;", "return cents * 1000;", StringComparison.Ordinal);
-        var result = TriageHarness.Run(
+        string edited = Round.Replace("return cents * 100;", "return cents * 1000;", StringComparison.Ordinal);
+        TriageResult result = TriageHarness.Run(
             new TestFile("src/Order.cs", Class("Order", Round, Price), Class("Order", Price)),
             new TestFile("src/Order.Rounding.cs", Class("Order", Tax), Class("Order", Tax, edited)));
 
-        var behaviour = result.Hunks.Where(h => h.Class == ChangeClass.BehaviourChange).ToList();
-        var changedLine = TestDiffs.LineOf(Class("Order", Tax, edited), "cents * 1000");
-        var flagged = Assert.Single(behaviour, h => h.Path == "src/Order.Rounding.cs");
+        List<HunkTriage> behaviour = result.Hunks.Where(h => h.Class == ChangeClass.BehaviourChange).ToList();
+        int changedLine = TestDiffs.LineOf(Class("Order", Tax, edited), "cents * 1000");
+        HunkTriage flagged = Assert.Single(behaviour, h => h.Path == "src/Order.Rounding.cs");
         Assert.Equal((changedLine, changedLine), (flagged.NewStart, flagged.NewEnd));
         Assert.Equal(["edited while moving `Round`"], flagged.Reasons);
         Assert.Contains(result.Hunks, h => h.Path == "src/Order.Rounding.cs" && h.Class == ChangeClass.Move);
@@ -121,10 +121,10 @@ public class MoveClassifierTests
     {
         const string a = "    private static readonly int A = 5;";
         const string b = "    private static readonly int B = A + 1;";
-        var before = Header + "public class C\n{\n" + a + "\n\n" + b + "\n}\n";
-        var after = Header + "public class C\n{\n" + b + "\n\n" + a + "\n}\n";
+        string before = Header + "public class C\n{\n" + a + "\n\n" + b + "\n}\n";
+        string after = Header + "public class C\n{\n" + b + "\n\n" + a + "\n}\n";
 
-        var hunks = TriageHarness.Run(new TestFile("src/C.cs", before, after)).Hunks;
+        IReadOnlyList<HunkTriage> hunks = TriageHarness.Run(new TestFile("src/C.cs", before, after)).Hunks;
 
         Assert.All(hunks, h => Assert.NotEqual(FoldKind.Mechanical, h.Fold));
     }
@@ -134,10 +134,10 @@ public class MoveClassifierTests
     [InlineData("    public event Action First = Register();", "    public event Action Second = Register();")]
     public void ReorderedPropertyAndEventInitialisersRemainReviewable(string first, string second)
     {
-        var before = Class("Order", first, second, "    private static int Next() => 1;\n    private static Action Register() => () => { };");
-        var after = Class("Order", second, first, "    private static int Next() => 1;\n    private static Action Register() => () => { };");
+        string before = Class("Order", first, second, "    private static int Next() => 1;\n    private static Action Register() => () => { };");
+        string after = Class("Order", second, first, "    private static int Next() => 1;\n    private static Action Register() => () => { };");
 
-        var moved = TriageHarness.Run(new TestFile("src/Order.cs", before, after)).Hunks.Where(h => h.Class == ChangeClass.Move).ToList();
+        List<HunkTriage> moved = TriageHarness.Run(new TestFile("src/Order.cs", before, after)).Hunks.Where(h => h.Class == ChangeClass.Move).ToList();
 
         Assert.NotEmpty(moved);
         Assert.All(moved, h => Assert.Equal(FoldKind.Open, h.Fold));
@@ -148,10 +148,10 @@ public class MoveClassifierTests
     [InlineData("record struct", "public int First;", "public int Second;")]
     public void MovingStructStorageMembersKeepsLayoutChangesReviewable(string kind, string first, string second)
     {
-        var before = $"public {kind} C\n{{\n    {first}\n\n    {second}\n}}\n";
-        var after = $"public {kind} C\n{{\n    {second}\n\n    {first}\n}}\n";
+        string before = $"public {kind} C\n{{\n    {first}\n\n    {second}\n}}\n";
+        string after = $"public {kind} C\n{{\n    {second}\n\n    {first}\n}}\n";
 
-        var moved = TriageHarness.Run(new TestFile("src/C.cs", before, after)).Hunks.Where(h => h.Class == ChangeClass.Move).ToList();
+        List<HunkTriage> moved = TriageHarness.Run(new TestFile("src/C.cs", before, after)).Hunks.Where(h => h.Class == ChangeClass.Move).ToList();
 
         Assert.NotEmpty(moved);
         Assert.All(moved, h => Assert.Equal(FoldKind.Open, h.Fold));
@@ -160,14 +160,14 @@ public class MoveClassifierTests
     [Fact]
     public void HunkWithAMoveAndAnUnrelatedEditIsSplit()
     {
-        var before = Class("Order", Round, Price);
-        var after = Class("Order", Price.Replace("qty * 250", "qty * 260", StringComparison.Ordinal), Round);
+        string before = Class("Order", Round, Price);
+        string after = Class("Order", Price.Replace("qty * 250", "qty * 260", StringComparison.Ordinal), Round);
 
-        var hunks = TriageHarness.Run(new TestFile("src/Order.cs", before, after)).Hunks;
+        IReadOnlyList<HunkTriage> hunks = TriageHarness.Run(new TestFile("src/Order.cs", before, after)).Hunks;
 
         // `Price` is the member the diff shows as moved (it is shorter than `Round`), edited on one line.
         Assert.Contains(hunks, h => h.Class == ChangeClass.Move && h.Fold == FoldKind.Mechanical);
-        var edits = hunks.Where(h => h.Class == ChangeClass.BehaviourChange).ToList();
+        List<HunkTriage> edits = hunks.Where(h => h.Class == ChangeClass.BehaviourChange).ToList();
         Assert.Equal(2, edits.Sum(h => h.ChangedLines));
         Assert.All(edits, h => Assert.Equal(["edited while moving `Price`"], h.Reasons));
         Assert.Equal(hunks.Sum(h => h.ChangedLines), TriageHarness.Run(TriagePipeline.Default, new TestFile("src/Order.cs", before, after)).Hunks.Sum(h => h.ChangedLines));
@@ -176,11 +176,11 @@ public class MoveClassifierTests
     [Fact]
     public void MoveIntoAConditionalRegionIsNotAMove()
     {
-        var before = Class("Order", Round, Price) + "\n#if DEBUG\npublic class Diagnostics\n{\n}\n#endif\n";
-        var after = Class("Order", Price) + "\n#if DEBUG\npublic class Diagnostics\n{\n}\n#endif\n";
-        var target = Header + "public partial class Order\n{\n#if !RELEASE\n" + Round + "\n#endif\n}\n";
+        string before = Class("Order", Round, Price) + "\n#if DEBUG\npublic class Diagnostics\n{\n}\n#endif\n";
+        string after = Class("Order", Price) + "\n#if DEBUG\npublic class Diagnostics\n{\n}\n#endif\n";
+        string target = Header + "public partial class Order\n{\n#if !RELEASE\n" + Round + "\n#endif\n}\n";
 
-        var result = TriageHarness.Run(
+        TriageResult result = TriageHarness.Run(
             new TestFile("src/Order.cs", before, after),
             new TestFile("src/Order.Debug.cs", null, target));
 
@@ -193,9 +193,9 @@ public class MoveClassifierTests
         const string before = "class C\n{\n    int A() => 1; int B() => 2;\n\n    int D() => 4;\n}\n";
         const string after = "class C\n{\n    int B() => 3;\n\n    int D() => 4;\n    int A() => 1;\n}\n";
 
-        var hunks = TriageHarness.Run(new TestFile("src/C.cs", before, after)).Hunks;
+        IReadOnlyList<HunkTriage> hunks = TriageHarness.Run(new TestFile("src/C.cs", before, after)).Hunks;
 
-        var changedB = TestDiffs.LineOf(after, "B() => 3");
+        int changedB = TestDiffs.LineOf(after, "B() => 3");
         Assert.DoesNotContain(hunks, h => h.Class == ChangeClass.Move && h.NewStart <= changedB && h.NewEnd >= changedB);
         Assert.DoesNotContain(hunks, h => h.Class == ChangeClass.Move && h.OldStart <= 3 && h.OldEnd >= 3);
     }
@@ -203,7 +203,7 @@ public class MoveClassifierTests
     [Fact]
     public void DeletedMethodWithNoCounterpartIsNotAMove()
     {
-        var hunks = TriageHarness.Run(new TestFile("src/Order.cs", Class("Order", Round, Price), Class("Order", Price.Replace("Round(qty * 250)", "qty * 250", StringComparison.Ordinal)))).Hunks;
+        IReadOnlyList<HunkTriage> hunks = TriageHarness.Run(new TestFile("src/Order.cs", Class("Order", Round, Price), Class("Order", Price.Replace("Round(qty * 250)", "qty * 250", StringComparison.Ordinal)))).Hunks;
 
         Assert.All(hunks, h => Assert.Equal(ChangeClass.BehaviourChange, h.Class));
     }

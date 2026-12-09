@@ -26,8 +26,8 @@ public sealed class SliceDeletedFilesTests
 
     private static SliceResult Slice(IEnumerable<string> modified, IEnumerable<string> deleted, IEnumerable<string>? renamed = null, bool deletedMechanical = false)
     {
-        var graph = LinkResolver.Build(RepositoryIndex.Build(Repository.Select(f => new KeyValuePair<string, string>(f.Path, f.Text))));
-        var facts = modified.Select(p => new ChangedFileFacts(p, FileChangeKind.Modified, new HashSet<int> { 1 }, 5, false, 5))
+        LinkGraph graph = LinkResolver.Build(RepositoryIndex.Build(Repository.Select(f => new KeyValuePair<string, string>(f.Path, f.Text))));
+        List<ChangedFileFacts> facts = modified.Select(p => new ChangedFileFacts(p, FileChangeKind.Modified, new HashSet<int> { 1 }, 5, false, 5))
             .Concat((renamed ?? []).Select(p => new ChangedFileFacts(p, FileChangeKind.Renamed, new HashSet<int>(), 0, true, 0)))
             .Concat(deleted.Select(p => new ChangedFileFacts(p, FileChangeKind.Deleted, new HashSet<int>(), 20, deletedMechanical, deletedMechanical ? 0 : 20)))
             .ToList();
@@ -37,9 +37,9 @@ public sealed class SliceDeletedFilesTests
     [Fact]
     public void EveryDeletedFileIsInOneDeletedSliceAndNowhereElse()
     {
-        var result = Slice(["Pages/Contact/Index.cshtml", "Pages/Contact/Index.cshtml.cs", "Services/ContactService.cs"], Deleted);
+        SliceResult result = Slice(["Pages/Contact/Index.cshtml", "Pages/Contact/Index.cshtml.cs", "Services/ContactService.cs"], Deleted);
 
-        var deleted = Assert.Single(result.Slices, s => s.Kind == SliceKind.Deleted);
+        Slice deleted = Assert.Single(result.Slices, s => s.Kind == SliceKind.Deleted);
         Assert.Equal(Deleted.Order(StringComparer.Ordinal), deleted.Files.Select(f => f.Path).Order(StringComparer.Ordinal));
         Assert.All(deleted.Files, f => Assert.Equal("removed in this change", f.Why));
         Assert.All(result.Slices.Where(s => s.Kind != SliceKind.Deleted), s => Assert.DoesNotContain(s.Files, f => Deleted.Contains(f.Path)));
@@ -52,9 +52,9 @@ public sealed class SliceDeletedFilesTests
     [Fact]
     public void ItsIdIsStableSoReviewedMarksAndUrlsSurviveAReanalysis()
     {
-        var result = Slice(["Pages/Contact/Index.cshtml"], Deleted);
+        SliceResult result = Slice(["Pages/Contact/Index.cshtml"], Deleted);
 
-        var deleted = Assert.Single(result.Slices, s => s.Kind == SliceKind.Deleted);
+        Slice deleted = Assert.Single(result.Slices, s => s.Kind == SliceKind.Deleted);
         Assert.Equal(Domain.Slice.IdFor(SliceKind.Deleted, "deleted"), deleted.Id);
         Assert.Equal("Deleted files", deleted.Title);
     }
@@ -62,7 +62,7 @@ public sealed class SliceDeletedFilesTests
     [Fact]
     public void ADeletionProvenMechanicalIsStillListedAsADeletion()
     {
-        var result = Slice(["Pages/Contact/Index.cshtml"], ["Services/LegacyContactService.cs"], deletedMechanical: true);
+        SliceResult result = Slice(["Pages/Contact/Index.cshtml"], ["Services/LegacyContactService.cs"], deletedMechanical: true);
 
         Assert.Contains(Assert.Single(result.Slices, s => s.Kind == SliceKind.Deleted).Files, f => f.Path == "Services/LegacyContactService.cs");
         Assert.DoesNotContain(result.Slices, s => s.Kind == SliceKind.MechanicalOnly);
@@ -71,7 +71,7 @@ public sealed class SliceDeletedFilesTests
     [Fact]
     public void ARenameIsNotADeletion()
     {
-        var result = Slice(["Pages/Contact/Index.cshtml"], [], renamed: ["Services/CustomerDirectory.cs"]);
+        SliceResult result = Slice(["Pages/Contact/Index.cshtml"], [], renamed: ["Services/CustomerDirectory.cs"]);
 
         Assert.DoesNotContain(result.Slices, s => s.Kind == SliceKind.Deleted);
         Assert.Contains(result.Slices, s => s.Files.Any(f => f.Path == "Services/CustomerDirectory.cs"));
@@ -80,7 +80,7 @@ public sealed class SliceDeletedFilesTests
     [Fact]
     public void NoDeletionsMeansNoDeletedSlice()
     {
-        var result = Slice(["Pages/Contact/Index.cshtml", "Services/ContactService.cs"], []);
+        SliceResult result = Slice(["Pages/Contact/Index.cshtml", "Services/ContactService.cs"], []);
 
         Assert.DoesNotContain(result.Slices, s => s.Kind == SliceKind.Deleted);
     }
@@ -89,7 +89,7 @@ public sealed class SliceDeletedFilesTests
     public void AServiceWithNoChangedPageIsStillSlicedBesideTheDeletions()
     {
         // Only a service changed and a test was deleted: no entry point, but the service says which page reaches it.
-        var result = Slice(["Services/ContactService.cs"], ["tests/Crm.Tests/LegacyContactServiceTests.cs"]);
+        SliceResult result = Slice(["Services/ContactService.cs"], ["tests/Crm.Tests/LegacyContactServiceTests.cs"]);
 
         Assert.False(result.FellBack);
         Assert.Equal([SliceKind.UnlinkedUsed, SliceKind.Deleted], result.Slices.Select(s => s.Kind));

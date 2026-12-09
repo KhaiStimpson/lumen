@@ -34,8 +34,8 @@ public static class RemovedSecrets
             return 0;
         }
 
-        var deleted = 0;
-        foreach (var name in Names)
+        int deleted = 0;
+        foreach (string name in Names)
         {
             try
             {

@@ -49,19 +49,19 @@ internal sealed class NavigationSession : IAsyncDisposable
     /// <param name="headDirectory">The head's code for the symbols, in place of the fixture's (a copy a test edited).</param>
     public static async Task<NavigationSession> OpenAsync(string? file = ExportService, bool withBase = false, double width = 1400, string? headDirectory = null)
     {
-        var settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
-        var source = await SymbolReviewSource.CreateForFixtureAsync(FixtureDirectory, withBase, headDirectory);
+        string settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
+        SymbolReviewSource source = await SymbolReviewSource.CreateForFixtureAsync(FixtureDirectory, withBase, headDirectory);
         // The fixture's viewer is its author, who would land on Feedback: these tests read the change.
-        var settings = new AppSettings();
+        AppSettings settings = new AppSettings();
         settings.PullRequestModes["contoso/shop#42"] = nameof(ReviewMode.Review);
-        var viewModel = new MainWindowViewModel(source, settings, settingsPath);
-        var window = new MainWindow { DataContext = viewModel, Width = width, Height = 900 };
+        MainWindowViewModel viewModel = new MainWindowViewModel(source, settings, settingsPath);
+        MainWindow window = new MainWindow { DataContext = viewModel, Width = width, Height = 900 };
         window.Show();
         await viewModel.OpenAsync("contoso/shop#42");
-        var pr = viewModel.PullRequest!;
+        PullRequestViewModel pr = viewModel.PullRequest!;
         await Fixture.WaitUntilAsync(() => !pr.IsAnalysing);
         Assert.Null(pr.Error);
-        var session = new NavigationSession(window, viewModel, source, settingsPath);
+        NavigationSession session = new NavigationSession(window, viewModel, source, settingsPath);
         if (file is not null)
         {
             await session.SelectAsync(file);
@@ -73,7 +73,7 @@ internal sealed class NavigationSession : IAsyncDisposable
     /// <summary>Shows a changed file and waits for its head symbols.</summary>
     public async Task SelectAsync(string path)
     {
-        var pr = PullRequest;
+        PullRequestViewModel pr = PullRequest;
         pr.ShowTab(PullRequestTab.Files);
         await pr.SelectFileAsync(pr.Files.Single(f => f.Path == path));
         await WaitForSymbolsAsync(path);
@@ -89,7 +89,7 @@ internal sealed class NavigationSession : IAsyncDisposable
     public FilePosition Find(string word, int nth = 1, DiffEditor? editor = null)
     {
         editor ??= Editor;
-        var match = OccurrenceHighlighter.Find(editor.Diff!, word).Skip(nth - 1).First();
+        FindMatch match = OccurrenceHighlighter.Find(editor.Diff!, word).Skip(nth - 1).First();
         return editor.ToFilePosition(new DocumentPosition(match.DocumentLine, match.Column + 1))!.Value;
     }
 
@@ -97,8 +97,8 @@ internal sealed class NavigationSession : IAsyncDisposable
     public async Task<FilePosition> CaretOnAsync(string word, int nth = 1, DiffEditor? editor = null)
     {
         editor ??= Editor;
-        var position = Find(word, nth, editor);
-        var at = editor.ToDocumentPosition(position)!.Value;
+        FilePosition position = Find(word, nth, editor);
+        DocumentPosition at = editor.ToDocumentPosition(position)!.Value;
         editor.TextEditor.TextArea.Focus();
         editor.PlaceCaret(at);
         await editor.RevealDocumentLineAsync(at.Line, null);
@@ -109,11 +109,11 @@ internal sealed class NavigationSession : IAsyncDisposable
     /// <summary>The window point at the middle of a name, after scrolling it into view.</summary>
     public async Task<Point> PointOnAsync(string word, int nth = 1)
     {
-        var position = Find(word, nth);
-        var at = Editor.ToDocumentPosition(position)!.Value;
+        FilePosition position = Find(word, nth);
+        DocumentPosition at = Editor.ToDocumentPosition(position)!.Value;
         await Editor.RevealDocumentLineAsync(at.Line, null);
         await Fixture.PumpAsync(5);
-        var rect = Editor.TokenRect(at.Line, at.Column, 1);
+        Rect rect = Editor.TokenRect(at.Line, at.Column, 1);
         return Editor.TranslatePoint(rect.Center, Window)!.Value;
     }
 
@@ -125,7 +125,7 @@ internal sealed class NavigationSession : IAsyncDisposable
     /// <summary>A real click in the middle of <paramref name="control"/>.</summary>
     public async Task ClickAsync(Avalonia.Controls.Control control)
     {
-        var centre = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), Window)!.Value;
+        Point centre = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), Window)!.Value;
         Window.MouseDown(centre, MouseButton.Left);
         Window.MouseUp(centre, MouseButton.Left);
         await Fixture.PumpAsync();
@@ -142,7 +142,7 @@ internal sealed class NavigationSession : IAsyncDisposable
     {
         Directory.CreateDirectory(AppSession.ScreensDirectory);
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        using var frame = Window.CaptureRenderedFrame();
+        using WriteableBitmap? frame = Window.CaptureRenderedFrame();
         frame!.Save(Path.Combine(AppSession.ScreensDirectory, name), new PngBitmapEncoderOptions());
     }
 

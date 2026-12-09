@@ -44,7 +44,7 @@ public sealed partial class InboxSettingsViewModel(IReviewSource source) : Obser
     [RelayCommand(CanExecute = nameof(CanAdd))]
     private async Task AddAsync()
     {
-        var repository = Normalise(NewRepository);
+        string repository = Normalise(NewRepository);
         if (WatchedRepositories.Contains(repository, StringComparer.OrdinalIgnoreCase))
         {
             NewRepository = "";
@@ -66,19 +66,19 @@ public sealed partial class InboxSettingsViewModel(IReviewSource source) : Obser
     /// <summary>Accepts "owner/name", a github.com repository URL, or a pull request reference in it.</summary>
     internal static string Normalise(string text)
     {
-        var value = text.Trim();
-        if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Host.EndsWith("github.com", StringComparison.OrdinalIgnoreCase))
+        string value = text.Trim();
+        if (Uri.TryCreate(value, UriKind.Absolute, out Uri? uri) && uri.Host.EndsWith("github.com", StringComparison.OrdinalIgnoreCase))
         {
             value = uri.AbsolutePath.Trim('/');
         }
 
-        var hash = value.IndexOf('#', StringComparison.Ordinal);
+        int hash = value.IndexOf('#', StringComparison.Ordinal);
         if (hash > 0)
         {
             value = value[..hash];
         }
 
-        var parts = value.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        string[] parts = value.Split('/', StringSplitOptions.RemoveEmptyEntries);
         return parts.Length >= 2 ? $"{parts[0]}/{parts[1]}" : value;
     }
 
@@ -88,8 +88,8 @@ public sealed partial class InboxSettingsViewModel(IReviewSource source) : Obser
         try
         {
             // Saved inbox views share the settings message; send them back unchanged.
-            var current = await source.GetInboxSettingsAsync(CancellationToken.None).ConfigureAwait(true);
-            var request = new InboxSettings();
+            InboxSettings current = await source.GetInboxSettingsAsync(CancellationToken.None).ConfigureAwait(true);
+            InboxSettings request = new InboxSettings();
             request.WatchedRepositories.AddRange(repositories);
             request.SavedViews.AddRange(current.SavedViews);
             Show(await source.UpdateInboxSettingsAsync(request, CancellationToken.None).ConfigureAwait(true));
@@ -111,7 +111,7 @@ public sealed partial class InboxSettingsViewModel(IReviewSource source) : Obser
     private void Show(InboxSettings settings)
     {
         WatchedRepositories.Clear();
-        foreach (var repository in settings.WatchedRepositories)
+        foreach (string repository in settings.WatchedRepositories)
         {
             WatchedRepositories.Add(repository);
         }

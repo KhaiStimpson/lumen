@@ -177,11 +177,11 @@ public sealed partial class PullRequestViewModel
             RecordJump();
         }
 
-        var side = location.Side == CodeSide.Base ? LineSide.Left : LineSide.Right;
+        LineSide side = location.Side == CodeSide.Base ? LineSide.Left : LineSide.Right;
         _replaying = true;
         try
         {
-            var file = Files.FirstOrDefault(f => f.Path == location.Path) ?? ScopeFiles.FirstOrDefault(f => f.Path == location.Path);
+            FileEntryViewModel? file = Files.FirstOrDefault(f => f.Path == location.Path) ?? ScopeFiles.FirstOrDefault(f => f.Path == location.Path);
             if (file is not null)
             {
                 if (SelectedFile?.Path != file.Path || IsSourceView)
@@ -234,7 +234,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>Ctrl+click or F12 on a position: one definition opens, several open a picker, a framework symbol says where it lives.</summary>
     public async Task GoToDefinitionAsync(SymbolPointer at)
     {
-        var resolved = await ResolveDefinitionsAsync(at).ConfigureAwait(true);
+        IReadOnlyList<SymbolLocation>? resolved = await ResolveDefinitionsAsync(at).ConfigureAwait(true);
         if (resolved is not { } definitions)
         {
             return;
@@ -256,7 +256,7 @@ public sealed partial class PullRequestViewModel
     private async Task<IReadOnlyList<SymbolLocation>?> ResolveDefinitionsAsync(SymbolPointer at)
     {
         HideHover();
-        var span = at.Span;
+        NavigableSpan? span = at.Span;
         if (span?.Kind == NavigationKind.Metadata)
         {
             Toast = MetadataMessage(span.Reason, span.Assembly);
@@ -290,10 +290,10 @@ public sealed partial class PullRequestViewModel
             return null;
         }
 
-        var inSource = reply.Definitions.Where(d => !d.InMetadata && d.Location is { Path.Length: > 0 }).Select(d => d.Location).ToList();
+        List<SymbolLocation> inSource = reply.Definitions.Where(d => !d.InMetadata && d.Location is { Path.Length: > 0 }).Select(d => d.Location).ToList();
         if (inSource.Count == 0)
         {
-            var metadata = reply.Definitions[0];
+            SymbolDefinition metadata = reply.Definitions[0];
             Toast = MetadataMessage(metadata.Location?.SymbolName ?? span?.Reason ?? "", metadata.Assembly);
             return null;
         }
@@ -313,7 +313,7 @@ public sealed partial class PullRequestViewModel
     {
         CloseCodeLists();
         CodeListAnchor = at;
-        var items = definitions.Select(d => new CodeListItem(
+        IEnumerable<CodeListItem> items = definitions.Select(d => new CodeListItem(
             string.Create(CultureInfo.InvariantCulture, $"{FileOf(d.Path)}:{d.Line}"),
             d.LineText.Trim(),
             "",
@@ -383,8 +383,8 @@ public sealed partial class PullRequestViewModel
 
     private async Task StepHistoryAsync(bool back)
     {
-        var here = CurrentPlace();
-        var place = back ? History.GoBack(here) : History.GoForward(here);
+        NavigationPlace? here = CurrentPlace();
+        NavigationPlace? place = back ? History.GoBack(here) : History.GoForward(here);
         if (place is null)
         {
             return;
@@ -455,7 +455,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>Opens the definition in an inline card under the line, in unified and split views alike.</summary>
     public async Task PeekDefinitionAsync(SymbolPointer at)
     {
-        var resolved = await ResolveDefinitionsAsync(at).ConfigureAwait(true);
+        IReadOnlyList<SymbolLocation>? resolved = await ResolveDefinitionsAsync(at).ConfigureAwait(true);
         if (resolved is not { } definitions)
         {
             return;
@@ -467,15 +467,15 @@ public sealed partial class PullRequestViewModel
     /// <summary>Shows <paramref name="target"/> in the peek card under the line <paramref name="at"/> is on.</summary>
     private async Task<bool> PeekAtAsync(SymbolLocation target, SymbolPointer at, int others)
     {
-        var document = await PeekDocumentAsync(target).ConfigureAwait(true);
+        DiffDocument? document = await PeekDocumentAsync(target).ConfigureAwait(true);
         if (document is null)
         {
             Toast = $"Couldn't read {target.Path} to peek at it.";
             return false;
         }
 
-        var symbols = await GetFileSymbolsAsync(target.Path, target.Side, _lifetime.Token).ConfigureAwait(true);
-        var codeSymbols = target.Side == CodeSide.Base ? new CodeSymbols(target.Path, null, symbols) : new CodeSymbols(target.Path, symbols, null);
+        FileSymbols symbols = await GetFileSymbolsAsync(target.Path, target.Side, _lifetime.Token).ConfigureAwait(true);
+        CodeSymbols codeSymbols = target.Side == CodeSide.Base ? new CodeSymbols(target.Path, null, symbols) : new CodeSymbols(target.Path, symbols, null);
         Peek = new PeekViewModel(this, target, at.Position.Side, at.Position.Line, document, codeSymbols, others);
         RebuildCurrentDiff();
         return true;
@@ -484,7 +484,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>The definition's file: its diff in the full file when it is part of the change, else its text.</summary>
     private async Task<DiffDocument?> PeekDocumentAsync(SymbolLocation target)
     {
-        var side = target.Side == CodeSide.Base ? LineSide.Left : LineSide.Right;
+        LineSide side = target.Side == CodeSide.Base ? LineSide.Left : LineSide.Right;
         SourceFile text;
         try
         {
@@ -502,8 +502,8 @@ public sealed partial class PullRequestViewModel
 
         if (side == LineSide.Right && Files.Any(f => f.Path == target.Path))
         {
-            var key = DiffKey(target.Path);
-            if (!_diffCache.TryGetValue(key, out var diff))
+            string key = DiffKey(target.Path);
+            if (!_diffCache.TryGetValue(key, out FileDiff? diff))
             {
                 try
                 {
@@ -516,7 +516,7 @@ public sealed partial class PullRequestViewModel
                 }
             }
 
-            var document = DiffDocument.Build(diff, Array.Empty<CardAnchor>(), text.Text);
+            DiffDocument document = DiffDocument.Build(diff, Array.Empty<CardAnchor>(), text.Text);
             if (document.IsFullFile)
             {
                 return document;
@@ -569,7 +569,7 @@ public sealed partial class PullRequestViewModel
     {
         _hoverLoad?.Cancel();
         _hoverLoad = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        var token = _hoverLoad.Token;
+        CancellationToken token = _hoverLoad.Token;
         SymbolHover hover;
         try
         {
@@ -641,9 +641,9 @@ public sealed partial class PullRequestViewModel
         CloseCodeLists();
         HideHover();
         CodeListAnchor = anchor;
-        var onCode = at is not null;
-        var request = at is null ? null : SymbolRequestAt(at.Path, at.Position);
-        var items = new List<CodeListItem>
+        bool onCode = at is not null;
+        SymbolAtRequest? request = at is null ? null : SymbolRequestAt(at.Path, at.Position);
+        List<CodeListItem> items = new List<CodeListItem>
         {
             new("Go to definition", "", "F12", onCode, () => at is null ? Task.CompletedTask : GoToDefinitionAsync(at)),
             new("Peek definition", "", "Alt+F12", onCode, () => at is null ? Task.CompletedTask : PeekDefinitionAsync(at)),
@@ -659,8 +659,8 @@ public sealed partial class PullRequestViewModel
                 return Task.CompletedTask;
             }),
         };
-        var first = true;
-        foreach (var extension in CodeMenuExtensions)
+        bool first = true;
+        foreach (CodeMenuExtension extension in CodeMenuExtensions)
         {
             items.Add(new CodeListItem(extension.Title, "", extension.Shortcut, request is not null, () => request is null ? Task.CompletedTask : extension.Run(request))
             {

@@ -122,8 +122,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private List<PaletteItemViewModel> PaletteSources()
     {
-        var pr = PullRequest;
-        var items = new List<PaletteItemViewModel>();
+        PullRequestViewModel? pr = PullRequest;
+        List<PaletteItemViewModel> items = new List<PaletteItemViewModel>();
         PaletteItemViewModel Action(string title, string shortcut, Func<Task> run, string detail = "") =>
             new(PaletteItemKind.Action, title, detail, shortcut, run);
         Task Do(Action action)
@@ -134,7 +134,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         if (pr is not null)
         {
-            foreach (var file in (pr.HasScope ? pr.ScopeFiles : pr.Files))
+            foreach (FileEntryViewModel file in (pr.HasScope ? pr.ScopeFiles : pr.Files))
             {
                 items.Add(new PaletteItemViewModel(PaletteItemKind.File, file.Name, file.Path, "", async () =>
                 {
@@ -224,12 +224,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
             items.Add(Action("Refresh the inbox", "", Home.RefreshAsync));
         }
 
-        foreach (var item in Home.AllItems)
+        foreach (InboxItemViewModel item in Home.AllItems)
         {
             items.Add(new PaletteItemViewModel(PaletteItemKind.PullRequest, $"{item.NumberLabel} {item.Title}", item.Reference, "", () => OpenAsync(item.Reference)));
         }
 
-        foreach (var recent in _settings.RecentPullRequests.Where(r => Home.AllItems.All(i => !i.Reference.Equals(r, StringComparison.OrdinalIgnoreCase))))
+        foreach (string recent in _settings.RecentPullRequests.Where(r => Home.AllItems.All(i => !i.Reference.Equals(r, StringComparison.OrdinalIgnoreCase))))
         {
             items.Add(new PaletteItemViewModel(PaletteItemKind.PullRequest, recent, "Recent", "", () => OpenAsync(recent)));
         }
@@ -249,19 +249,19 @@ public sealed partial class MainWindowViewModel : ObservableObject
         items.Add(pr.IsFeedbackMode
             ? Action("Feedback: back to Review", "Shift+F", pr.ToggleFeedbackAsync, "Where you left it")
             : Action("Feedback: open", "Shift+F", pr.ToggleFeedbackAsync, "On the thread at the caret, if there is one"));
-        var reviewers = pr.FeedbackReviewers.Where(r => !r.IsBot).Select(r => r.Login).ToList();
-        var bots = pr.FeedbackItems.Where(i => i.IsBot).Select(i => i.Reviewer).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-        var who = string.Join(", ", reviewers) + (bots == 0 ? "" : bots == 1 ? ", 1 bot" : $", {bots} bots");
+        List<string> reviewers = pr.FeedbackReviewers.Where(r => !r.IsBot).Select(r => r.Login).ToList();
+        int bots = pr.FeedbackItems.Where(i => i.IsBot).Select(i => i.Reviewer).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        string who = string.Join(", ", reviewers) + (bots == 0 ? "" : bots == 1 ? ", 1 bot" : $", {bots} bots");
         items.Add(Action("Feedback: group by reviewer", "", () =>
         {
             pr.OpenFeedback(null);
             pr.FeedbackGrouping = FeedbackGrouping.Reviewer;
             return Task.CompletedTask;
         }, who.TrimStart(',', ' ')));
-        foreach (var (login, sha) in pr.SinceBases())
+        foreach ((string login, string sha) in pr.SinceBases())
         {
-            var mine = FeedbackRules.SameLogin(login, pr.ViewerLogin);
-            var commits = pr.Commits.ToList().FindIndex(c => c.Model.Sha == sha) is >= 0 and var index ? pr.Commits.Count - index - 1 : -1;
+            bool mine = FeedbackRules.SameLogin(login, pr.ViewerLogin);
+            int commits = pr.Commits.ToList().FindIndex(c => c.Model.Sha == sha) is >= 0 and var index ? pr.Commits.Count - index - 1 : -1;
             items.Add(Action(mine ? "Feedback: changes since my review" : $"Feedback: changes since {login}'s review", "", () =>
             {
                 pr.ShowSinceReview(login);
@@ -273,12 +273,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>The filter, grouping and sort the inbox was left with; saved again whenever they change.</summary>
     private void RestoreInboxState()
     {
-        if (Enum.TryParse<InboxGroupBy>(_settings.InboxGroupBy, out var group))
+        if (Enum.TryParse<InboxGroupBy>(_settings.InboxGroupBy, out InboxGroupBy group))
         {
             Home.GroupBy = group;
         }
 
-        if (Enum.TryParse<InboxSortBy>(_settings.InboxSortBy, out var sort))
+        if (Enum.TryParse<InboxSortBy>(_settings.InboxSortBy, out InboxSortBy sort))
         {
             Home.SortBy = sort;
         }
@@ -286,7 +286,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Home.SetQuery(_settings.InboxQuery ?? InboxViewModel.AllQuery);
         Home.StateChanged += (_, _) =>
         {
-            var (query, groupBy, sortBy) = (Home.Query, Home.GroupBy.ToString(), Home.SortBy.ToString());
+            (string query, string groupBy, string sortBy) = (Home.Query, Home.GroupBy.ToString(), Home.SortBy.ToString());
             if (query == _settings.InboxQuery && groupBy == _settings.InboxGroupBy && sortBy == _settings.InboxSortBy)
             {
                 return;
@@ -311,7 +311,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        if (!PullRequestKey.TryParse(reference, out var key))
+        if (!PullRequestKey.TryParse(reference, out PullRequestKey? key))
         {
             Home.Error = "Use a GitHub pull request URL, owner/repo#123, or a local clone's folder.";
             return;
@@ -322,13 +322,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
             await existing.DisposeAsync().ConfigureAwait(true);
         }
 
-        var canonical = key.ToString();
+        string canonical = key.ToString();
         _settings.RememberPullRequest(canonical);
         _settings.Save(_settingsPath);
         Home.SetRecent(_settings.RecentPullRequests);
         Home.Error = null;
 
-        var pullRequest = new PullRequestViewModel(_source, new PullRequestRef
+        PullRequestViewModel pullRequest = new PullRequestViewModel(_source, new PullRequestRef
         {
             Owner = key.Repository.Owner,
             Name = key.Repository.Name,
@@ -359,7 +359,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void FollowFeedbackSettings(PullRequestViewModel review, string reference)
     {
         review.ChooseModeOnOpen = true;
-        review.RememberedMode = _settings.PullRequestModes.TryGetValue(reference, out var mode) && Enum.TryParse<ReviewMode>(mode, out var parsed) ? parsed : null;
+        review.RememberedMode = _settings.PullRequestModes.TryGetValue(reference, out string? mode) && Enum.TryParse<ReviewMode>(mode, out ReviewMode parsed) ? parsed : null;
         review.FeedbackSeen = _settings.FeedbackSeen.Contains(reference, StringComparer.OrdinalIgnoreCase);
         review.ModeChosen += (_, chosen) =>
         {
@@ -408,15 +408,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return null;
         }
 
-        var text = reference.Trim().Trim('"');
-        var at = text.LastIndexOf('@');
-        var (path, rest) = at > 2 ? (text[..at], text[(at + 1)..]) : (text, "");
+        string text = reference.Trim().Trim('"');
+        int at = text.LastIndexOf('@');
+        (string path, string rest) = at > 2 ? (text[..at], text[(at + 1)..]) : (text, "");
         if (!System.IO.Path.IsPathRooted(path) || !System.IO.Directory.Exists(path))
         {
             return null;
         }
 
-        var range = rest.Split("..", 2);
+        string[] range = rest.Split("..", 2);
         return InboxViewModel.LocalRef(path, range[0], range.Length > 1 ? range[1] : "");
     }
 
@@ -431,7 +431,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
 
         Home.Error = null;
-        var review = new PullRequestViewModel(_source, new WatchPullRequestRequest { Local = local.Clone() })
+        PullRequestViewModel review = new PullRequestViewModel(_source, new WatchPullRequestRequest { Local = local.Clone() })
         {
             IsSplitView = _settings.SplitView,
             StartSliceId = sliceId,

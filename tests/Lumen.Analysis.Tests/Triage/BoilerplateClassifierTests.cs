@@ -27,14 +27,14 @@ public sealed class BoilerplateClassifierTests
     [Fact]
     public void AddedRegistrationsFoldAndNameEachLifetime()
     {
-        var head = ProgramBase.Replace("builder.Services.AddScoped<IOrderService, OrderService>();", """
+        string head = ProgramBase.Replace("builder.Services.AddScoped<IOrderService, OrderService>();", """
             builder.Services.AddScoped<IOrderService, OrderService>();
             builder.Services.AddScoped<IInvoiceExportService, InvoiceExportService>();
             builder.Services.AddScoped<CustomerNoteService>();
             builder.Services.AddSingleton<ExportFileNamer>();
             """, StringComparison.Ordinal);
 
-        var fold = FoldedPart(Changed("src/Program.cs", ProgramBase, head));
+        HunkTriage fold = FoldedPart(Changed("src/Program.cs", ProgramBase, head));
 
         Assert.Equal(["3 registrations: 2 scoped, 1 singleton"], fold.Reasons);
         Assert.Equal(3, fold.ChangedLines);
@@ -43,12 +43,12 @@ public sealed class BoilerplateClassifierTests
     [Fact]
     public void AddedRegistrationsBesideARemovedOneFoldButTheRemovalStaysOpen()
     {
-        var head = ProgramBase.Replace("builder.Services.AddScoped<IOrderService, OrderService>();", """
+        string head = ProgramBase.Replace("builder.Services.AddScoped<IOrderService, OrderService>();", """
             builder.Services.AddScoped<IInvoiceExportService, InvoiceExportService>();
             builder.Services.AddSingleton<ExportFileNamer>();
             """, StringComparison.Ordinal);
 
-        var hunks = Changed("src/Program.cs", ProgramBase, head);
+        List<HunkTriage> hunks = Changed("src/Program.cs", ProgramBase, head);
 
         Assert.Equal(2, FoldedPart(hunks).ChangedLines);
         Assert.Contains(hunks, h => h.Fold == FoldKind.Open && h.ChangedLines == 1);
@@ -57,7 +57,7 @@ public sealed class BoilerplateClassifierTests
     [Fact]
     public void ARegistrationInsideAnIfOrWithALambdaStaysOpen()
     {
-        var head = ProgramBase.Replace("builder.Services.AddScoped<IOrderService, OrderService>();", """
+        string head = ProgramBase.Replace("builder.Services.AddScoped<IOrderService, OrderService>();", """
             builder.Services.AddScoped<IOrderService, OrderService>();
             if (builder.Environment.IsDevelopment())
             {
@@ -76,7 +76,7 @@ public sealed class BoilerplateClassifierTests
     [Fact]
     public void ANewDtoOfAutoPropertiesFoldsAndListsEveryAttribute()
     {
-        var hunks = Added("src/Models/OrderEditInput.cs", """
+        List<HunkTriage> hunks = Added("src/Models/OrderEditInput.cs", """
             using System.ComponentModel.DataAnnotations;
 
             namespace Shop.Models;
@@ -96,7 +96,7 @@ public sealed class BoilerplateClassifierTests
             }
             """);
 
-        var fold = FoldedPart(hunks);
+        HunkTriage fold = FoldedPart(hunks);
         Assert.Equal(["OrderEditInput: 4 properties · [Required] ×3 · [StringLength(500)] on Notes"], fold.Reasons);
         Assert.Contains(hunks, h => h.Fold == FoldKind.Open);
     }
@@ -111,7 +111,7 @@ public sealed class BoilerplateClassifierTests
     [InlineData("private string _cache;", "a field")]
     public void ADtoWithOneNonBoilerplateMemberStaysOpen(string member, string because)
     {
-        var hunks = Added("src/Models/NoteDto.cs", $$"""
+        List<HunkTriage> hunks = Added("src/Models/NoteDto.cs", $$"""
             namespace Shop.Models;
 
             public sealed class NoteDto
@@ -130,7 +130,7 @@ public sealed class BoilerplateClassifierTests
     [Fact]
     public void ABindableModelNeverFoldsEvenWhenItLooksLikeADto()
     {
-        var page = """
+        string page = """
             namespace Shop.Pages;
 
             public class EditModel : PageModel
@@ -139,7 +139,7 @@ public sealed class BoilerplateClassifierTests
                 public CustomerInput Input { get; set; } = new();
             }
             """;
-        var input = """
+        string input = """
             namespace Shop.Pages;
 
             public sealed class CustomerInput
@@ -150,7 +150,7 @@ public sealed class BoilerplateClassifierTests
             }
             """;
 
-        var hunks = TriageHarness.Run(new TestFile("src/Pages/Edit.cshtml.cs", null, page), new TestFile("src/Pages/CustomerInput.cs", null, input)).Hunks;
+        IReadOnlyList<HunkTriage> hunks = TriageHarness.Run(new TestFile("src/Pages/Edit.cshtml.cs", null, page), new TestFile("src/Pages/CustomerInput.cs", null, input)).Hunks;
 
         Assert.All(hunks, h => Assert.Equal(FoldKind.Open, h.Fold));
     }
@@ -158,11 +158,11 @@ public sealed class BoilerplateClassifierTests
     [Fact]
     public void AHandlerParameterModelAndAnEntityNeverFold()
     {
-        var page = "namespace Shop.Pages; public class ExportModel : PageModel { public void OnPostAsync(ExportRequest request) { } }";
-        var request = "namespace Shop.Pages;\n\npublic sealed class ExportRequest\n{\n    public int Year { get; set; }\n\n    public int Month { get; set; }\n}\n";
-        var entity = "namespace Shop.Data.Entities;\n\npublic class CustomerNote\n{\n    public int Id { get; set; }\n\n    public string Body { get; set; }\n}\n";
+        string page = "namespace Shop.Pages; public class ExportModel : PageModel { public void OnPostAsync(ExportRequest request) { } }";
+        string request = "namespace Shop.Pages;\n\npublic sealed class ExportRequest\n{\n    public int Year { get; set; }\n\n    public int Month { get; set; }\n}\n";
+        string entity = "namespace Shop.Data.Entities;\n\npublic class CustomerNote\n{\n    public int Id { get; set; }\n\n    public string Body { get; set; }\n}\n";
 
-        var hunks = TriageHarness.Run(
+        IReadOnlyList<HunkTriage> hunks = TriageHarness.Run(
             new TestFile("src/Pages/Export.cshtml.cs", null, page),
             new TestFile("src/Pages/ExportRequest.cs", null, request),
             new TestFile("src/Data/Entities/CustomerNote.cs", null, entity)).Hunks;
@@ -173,9 +173,9 @@ public sealed class BoilerplateClassifierTests
     [Fact]
     public void AnExistingDtoGainingPlainPropertiesFoldsButAnyOtherEditStaysOpen()
     {
-        var before = "namespace Shop.Models;\n\npublic sealed class OrderSummaryDto\n{\n    public int Id { get; set; }\n\n    public string Number { get; set; }\n}\n";
-        var grown = before.Replace("    public string Number { get; set; }\n", "    public string Number { get; set; }\n\n    [Display(Name = \"Customer\")]\n    public string CustomerName { get; set; }\n", StringComparison.Ordinal);
-        var retyped = before.Replace("public string Number { get; set; }", "public long Number { get; set; }", StringComparison.Ordinal);
+        string before = "namespace Shop.Models;\n\npublic sealed class OrderSummaryDto\n{\n    public int Id { get; set; }\n\n    public string Number { get; set; }\n}\n";
+        string grown = before.Replace("    public string Number { get; set; }\n", "    public string Number { get; set; }\n\n    [Display(Name = \"Customer\")]\n    public string CustomerName { get; set; }\n", StringComparison.Ordinal);
+        string retyped = before.Replace("public string Number { get; set; }", "public long Number { get; set; }", StringComparison.Ordinal);
 
         Assert.Contains(Changed("src/Models/OrderSummaryDto.cs", before, grown), h => h.Fold == FoldKind.Boilerplate);
         Assert.All(Changed("src/Models/OrderSummaryDto.cs", before, retyped), h => Assert.Equal(FoldKind.Open, h.Fold));
@@ -199,9 +199,9 @@ public sealed class BoilerplateClassifierTests
     [Fact]
     public void APlainAssignmentBlockFolds()
     {
-        var head = MapperBase.Replace("        var dto = new OrderSummaryDto();\n", "        var dto = new OrderSummaryDto();\n        dto.Id = order.Id;\n        dto.Number = order.Number;\n        dto.Total = order.Total;\n        dto.Status = order.Status;\n", StringComparison.Ordinal);
+        string head = MapperBase.Replace("        var dto = new OrderSummaryDto();\n", "        var dto = new OrderSummaryDto();\n        dto.Id = order.Id;\n        dto.Number = order.Number;\n        dto.Total = order.Total;\n        dto.Status = order.Status;\n", StringComparison.Ordinal);
 
-        var fold = FoldedPart(Changed("src/Mapping/OrderMapper.cs", MapperBase, head));
+        HunkTriage fold = FoldedPart(Changed("src/Mapping/OrderMapper.cs", MapperBase, head));
 
         Assert.Equal(["4 assignments copying order → dto: Id, Number, Total, Status"], fold.Reasons);
     }
@@ -209,7 +209,7 @@ public sealed class BoilerplateClassifierTests
     [Fact]
     public void AnAssignmentWithLogicStaysOpen()
     {
-        var head = MapperBase.Replace("        var dto = new OrderSummaryDto();\n", "        var dto = new OrderSummaryDto();\n        dto.Id = order.Id;\n        dto.Number = order.Number.Trim();\n        dto.Total = order.Total;\n", StringComparison.Ordinal);
+        string head = MapperBase.Replace("        var dto = new OrderSummaryDto();\n", "        var dto = new OrderSummaryDto();\n        dto.Id = order.Id;\n        dto.Number = order.Number.Trim();\n        dto.Total = order.Total;\n", StringComparison.Ordinal);
 
         Assert.All(Changed("src/Mapping/OrderMapper.cs", MapperBase, head), h => Assert.Equal(FoldKind.Open, h.Fold));
     }
@@ -218,13 +218,13 @@ public sealed class BoilerplateClassifierTests
     public void CopyingOntoAnExistingObjectOrInsideAPageStaysOpen()
     {
         // Onto a parameter (an entity loaded elsewhere): where over-posting lives.
-        var editorBase = "namespace Shop;\n\npublic static class ContactEditor\n{\n    public static void Apply(Contact contact, ContactInput input)\n    {\n        contact.Name = input.Name;\n    }\n}\n";
-        var editor = editorBase.Replace("        contact.Name = input.Name;\n", "        contact.Name = input.Name;\n        contact.Company = input.Company;\n        contact.City = input.City;\n        contact.DoNotContact = input.DoNotContact;\n", StringComparison.Ordinal);
+        string editorBase = "namespace Shop;\n\npublic static class ContactEditor\n{\n    public static void Apply(Contact contact, ContactInput input)\n    {\n        contact.Name = input.Name;\n    }\n}\n";
+        string editor = editorBase.Replace("        contact.Name = input.Name;\n", "        contact.Name = input.Name;\n        contact.Company = input.Company;\n        contact.City = input.City;\n        contact.DoNotContact = input.DoNotContact;\n", StringComparison.Ordinal);
         Assert.All(Changed("src/ContactEditor.cs", editorBase, editor), h => Assert.Equal(FoldKind.Open, h.Fold));
 
         // Inside a page model, even onto a fresh object.
-        var pageBase = "namespace Shop.Pages;\n\npublic class SettingsModel : PageModel\n{\n    public void OnPost()\n    {\n        var settings = new Settings();\n    }\n}\n";
-        var page = pageBase.Replace("        var settings = new Settings();\n", "        var settings = new Settings();\n        settings.IsEnabled = Input.IsEnabled;\n        settings.Mode = Input.Mode;\n        settings.Notes = Input.Notes;\n", StringComparison.Ordinal);
+        string pageBase = "namespace Shop.Pages;\n\npublic class SettingsModel : PageModel\n{\n    public void OnPost()\n    {\n        var settings = new Settings();\n    }\n}\n";
+        string page = pageBase.Replace("        var settings = new Settings();\n", "        var settings = new Settings();\n        settings.IsEnabled = Input.IsEnabled;\n        settings.Mode = Input.Mode;\n        settings.Notes = Input.Notes;\n", StringComparison.Ordinal);
         Assert.All(Changed("src/Pages/Settings.cshtml.cs", pageBase, page), h => Assert.Equal(FoldKind.Open, h.Fold));
     }
 
@@ -243,7 +243,7 @@ public sealed class BoilerplateClassifierTests
     [Fact]
     public void PlainCreateMapCallsFold()
     {
-        var head = ProfileBase.Replace("        CreateMap<Order, OrderDto>();\n", "        CreateMap<Order, OrderDto>();\n        CreateMap<Customer, CustomerDto>();\n        CreateMap<Invoice, InvoiceDto>();\n", StringComparison.Ordinal);
+        string head = ProfileBase.Replace("        CreateMap<Order, OrderDto>();\n", "        CreateMap<Order, OrderDto>();\n        CreateMap<Customer, CustomerDto>();\n        CreateMap<Invoice, InvoiceDto>();\n", StringComparison.Ordinal);
 
         Assert.Equal(["2 maps: Customer → CustomerDto, Invoice → InvoiceDto"], FoldedPart(Changed("src/Mapping/ShopProfile.cs", ProfileBase, head)).Reasons);
     }
@@ -253,7 +253,7 @@ public sealed class BoilerplateClassifierTests
     [InlineData(".ReverseMap()")]
     public void AMapWithAnIgnoreOrReverseMapStaysOpen(string chained)
     {
-        var head = ProfileBase.Replace("        CreateMap<Order, OrderDto>();\n", $"        CreateMap<Order, OrderDto>();\n        CreateMap<Customer, CustomerDto>(){chained};\n        CreateMap<Invoice, InvoiceDto>(){chained};\n", StringComparison.Ordinal);
+        string head = ProfileBase.Replace("        CreateMap<Order, OrderDto>();\n", $"        CreateMap<Order, OrderDto>();\n        CreateMap<Customer, CustomerDto>(){chained};\n        CreateMap<Invoice, InvoiceDto>(){chained};\n", StringComparison.Ordinal);
 
         Assert.All(Changed("src/Mapping/ShopProfile.cs", ProfileBase, head), h => Assert.Equal(FoldKind.Open, h.Fold));
     }
@@ -263,7 +263,7 @@ public sealed class BoilerplateClassifierTests
     [Fact]
     public void AnArrangeBlockOfConstructionFolds()
     {
-        var hunks = Added("tests/Shop.Tests/OrderServiceTests.cs", """
+        List<HunkTriage> hunks = Added("tests/Shop.Tests/OrderServiceTests.cs", """
             namespace Shop.Tests;
 
             public class OrderServiceTests
@@ -289,7 +289,7 @@ public sealed class BoilerplateClassifierTests
     [Fact]
     public void AnArrangeWithAMockSetupStaysOpen()
     {
-        var hunks = Added("tests/Shop.Tests/OrderServiceTests.cs", """
+        List<HunkTriage> hunks = Added("tests/Shop.Tests/OrderServiceTests.cs", """
             namespace Shop.Tests;
 
             public class OrderServiceTests
@@ -312,7 +312,7 @@ public sealed class BoilerplateClassifierTests
     [Fact]
     public void AnArrangeThatPassesALambdaStaysOpen()
     {
-        var hunks = Added("tests/Shop.Tests/ClientTests.cs", """
+        List<HunkTriage> hunks = Added("tests/Shop.Tests/ClientTests.cs", """
             namespace Shop.Tests;
 
             public class ClientTests
@@ -337,8 +337,8 @@ public sealed class BoilerplateClassifierTests
     [Fact]
     public void RegistrationsSplitByOtherCodeAreSeparateRunsAndNeverHideIt()
     {
-        var before = "namespace Shop;\n\npublic static class Setup\n{\n    public static void Add(IServiceCollection services)\n    {\n        services.AddScoped<A>();\n    }\n}\n";
-        var after = before.Replace("        services.AddScoped<A>();\n    }\n", """
+        string before = "namespace Shop;\n\npublic static class Setup\n{\n    public static void Add(IServiceCollection services)\n    {\n        services.AddScoped<A>();\n    }\n}\n";
+        string after = before.Replace("        services.AddScoped<A>();\n    }\n", """
                     services.AddScoped<A>();
                     services.AddScoped<B>();
                 }
@@ -354,7 +354,7 @@ public sealed class BoilerplateClassifierTests
 
             """.Replace("\r", "", StringComparison.Ordinal), StringComparison.Ordinal);
 
-        var hunks = Changed("src/Setup.cs", before, after);
+        List<HunkTriage> hunks = Changed("src/Setup.cs", before, after);
 
         Assert.All(hunks.Where(h => h.Fold == FoldKind.Boilerplate), h => Assert.Equal(h.ChangedLines, h.NewEnd - h.NewStart + 1));
         Assert.Contains(hunks, h => h.Fold == FoldKind.Open && h.ChangedLines >= 2);
@@ -363,7 +363,7 @@ public sealed class BoilerplateClassifierTests
     [Fact]
     public void RazorMarkupNeverFolds()
     {
-        var hunks = Added("src/Pages/Edit.cshtml", "@page\n<form>\n    <input asp-for=\"Input.Name\" />\n    <input type=\"hidden\" asp-for=\"Input.Id\" />\n</form>\n");
+        List<HunkTriage> hunks = Added("src/Pages/Edit.cshtml", "@page\n<form>\n    <input asp-for=\"Input.Name\" />\n    <input type=\"hidden\" asp-for=\"Input.Id\" />\n</form>\n");
 
         Assert.All(hunks, h => Assert.Equal(FoldKind.Open, h.Fold));
     }

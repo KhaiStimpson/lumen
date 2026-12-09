@@ -26,13 +26,13 @@ public static class CodeText
     /// <summary>Splits on backticks: odd segments are code.</summary>
     public static IReadOnlyList<(string Text, bool IsCode)> Segments(string? text)
     {
-        var parts = (text ?? "").Split('`');
-        var segments = new List<(string, bool)>();
-        for (var i = 0; i < parts.Length; i++)
+        string[] parts = (text ?? "").Split('`');
+        List<(string, bool)> segments = new List<(string, bool)>();
+        for (int i = 0; i < parts.Length; i++)
         {
             // An even number of parts means the last backtick is unmatched: what follows it is plain text, backtick included.
-            var unmatched = parts.Length % 2 == 0 && i == parts.Length - 1;
-            var segment = unmatched ? "`" + parts[i] : parts[i];
+            bool unmatched = parts.Length % 2 == 0 && i == parts.Length - 1;
+            string segment = unmatched ? "`" + parts[i] : parts[i];
             if (segment.Length > 0)
             {
                 segments.Add((segment, i % 2 == 1 && !unmatched));
@@ -44,11 +44,11 @@ public static class CodeText
 
     private static void Apply(TextBlock block, string? text)
     {
-        var inlines = new InlineCollection();
-        foreach (var (segment, isCode) in Segments(text))
+        InlineCollection inlines = new InlineCollection();
+        foreach ((string segment, bool isCode) in Segments(text))
         {
-            var run = new Run(segment);
-            if (isCode && Application.Current?.TryFindResource("CodeFont", out var font) == true && font is FontFamily family)
+            Run run = new Run(segment);
+            if (isCode && Application.Current?.TryFindResource("CodeFont", out object? font) == true && font is FontFamily family)
             {
                 run.FontFamily = family;
                 run.FontSize = Math.Max(1, block.FontSize - 0.5);

@@ -134,7 +134,7 @@ public sealed partial class ThreadViewModel : ObservableObject
     /// <summary>A newer copy from GitHub; the reader's collapse state and reply draft are kept.</summary>
     public void Update(ReviewThread model, DateTimeOffset now, string? suggestionBase)
     {
-        var wasResolved = Model.IsResolved;
+        bool wasResolved = Model.IsResolved;
         Model = model;
         Comments = [.. model.Comments.Select(c => new ThreadCommentViewModel(c, now, suggestionBase))];
         if (wasResolved != model.IsResolved)
@@ -147,7 +147,7 @@ public sealed partial class ThreadViewModel : ObservableObject
 
     private static string Excerpt(string body)
     {
-        var text = MarkdownText.Plain(string.Join(' ', MarkdownParser.Parse(body).Select(b => b switch
+        string text = MarkdownText.Plain(string.Join(' ', MarkdownParser.Parse(body).Select(b => b switch
         {
             ParagraphBlock p => p.Text,
             HeadingBlock h => h.Text,
@@ -184,16 +184,16 @@ public sealed partial class PullRequestViewModel
 
     private void ApplyThreads(IEnumerable<ReviewThread> threads)
     {
-        var now = Now;
-        var incoming = threads.ToList();
-        var byId = Threads.ToDictionary(t => t.Id, StringComparer.Ordinal);
+        DateTimeOffset now = Now;
+        List<ReviewThread> incoming = threads.ToList();
+        Dictionary<string, ThreadViewModel> byId = Threads.ToDictionary(t => t.Id, StringComparer.Ordinal);
         Threads.Clear();
-        foreach (var thread in incoming)
+        foreach (ReviewThread thread in incoming)
         {
-            var suggestionBase = thread.Side == Contracts.DiffSide.Right && thread.Line > 0
+            string? suggestionBase = thread.Side == Contracts.DiffSide.Right && thread.Line > 0
                 ? LinesText(thread.Path, thread.StartLine > 0 ? thread.StartLine : thread.Line, thread.Line)
                 : null;
-            if (byId.TryGetValue(thread.Id, out var existing))
+            if (byId.TryGetValue(thread.Id, out ThreadViewModel? existing))
             {
                 existing.Update(thread, now, suggestionBase);
                 Threads.Add(existing);
@@ -204,7 +204,7 @@ public sealed partial class PullRequestViewModel
             }
         }
 
-        foreach (var file in Files.Concat(ScopeFiles))
+        foreach (FileEntryViewModel file in Files.Concat(ScopeFiles))
         {
             file.ThreadCount = Threads.Count(t => t.Path == file.Path && t.IsOpen);
         }
@@ -279,7 +279,7 @@ public sealed partial class PullRequestViewModel
         thread.Error = null;
         try
         {
-            var updated = await _source.ReplyToThreadAsync(Ref, thread.Id, thread.ReplyDraft.Trim(), _lifetime.Token).ConfigureAwait(true);
+            ReviewThread updated = await _source.ReplyToThreadAsync(Ref, thread.Id, thread.ReplyDraft.Trim(), _lifetime.Token).ConfigureAwait(true);
             thread.Update(updated, Now, thread.FirstSuggestionBase);
             thread.ReplyDraft = "";
             thread.IsReplying = false;
@@ -312,7 +312,7 @@ public sealed partial class PullRequestViewModel
         thread.Error = null;
         try
         {
-            var updated = await _source.SetThreadResolvedAsync(Ref, thread.Id, resolved, _lifetime.Token).ConfigureAwait(true);
+            ReviewThread updated = await _source.SetThreadResolvedAsync(Ref, thread.Id, resolved, _lifetime.Token).ConfigureAwait(true);
             thread.Update(updated, Now, thread.FirstSuggestionBase);
             ApplyThreads([.. Threads.Select(t => t.Model)]);
         }
@@ -335,8 +335,8 @@ public sealed partial class PullRequestViewModel
 
     private Task StepThreadAsync(int direction)
     {
-        var order = Files.Select((f, i) => (f.Path, i)).ToDictionary(x => x.Path, x => x.i, StringComparer.Ordinal);
-        var open = OpenThreads
+        Dictionary<string, int> order = Files.Select((f, i) => (f.Path, i)).ToDictionary(x => x.Path, x => x.i, StringComparer.Ordinal);
+        List<ThreadViewModel> open = OpenThreads
             .OrderBy(t => order.GetValueOrDefault(t.Path, int.MaxValue))
             .ThenBy(t => t.IsOutdated ? 0 : t.Line)
             .ToList();
@@ -346,8 +346,8 @@ public sealed partial class PullRequestViewModel
             return Task.CompletedTask;
         }
 
-        var index = CurrentThread is null ? -1 : open.IndexOf(CurrentThread);
-        var next = index < 0 ? (direction > 0 ? open[0] : open[^1]) : open[(index + direction + open.Count) % open.Count];
+        int index = CurrentThread is null ? -1 : open.IndexOf(CurrentThread);
+        ThreadViewModel next = index < 0 ? (direction > 0 ? open[0] : open[^1]) : open[(index + direction + open.Count) % open.Count];
         return GoToThreadAsync(next);
     }
 
@@ -380,7 +380,7 @@ public sealed partial class PullRequestViewModel
             await ClearScopeAsync().ConfigureAwait(true);
         }
 
-        var file = (Scope is null ? Files : ScopeFiles).FirstOrDefault(f => f.Path == path) ?? Files.FirstOrDefault(f => f.Path == path);
+        FileEntryViewModel? file = (Scope is null ? Files : ScopeFiles).FirstOrDefault(f => f.Path == path) ?? Files.FirstOrDefault(f => f.Path == path);
         if (file is null)
         {
             return;

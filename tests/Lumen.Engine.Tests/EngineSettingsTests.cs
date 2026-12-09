@@ -17,7 +17,7 @@ public sealed class EngineSettingsTests : IDisposable
     [Fact]
     public void NullSettingsSectionsUseSafeDefaults()
     {
-        var settings = Load("""{"inbox":null,"review":null}""");
+        EngineSettings settings = Load("""{"inbox":null,"review":null}""");
 
         Assert.NotNull(settings.Inbox);
         Assert.NotNull(settings.Review);
@@ -26,7 +26,7 @@ public sealed class EngineSettingsTests : IDisposable
     [Fact]
     public void NullReviewValuesCannotBreakTheSettingsPanelOrAnalysis()
     {
-        var settings = Load("""
+        EngineSettings settings = Load("""
             {"review":{"mechanicalPaths":[null," src/Gen/** ","src/Gen/**"],"skippedPaths":null}}
             """);
 
@@ -37,7 +37,7 @@ public sealed class EngineSettingsTests : IDisposable
     [Fact]
     public void SavedInboxViewsSurviveASaveAndHandEditedNullsAndDuplicatesAreDropped()
     {
-        var settings = Load("""
+        EngineSettings settings = Load("""
             {"inbox":{"watchedRepositories":["acme/shop"],"savedViews":[null,{"name":" Mine red ","query":"is:mine checks:failing"},{"name":"mine red","query":"x"},{"name":"","query":"y"},{"name":"No query"}]}}
             """);
 
@@ -49,7 +49,7 @@ public sealed class EngineSettingsTests : IDisposable
     [Fact]
     public void InvalidJsonKeepsTheSafeFallback()
     {
-        var settings = Load("{");
+        EngineSettings settings = Load("{");
 
         Assert.Empty(settings.Review.MechanicalPaths);
         Assert.Empty(settings.Inbox.WatchedRepositories);
@@ -58,7 +58,7 @@ public sealed class EngineSettingsTests : IDisposable
     [Fact]
     public void RemovedSectionsAreIgnoredOnLoad()
     {
-        var settings = Load("""{"privacy":{"allowCodeToAgents":true},"jev":{"enabled":true},"review":{"skippedPaths":["x/"]}}""");
+        EngineSettings settings = Load("""{"privacy":{"allowCodeToAgents":true},"jev":{"enabled":true},"review":{"skippedPaths":["x/"]}}""");
 
         Assert.Equal(["x/"], settings.Review.SkippedPaths);
     }
@@ -66,14 +66,14 @@ public sealed class EngineSettingsTests : IDisposable
     [Fact]
     public void NullEntriesInRepositoryOverridesAreIgnored()
     {
-        var engine = new EngineSettingsStore(new EngineSettings(), _directory);
-        var store = new ReviewSettingsStore(engine, _directory);
-        var repository = new RepositoryRef("acme", "billing");
-        var path = store.PathFor(repository);
+        EngineSettingsStore engine = new EngineSettingsStore(new EngineSettings(), _directory);
+        ReviewSettingsStore store = new ReviewSettingsStore(engine, _directory);
+        RepositoryRef repository = new RepositoryRef("acme", "billing");
+        string path = store.PathFor(repository);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, """{"mechanicalPaths":[null," src/Gen/** "],"skippedPaths":null}""");
 
-        var resolved = store.Resolve(repository);
+        ReviewSettings resolved = store.Resolve(repository);
 
         Assert.Equal(["src/Gen/**"], resolved.MechanicalPaths);
         Assert.Empty(resolved.SkippedPaths);

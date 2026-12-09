@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Lumen.Analysis;
@@ -35,7 +36,7 @@ public static class PathPattern
     {
         ArgumentNullException.ThrowIfNull(pattern);
         ArgumentNullException.ThrowIfNull(path);
-        var trimmed = pattern.Trim().Replace('\\', '/');
+        string trimmed = pattern.Trim().Replace('\\', '/');
         return trimmed.Length > 0 && RegexFor(trimmed).IsMatch(path.Replace('\\', '/'));
     }
 
@@ -43,7 +44,7 @@ public static class PathPattern
     {
         lock (CacheGate)
         {
-            if (!Cache.TryGetValue(pattern, out var regex))
+            if (!Cache.TryGetValue(pattern, out Regex? regex))
             {
                 regex = new Regex(Translate(pattern), RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
                 Cache[pattern] = regex;
@@ -55,20 +56,20 @@ public static class PathPattern
 
     private static string Translate(string pattern)
     {
-        var anchored = pattern.Contains('/', StringComparison.Ordinal) && !pattern.StartsWith("**/", StringComparison.Ordinal);
-        var body = pattern.TrimStart('/');
+        bool anchored = pattern.Contains('/', StringComparison.Ordinal) && !pattern.StartsWith("**/", StringComparison.Ordinal);
+        string body = pattern.TrimStart('/');
         if (body.EndsWith('/'))
         {
             body += "**";
         }
 
-        var regex = new System.Text.StringBuilder(anchored ? "^" : "(^|/)");
-        for (var i = 0; i < body.Length; i++)
+        StringBuilder regex = new System.Text.StringBuilder(anchored ? "^" : "(^|/)");
+        for (int i = 0; i < body.Length; i++)
         {
-            var c = body[i];
+            char c = body[i];
             if (c == '*' && i + 1 < body.Length && body[i + 1] == '*')
             {
-                var slash = i + 2 < body.Length && body[i + 2] == '/';
+                bool slash = i + 2 < body.Length && body[i + 2] == '/';
                 regex.Append(slash ? "(.*/)?" : ".*");
                 i += slash ? 2 : 1;
             }

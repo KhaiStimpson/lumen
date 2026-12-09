@@ -1,4 +1,5 @@
 using Grpc.Core;
+using Lumen.Analysis;
 using Lumen.Contracts;
 using Lumen.Domain;
 using Lumen.Storage;
@@ -58,9 +59,9 @@ public sealed class EngineReviewSettingsTests : IAsyncDisposable
     [Fact]
     public async Task GlobalDefaultsListTheBuiltInMechanicalRules()
     {
-        var client = await StartAsync();
+        ReviewEngine.ReviewEngineClient client = await StartAsync();
 
-        var reply = await client.GetReviewSettingsAsync(new ReviewSettingsRequest());
+        ReviewSettingsReply reply = await client.GetReviewSettingsAsync(new ReviewSettingsRequest());
 
         Assert.Empty(reply.Global.MechanicalPaths);
         Assert.Null(reply.Repository);
@@ -71,16 +72,16 @@ public sealed class EngineReviewSettingsTests : IAsyncDisposable
     [Fact]
     public async Task GlobalChangesAreSavedToSettingsJson()
     {
-        var client = await StartAsync();
-        var rules = new ReviewRules();
+        ReviewEngine.ReviewEngineClient client = await StartAsync();
+        ReviewRules rules = new ReviewRules();
         rules.MechanicalPaths.Add(" src/Generated/** ");
         rules.MechanicalPaths.Add("src/Generated/**");
         rules.SkippedPaths.Add("src/Legacy/");
 
-        var reply = await client.UpdateReviewSettingsAsync(new UpdateReviewSettingsRequest { Rules = rules });
+        ReviewSettingsReply reply = await client.UpdateReviewSettingsAsync(new UpdateReviewSettingsRequest { Rules = rules });
 
         Assert.Equal(["src/Generated/**"], reply.Global.MechanicalPaths);
-        var saved = EngineSettings.Load(_dataDir);
+        EngineSettings saved = EngineSettings.Load(_dataDir);
         Assert.Equal(["src/Generated/**"], saved.Review.MechanicalPaths);
         Assert.Equal(["src/Legacy/"], saved.Review.SkippedPaths);
     }
@@ -88,21 +89,21 @@ public sealed class EngineReviewSettingsTests : IAsyncDisposable
     [Fact]
     public async Task ARepositoryAddsToTheGlobalLists()
     {
-        var client = await StartAsync();
-        var global = new ReviewRules();
+        ReviewEngine.ReviewEngineClient client = await StartAsync();
+        ReviewRules global = new ReviewRules();
         global.MechanicalPaths.Add("src/Generated/**");
         await client.UpdateReviewSettingsAsync(new UpdateReviewSettingsRequest { Rules = global });
 
-        var own = new ReviewRules();
+        ReviewRules own = new ReviewRules();
         own.SkippedPaths.Add("src/Legacy/");
-        var reply = await client.UpdateReviewSettingsAsync(new UpdateReviewSettingsRequest { Owner = "northwind", Name = "orders-api", Rules = own });
+        ReviewSettingsReply reply = await client.UpdateReviewSettingsAsync(new UpdateReviewSettingsRequest { Owner = "northwind", Name = "orders-api", Rules = own });
 
-        var path = Path.Combine(_dataDir, "review", "northwind", "orders-api.json");
+        string path = Path.Combine(_dataDir, "review", "northwind", "orders-api.json");
         Assert.Equal(path, reply.RepositorySettingsPath);
         Assert.True(File.Exists(path));
 
-        var store = _engine!.Services.GetRequiredService<ReviewSettingsStore>();
-        var resolved = store.Resolve(new RepositoryRef("northwind", "orders-api"));
+        ReviewSettingsStore store = _engine!.Services.GetRequiredService<ReviewSettingsStore>();
+        ReviewSettings resolved = store.Resolve(new RepositoryRef("northwind", "orders-api"));
         Assert.Equal(["src/Generated/**"], resolved.MechanicalPaths);
         Assert.True(resolved.IsSkipped("src/Legacy/Old.cs"));
         Assert.False(store.Resolve(new RepositoryRef("northwind", "billing")).IsSkipped("src/Legacy/Old.cs"));
@@ -111,13 +112,13 @@ public sealed class EngineReviewSettingsTests : IAsyncDisposable
     [Fact]
     public async Task LocalClonesRunWithTheGlobalSettings()
     {
-        var client = await StartAsync();
-        var global = new ReviewRules();
+        ReviewEngine.ReviewEngineClient client = await StartAsync();
+        ReviewRules global = new ReviewRules();
         global.MechanicalPaths.Add("src/Generated/**");
         await client.UpdateReviewSettingsAsync(new UpdateReviewSettingsRequest { Rules = global });
 
-        var store = _engine!.Services.GetRequiredService<ReviewSettingsStore>();
-        var local = new LocalBranchTarget(@"C:\src\my app", "main", LocalHeadKind.WorkingTree);
+        ReviewSettingsStore store = _engine!.Services.GetRequiredService<ReviewSettingsStore>();
+        LocalBranchTarget local = new LocalBranchTarget(@"C:\src\my app", "main", LocalHeadKind.WorkingTree);
 
         Assert.Equal(["src/Generated/**"], store.Resolve(local.SyntheticKey.Repository).MechanicalPaths);
     }
@@ -125,12 +126,12 @@ public sealed class EngineReviewSettingsTests : IAsyncDisposable
     [Fact]
     public async Task ResettingEverythingRemovesTheRepositoryFile()
     {
-        var client = await StartAsync();
-        var own = new ReviewRules();
+        ReviewEngine.ReviewEngineClient client = await StartAsync();
+        ReviewRules own = new ReviewRules();
         own.SkippedPaths.Add("src/Legacy/");
         await client.UpdateReviewSettingsAsync(new UpdateReviewSettingsRequest { Owner = "northwind", Name = "orders-api", Rules = own });
 
-        var reply = await client.UpdateReviewSettingsAsync(new UpdateReviewSettingsRequest { Owner = "northwind", Name = "orders-api", Rules = new ReviewRules() });
+        ReviewSettingsReply reply = await client.UpdateReviewSettingsAsync(new UpdateReviewSettingsRequest { Owner = "northwind", Name = "orders-api", Rules = new ReviewRules() });
 
         Assert.False(File.Exists(reply.RepositorySettingsPath));
     }
@@ -141,11 +142,11 @@ public sealed class EngineReviewSettingsTests : IAsyncDisposable
     [InlineData("northwind", "")]
     public async Task RepositoryNamesThatCouldEscapeTheDataFolderAreRejected(string owner, string name)
     {
-        var client = await StartAsync();
-        var rules = new ReviewRules();
+        ReviewEngine.ReviewEngineClient client = await StartAsync();
+        ReviewRules rules = new ReviewRules();
         rules.SkippedPaths.Add("x/");
 
-        var ex = await Assert.ThrowsAsync<RpcException>(async () =>
+        RpcException ex = await Assert.ThrowsAsync<RpcException>(async () =>
             await client.UpdateReviewSettingsAsync(new UpdateReviewSettingsRequest { Owner = owner, Name = name, Rules = rules }));
 
         Assert.Equal(StatusCode.InvalidArgument, ex.StatusCode);
@@ -169,11 +170,11 @@ public sealed class EngineReviewSettingsTests : IAsyncDisposable
         await StartAsync(keepSettings: true);
         _ = _engine!.Services.GetRequiredService<EngineSettings>();
 
-        var json = File.ReadAllText(EngineSettings.PathIn(_dataDir));
+        string json = File.ReadAllText(EngineSettings.PathIn(_dataDir));
         Assert.False(EngineSettings.HasUnknownKeys(json));
         Assert.DoesNotContain("jev", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("sensitivity", json, StringComparison.OrdinalIgnoreCase);
-        var saved = EngineSettings.Load(_dataDir);
+        EngineSettings saved = EngineSettings.Load(_dataDir);
         Assert.Equal(["acme/shop"], saved.Inbox.WatchedRepositories);
         Assert.Equal(["src/Generated/**"], saved.Review.MechanicalPaths);
     }

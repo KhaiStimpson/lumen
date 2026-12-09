@@ -11,8 +11,8 @@ public sealed class WindowsCredentialStoreTests
             return;
         }
 
-        var store = new WindowsCredentialStore();
-        var name = $"Lumen/Test/{Guid.NewGuid():N}";
+        WindowsCredentialStore store = new WindowsCredentialStore();
+        string name = $"Lumen/Test/{Guid.NewGuid():N}";
         try
         {
             Assert.Null(store.Read(name));

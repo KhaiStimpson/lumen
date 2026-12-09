@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text;
 using Lumen.Domain;
 
 namespace Lumen.Engine.Tests;
@@ -109,7 +110,7 @@ internal sealed class FakeGitHub : IGitHubClient
 
     public Task<TimelineItem> PostIssueCommentAsync(PullRequestKey key, string body, CancellationToken cancellationToken)
     {
-        var item = new TimelineItem { Id = $"IC_{IssueComments.Count + 1}", Kind = TimelineItemKind.Comment, Author = "reviewer", Body = body, CreatedAt = DateTimeOffset.UtcNow };
+        TimelineItem item = new TimelineItem { Id = $"IC_{IssueComments.Count + 1}", Kind = TimelineItemKind.Comment, Author = "reviewer", Body = body, CreatedAt = DateTimeOffset.UtcNow };
         IssueComments.Add(item);
         return Task.FromResult(item);
     }
@@ -118,8 +119,8 @@ internal sealed class FakeGitHub : IGitHubClient
     {
         lock (_gate)
         {
-            var index = Threads.FindIndex(t => t.Id == threadId);
-            var comment = new ThreadComment { Id = $"C_{++_ids}", Author = "reviewer", Body = body, CreatedAt = DateTimeOffset.UtcNow, IsPending = pendingReviewId is not null, ReviewId = pendingReviewId };
+            int index = Threads.FindIndex(t => t.Id == threadId);
+            ThreadComment comment = new ThreadComment { Id = $"C_{++_ids}", Author = "reviewer", Body = body, CreatedAt = DateTimeOffset.UtcNow, IsPending = pendingReviewId is not null, ReviewId = pendingReviewId };
             Threads[index] = Threads[index] with { Comments = [.. Threads[index].Comments, comment] };
             if (pendingReviewId is not null && Pending is { } pending)
             {
@@ -134,7 +135,7 @@ internal sealed class FakeGitHub : IGitHubClient
     {
         lock (_gate)
         {
-            var index = Threads.FindIndex(t => t.Id == threadId);
+            int index = Threads.FindIndex(t => t.Id == threadId);
             Threads[index] = Threads[index] with { IsResolved = resolved };
         }
 
@@ -178,7 +179,7 @@ internal sealed class FakeGitHub : IGitHubClient
     {
         lock (_gate)
         {
-            var thread = Thread(comment, pending: true, out var commentId);
+            ReviewThread thread = Thread(comment, pending: true, out string? commentId);
             Threads.Add(thread);
             Pending = Pending! with
             {
@@ -215,7 +216,7 @@ internal sealed class FakeGitHub : IGitHubClient
         {
             Submitted.Add((reviewId, reviewEvent, body));
             Pending = null;
-            for (var i = 0; i < Threads.Count; i++)
+            for (int i = 0; i < Threads.Count; i++)
             {
                 Threads[i] = Threads[i] with { Comments = [.. Threads[i].Comments.Select(c => c with { IsPending = false })] };
             }
@@ -280,12 +281,12 @@ internal sealed class DirectoryCheckout(string root, IReadOnlyDictionary<string,
 
     public Task<string> GetDiffAsync(CancellationToken cancellationToken)
     {
-        var diff = new System.Text.StringBuilder();
-        foreach (var (path, text) in addedFiles)
+        StringBuilder diff = new System.Text.StringBuilder();
+        foreach ((string path, string text) in addedFiles)
         {
-            var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
+            string[] lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
             diff.Append(System.Globalization.CultureInfo.InvariantCulture, $"diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,{lines.Length} @@\n");
-            foreach (var line in lines)
+            foreach (string line in lines)
             {
                 diff.Append('+').Append(line).Append('\n');
             }
@@ -303,7 +304,7 @@ internal sealed class DirectoryCheckout(string root, IReadOnlyDictionary<string,
 
     public Task<string?> ReadHeadFileAsync(string path, CancellationToken cancellationToken)
     {
-        var full = Path.Combine(root, path);
+        string full = Path.Combine(root, path);
         return Task.FromResult(File.Exists(full) ? File.ReadAllText(full) : null);
     }
 }
@@ -318,7 +319,7 @@ internal static class WorkerScenario
 
     public static IPullRequestCheckout CreateCheckout(string root)
     {
-        var existing = new Dictionary<string, string>
+        Dictionary<string, string> existing = new Dictionary<string, string>
         {
             ["src/Infrastructure/QueueClaimService.cs"] = """
                 namespace Acme.Infrastructure;
@@ -328,7 +329,7 @@ internal static class WorkerScenario
         };
 
         // Unrelated classes, so "takes QueueClaimService" is distinctive to workers rather than universal.
-        foreach (var name in new[] { "Invoice", "Customer", "Payment", "Tax", "Pricing", "Audit" })
+        foreach (string name in new[] { "Invoice", "Customer", "Payment", "Tax", "Pricing", "Audit" })
         {
             existing[$"src/Services/{name}Service.cs"] = $$"""
                 namespace Acme.Services;
@@ -339,7 +340,7 @@ internal static class WorkerScenario
                 """;
         }
 
-        foreach (var name in new[] { "Email", "PaymentRetry", "SubscriptionCleanup", "Report" })
+        foreach (string name in new[] { "Email", "PaymentRetry", "SubscriptionCleanup", "Report" })
         {
             existing[$"src/Workers/{name}Worker.cs"] = $$"""
                 namespace Acme.Workers;
@@ -361,7 +362,7 @@ internal static class WorkerScenario
                 """;
         }
 
-        var added = new Dictionary<string, string>
+        Dictionary<string, string> added = new Dictionary<string, string>
         {
             [NewWorkerPath] = """
                 namespace Acme.Workers;
@@ -383,9 +384,9 @@ internal static class WorkerScenario
                 """,
         };
 
-        foreach (var (path, text) in existing.Concat(added))
+        foreach ((string path, string text) in existing.Concat(added))
         {
-            var full = Path.Combine(root, path);
+            string full = Path.Combine(root, path);
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             File.WriteAllText(full, text);
         }

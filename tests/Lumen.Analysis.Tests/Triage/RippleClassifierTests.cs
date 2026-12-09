@@ -33,16 +33,16 @@ public class RippleClassifierTests
     [Fact]
     public void AddedParameterGroupsCallSitesAndKeepsTheSignatureReviewable()
     {
-        var result = TriageHarness.Run(
+        TriageResult result = TriageHarness.Run(
             new TestFile("src/Pricing.cs", Pricing, Pricing.Replace("int qty, int unit)", "int qty, int unit, int discount)", StringComparison.Ordinal).Replace("qty * unit", "qty * unit - discount", StringComparison.Ordinal)),
             new TestFile("src/Checkout.cs", Checkout, Checkout.Replace("Quote(qty, 250)", "Quote(qty, 250, 0)", StringComparison.Ordinal).Replace("Quote(1, 100)", "Quote(1, 100, 5)", StringComparison.Ordinal)));
 
-        var declaration = Assert.Single(result.Hunks, h => h.Path == "src/Pricing.cs");
+        HunkTriage declaration = Assert.Single(result.Hunks, h => h.Path == "src/Pricing.cs");
         Assert.Equal((ChangeClass.BehaviourChange, FoldKind.Open), (declaration.Class, declaration.Fold));
         Assert.Contains("changes the signature of `Quote`: added parameter `discount`", declaration.Reasons);
         Assert.Null(declaration.GroupId);
 
-        var calls = result.Hunks.Where(h => h.Path == "src/Checkout.cs").ToList();
+        List<HunkTriage> calls = result.Hunks.Where(h => h.Path == "src/Checkout.cs").ToList();
         Assert.All(calls, h => Assert.Equal((ChangeClass.Ripple, FoldKind.Open), (h.Class, h.Fold)));
         Assert.Equal("Call sites follow the new signature of `Quote`", Assert.Single(result.Groups).Title);
     }
@@ -50,7 +50,7 @@ public class RippleClassifierTests
     [Fact]
     public void RemovedParameterCallSitesAreRipple()
     {
-        var result = TriageHarness.Run(
+        TriageResult result = TriageHarness.Run(
             new TestFile("src/Pricing.cs", Pricing, Pricing.Replace("int qty, int unit)", "int qty)", StringComparison.Ordinal).Replace("qty * unit", "qty * 250", StringComparison.Ordinal)),
             new TestFile("src/Checkout.cs", Checkout, Checkout.Replace("Quote(qty, 250)", "Quote(qty)", StringComparison.Ordinal).Replace("Quote(1, 100)", "Quote(1)", StringComparison.Ordinal)));
 
@@ -62,9 +62,9 @@ public class RippleClassifierTests
     {
         static string R(string s) => s.Replace("Quote", "PriceFor", StringComparison.Ordinal);
 
-        var result = TriageHarness.Run(new TestFile("src/Pricing.cs", Pricing, R(Pricing)), new TestFile("src/Checkout.cs", Checkout, R(Checkout)));
+        TriageResult result = TriageHarness.Run(new TestFile("src/Pricing.cs", Pricing, R(Pricing)), new TestFile("src/Checkout.cs", Checkout, R(Checkout)));
 
-        var declaration = Assert.Single(result.Hunks, h => h.Path == "src/Pricing.cs");
+        HunkTriage declaration = Assert.Single(result.Hunks, h => h.Path == "src/Pricing.cs");
         Assert.Equal(ChangeClass.BehaviourChange, declaration.Class);
         Assert.Contains(declaration.Reasons, r => r.StartsWith("renames `Quote`→`PriceFor`", StringComparison.Ordinal));
         Assert.All(result.Hunks.Where(h => h.Path == "src/Checkout.cs"), h => Assert.Equal((ChangeClass.Ripple, FoldKind.Open), (h.Class, h.Fold)));
@@ -73,18 +73,18 @@ public class RippleClassifierTests
     [Fact]
     public void NearMissCallSiteThatAlsoChangesAnArgumentIsNotRipple()
     {
-        var result = TriageHarness.Run(
+        TriageResult result = TriageHarness.Run(
             new TestFile("src/Pricing.cs", Pricing, Pricing.Replace("int qty, int unit)", "int qty, int unit, int discount)", StringComparison.Ordinal)),
             new TestFile("src/Checkout.cs", Checkout, Checkout.Replace("Quote(qty, 250)", "Quote(qty, 260, 0)", StringComparison.Ordinal)));
 
-        var call = Assert.Single(result.Hunks, h => h.Path == "src/Checkout.cs");
+        HunkTriage call = Assert.Single(result.Hunks, h => h.Path == "src/Checkout.cs");
         Assert.Equal(ChangeClass.BehaviourChange, call.Class);
     }
 
     [Fact]
     public void NearMissCallSiteWithAnotherEditIsNotRipple()
     {
-        var result = TriageHarness.Run(
+        TriageResult result = TriageHarness.Run(
             new TestFile("src/Pricing.cs", Pricing, Pricing.Replace("int qty, int unit)", "int qty, int unit, int discount)", StringComparison.Ordinal)),
             new TestFile("src/Checkout.cs", Checkout, Checkout.Replace("Quote(qty, 250)", "Quote(qty, 250, 0)", StringComparison.Ordinal).Replace("+ 1;", "+ 2;", StringComparison.Ordinal)));
 
@@ -94,7 +94,7 @@ public class RippleClassifierTests
     [Fact]
     public void ArgumentAddedToACallOfAMethodThePullRequestDoesNotChangeIsNotRipple()
     {
-        var result = TriageHarness.Run(
+        TriageResult result = TriageHarness.Run(
             new TestFile("src/Checkout.cs", Checkout, Checkout.Replace("Quote(qty, 250)", "Quote(qty, 250, 0)", StringComparison.Ordinal)));
 
         Assert.Equal(ChangeClass.BehaviourChange, Assert.Single(result.Hunks).Class);
@@ -103,7 +103,7 @@ public class RippleClassifierTests
     [Fact]
     public void NoRippleTierIsEverSkip()
     {
-        var result = TriageHarness.Run(
+        TriageResult result = TriageHarness.Run(
             new TestFile("src/Pricing.cs", Pricing, Pricing.Replace("int qty, int unit)", "int qty, int unit, int discount)", StringComparison.Ordinal)),
             new TestFile("src/Checkout.cs", Checkout, Checkout.Replace("Quote(qty, 250)", "Quote(qty, 250, 0)", StringComparison.Ordinal)));
 

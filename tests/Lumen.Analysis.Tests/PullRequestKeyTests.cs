@@ -15,7 +15,7 @@ public sealed class PullRequestKeyTests
     [InlineData("acme/shop/PULL/12")]
     public void ParsesSupportedForms(string text)
     {
-        Assert.True(PullRequestKey.TryParse(text, out var key));
+        Assert.True(PullRequestKey.TryParse(text, out PullRequestKey? key));
         Assert.Equal(new PullRequestKey(new RepositoryRef("acme", "shop"), 12), key);
         Assert.Equal("acme/shop#12", key.ToString());
     }

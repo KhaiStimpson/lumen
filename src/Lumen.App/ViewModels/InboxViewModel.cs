@@ -54,7 +54,7 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
     public void SetRecent(IEnumerable<string> recent)
     {
         Recent.Clear();
-        foreach (var item in recent)
+        foreach (string item in recent)
         {
             Recent.Add(item);
         }
@@ -119,8 +119,8 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var reply = await _source.ListLocalBranchesAsync(CancellationToken.None).ConfigureAwait(true);
-            var now = _time.GetUtcNow();
+            LocalBranches reply = await _source.ListLocalBranchesAsync(CancellationToken.None).ConfigureAwait(true);
+            DateTimeOffset now = _time.GetUtcNow();
             LocalBranches.ReplaceWith(reply.Items.Select(i => new LocalBranchItemViewModel(i, r => _openLocal?.Invoke(r) ?? Task.CompletedTask, now)));
         }
         catch (RpcException)
@@ -191,7 +191,7 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
     {
         try
         {
-            await foreach (var inbox in _source.WatchInboxAsync(cancellationToken).ConfigureAwait(true))
+            await foreach (Inbox inbox in _source.WatchInboxAsync(cancellationToken).ConfigureAwait(true))
             {
                 Apply(inbox);
             }
@@ -259,11 +259,11 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
             ViewerLogin = inbox.ViewerLogin;
         }
 
-        var now = _time.GetUtcNow();
+        DateTimeOffset now = _time.GetUtcNow();
         if (inbox.Sections.Count > 0)
         {
             Sections.Clear();
-            foreach (var section in inbox.Sections)
+            foreach (InboxSection section in inbox.Sections)
             {
                 Sections.Add(new InboxSectionViewModel(section, now));
             }
@@ -375,7 +375,7 @@ public sealed class InboxItemViewModel(InboxItem item, DateTimeOffset now)
     /// <summary>"now", "5m", "3h", "2d", "Oct 3".</summary>
     public static string Age(DateTimeOffset at, DateTimeOffset now)
     {
-        var age = now - at;
+        TimeSpan age = now - at;
         return age.TotalMinutes < 1 ? "just now"
             : age.TotalHours < 1 ? string.Create(CultureInfo.InvariantCulture, $"{(int)age.TotalMinutes}m ago")
             : age.TotalDays < 1 ? string.Create(CultureInfo.InvariantCulture, $"{(int)age.TotalHours}h ago")

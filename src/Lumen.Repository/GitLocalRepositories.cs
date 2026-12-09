@@ -21,13 +21,13 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
     public async Task<LocalReview> OpenAsync(LocalBranchTarget target, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
-        var root = await TopLevelAsync(target.ClonePath, cancellationToken).ConfigureAwait(false);
-        var baseSha = await RevParseCommitAsync(root, target.BaseRef, cancellationToken).ConfigureAwait(false)
+        string root = await TopLevelAsync(target.ClonePath, cancellationToken).ConfigureAwait(false);
+        string baseSha = await RevParseCommitAsync(root, target.BaseRef, cancellationToken).ConfigureAwait(false)
             ?? throw new ArgumentException($"'{target.BaseRef}' isn't a branch or commit in {target.ClonePath}.");
 
         string headSha;
         string headLabel;
-        var uncommitted = false;
+        bool uncommitted = false;
         if (target.HeadKind == LocalHeadKind.Branch)
         {
             headSha = await RevParseCommitAsync(root, target.HeadRef!, cancellationToken).ConfigureAwait(false)
@@ -42,14 +42,14 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
                 : "working tree";
         }
 
-        var mergeBase = (await git.RunAsync(root, ["merge-base", baseSha, headSha], cancellationToken, throwOnError: false).ConfigureAwait(false))
+        string mergeBase = (await git.RunAsync(root, ["merge-base", baseSha, headSha], cancellationToken, throwOnError: false).ConfigureAwait(false))
             .StandardOutput.Trim();
         if (mergeBase.Length == 0)
         {
             throw new ArgumentException($"'{target.BaseRef}' and the head share no history.");
         }
 
-        var author = (await git.RunAsync(root, ["log", "-1", "--format=%an", headSha], cancellationToken, throwOnError: false).ConfigureAwait(false))
+        string author = (await git.RunAsync(root, ["log", "-1", "--format=%an", headSha], cancellationToken, throwOnError: false).ConfigureAwait(false))
             .StandardOutput.Trim();
         return new LocalReview(
             new GitLocalCheckout(git, root, baseSha, headSha, mergeBase),
@@ -61,8 +61,8 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
 
     public async Task<string> DefaultBaseAsync(string clonePath, CancellationToken cancellationToken)
     {
-        var root = await TopLevelAsync(clonePath, cancellationToken).ConfigureAwait(false);
-        foreach (var candidate in DefaultBases)
+        string root = await TopLevelAsync(clonePath, cancellationToken).ConfigureAwait(false);
+        foreach (string candidate in DefaultBases)
         {
             if (await RevParseCommitAsync(root, candidate, cancellationToken).ConfigureAwait(false) is not null)
             {
@@ -81,10 +81,10 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
 
     private async Task<(string Sha, bool Uncommitted)> SnapshotWorkingTreeAsync(string root, LocalBranchTarget target, CancellationToken ct)
     {
-        var index = PrivateIndexPath(target);
+        string index = PrivateIndexPath(target);
         Directory.CreateDirectory(Path.GetDirectoryName(index)!);
         File.Delete(index);
-        var env = new Dictionary<string, string>
+        Dictionary<string, string> env = new Dictionary<string, string>
         {
             ["GIT_INDEX_FILE"] = index,
             ["GIT_AUTHOR_NAME"] = "Kelpie Review",
@@ -98,7 +98,7 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
             ["GIT_OPTIONAL_LOCKS"] = "0",
         };
 
-        var head = await RevParseCommitAsync(root, "HEAD", ct).ConfigureAwait(false);
+        string? head = await RevParseCommitAsync(root, "HEAD", ct).ConfigureAwait(false);
         if (head is not null)
         {
             await git.RunAsync(root, ["read-tree", head], ct, env).ConfigureAwait(false);
@@ -106,10 +106,10 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
 
         // -A: modified, deleted and untracked files, honouring .gitignore. Only the private index and new objects change.
         await git.RunAsync(root, ["-c", "core.fsmonitor=false", "add", "-A", "--", "."], ct, env).ConfigureAwait(false);
-        var tree = (await git.RunAsync(root, ["write-tree"], ct, env).ConfigureAwait(false)).StandardOutput.Trim();
+        string tree = (await git.RunAsync(root, ["write-tree"], ct, env).ConfigureAwait(false)).StandardOutput.Trim();
         File.Delete(index);
 
-        var headTree = head is null ? null
+        string? headTree = head is null ? null
             : (await git.RunAsync(root, ["rev-parse", head + "^{tree}"], ct).ConfigureAwait(false)).StandardOutput.Trim();
         if (head is not null && tree == headTree)
         {
@@ -122,19 +122,19 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
             args.InsertRange(2, ["-p", head]);
         }
 
-        var commit = (await git.RunAsync(root, args, ct, env).ConfigureAwait(false)).StandardOutput.Trim();
+        string commit = (await git.RunAsync(root, args, ct, env).ConfigureAwait(false)).StandardOutput.Trim();
         return (commit, true);
     }
 
     private async Task<string> TopLevelAsync(string clonePath, CancellationToken ct)
     {
-        var path = clonePath.Replace('/', Path.DirectorySeparatorChar);
+        string path = clonePath.Replace('/', Path.DirectorySeparatorChar);
         if (!Directory.Exists(path))
         {
             throw new ArgumentException($"'{clonePath}' isn't a folder on this machine.");
         }
 
-        var result = await git.RunAsync(path, ["rev-parse", "--show-toplevel"], ct, throwOnError: false).ConfigureAwait(false);
+        GitResult result = await git.RunAsync(path, ["rev-parse", "--show-toplevel"], ct, throwOnError: false).ConfigureAwait(false);
         return result.Succeeded
             ? Path.GetFullPath(result.StandardOutput.Trim())
             : throw new ArgumentException($"'{clonePath}' isn't a git clone.");
@@ -147,13 +147,13 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
             return null;
         }
 
-        var result = await git.RunAsync(root, ["rev-parse", "--verify", "--quiet", reference + "^{commit}"], ct, throwOnError: false).ConfigureAwait(false);
+        GitResult result = await git.RunAsync(root, ["rev-parse", "--verify", "--quiet", reference + "^{commit}"], ct, throwOnError: false).ConfigureAwait(false);
         return result.Succeeded ? result.StandardOutput.Trim() : null;
     }
 
     private async Task<string?> CurrentBranchAsync(string root, CancellationToken ct)
     {
-        var result = await git.RunAsync(root, ["symbolic-ref", "--quiet", "--short", "HEAD"], ct, throwOnError: false).ConfigureAwait(false);
+        GitResult result = await git.RunAsync(root, ["symbolic-ref", "--quiet", "--short", "HEAD"], ct, throwOnError: false).ConfigureAwait(false);
         return result.Succeeded ? result.StandardOutput.Trim() : null;
     }
 }
@@ -194,13 +194,13 @@ internal sealed class GitLocalCheckout(GitRunner git, string root, string baseSh
 
     public async Task<string?> MergeBaseOfAsync(string first, string second, CancellationToken cancellationToken)
     {
-        var result = await git.RunAsync(RootPath, ["merge-base", Sha(first), Sha(second)], cancellationToken, throwOnError: false).ConfigureAwait(false);
+        GitResult result = await git.RunAsync(RootPath, ["merge-base", Sha(first), Sha(second)], cancellationToken, throwOnError: false).ConfigureAwait(false);
         return result.Succeeded && result.StandardOutput.Trim() is { Length: > 0 } sha ? sha : null;
     }
 
     public async Task<IReadOnlyList<CommitHeadline>> ListCommitsAsync(string fromSha, string toSha, CancellationToken cancellationToken)
     {
-        var result = await git.RunAsync(
+        GitResult result = await git.RunAsync(
             RootPath,
             ["log", "--first-parent", "--reverse", "--format=%H%x1f%s", $"{Sha(fromSha)}..{Sha(toSha)}", "--"],
             cancellationToken).ConfigureAwait(false);
@@ -217,7 +217,7 @@ internal sealed class GitLocalCheckout(GitRunner git, string root, string baseSh
 
     public async Task<IReadOnlyList<string>> ListHeadFilesAsync(CancellationToken cancellationToken)
     {
-        var listing = await git.RunAsync(RootPath, ["ls-tree", "-r", "-z", "--name-only", HeadSha], cancellationToken).ConfigureAwait(false);
+        GitResult listing = await git.RunAsync(RootPath, ["ls-tree", "-r", "-z", "--name-only", HeadSha], cancellationToken).ConfigureAwait(false);
         return [.. listing.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries)];
     }
 
@@ -233,7 +233,7 @@ internal sealed class GitLocalCheckout(GitRunner git, string root, string baseSh
 
     public async Task<IReadOnlyList<string>?> ListBaseFilesAsync(CancellationToken cancellationToken)
     {
-        var listing = await git.RunAsync(RootPath, ["ls-tree", "-r", "-z", "--name-only", MergeBaseSha], cancellationToken).ConfigureAwait(false);
+        GitResult listing = await git.RunAsync(RootPath, ["ls-tree", "-r", "-z", "--name-only", MergeBaseSha], cancellationToken).ConfigureAwait(false);
         return [.. listing.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries)];
     }
 
@@ -245,9 +245,9 @@ internal sealed class GitLocalCheckout(GitRunner git, string root, string baseSh
 
     private async Task<string?> ReadAtAsync(string commit, string path, CancellationToken ct)
     {
-        var gitPath = Relative(path);
-        var listing = await git.RunAsync(RootPath, ["ls-tree", "-z", commit, "--", gitPath], ct).ConfigureAwait(false);
-        var entry = listing.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+        string gitPath = Relative(path);
+        GitResult listing = await git.RunAsync(RootPath, ["ls-tree", "-z", commit, "--", gitPath], ct).ConfigureAwait(false);
+        string[]? entry = listing.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Split('\t', 2))
             .Where(parts => parts.Length == 2 && parts[1] == gitPath)
             .Select(parts => parts[0].Split(' '))
@@ -266,8 +266,8 @@ internal sealed class GitLocalCheckout(GitRunner git, string root, string baseSh
     private static string Relative(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var normalized = path.Replace('\\', '/');
-        var segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        string normalized = path.Replace('\\', '/');
+        string[] segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (normalized.StartsWith('/') || Path.IsPathRooted(path) || normalized.Contains('\0', StringComparison.Ordinal) || segments.Any(s => s is "." or ".."))
         {
             throw new ArgumentException($"Path '{path}' must be relative to the repository root.", nameof(path));

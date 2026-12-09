@@ -21,7 +21,7 @@ public static class ReportLeakCheck
     /// <summary>Name-like tokens of the repository at head, the change and the slicer's output, by what they are.</summary>
     public static Dictionary<string, string> RepositoryTokens(RepositoryIndex index, IEnumerable<string> changedPaths, SliceResult? result, IEnumerable<string> extra)
     {
-        var tokens = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> tokens = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         void Add(string? text, string what)
         {
             if (string.IsNullOrEmpty(text))
@@ -29,16 +29,16 @@ public static class ReportLeakCheck
                 return;
             }
 
-            foreach (var token in ReportAllowlist.TokensOf(text))
+            foreach (string token in ReportAllowlist.TokensOf(text))
             {
                 tokens.TryAdd(token, what);
             }
         }
 
-        foreach (var path in index.AllPaths.Concat(changedPaths))
+        foreach (string path in index.AllPaths.Concat(changedPaths))
         {
-            var segments = path.Split('/');
-            foreach (var folder in segments[..^1])
+            string[] segments = path.Split('/');
+            foreach (string folder in segments[..^1])
             {
                 Add(folder, "a folder name");
             }
@@ -46,14 +46,14 @@ public static class ReportLeakCheck
             Add(segments[^1], "a file name");
         }
 
-        foreach (var file in index.CSharp.Values)
+        foreach (CSharpFile file in index.CSharp.Values)
         {
             Add(file.Namespace, "a namespace");
             file.Usings.Concat(file.GlobalUsings).ToList().ForEach(u => Add(u, "a namespace"));
             file.PathLiterals.ToList().ForEach(l => Add(l, "a path in code"));
             file.MinimalApis.ToList().ForEach(r => Add(r.Route, "a route"));
             file.Registrations.ToList().ForEach(r => Add(r.Service + " " + r.Implementation, "a type name"));
-            foreach (var type in file.Types)
+            foreach (TypeInfo type in file.Types)
             {
                 Add(type.Name, "a type name");
                 Add(type.Namespace, "a namespace");
@@ -65,14 +65,14 @@ public static class ReportLeakCheck
             }
         }
 
-        foreach (var view in index.Razor.Values)
+        foreach (RazorFile view in index.Razor.Values)
         {
             Add(view.PageRoute, "a route");
             Add(view.Model, "a type name");
             Add(view.Layout, "a file name");
             Add(view.Namespace, "a namespace");
             view.Usings.ToList().ForEach(u => Add(u, "a namespace"));
-            foreach (var reference in view.Partials.Concat(view.ViewComponents).Concat(view.Elements).Concat(view.Scripts).Concat(view.PageLinks)
+            foreach (MarkupRef reference in view.Partials.Concat(view.ViewComponents).Concat(view.Elements).Concat(view.Scripts).Concat(view.PageLinks)
                 .Concat(view.DynamicPageLinks).Concat(view.Handlers).Concat(view.Injected).Concat(view.AjaxUrls))
             {
                 Add(reference.Value, "a name in a view");
@@ -81,13 +81,13 @@ public static class ReportLeakCheck
             view.Ids.ToList().ForEach(i => Add(i.Value, "an element id"));
         }
 
-        foreach (var script in index.Scripts.Values)
+        foreach (ScriptFile script in index.Scripts.Values)
         {
             script.AjaxUrls.Concat(script.LooseAjax).ToList().ForEach(u => Add(u.Value, "a URL in a script"));
             script.IdSelectors.ToList().ForEach(i => Add(i.Value, "an element id"));
         }
 
-        foreach (var form in index.WebForms.Values)
+        foreach (WebFormsFile form in index.WebForms.Values)
         {
             Add(form.CodeBehind, "a file name");
             Add(form.Inherits, "a type name");
@@ -95,18 +95,18 @@ public static class ReportLeakCheck
             form.Registers.Concat(form.Scripts).ToList().ForEach(r => Add(r.Value, "a name in a WebForms page"));
         }
 
-        foreach (var slice in result?.Slices ?? [])
+        foreach (Slice slice in result?.Slices ?? [])
         {
             Add(slice.Title, "a slice title");
             Add(slice.SeedPath, "a file name");
-            foreach (var file in slice.Files)
+            foreach (SliceFile file in slice.Files)
             {
                 file.Members.ToList().ForEach(m => Add(m, "a member name"));
                 Add(file.Section, "a handler name");
             }
         }
 
-        foreach (var text in extra)
+        foreach (string text in extra)
         {
             Add(text, "the repository, branch or author");
         }
@@ -117,7 +117,7 @@ public static class ReportLeakCheck
     /// <summary>The first leak in a report's JSON, or null when there is none.</summary>
     public static ReportLeak? Check(string json, IReadOnlyDictionary<string, string> repositoryTokens, IReadOnlySet<string> standIns)
     {
-        var root = JsonNode.Parse(json);
+        JsonNode? root = JsonNode.Parse(json);
         return Walk(root, "$", repositoryTokens, standIns);
     }
 
@@ -126,9 +126,9 @@ public static class ReportLeakCheck
         switch (node)
         {
             case JsonObject obj:
-                foreach (var (key, value) in obj)
+                foreach ((string? key, JsonNode? value) in obj)
                 {
-                    var at = $"{field}.{key}";
+                    string at = $"{field}.{key}";
                     if ((Text(key, at, repositoryTokens, standIns) ?? Walk(value, at, repositoryTokens, standIns)) is { } leak)
                     {
                         return leak;
@@ -137,7 +137,7 @@ public static class ReportLeakCheck
 
                 return null;
             case JsonArray array:
-                for (var i = 0; i < array.Count; i++)
+                for (int i = 0; i < array.Count; i++)
                 {
                     if (Walk(array[i], $"{field}[{i}]", repositoryTokens, standIns) is { } leak)
                     {
@@ -146,7 +146,7 @@ public static class ReportLeakCheck
                 }
 
                 return null;
-            case JsonValue value when value.TryGetValue<string>(out var text):
+            case JsonValue value when value.TryGetValue<string>(out string? text):
                 return Text(text, field, repositoryTokens, standIns);
             default:
                 return null;
@@ -155,15 +155,15 @@ public static class ReportLeakCheck
 
     private static ReportLeak? Text(string text, string field, IReadOnlyDictionary<string, string> repositoryTokens, IReadOnlySet<string> standIns)
     {
-        foreach (var token in ReportAllowlist.TokensOf(text))
+        foreach (string token in ReportAllowlist.TokensOf(text))
         {
             if (standIns.Contains(token))
             {
                 continue;
             }
 
-            var known = SlicingReportBuilder.Vocabulary.Contains(token) || ReportAllowlist.Tokens.Contains(token);
-            if (!known && repositoryTokens.TryGetValue(token, out var what))
+            bool known = SlicingReportBuilder.Vocabulary.Contains(token) || ReportAllowlist.Tokens.Contains(token);
+            if (!known && repositoryTokens.TryGetValue(token, out string? what))
             {
                 return new ReportLeak(field, token, $"contains {what} from the repository");
             }

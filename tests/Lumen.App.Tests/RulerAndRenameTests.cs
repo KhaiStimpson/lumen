@@ -19,14 +19,14 @@ public sealed class RulerAndRenameTests
     [AvaloniaFact]
     public async Task BracketsStepThroughTheChangesAndOnIntoTheNextFile()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
-        var file = pr.Files.Single(f => f.Path.EndsWith("LegacyCsvImporter.cs", StringComparison.Ordinal));
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
+        FileEntryViewModel file = pr.Files.Single(f => f.Path.EndsWith("LegacyCsvImporter.cs", StringComparison.Ordinal));
         await pr.SelectFileAsync(file);
         await Fixture.PumpAsync(10);
 
-        var editor = session.Find<DiffEditor>("Editor");
-        var count = pr.CurrentDiff!.Changes.Count;
+        DiffEditor editor = session.Find<DiffEditor>("Editor");
+        int count = pr.CurrentDiff!.Changes.Count;
         Assert.True(count > 2);
         Assert.Equal($"{count} changes", pr.ChangePositionLabel);
         Assert.True(session.Find<StackPanel>("ChangeNav").IsEffectivelyVisible);
@@ -46,7 +46,7 @@ public sealed class RulerAndRenameTests
         Assert.Equal(0, editor.CurrentChange);
 
         // Past the last change, ] opens the next file in the tree and lands on its first change.
-        for (var i = 1; i < count; i++)
+        for (int i = 1; i < count; i++)
         {
             pr.NextChange();
             await Fixture.PumpAsync(20);
@@ -64,10 +64,10 @@ public sealed class RulerAndRenameTests
     [AvaloniaFact]
     public async Task TheRulerAlsoRunsTheFullFileAndSplitViews()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
         await pr.SelectFileAsync(pr.Files.Single(f => f.Path.EndsWith("LegacyCsvImporter.cs", StringComparison.Ordinal)));
-        var hunksOnly = pr.CurrentDiff!.Changes.Count;
+        int hunksOnly = pr.CurrentDiff!.Changes.Count;
 
         pr.ShowFullFile = true;
         await Fixture.WaitUntilAsync(() => pr.CurrentDiff!.Rows.Any(r => r.IsOutsideDiff));
@@ -79,7 +79,7 @@ public sealed class RulerAndRenameTests
 
         pr.IsSplitView = true;
         await Fixture.PumpAsync(10);
-        var split = session.Find<SplitDiffView>("SplitEditor");
+        SplitDiffView split = session.Find<SplitDiffView>("SplitEditor");
         Assert.Equal(hunksOnly, split.Right.Diff!.Changes.Count);
         Assert.False(split.Left.ShowRuler);
         Assert.True(split.Right.ShowRuler);
@@ -92,9 +92,9 @@ public sealed class RulerAndRenameTests
     [AvaloniaFact]
     public async Task APureRenameShowsThePathChangeInsteadOfAWholeFileDiff()
     {
-        await using var session = await OpenWithRenamesAsync();
-        var pr = session.PullRequest;
-        var moved = pr.Files.Single(f => f.Path == Moved);
+        await using AppSession session = await OpenWithRenamesAsync();
+        PullRequestViewModel pr = session.PullRequest;
+        FileEntryViewModel moved = pr.Files.Single(f => f.Path == Moved);
         Assert.True(moved.IsPureRename);
         Assert.False(moved.ShowCounts);
         Assert.Equal("from …/Pricing/", moved.RenamedFromLabel);
@@ -117,9 +117,9 @@ public sealed class RulerAndRenameTests
     [AvaloniaFact]
     public async Task ARenameWithEditsShowsOnlyTheEditsAndHowSimilarItIs()
     {
-        await using var session = await OpenWithRenamesAsync();
-        var pr = session.PullRequest;
-        var renamed = pr.Files.Single(f => f.Path == Renamed);
+        await using AppSession session = await OpenWithRenamesAsync();
+        PullRequestViewModel pr = session.PullRequest;
+        FileEntryViewModel renamed = pr.Files.Single(f => f.Path == Renamed);
         Assert.False(renamed.IsPureRename);
         Assert.Equal("was ClientService.cs", renamed.RenamedFromLabel);
         Assert.Equal("88% similar", renamed.SimilarityLabel);
@@ -141,7 +141,7 @@ public sealed class RulerAndRenameTests
     [InlineData("a/b/X.cs", "c/d/Y.cs", "", "a/b/X.cs", "c/d/Y.cs", "")]
     public void PathChangeSplitsAroundTheSegmentsThatDiffer(string oldPath, string newPath, string head, string oldMiddle, string newMiddle, string tail)
     {
-        var change = PathChange.Between(oldPath, newPath);
+        PathChange change = PathChange.Between(oldPath, newPath);
 
         Assert.Equal(new PathChange(head, oldMiddle, newMiddle, tail), change);
         Assert.Equal(oldPath, change.OldPath);
@@ -151,22 +151,22 @@ public sealed class RulerAndRenameTests
     /// <summary>The recorded session with one file moved untouched and another renamed with its edits.</summary>
     private static async Task<AppSession> OpenWithRenamesAsync()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"renames-{Guid.NewGuid():N}");
+        string directory = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"renames-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
-        foreach (var path in Directory.GetFiles(Fixture.DirectoryPath))
+        foreach (string path in Directory.GetFiles(Fixture.DirectoryPath))
         {
             File.Copy(path, Path.Combine(directory, Path.GetFileName(path)));
         }
 
-        var events = Path.Combine(directory, "events.jsonl");
-        var lines = File.ReadAllLines(events).Select(line =>
+        string events = Path.Combine(directory, "events.jsonl");
+        IEnumerable<string> lines = File.ReadAllLines(events).Select(line =>
         {
             if (line.Length == 0 || JsonNode.Parse(line) is not JsonObject evt || evt["snapshot"]?["files"] is not JsonArray files)
             {
                 return line;
             }
 
-            foreach (var file in files.OfType<JsonObject>())
+            foreach (JsonObject file in files.OfType<JsonObject>())
             {
                 switch ((string?)file["path"])
                 {
@@ -189,7 +189,7 @@ public sealed class RulerAndRenameTests
         });
         File.WriteAllLines(events, lines);
 
-        var diffs = Path.Combine(directory, "diffs.jsonl");
+        string diffs = Path.Combine(directory, "diffs.jsonl");
         File.WriteAllLines(diffs, File.ReadAllLines(diffs).Select(line =>
             line.Contains($"\"path\": \"{Moved}\"", StringComparison.Ordinal) ? $"{{ \"path\": \"{Moved}\", \"hunks\": [] }}" : line));
 

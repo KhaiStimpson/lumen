@@ -116,7 +116,7 @@ public sealed class CheckViewModel(CheckRun check)
                 return "";
             }
 
-            var duration = end.ToDateTimeOffset() - start.ToDateTimeOffset();
+            TimeSpan duration = end.ToDateTimeOffset() - start.ToDateTimeOffset();
             return duration.TotalMinutes >= 1
                 ? string.Create(CultureInfo.InvariantCulture, $"{(int)duration.TotalMinutes}m {duration.Seconds}s")
                 : string.Create(CultureInfo.InvariantCulture, $"{duration.Seconds}s");

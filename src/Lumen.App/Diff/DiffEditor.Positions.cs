@@ -1,4 +1,6 @@
 using Avalonia;
+using AvaloniaEdit;
+using AvaloniaEdit.Rendering;
 
 namespace Lumen.App.Diff;
 
@@ -20,13 +22,13 @@ public sealed partial class DiffEditor
     /// <summary>The character under <paramref name="point"/> (relative to this editor), or null off the text.</summary>
     public DocumentPosition? DocumentPositionAt(Point point)
     {
-        var view = TextView;
+        TextView view = TextView;
         if (!view.VisualLinesValid || this.TranslatePoint(point, view) is not { } local)
         {
             return null;
         }
 
-        var position = view.GetPositionFloor(local + view.ScrollOffset);
+        TextViewPosition? position = view.GetPositionFloor(local + view.ScrollOffset);
         return position is { } p ? new DocumentPosition(p.Line, Math.Max(0, p.Column - 1)) : null;
     }
 

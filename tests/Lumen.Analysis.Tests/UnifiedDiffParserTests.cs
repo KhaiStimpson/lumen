@@ -9,7 +9,7 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void ParsesModifiedFileWithLineNumbers()
     {
-        var diff = Diff(
+        string diff = Diff(
             "diff --git a/src/Foo.cs b/src/Foo.cs",
             "index 83db48f..bf269f4 100644",
             "--- a/src/Foo.cs",
@@ -22,7 +22,7 @@ public sealed class UnifiedDiffParserTests
             " context12",
             " context13");
 
-        var file = Assert.Single(UnifiedDiffParser.Parse(diff));
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
 
         Assert.Equal("src/Foo.cs", file.Path);
         Assert.Null(file.OldPath);
@@ -31,7 +31,7 @@ public sealed class UnifiedDiffParserTests
         Assert.Equal(2, file.Additions);
         Assert.Equal(1, file.Deletions);
 
-        var hunk = Assert.Single(file.Hunks);
+        DiffHunk hunk = Assert.Single(file.Hunks);
         Assert.Equal((10, 4, 10, 5), (hunk.OldStart, hunk.OldCount, hunk.NewStart, hunk.NewCount));
         Assert.Equal("@@ -10,4 +10,5 @@ public class Foo", hunk.Header);
         Assert.Equal(
@@ -49,7 +49,7 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void ParsesMultipleHunksIndependently()
     {
-        var diff = Diff(
+        string diff = Diff(
             "diff --git a/a.txt b/a.txt",
             "--- a/a.txt",
             "+++ b/a.txt",
@@ -62,7 +62,7 @@ public sealed class UnifiedDiffParserTests
             "+inserted",
             " twentyone");
 
-        var file = Assert.Single(UnifiedDiffParser.Parse(diff));
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
 
         Assert.Equal(2, file.Hunks.Count);
         Assert.Equal([1, 2], file.Hunks[0].Lines.Where(l => l.NewNumber is not null).Select(l => l.NewNumber!.Value));
@@ -78,7 +78,7 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void ParsesSeveralFilesInOneDiff()
     {
-        var diff = Diff(
+        string diff = Diff(
             "diff --git a/a.cs b/a.cs",
             "--- a/a.cs",
             "+++ b/a.cs",
@@ -92,7 +92,7 @@ public sealed class UnifiedDiffParserTests
             " z",
             "+w");
 
-        var files = UnifiedDiffParser.Parse(diff);
+        IReadOnlyList<UnifiedDiffParser.ParsedFile> files = UnifiedDiffParser.Parse(diff);
 
         Assert.Equal(["a.cs", "b.cs"], files.Select(f => f.Path));
         Assert.Equal(4, files[1].Hunks[0].Lines[1].NewNumber);
@@ -101,7 +101,7 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void ParsesAddedFile()
     {
-        var diff = Diff(
+        string diff = Diff(
             "diff --git a/src/New.cs b/src/New.cs",
             "new file mode 100644",
             "index 0000000..e69de29",
@@ -112,7 +112,7 @@ public sealed class UnifiedDiffParserTests
             "+line2",
             "+line3");
 
-        var file = Assert.Single(UnifiedDiffParser.Parse(diff));
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
 
         Assert.Equal("src/New.cs", file.Path);
         Assert.Null(file.OldPath);
@@ -125,7 +125,7 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void ParsesDeletedFile()
     {
-        var diff = Diff(
+        string diff = Diff(
             "diff --git a/src/Old.cs b/src/Old.cs",
             "deleted file mode 100644",
             "index e69de29..0000000",
@@ -135,7 +135,7 @@ public sealed class UnifiedDiffParserTests
             "-line1",
             "-line2");
 
-        var file = Assert.Single(UnifiedDiffParser.Parse(diff));
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
 
         Assert.Equal("src/Old.cs", file.Path);
         Assert.Equal("src/Old.cs", file.OldPath);
@@ -147,13 +147,13 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void ParsesPureRename()
     {
-        var diff = Diff(
+        string diff = Diff(
             "diff --git a/src/Old.cs b/src/New.cs",
             "similarity index 100%",
             "rename from src/Old.cs",
             "rename to src/New.cs");
 
-        var file = Assert.Single(UnifiedDiffParser.Parse(diff));
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
 
         Assert.Equal("src/New.cs", file.Path);
         Assert.Equal("src/Old.cs", file.OldPath);
@@ -165,7 +165,7 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void ParsesRenameWithEdits()
     {
-        var diff = Diff(
+        string diff = Diff(
             "diff --git a/src/Old.cs b/src/Sub/New.cs",
             "similarity index 90%",
             "rename from src/Old.cs",
@@ -177,7 +177,7 @@ public sealed class UnifiedDiffParserTests
             "-a",
             "+b");
 
-        var file = Assert.Single(UnifiedDiffParser.Parse(diff));
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
 
         Assert.Equal("src/Sub/New.cs", file.Path);
         Assert.Equal("src/Old.cs", file.OldPath);
@@ -189,7 +189,7 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void IgnoresNoNewlineMarkers()
     {
-        var diff = Diff(
+        string diff = Diff(
             "diff --git a/a.txt b/a.txt",
             "--- a/a.txt",
             "+++ b/a.txt",
@@ -200,7 +200,7 @@ public sealed class UnifiedDiffParserTests
             "+new",
             "\\ No newline at end of file");
 
-        var file = Assert.Single(UnifiedDiffParser.Parse(diff));
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
 
         Assert.Equal(
             [
@@ -214,7 +214,7 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void HunkHeaderWithoutCountsDefaultsToOne()
     {
-        var diff = Diff(
+        string diff = Diff(
             "diff --git a/a.txt b/a.txt",
             "--- a/a.txt",
             "+++ b/a.txt",
@@ -222,7 +222,7 @@ public sealed class UnifiedDiffParserTests
             "-x",
             "+y");
 
-        var hunk = Assert.Single(Assert.Single(UnifiedDiffParser.Parse(diff)).Hunks);
+        DiffHunk hunk = Assert.Single(Assert.Single(UnifiedDiffParser.Parse(diff)).Hunks);
 
         Assert.Equal((1, 1, 1, 1), (hunk.OldStart, hunk.OldCount, hunk.NewStart, hunk.NewCount));
         Assert.Equal(2, hunk.Lines.Count);
@@ -232,7 +232,7 @@ public sealed class UnifiedDiffParserTests
     public void RemovedAndAddedLinesThatLookLikeFileHeadersStayInTheHunk()
     {
         // "--- x" is a removed line whose content is "-- x" (e.g. a SQL comment); "+++ y" is an added "++ y".
-        var diff = Diff(
+        string diff = Diff(
             "diff --git a/db.sql b/db.sql",
             "--- a/db.sql",
             "+++ b/db.sql",
@@ -241,7 +241,7 @@ public sealed class UnifiedDiffParserTests
             "+++ new comment",
             " select 1;");
 
-        var file = Assert.Single(UnifiedDiffParser.Parse(diff));
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
 
         Assert.Equal("db.sql", file.Path);
         Assert.Null(file.OldPath);
@@ -257,7 +257,7 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void LinesAfterAClosedHunkAreNotAddedToIt()
     {
-        var diff = Diff(
+        string diff = Diff(
             "diff --git a/a.txt b/a.txt",
             "--- a/a.txt",
             "+++ b/a.txt",
@@ -266,7 +266,7 @@ public sealed class UnifiedDiffParserTests
             "+y",
             "+stray");
 
-        var hunk = Assert.Single(Assert.Single(UnifiedDiffParser.Parse(diff)).Hunks);
+        DiffHunk hunk = Assert.Single(Assert.Single(UnifiedDiffParser.Parse(diff)).Hunks);
 
         Assert.Equal(2, hunk.Lines.Count);
     }
@@ -274,9 +274,9 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void ToleratesTrailingEmptyLineAndCrLf()
     {
-        var diff = "diff --git a/a.txt b/a.txt\r\n--- a/a.txt\r\n+++ b/a.txt\r\n@@ -1,1 +1,2 @@\r\n a\r\n+b\r\n\r\n";
+        string diff = "diff --git a/a.txt b/a.txt\r\n--- a/a.txt\r\n+++ b/a.txt\r\n@@ -1,1 +1,2 @@\r\n a\r\n+b\r\n\r\n";
 
-        var file = Assert.Single(UnifiedDiffParser.Parse(diff));
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
 
         Assert.Equal(
             [
@@ -296,13 +296,13 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void ParsesBinaryFile()
     {
-        var diff = Diff(
+        string diff = Diff(
             "diff --git a/img/logo.png b/img/logo.png",
             "new file mode 100644",
             "index 0000000..abcdef0",
             "Binary files /dev/null and b/img/logo.png differ");
 
-        var file = Assert.Single(UnifiedDiffParser.Parse(diff));
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
 
         Assert.Equal("img/logo.png", file.Path);
         Assert.True(file.IsBinary);
@@ -313,7 +313,7 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void ParsesGitBinaryPatch()
     {
-        var diff = Diff(
+        string diff = Diff(
             "diff --git a/img/logo.png b/img/logo.png",
             "index 1111111..2222222 100644",
             "GIT binary patch",
@@ -324,7 +324,7 @@ public sealed class UnifiedDiffParserTests
             "zcmV+b0RR91",
             "");
 
-        var file = Assert.Single(UnifiedDiffParser.Parse(diff));
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
 
         Assert.True(file.IsBinary);
         Assert.Equal(FileChangeKind.Modified, file.Kind);
@@ -334,7 +334,7 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void StripsQuotesFromQuotedPaths()
     {
-        var diff = Diff(
+        string diff = Diff(
             "diff --git \"a/src/My File.cs\" \"b/src/My File.cs\"",
             "--- \"a/src/My File.cs\"",
             "+++ \"b/src/My File.cs\"",
@@ -342,7 +342,7 @@ public sealed class UnifiedDiffParserTests
             "-x",
             "+y");
 
-        var file = Assert.Single(UnifiedDiffParser.Parse(diff));
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
 
         Assert.Equal("src/My File.cs", file.Path);
     }
@@ -350,12 +350,12 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void TakesPathFromGitHeaderWhenNoFileHeadersArePresent()
     {
-        var diff = Diff(
+        string diff = Diff(
             "diff --git \"a/docs/My Doc.bin\" \"b/docs/My Doc.bin\"",
             "index 1111111..2222222 100644",
             "Binary files \"a/docs/My Doc.bin\" and \"b/docs/My Doc.bin\" differ");
 
-        var file = Assert.Single(UnifiedDiffParser.Parse(diff));
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
 
         Assert.Equal("docs/My Doc.bin", file.Path);
         Assert.True(file.IsBinary);
@@ -364,7 +364,7 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void DecodesEscapesInQuotedPaths()
     {
-        var diff = Diff(
+        string diff = Diff(
             "diff --git \"a/docs/caf\\303\\251.md\" \"b/docs/caf\\303\\251.md\"",
             "--- \"a/docs/caf\\303\\251.md\"",
             "+++ \"b/docs/caf\\303\\251.md\"",
@@ -372,7 +372,7 @@ public sealed class UnifiedDiffParserTests
             "-x",
             "+y");
 
-        var file = Assert.Single(UnifiedDiffParser.Parse(diff));
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
 
         Assert.Equal("docs/café.md", file.Path);
     }
@@ -380,7 +380,7 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void DecodesEscapesInBinaryPathsWithoutFileHeaders()
     {
-        var file = Assert.Single(UnifiedDiffParser.Parse(Diff(
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(Diff(
             "diff --git \"a/docs/caf\\303\\251.bin\" \"b/docs/caf\\303\\251.bin\"",
             "Binary files \"a/docs/caf\\303\\251.bin\" and \"b/docs/caf\\303\\251.bin\" differ")));
 
@@ -391,7 +391,7 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void DecodesQuotedRenamePathsWithoutHunks()
     {
-        var file = Assert.Single(UnifiedDiffParser.Parse(Diff(
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(Diff(
             "diff --git \"a/docs/caf\\303\\251.md\" \"b/docs/th\\303\\251.md\"",
             "similarity index 100%",
             "rename from \"docs/caf\\303\\251.md\"",
@@ -405,7 +405,7 @@ public sealed class UnifiedDiffParserTests
     [Fact]
     public void ChangedFileExposesDiffLinesForAnchoring()
     {
-        var files = ChangedFiles.FromUnifiedDiff(Diff(
+        IReadOnlyList<ChangedFile> files = ChangedFiles.FromUnifiedDiff(Diff(
             "diff --git a/a.cs b/a.cs",
             "--- a/a.cs",
             "+++ b/a.cs",
@@ -415,7 +415,7 @@ public sealed class UnifiedDiffParserTests
             "+SIX",
             " seven"));
 
-        var file = Assert.Single(files);
+        ChangedFile file = Assert.Single(files);
 
         Assert.Equal([6], file.AddedLines());
         Assert.True(file.ContainsNewLine(5));

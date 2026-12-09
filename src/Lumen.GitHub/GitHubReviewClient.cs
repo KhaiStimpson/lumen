@@ -45,7 +45,7 @@ public sealed partial class GitHubRestClient
     {
         ArgumentNullException.ThrowIfNull(queries);
 
-        var query = new StringBuilder("query(");
+        StringBuilder query = new StringBuilder("query(");
         query.Append(string.Join(", ", queries.Select((_, i) => string.Create(CultureInfo.InvariantCulture, $"$q{i}: String!"))));
         if (queries.Count == 0)
         {
@@ -57,20 +57,20 @@ public sealed partial class GitHubRestClient
         }
 
         query.Append(" viewer { login } rateLimit { remaining resetAt }");
-        var variables = new JsonObject();
-        for (var i = 0; i < queries.Count; i++)
+        JsonObject variables = new JsonObject();
+        for (int i = 0; i < queries.Count; i++)
         {
             query.Append(CultureInfo.InvariantCulture, $" s{i}: search(query: $q{i}, type: ISSUE, first: 50) {{ nodes {{ ...InboxPullRequest }} }}");
             variables[string.Create(CultureInfo.InvariantCulture, $"q{i}")] = queries[i].Search;
         }
 
         query.Append(" }\n").Append(queries.Count == 0 ? "" : InboxFields);
-        var data = await GraphQlNodeAsync(query.ToString(), variables, cancellationToken).ConfigureAwait(false);
+        JsonObject data = await GraphQlNodeAsync(query.ToString(), variables, cancellationToken).ConfigureAwait(false);
 
-        var results = new Dictionary<string, IReadOnlyList<InboxItem>>(StringComparer.Ordinal);
-        for (var i = 0; i < queries.Count; i++)
+        Dictionary<string, IReadOnlyList<InboxItem>> results = new Dictionary<string, IReadOnlyList<InboxItem>>(StringComparer.Ordinal);
+        for (int i = 0; i < queries.Count; i++)
         {
-            var nodes = data[string.Create(CultureInfo.InvariantCulture, $"s{i}")]?["nodes"]?.AsArray() ?? [];
+            JsonArray nodes = data[string.Create(CultureInfo.InvariantCulture, $"s{i}")]?["nodes"]?.AsArray() ?? [];
             results[queries[i].Id] = [.. nodes.OfType<JsonObject>().Where(n => n["number"] is not null).Select(ToInboxItem)];
         }
 
@@ -157,37 +157,37 @@ public sealed partial class GitHubRestClient
     public async Task<PullRequestDetails> GetPullRequestDetailsAsync(PullRequestKey key, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);
-        var data = await GraphQlNodeAsync(DetailsQuery, PullRequestVariables(key), cancellationToken).ConfigureAwait(false);
-        var pr = data["repository"]?["pullRequest"] as JsonObject
+        JsonObject data = await GraphQlNodeAsync(DetailsQuery, PullRequestVariables(key), cancellationToken).ConfigureAwait(false);
+        JsonObject pr = data["repository"]?["pullRequest"] as JsonObject
             ?? throw new GitHubApiException(HttpStatusCode.NotFound, $"GitHub GraphQL: pull request {key} was not found.");
         Remember(key, Str(pr["id"]));
 
-        var viewer = Str(data["viewer"]?["login"]);
-        var author = Login(pr["author"]);
-        var timeline = Nodes(pr["timelineItems"])
+        string viewer = Str(data["viewer"]?["login"]);
+        string author = Login(pr["author"]);
+        List<TimelineItem> timeline = Nodes(pr["timelineItems"])
             .Select(ToTimelineItem)
             .OfType<TimelineItem>()
             .Where(t => t.Kind == TimelineItemKind.Comment || t.Verdict != ReviewVerdict.Pending)
             .OrderBy(t => t.CreatedAt)
             .ToList();
 
-        var reviewers = new List<PullRequestReviewer>();
-        foreach (var node in Nodes(pr["latestOpinionatedReviews"]))
+        List<PullRequestReviewer> reviewers = new List<PullRequestReviewer>();
+        foreach (JsonObject node in Nodes(pr["latestOpinionatedReviews"]))
         {
             reviewers.Add(new PullRequestReviewer(Login(node["author"]), false, false, Verdict(Str(node["state"])), Str(node["commit"]?["oid"])));
         }
 
-        foreach (var node in Nodes(pr["reviewRequests"]))
+        foreach (JsonObject node in Nodes(pr["reviewRequests"]))
         {
-            var reviewer = node["requestedReviewer"];
-            var isTeam = Str(reviewer?["__typename"]) == "Team";
-            var login = isTeam ? $"{Str(reviewer?["organization"]?["login"])}/{Str(reviewer?["slug"])}" : Str(reviewer?["login"]);
+            JsonNode? reviewer = node["requestedReviewer"];
+            bool isTeam = Str(reviewer?["__typename"]) == "Team";
+            string login = isTeam ? $"{Str(reviewer?["organization"]?["login"])}/{Str(reviewer?["slug"])}" : Str(reviewer?["login"]);
             if (login.Length == 0)
             {
                 continue;
             }
 
-            var existing = reviewers.FindIndex(r => r.Login.Equals(login, StringComparison.OrdinalIgnoreCase));
+            int existing = reviewers.FindIndex(r => r.Login.Equals(login, StringComparison.OrdinalIgnoreCase));
             if (existing >= 0)
             {
                 reviewers[existing] = reviewers[existing] with { IsRequested = true };
@@ -199,7 +199,7 @@ public sealed partial class GitHubRestClient
         }
 
         // People who only commented still reviewed; show them after the verdicts.
-        foreach (var review in timeline.Where(t => t.Kind == TimelineItemKind.Review && t.Verdict == ReviewVerdict.Commented))
+        foreach (TimelineItem review in timeline.Where(t => t.Kind == TimelineItemKind.Review && t.Verdict == ReviewVerdict.Commented))
         {
             if (!review.Author.Equals(author, StringComparison.OrdinalIgnoreCase)
                 && !reviewers.Any(r => r.Login.Equals(review.Author, StringComparison.OrdinalIgnoreCase)))
@@ -208,7 +208,7 @@ public sealed partial class GitHubRestClient
             }
         }
 
-        var viewerReviewed = timeline
+        string? viewerReviewed = timeline
             .Where(t => t.Kind == TimelineItemKind.Review && t.Author.Equals(viewer, StringComparison.OrdinalIgnoreCase) && t.CommitSha is { Length: > 0 })
             .Select(t => t.CommitSha)
             .LastOrDefault();
@@ -250,7 +250,7 @@ public sealed partial class GitHubRestClient
 
     private static TimelineItem? ToTimelineItem(JsonObject node)
     {
-        var type = Str(node["__typename"]);
+        string type = Str(node["__typename"]);
         if (type == "IssueComment")
         {
             return new TimelineItem
@@ -287,7 +287,7 @@ public sealed partial class GitHubRestClient
     {
         if (Str(node["__typename"]) == "StatusContext")
         {
-            var state = Str(node["state"]);
+            string state = Str(node["state"]);
             return new CheckRunInfo(
                 Str(node["context"]),
                 state switch
@@ -303,9 +303,9 @@ public sealed partial class GitHubRestClient
                 IsStatus: true);
         }
 
-        var status = Str(node["status"]);
-        var conclusion = Str(node["conclusion"]);
-        var checkState = status != "COMPLETED" ? CheckState.Pending : conclusion switch
+        string status = Str(node["status"]);
+        string conclusion = Str(node["conclusion"]);
+        CheckState checkState = status != "COMPLETED" ? CheckState.Pending : conclusion switch
         {
             "SUCCESS" => CheckState.Success,
             "NEUTRAL" => CheckState.Neutral,
@@ -365,25 +365,25 @@ public sealed partial class GitHubRestClient
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        var threads = new List<ReviewThread>();
+        List<ReviewThread> threads = new List<ReviewThread>();
         JsonObject? pendingNode = null;
         string? after = null;
         do
         {
-            var variables = PullRequestVariables(key);
+            JsonObject variables = PullRequestVariables(key);
             if (after is not null)
             {
                 variables["after"] = after;
             }
 
-            var data = await GraphQlNodeAsync(ThreadsQuery, variables, cancellationToken).ConfigureAwait(false);
-            var pr = data["repository"]?["pullRequest"] as JsonObject
+            JsonObject data = await GraphQlNodeAsync(ThreadsQuery, variables, cancellationToken).ConfigureAwait(false);
+            JsonObject pr = data["repository"]?["pullRequest"] as JsonObject
                 ?? throw new GitHubApiException(HttpStatusCode.NotFound, $"GitHub GraphQL: pull request {key} was not found.");
             Remember(key, Str(pr["id"]));
             pendingNode ??= Nodes(pr["reviews"]).FirstOrDefault(r => Bool(r["viewerDidAuthor"]));
             threads.AddRange(Nodes(pr["reviewThreads"]).Select(ToThread));
 
-            var page = pr["reviewThreads"]?["pageInfo"];
+            JsonNode? page = pr["reviewThreads"]?["pageInfo"];
             after = Bool(page?["hasNextPage"]) ? Str(page?["endCursor"]) : null;
         }
         while (after is not null);
@@ -391,12 +391,12 @@ public sealed partial class GitHubRestClient
         PendingReview? pending = null;
         if (pendingNode is not null)
         {
-            var reviewId = Str(pendingNode["id"]);
-            var comments = new List<PendingComment>();
-            foreach (var comment in Nodes(pendingNode["comments"]))
+            string reviewId = Str(pendingNode["id"]);
+            List<PendingComment> comments = new List<PendingComment>();
+            foreach (JsonObject comment in Nodes(pendingNode["comments"]))
             {
-                var id = Str(comment["id"]);
-                var thread = threads.FirstOrDefault(t => t.Comments.Any(c => c.Id == id));
+                string id = Str(comment["id"]);
+                ReviewThread? thread = threads.FirstOrDefault(t => t.Comments.Any(c => c.Id == id));
                 comments.Add(new PendingComment
                 {
                     Id = id,
@@ -418,10 +418,10 @@ public sealed partial class GitHubRestClient
 
     private static ReviewThread ToThread(JsonObject node)
     {
-        var comments = Nodes(node["comments"]).Select(c => new ThreadComment
+        List<ThreadComment> comments = Nodes(node["comments"]).Select(c => new ThreadComment
         {
             Id = Str(c["id"]),
-            DatabaseId = c["databaseId"] is JsonValue v && v.TryGetValue<long>(out var databaseId) ? databaseId : 0,
+            DatabaseId = c["databaseId"] is JsonValue v && v.TryGetValue<long>(out long databaseId) ? databaseId : 0,
             Author = Login(c["author"]),
             Body = Str(c["body"]),
             CreatedAt = Time(c["createdAt"]) ?? default,
@@ -429,7 +429,7 @@ public sealed partial class GitHubRestClient
             ReviewId = Str(c["pullRequestReview"]?["id"]) is { Length: > 0 } review ? review : null,
             IsPending = Str(c["pullRequestReview"]?["state"]) == "PENDING",
         }).ToList();
-        var first = Nodes(node["comments"]).FirstOrDefault();
+        JsonObject? first = Nodes(node["comments"]).FirstOrDefault();
 
         return new ReviewThread
         {
@@ -458,20 +458,20 @@ public sealed partial class GitHubRestClient
         ArgumentNullException.ThrowIfNull(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(body);
 
-        var uri = new Uri(
+        Uri uri = new Uri(
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"repos/{Uri.EscapeDataString(key.Repository.Owner)}/{Uri.EscapeDataString(key.Repository.Name)}/issues/{key.Number}/comments"),
             UriKind.Relative);
-        using var request = new HttpRequestMessage(HttpMethod.Post, uri)
+        using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, uri)
         {
             Content = new StringContent(
                 JsonSerializer.Serialize(new NewIssueCommentDto(body), GitHubJsonContext.Default.NewIssueCommentDto),
                 Encoding.UTF8,
                 "application/json"),
         };
-        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
-        var posted = await ReadAsync(response, GitHubJsonContext.Default.IssueCommentDto, cancellationToken).ConfigureAwait(false);
+        using HttpResponseMessage response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        IssueCommentDto posted = await ReadAsync(response, GitHubJsonContext.Default.IssueCommentDto, cancellationToken).ConfigureAwait(false);
         return new TimelineItem
         {
             Id = posted.NodeId,
@@ -488,13 +488,13 @@ public sealed partial class GitHubRestClient
         ArgumentException.ThrowIfNullOrEmpty(threadId);
         ArgumentException.ThrowIfNullOrWhiteSpace(body);
 
-        var input = new JsonObject { ["pullRequestReviewThreadId"] = threadId, ["body"] = body };
+        JsonObject input = new JsonObject { ["pullRequestReviewThreadId"] = threadId, ["body"] = body };
         if (pendingReviewId is not null)
         {
             input["pullRequestReviewId"] = pendingReviewId;
         }
 
-        var data = await GraphQlNodeAsync(
+        JsonObject data = await GraphQlNodeAsync(
             """
             mutation($input: AddPullRequestReviewThreadReplyInput!) {
               addPullRequestReviewThreadReply(input: $input) {
@@ -504,12 +504,12 @@ public sealed partial class GitHubRestClient
             """,
             new JsonObject { ["input"] = input },
             cancellationToken).ConfigureAwait(false);
-        var comment = data["addPullRequestReviewThreadReply"]?["comment"]
+        JsonNode comment = data["addPullRequestReviewThreadReply"]?["comment"]
             ?? throw new GitHubApiException("GitHub returned no comment for the reply.");
         return new ThreadComment
         {
             Id = Str(comment["id"]),
-            DatabaseId = comment["databaseId"] is JsonValue v && v.TryGetValue<long>(out var id) ? id : 0,
+            DatabaseId = comment["databaseId"] is JsonValue v && v.TryGetValue<long>(out long id) ? id : 0,
             Author = Login(comment["author"]),
             Body = Str(comment["body"]),
             CreatedAt = Time(comment["createdAt"]) ?? DateTimeOffset.UtcNow,
@@ -522,7 +522,7 @@ public sealed partial class GitHubRestClient
     public Task SetThreadResolvedAsync(string threadId, bool resolved, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(threadId);
-        var mutation = resolved
+        string mutation = resolved
             ? "mutation($threadId: ID!) { resolveReviewThread(input: { threadId: $threadId }) { thread { id isResolved } } }"
             : "mutation($threadId: ID!) { unresolveReviewThread(input: { threadId: $threadId }) { thread { id isResolved } } }";
         return GraphQlNodeAsync(mutation, new JsonObject { ["threadId"] = threadId }, cancellationToken);
@@ -533,24 +533,24 @@ public sealed partial class GitHubRestClient
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(logins);
 
-        var reviewers = new JsonArray();
-        foreach (var login in logins)
+        JsonArray reviewers = new JsonArray();
+        foreach (string login in logins)
         {
             reviewers.Add(login);
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, PullRequestUri(key, "/requested_reviewers"))
+        using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, PullRequestUri(key, "/requested_reviewers"))
         {
             Content = new StringContent(new JsonObject { ["reviewers"] = reviewers }.ToJsonString(), Encoding.UTF8, "application/json"),
         };
-        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using HttpResponseMessage response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<string> StartPendingReviewAsync(PullRequestKey key, string commitSha, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);
-        var pullRequestId = await PullRequestIdAsync(key, cancellationToken).ConfigureAwait(false);
-        var data = await GraphQlNodeAsync(
+        string pullRequestId = await PullRequestIdAsync(key, cancellationToken).ConfigureAwait(false);
+        JsonObject data = await GraphQlNodeAsync(
             """
             mutation($pullRequestId: ID!, $commitOID: GitObjectID) {
               addPullRequestReview(input: { pullRequestId: $pullRequestId, commitOID: $commitOID }) { pullRequestReview { id } }
@@ -568,7 +568,7 @@ public sealed partial class GitHubRestClient
         ArgumentException.ThrowIfNullOrEmpty(reviewId);
         ArgumentNullException.ThrowIfNull(comment);
 
-        var input = new JsonObject
+        JsonObject input = new JsonObject
         {
             ["pullRequestReviewId"] = reviewId,
             ["path"] = comment.Path,
@@ -582,7 +582,7 @@ public sealed partial class GitHubRestClient
             input["startSide"] = SideName(comment.StartSide ?? comment.Side);
         }
 
-        var data = await GraphQlNodeAsync(
+        JsonObject data = await GraphQlNodeAsync(
             """
             mutation($input: AddPullRequestReviewThreadInput!) {
               addPullRequestReviewThread(input: $input) { thread { id comments(first: 1) { nodes { id } } } }
@@ -631,7 +631,7 @@ public sealed partial class GitHubRestClient
     public async Task<SubmittedReview> SubmitReviewAsync(string reviewId, ReviewEvent reviewEvent, string body, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(reviewId);
-        var input = new JsonObject
+        JsonObject input = new JsonObject
         {
             ["pullRequestReviewId"] = reviewId,
             ["event"] = reviewEvent switch
@@ -646,7 +646,7 @@ public sealed partial class GitHubRestClient
             input["body"] = body;
         }
 
-        var data = await GraphQlNodeAsync(
+        JsonObject data = await GraphQlNodeAsync(
             """
             mutation($input: SubmitPullRequestReviewInput!) {
               submitPullRequestReview(input: $input) { pullRequestReview { id url } }
@@ -654,7 +654,7 @@ public sealed partial class GitHubRestClient
             """,
             new JsonObject { ["input"] = input },
             cancellationToken).ConfigureAwait(false);
-        var review = data["submitPullRequestReview"]?["pullRequestReview"];
+        JsonNode? review = data["submitPullRequestReview"]?["pullRequestReview"];
         return new SubmittedReview(Str(review?["id"]), Str(review?["url"]));
     }
 
@@ -664,13 +664,13 @@ public sealed partial class GitHubRestClient
     {
         lock (_rateGate)
         {
-            if (_pullRequestIds.TryGetValue(key, out var cached))
+            if (_pullRequestIds.TryGetValue(key, out string? cached))
             {
                 return cached;
             }
         }
 
-        var node = await GetPullRequestNodeAsync(key, PullRequestIdQuery, null, cancellationToken).ConfigureAwait(false);
+        PullRequestNode node = await GetPullRequestNodeAsync(key, PullRequestIdQuery, null, cancellationToken).ConfigureAwait(false);
         Remember(key, node.Id);
         return node.Id;
     }
@@ -698,13 +698,13 @@ public sealed partial class GitHubRestClient
     /// <summary>A GraphQL request whose result is read as a tree; errors become exceptions.</summary>
     private async Task<JsonObject> GraphQlNodeAsync(string query, JsonObject variables, CancellationToken cancellationToken)
     {
-        var body = new JsonObject { ["query"] = query, ["variables"] = variables };
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("graphql", UriKind.Relative))
+        JsonObject body = new JsonObject { ["query"] = query, ["variables"] = variables };
+        using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, new Uri("graphql", UriKind.Relative))
         {
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
         };
-        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
-        var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        using HttpResponseMessage response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        string text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         JsonNode? root;
         try
         {
@@ -717,7 +717,7 @@ public sealed partial class GitHubRestClient
 
         if (root?["errors"] is JsonArray { Count: > 0 } errors)
         {
-            var message = string.Join("; ", errors.Select(e => Str(e?["message"])));
+            string message = string.Join("; ", errors.Select(e => Str(e?["message"])));
             if (message.Contains("pending review", StringComparison.OrdinalIgnoreCase) && message.Contains("one", StringComparison.OrdinalIgnoreCase))
             {
                 throw new PendingReviewExistsException(message);
@@ -726,7 +726,7 @@ public sealed partial class GitHubRestClient
             throw new GitHubApiException(response.StatusCode, $"GitHub GraphQL request failed: {message}", message);
         }
 
-        var data = root?["data"] as JsonObject ?? throw new GitHubApiException(response.StatusCode, "GitHub GraphQL returned no data.");
+        JsonObject data = root?["data"] as JsonObject ?? throw new GitHubApiException(response.StatusCode, "GitHub GraphQL returned no data.");
         if (data["rateLimit"] is JsonObject rate && Time(rate["resetAt"]) is { } reset)
         {
             lock (_rateGate)
@@ -740,10 +740,10 @@ public sealed partial class GitHubRestClient
 
     private void TrackRateLimit(HttpResponseMessage response)
     {
-        if (response.Headers.TryGetValues("X-RateLimit-Remaining", out var remaining)
-            && int.TryParse(remaining.FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var left)
-            && response.Headers.TryGetValues("X-RateLimit-Reset", out var reset)
-            && long.TryParse(reset.FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var epoch))
+        if (response.Headers.TryGetValues("X-RateLimit-Remaining", out IEnumerable<string>? remaining)
+            && int.TryParse(remaining.FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int left)
+            && response.Headers.TryGetValues("X-RateLimit-Reset", out IEnumerable<string>? reset)
+            && long.TryParse(reset.FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long epoch))
         {
             lock (_rateGate)
             {
@@ -758,7 +758,7 @@ public sealed partial class GitHubRestClient
         (connection is JsonArray array ? array : connection?["nodes"] as JsonArray)?.OfType<JsonObject>() ?? [];
 
     private static string Str(JsonNode? node) =>
-        node is JsonValue value && value.TryGetValue<string>(out var text) ? text : "";
+        node is JsonValue value && value.TryGetValue<string>(out string? text) ? text : "";
 
     // GraphQL names a bot "coderabbitai" where REST and github.com say "coderabbitai[bot]"; use the suffix so the app can tell.
     private static string Login(JsonNode? actor) => Str(actor?["login"]) switch
@@ -771,10 +771,10 @@ public sealed partial class GitHubRestClient
     private static int Int(JsonNode? node) => IntOrNull(node) ?? 0;
 
     private static int? IntOrNull(JsonNode? node) =>
-        node is JsonValue value && value.TryGetValue<int>(out var number) ? number : null;
+        node is JsonValue value && value.TryGetValue<int>(out int number) ? number : null;
 
-    private static bool Bool(JsonNode? node) => node is JsonValue value && value.TryGetValue<bool>(out var flag) && flag;
+    private static bool Bool(JsonNode? node) => node is JsonValue value && value.TryGetValue<bool>(out bool flag) && flag;
 
     private static DateTimeOffset? Time(JsonNode? node) =>
-        DateTimeOffset.TryParse(Str(node), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? time : null;
+        DateTimeOffset.TryParse(Str(node), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset time) ? time : null;
 }

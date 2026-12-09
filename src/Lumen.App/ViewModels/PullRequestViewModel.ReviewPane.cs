@@ -65,20 +65,20 @@ public sealed partial class PullRequestViewModel
 
     private void BuildReviewChecks()
     {
-        var checks = new List<ReviewCheckViewModel>();
-        var counted = _slices.Where(s => !s.IsMechanicalOnly).ToList();
+        List<ReviewCheckViewModel> checks = new List<ReviewCheckViewModel>();
+        List<SliceViewModel> counted = _slices.Where(s => !s.IsMechanicalOnly).ToList();
         if (counted.Count > 0)
         {
-            var done = counted.Count(s => s.IsReviewed);
-            var next = SliceOrder().FirstOrDefault(s => !s.IsReviewed && !s.IsMechanicalOnly);
+            int done = counted.Count(s => s.IsReviewed);
+            SliceViewModel? next = SliceOrder().FirstOrDefault(s => !s.IsReviewed && !s.IsMechanicalOnly);
             checks.Add(done == counted.Count
                 ? new ReviewCheckViewModel(true, counted.Count == 1 ? "The slice is marked reviewed" : string.Create(CultureInfo.InvariantCulture, $"All {counted.Count} slices marked reviewed"))
                 : new ReviewCheckViewModel(false, string.Create(CultureInfo.InvariantCulture, $"{done} of {counted.Count} slices marked reviewed"), next is null ? null : () => GoToSliceAsync(next)));
         }
         else if (Files.Count > 0)
         {
-            var viewed = Files.Count(f => f.IsViewed);
-            var next = Files.FirstOrDefault(f => !f.IsViewed);
+            int viewed = Files.Count(f => f.IsViewed);
+            FileEntryViewModel? next = Files.FirstOrDefault(f => !f.IsViewed);
             checks.Add(viewed == Files.Count
                 ? new ReviewCheckViewModel(true, string.Create(CultureInfo.InvariantCulture, $"All {Files.Count} files viewed"))
                 : new ReviewCheckViewModel(false, string.Create(CultureInfo.InvariantCulture, $"{viewed} of {Files.Count} files viewed"), next is null ? null : () => GoToFileAsync(next)));
@@ -86,16 +86,16 @@ public sealed partial class PullRequestViewModel
 
         if (Flags.Count > 0)
         {
-            var silent = FlagOrder().Where(f => !PendingComments.Any(c => c.Path == f.Path && Math.Abs(c.Line - f.Line) <= 3)).ToList();
+            List<FlagViewModel> silent = FlagOrder().Where(f => !PendingComments.Any(c => c.Path == f.Path && Math.Abs(c.Line - f.Line) <= 3)).ToList();
             checks.Add(silent.Count == 0
                 ? new ReviewCheckViewModel(true, Flags.Count == 1 ? "The flag has a comment near it" : "Every flag has a comment near it")
                 : new ReviewCheckViewModel(false, silent.Count == 1 ? "1 flag has no comment near it" : string.Create(CultureInfo.InvariantCulture, $"{silent.Count} flags have no comment near them"), () => SelectFlagAsync(silent[0])));
         }
 
-        foreach (var check in _memberChecks.Values.OrderBy(c => c.Path, StringComparer.Ordinal).ThenBy(c => c.Line))
+        foreach (MemberCheck check in _memberChecks.Values.OrderBy(c => c.Path, StringComparer.Ordinal).ThenBy(c => c.Line))
         {
-            var commented = PendingComments.Any(c => c.Path == check.Path && c.Side == LineSide.Right && c.Line >= check.Line && c.Line <= check.EndLine);
-            var callers = check.NotChanged == 1 ? "1 caller wasn't changed" : string.Create(CultureInfo.InvariantCulture, $"{check.NotChanged} callers weren't changed");
+            bool commented = PendingComments.Any(c => c.Path == check.Path && c.Side == LineSide.Right && c.Line >= check.Line && c.Line <= check.EndLine);
+            string callers = check.NotChanged == 1 ? "1 caller wasn't changed" : string.Create(CultureInfo.InvariantCulture, $"{check.NotChanged} callers weren't changed");
             checks.Add(commented
                 ? new ReviewCheckViewModel(true, $"{check.Name}: {callers}, and a comment says so")
                 : new ReviewCheckViewModel(false, $"{check.Name}: {callers}, and no comment says so", () => GoToMemberAsync(check)));
@@ -107,13 +107,13 @@ public sealed partial class PullRequestViewModel
     /// <summary>Comments grouped by the slice their file is in, in reading order; files in no slice last.</summary>
     private void BuildReviewGroups()
     {
-        var order = SliceOrder();
-        var groups = PendingComments
+        List<SliceViewModel> order = SliceOrder();
+        List<ReviewDraftGroupViewModel> groups = PendingComments
             .Where(c => !(ViewerIsAuthor && c.Model.IsReply))
             .Select(c =>
             {
-                var index = order.FindIndex(s => s.Files.Any(f => f.Path == c.Path));
-                var position = index < 0 ? 0 : order[index].Files.FirstOrDefault(f => f.Path == c.Path)?.Position ?? 0;
+                int index = order.FindIndex(s => s.Files.Any(f => f.Path == c.Path));
+                int position = index < 0 ? 0 : order[index].Files.FirstOrDefault(f => f.Path == c.Path)?.Position ?? 0;
                 c.Quote = QuoteFor(c.Path, c.Side, c.Line);
                 return (Comment: c, Slice: index, Position: position);
             })
@@ -129,12 +129,12 @@ public sealed partial class PullRequestViewModel
     /// <summary>"+ var payload = …": the commented line from the loaded diff, with its sign; empty when the diff isn't loaded.</summary>
     private string QuoteFor(string path, LineSide side, int line)
     {
-        if (!_diffCache.TryGetValue(DiffKey(path), out var diff))
+        if (!_diffCache.TryGetValue(DiffKey(path), out FileDiff? diff))
         {
             return "";
         }
 
-        var match = diff.Hunks.SelectMany(h => h.Lines).FirstOrDefault(l => side == LineSide.Right
+        DiffLine? match = diff.Hunks.SelectMany(h => h.Lines).FirstOrDefault(l => side == LineSide.Right
             ? l.NewNumber == line && l.Kind != DiffLineKind.Removed
             : l.OldNumber == line && l.Kind != DiffLineKind.Added);
         if (match is null)
@@ -142,7 +142,7 @@ public sealed partial class PullRequestViewModel
             return "";
         }
 
-        var sign = match.Kind switch { DiffLineKind.Added => "+ ", DiffLineKind.Removed => "− ", _ => "  " };
+        string sign = match.Kind switch { DiffLineKind.Added => "+ ", DiffLineKind.Removed => "− ", _ => "  " };
         return sign + match.Text.Trim();
     }
 
@@ -281,8 +281,8 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var list = new StringBuilder();
-        foreach (var comment in PendingComments.OrderBy(c => c.Label switch { ReviewLabel.MustFix => 0, ReviewLabel.Question => 1, ReviewLabel.None => 2, _ => 3 }))
+        StringBuilder list = new StringBuilder();
+        foreach (PendingCommentViewModel comment in PendingComments.OrderBy(c => c.Label switch { ReviewLabel.MustFix => 0, ReviewLabel.Question => 1, ReviewLabel.None => 2, _ => 3 }))
         {
             list.Append("- ");
             if (comment.HasLabel)
@@ -293,7 +293,7 @@ public sealed partial class PullRequestViewModel
             list.Append('`').Append(comment.LocationLabel).Append("` ").Append(Shorten(comment.Headline, 80)).Append('\n');
         }
 
-        var summary = ReviewSummary.TrimEnd();
+        string summary = ReviewSummary.TrimEnd();
         ReviewSummary = summary.Length == 0 ? list.ToString().TrimEnd() : summary + "\n\n" + list.ToString().TrimEnd();
     }
 

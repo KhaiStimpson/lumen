@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Lumen.Roslyn.Symbols.Web;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -56,14 +57,14 @@ public sealed record ResolutionSurvey(
 
     public static async Task<ResolutionSurvey> RunAsync(CodeWorkspace workspace, TimeSpan budget, CancellationToken cancellationToken = default)
     {
-        var total = Stopwatch.StartNew();
-        var solution = workspace.Solution;
-        var declared = await DeclaredNamesAsync(solution, cancellationToken).ConfigureAwait(false);
-        var results = new List<ProjectResolution>();
-        var times = new ConcurrentBag<double>();
-        var lost = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
-        var sampled = false;
-        foreach (var project in workspace.Projects)
+        Stopwatch total = Stopwatch.StartNew();
+        Solution solution = workspace.Solution;
+        HashSet<string> declared = await DeclaredNamesAsync(solution, cancellationToken).ConfigureAwait(false);
+        List<ProjectResolution> results = new List<ProjectResolution>();
+        ConcurrentBag<double> times = new ConcurrentBag<double>();
+        ConcurrentDictionary<string, int> lost = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
+        bool sampled = false;
+        foreach (WorkspaceProject project in workspace.Projects)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (solution.GetProject(project.Id) is not { } roslyn)
@@ -71,11 +72,11 @@ public sealed record ResolutionSurvey(
                 continue;
             }
 
-            var watch = Stopwatch.StartNew();
-            var all = new int[4];
-            var named = new int[4];
-            var bound = 0;
-            var documents = roslyn.Documents.Where(d => !IsGenerated(d)).ToList();
+            Stopwatch watch = Stopwatch.StartNew();
+            int[] all = new int[4];
+            int[] named = new int[4];
+            int bound = 0;
+            List<Document> documents = roslyn.Documents.Where(d => !IsGenerated(d)).ToList();
             await Parallel.ForEachAsync(
                 documents,
                 new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) },
@@ -87,24 +88,24 @@ public sealed record ResolutionSurvey(
                         return;
                     }
 
-                    var one = Stopwatch.StartNew();
-                    var model = await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
-                    var root = await document.GetSyntaxRootAsync(ct).ConfigureAwait(false);
+                    Stopwatch one = Stopwatch.StartNew();
+                    SemanticModel? model = await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
+                    SyntaxNode? root = await document.GetSyntaxRootAsync(ct).ConfigureAwait(false);
                     if (model is null || root is null)
                     {
                         return;
                     }
 
-                    var local = new int[4];
-                    var localNamed = new int[4];
-                    foreach (var name in root.DescendantNodes().OfType<SimpleNameSyntax>())
+                    int[] local = new int[4];
+                    int[] localNamed = new int[4];
+                    foreach (SimpleNameSyntax name in root.DescendantNodes().OfType<SimpleNameSyntax>())
                     {
                         if (name.Parent is NameEqualsSyntax or NameColonSyntax)
                         {
                             continue;
                         }
 
-                        var where = Classify(model, name, ct);
+                        int where = Classify(model, name, ct);
                         local[0]++;
                         local[where]++;
                         if (declared.Contains(name.Identifier.ValueText))
@@ -122,7 +123,7 @@ public sealed record ResolutionSurvey(
                     lock (all)
                     {
                         bound++;
-                        for (var i = 0; i < 4; i++)
+                        for (int i = 0; i < 4; i++)
                         {
                             all[i] += local[i];
                             named[i] += localNamed[i];
@@ -133,9 +134,9 @@ public sealed record ResolutionSurvey(
             results.Add(new ProjectResolution(project, bound, Counts(all), Counts(named), watch.Elapsed));
         }
 
-        var sorted = times.Order().ToList();
-        var top = lost.OrderByDescending(kv => kv.Value).Take(25).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
-        var markup = await MarkupAsync(workspace, cancellationToken).ConfigureAwait(false);
+        List<double> sorted = times.Order().ToList();
+        Dictionary<string, int> top = lost.OrderByDescending(kv => kv.Value).Take(25).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+        MarkupResolution? markup = await MarkupAsync(workspace, cancellationToken).ConfigureAwait(false);
         return new ResolutionSurvey(results, workspace.Skipped, workspace.Stats, sampled, total.Elapsed, sorted, top) { Markup = markup };
     }
 
@@ -145,16 +146,16 @@ public sealed record ResolutionSurvey(
     /// </summary>
     private static async Task<MarkupResolution?> MarkupAsync(CodeWorkspace workspace, CancellationToken ct)
     {
-        var watch = Stopwatch.StartNew();
-        var stats = await workspace.WebReadyAsync(ct).ConfigureAwait(false);
+        Stopwatch watch = Stopwatch.StartNew();
+        WebStats stats = await workspace.WebReadyAsync(ct).ConfigureAwait(false);
         if (workspace.WebIfReady() is not { } web)
         {
             return null;
         }
 
-        var counts = new int[4];
-        var views = 0;
-        foreach (var projection in web.Projections)
+        int[] counts = new int[4];
+        int views = 0;
+        foreach (RazorProjection projection in web.Projections)
         {
             if (workspace.GeneratedDocument(projection.GeneratedPath) is not { } document
                 || await document.GetSemanticModelAsync(ct).ConfigureAwait(false) is not { } model
@@ -164,14 +165,14 @@ public sealed record ResolutionSurvey(
             }
 
             views++;
-            foreach (var name in root.DescendantNodes().OfType<SimpleNameSyntax>())
+            foreach (SimpleNameSyntax name in root.DescendantNodes().OfType<SimpleNameSyntax>())
             {
                 if (name.Parent is NameEqualsSyntax or NameColonSyntax || projection.ToOriginal(name.SpanStart) is not { } original || original.Path != projection.ViewPath)
                 {
                     continue;
                 }
 
-                var where = Classify(model, name, ct);
+                int where = Classify(model, name, ct);
                 counts[0]++;
                 counts[where]++;
             }
@@ -185,8 +186,8 @@ public sealed record ResolutionSurvey(
     /// <summary>1 source, 2 metadata, 3 unresolved.</summary>
     private static int Classify(SemanticModel model, SimpleNameSyntax name, CancellationToken ct)
     {
-        var info = model.GetSymbolInfo(name, ct);
-        var symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
+        SymbolInfo info = model.GetSymbolInfo(name, ct);
+        ISymbol? symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
         if (symbol is null || symbol.Kind == SymbolKind.ErrorType)
         {
             return 3;
@@ -208,15 +209,15 @@ public sealed record ResolutionSurvey(
     /// <summary>Names of every type and member the repository declares.</summary>
     private static async Task<HashSet<string>> DeclaredNamesAsync(Solution solution, CancellationToken ct)
     {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var document in solution.Projects.SelectMany(p => p.Documents).Where(d => !IsGenerated(d)))
+        HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Document document in solution.Projects.SelectMany(p => p.Documents).Where(d => !IsGenerated(d)))
         {
             if (await document.GetSyntaxRootAsync(ct).ConfigureAwait(false) is not { } root)
             {
                 continue;
             }
 
-            foreach (var node in root.DescendantNodes(n => n is not (BlockSyntax or ArrowExpressionClauseSyntax)))
+            foreach (SyntaxNode node in root.DescendantNodes(n => n is not (BlockSyntax or ArrowExpressionClauseSyntax)))
             {
                 switch (node)
                 {

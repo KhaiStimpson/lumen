@@ -17,14 +17,14 @@ public sealed class EngineLauncher(string pipeName)
 
     public async Task<(GrpcChannel Channel, int ProcessId)> ConnectAsync(CancellationToken cancellationToken)
     {
-        var channel = EngineEndpoint.CreateChannel(pipeName);
+        GrpcChannel channel = EngineEndpoint.CreateChannel(pipeName);
         if (await TryPingAsync(channel, cancellationToken).ConfigureAwait(false) is { } pid)
         {
             return (channel, pid);
         }
 
-        using var process = Start();
-        var deadline = DateTime.UtcNow + StartupTimeout;
+        using Process process = Start();
+        DateTime deadline = DateTime.UtcNow + StartupTimeout;
         while (DateTime.UtcNow < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -53,7 +53,7 @@ public sealed class EngineLauncher(string pipeName)
     {
         try
         {
-            var reply = await new ReviewEngine.ReviewEngineClient(channel)
+            PingReply reply = await new ReviewEngine.ReviewEngineClient(channel)
                 .PingAsync(new PingRequest(), deadline: DateTime.UtcNow.AddMilliseconds(750), cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             return reply.ProcessId;
@@ -66,9 +66,9 @@ public sealed class EngineLauncher(string pipeName)
 
     private Process Start()
     {
-        var directory = Path.Combine(AppContext.BaseDirectory, "engine");
-        var executable = Path.Combine(directory, OperatingSystem.IsWindows() ? "Lumen.Engine.exe" : "Lumen.Engine");
-        var dll = Path.Combine(directory, "Lumen.Engine.dll");
+        string directory = Path.Combine(AppContext.BaseDirectory, "engine");
+        string executable = Path.Combine(directory, OperatingSystem.IsWindows() ? "Lumen.Engine.exe" : "Lumen.Engine");
+        string dll = Path.Combine(directory, "Lumen.Engine.dll");
 
         ProcessStartInfo info;
         if (File.Exists(executable))
@@ -95,7 +95,7 @@ public sealed class EngineLauncher(string pipeName)
         info.RedirectStandardOutput = true;
         info.RedirectStandardError = true;
 
-        var process = Process.Start(info) ?? throw new EngineUnavailableException("Could not start the review engine.");
+        Process process = Process.Start(info) ?? throw new EngineUnavailableException("Could not start the review engine.");
         _ = PumpToLogAsync(process);
         return process;
     }
@@ -105,7 +105,7 @@ public sealed class EngineLauncher(string pipeName)
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-            await using var log = new StreamWriter(new FileStream(LogPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };
+            await using StreamWriter log = new StreamWriter(new FileStream(LogPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };
             async Task Pump(StreamReader reader)
             {
                 while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)

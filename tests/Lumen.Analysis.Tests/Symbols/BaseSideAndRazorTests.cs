@@ -1,5 +1,6 @@
 using Lumen.Analysis.Tests.Slicing;
 using Lumen.Roslyn.Symbols;
+using Lumen.Roslyn.Symbols.Web;
 using Lumen.TestSupport;
 
 namespace Lumen.Analysis.Tests.Symbols;
@@ -14,7 +15,7 @@ public sealed class BaseSideAndRazorTests
 
     private static readonly Lazy<Task<CodeWorkspace>> Base = new(async () =>
     {
-        var workspace = await CodeWorkspace.BuildAsync(CodeFiles.FromDirectory(Path.Combine(FixtureRepository.FixtureDirectory, "base")));
+        CodeWorkspace workspace = await CodeWorkspace.BuildAsync(CodeFiles.FromDirectory(Path.Combine(FixtureRepository.FixtureDirectory, "base")));
         await workspace.WebReadyAsync();
         return workspace;
     });
@@ -22,24 +23,24 @@ public sealed class BaseSideAndRazorTests
     [Fact]
     public async Task ARemovedLineNavigatesOnTheBaseAndItsTargetStaysOnTheBase()
     {
-        var queries = new SymbolQueries(await Base.Value, SymbolChange.BaseOf(FixtureChange.Value.Snapshot.Files));
+        SymbolQueries queries = new SymbolQueries(await Base.Value, SymbolChange.BaseOf(FixtureChange.Value.Snapshot.Files));
 
         // Base line 28: "var order = await _orderService.GetOrder(id, cancellationToken);", renamed GetOrderAsync at head.
-        var text = File.ReadAllLines(Path.Combine(FixtureRepository.FixtureDirectory, "base", EditModel));
+        string[] text = File.ReadAllLines(Path.Combine(FixtureRepository.FixtureDirectory, "base", EditModel));
         Assert.Contains("GetOrder(id", text[27], StringComparison.Ordinal);
-        var definition = Assert.Single(await queries.DefinitionAsync(EditModel, 28, text[27].IndexOf("GetOrder(", StringComparison.Ordinal) + 2));
+        DefinitionResult definition = Assert.Single(await queries.DefinitionAsync(EditModel, 28, text[27].IndexOf("GetOrder(", StringComparison.Ordinal) + 2));
 
         Assert.Equal("src/Shop.Web/Services/IOrderService.cs", definition.Place.Path);
         Assert.Equal("GetOrder(int, CancellationToken)", definition.Place.Name);
         Assert.True(definition.Place.InChange);
 
         // The usage itself is a removed line of the base.
-        var usages = Must(await queries.SearchUsagesAsync(definition.Place.Path, definition.Place.Line, definition.Place.Column, UsageSearch.References, null)).Usages;
-        var removed = Assert.Single(usages, u => u.Place.Path == EditModel && u.Place.Line == 28);
+        IReadOnlyList<Usage> usages = Must(await queries.SearchUsagesAsync(definition.Place.Path, definition.Place.Line, definition.Place.Column, UsageSearch.References, null)).Usages;
+        Usage removed = Assert.Single(usages, u => u.Place.Path == EditModel && u.Place.Line == 28);
         Assert.True(removed.Place.OnChangedLine);
 
         // The base's outline marks the members the change touched.
-        var file = Must(await queries.FileAsync(EditModel));
+        FileSemantics file = Must(await queries.FileAsync(EditModel));
         Assert.Contains(file.Outline, o => o.Name == "OnGetAsync" && o.Changed);
         Assert.Contains(file.Outline, o => o.Name == "InputModel" && !o.Changed);
     }
@@ -47,9 +48,9 @@ public sealed class BaseSideAndRazorTests
     [Fact]
     public async Task TheBasesViewsNavigateToo()
     {
-        var queries = new SymbolQueries(await Base.Value, SymbolChange.BaseOf(FixtureChange.Value.Snapshot.Files));
+        SymbolQueries queries = new SymbolQueries(await Base.Value, SymbolChange.BaseOf(FixtureChange.Value.Snapshot.Files));
 
-        var file = Must(await queries.FileAsync("src/Shop.Web/Pages/Orders/Edit.cshtml"));
+        FileSemantics file = Must(await queries.FileAsync("src/Shop.Web/Pages/Orders/Edit.cshtml"));
 
         Assert.Contains(file.Navigable, n => n.Target == NavigationTarget.Link && n.Place!.Path == "src/Shop.Web/Pages/Shared/_OrderLines.cshtml");
         Assert.Contains(file.Navigable, n => n.Target == NavigationTarget.Source && n.Place!.Path == EditModel);
@@ -62,7 +63,7 @@ public sealed class BaseSideAndRazorTests
     [Fact]
     public void TheBaseChangeMarksRemovedLinesUnderTheOldPath()
     {
-        var change = SymbolChange.BaseOf(FixtureChange.Value.Snapshot.Files);
+        SymbolChange change = SymbolChange.BaseOf(FixtureChange.Value.Snapshot.Files);
 
         Assert.True(change.InChange(EditModel));
         Assert.True(change.IsChangedLine(EditModel, 28));
@@ -116,7 +117,7 @@ public sealed class BaseSideAndRazorTests
                 private string Helper(string value) => value + Clock.Now;
             }
             """;
-        var code = """
+        string code = """
             namespace Demo.Web.Pages
             {
                 public class IndexModel : Microsoft.AspNetCore.Mvc.RazorPages.PageModel
@@ -147,29 +148,29 @@ public sealed class BaseSideAndRazorTests
                 public class Unused { }
             }
             """;
-        var files = new Dictionary<string, string>
+        Dictionary<string, string> files = new Dictionary<string, string>
         {
             ["Demo.Web/Demo.Web.csproj"] = "<Project Sdk=\"Microsoft.NET.Sdk.Web\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>",
             ["Demo.Web/Pages/Index.cshtml"] = view,
             ["Demo.Web/Pages/Index.cshtml.cs"] = code,
         };
-        var workspace = await CodeWorkspace.BuildAsync(new CodeFiles("", [.. files.Keys], (wanted, _) =>
+        CodeWorkspace workspace = await CodeWorkspace.BuildAsync(new CodeFiles("", [.. files.Keys], (wanted, _) =>
             Task.FromResult<IReadOnlyDictionary<string, string>>(wanted.Where(files.ContainsKey).ToDictionary(p => p, p => files[p]))));
-        var stats = await workspace.WebReadyAsync();
+        WebStats stats = await workspace.WebReadyAsync();
         Assert.Equal(1, stats.ViewsProjected);
-        var queries = new SymbolQueries(workspace, SymbolChange.None);
-        var lines = view.Split('\n');
+        SymbolQueries queries = new SymbolQueries(workspace, SymbolChange.None);
+        string[] lines = view.Split('\n');
 
         async Task<string> NameAt(string needle, int occurrence = 1, int offset = 1)
         {
-            var seen = 0;
-            for (var i = 0; i < lines.Length; i++)
+            int seen = 0;
+            for (int i = 0; i < lines.Length; i++)
             {
-                for (var at = lines[i].IndexOf(needle, StringComparison.Ordinal); at >= 0; at = lines[i].IndexOf(needle, at + 1, StringComparison.Ordinal))
+                for (int at = lines[i].IndexOf(needle, StringComparison.Ordinal); at >= 0; at = lines[i].IndexOf(needle, at + 1, StringComparison.Ordinal))
                 {
                     if (++seen == occurrence)
                     {
-                        var definitions = await queries.DefinitionAsync("Demo.Web/Pages/Index.cshtml", i + 1, at + offset);
+                        IReadOnlyList<DefinitionResult> definitions = await queries.DefinitionAsync("Demo.Web/Pages/Index.cshtml", i + 1, at + offset);
                         return definitions.Count == 0 ? "" : definitions[0].Place.Name;
                     }
                 }
@@ -200,7 +201,7 @@ public sealed class BaseSideAndRazorTests
         Assert.Equal("count", await NameAt("console.log(count)", offset: "console.log(".Length + 1));
 
         // @functions members are the view's outline.
-        var file = Must(await queries.FileAsync("Demo.Web/Pages/Index.cshtml"));
+        FileSemantics file = Must(await queries.FileAsync("Demo.Web/Pages/Index.cshtml"));
         Assert.Contains(file.Outline, o => o.Name == "Helper" && o.Depth == 1);
         Assert.Contains(file.Outline, o => o.Name == "@functions");
         Assert.Contains(file.Outline, o => o.Name == "Scripts");

@@ -64,7 +64,7 @@ public sealed partial class CommentDraftViewModel : ObservableObject
     [RelayCommand]
     public void SetLabel(string? name)
     {
-        var label = Enum.TryParse<ReviewLabel>(name, ignoreCase: true, out var parsed) ? parsed : ReviewLabel.None;
+        ReviewLabel label = Enum.TryParse<ReviewLabel>(name, ignoreCase: true, out ReviewLabel parsed) ? parsed : ReviewLabel.None;
         Body = ReviewLabels.With(Body, label == Label ? ReviewLabel.None : label);
     }
 
@@ -116,14 +116,14 @@ public sealed partial class PullRequestViewModel
             return null;
         }
 
-        var existing = Drafts.FirstOrDefault(d => d.Path == file.Path && d.Side == side && d.Line == Math.Max(line, startLine ?? line));
+        CommentDraftViewModel? existing = Drafts.FirstOrDefault(d => d.Path == file.Path && d.Side == side && d.Line == Math.Max(line, startLine ?? line));
         if (existing is not null)
         {
             DraftOpened?.Invoke(this, existing);
             return existing;
         }
 
-        var draft = new CommentDraftViewModel(
+        CommentDraftViewModel draft = new CommentDraftViewModel(
             string.Create(CultureInfo.InvariantCulture, $"draft:{++_draftIds}"),
             file.Path,
             side,
@@ -139,12 +139,12 @@ public sealed partial class PullRequestViewModel
     /// <summary>Head-side text of lines <paramref name="from"/>..<paramref name="to"/> from the loaded diff.</summary>
     private string? LinesText(string path, int from, int to)
     {
-        if (!_diffCache.TryGetValue(DiffKey(path), out var diff))
+        if (!_diffCache.TryGetValue(DiffKey(path), out FileDiff? diff))
         {
             return null;
         }
 
-        var lines = diff.Hunks.SelectMany(h => h.Lines)
+        List<string> lines = diff.Hunks.SelectMany(h => h.Lines)
             .Where(l => l.NewNumber >= from && l.NewNumber <= to)
             .DistinctBy(l => l.NewNumber)
             .OrderBy(l => l.NewNumber)
@@ -173,7 +173,7 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var block = $"```suggestion\n{original}\n```";
+        string block = $"```suggestion\n{original}\n```";
         draft.Body = string.IsNullOrWhiteSpace(draft.Body) ? block : $"{draft.Body.TrimEnd()}\n\n{block}";
     }
 
@@ -199,7 +199,7 @@ public sealed partial class PullRequestViewModel
         draft.Error = null;
         try
         {
-            var pending = await _source.AddPendingCommentAsync(
+            PendingReview pending = await _source.AddPendingCommentAsync(
                 new AddPendingCommentRequest
                 {
                     PullRequest = Ref,
@@ -239,7 +239,7 @@ public sealed partial class PullRequestViewModel
         draft.Error = null;
         try
         {
-            var reply = await _source.PostCommentAsync(
+            PostReviewCommentReply reply = await _source.PostCommentAsync(
                 new PostReviewCommentRequest
                 {
                     PullRequest = Ref,

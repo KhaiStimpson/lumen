@@ -32,7 +32,7 @@ internal static class Fixture
     /// <summary>Starts a view model over the fixture and waits for the analysis to complete.</summary>
     public static async Task<PullRequestViewModel> LoadAsync(IReviewSource source)
     {
-        var pr = new PullRequestViewModel(source, PullRequest);
+        PullRequestViewModel pr = new PullRequestViewModel(source, PullRequest);
         pr.Start();
         await WaitUntilAsync(() => !pr.IsAnalysing);
         Assert.Null(pr.Error);
@@ -42,7 +42,7 @@ internal static class Fixture
     /// <summary>Runs dispatcher jobs and render ticks until <paramref name="condition"/> holds.</summary>
     public static async Task WaitUntilAsync(Func<bool> condition, TimeSpan? timeout = null)
     {
-        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(20));
+        DateTime deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(20));
         while (!condition())
         {
             if (DateTime.UtcNow > deadline)
@@ -57,7 +57,7 @@ internal static class Fixture
     /// <summary>Lets queued work (async continuations, layout, animations) run for a few frames.</summary>
     public static async Task PumpAsync(int frames = 5)
     {
-        for (var i = 0; i < frames; i++)
+        for (int i = 0; i < frames; i++)
         {
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();

@@ -25,8 +25,8 @@ public sealed class RenameClassifier : IHunkClassifier
             return null;
         }
 
-        var index = RenameIndex.For(context);
-        foreach (var (from, to) in map)
+        RenameIndex index = RenameIndex.For(context);
+        foreach ((string from, string to) in map)
         {
             if (!index.IsSafeRename(context.File.Path, from, to))
             {
@@ -34,8 +34,8 @@ public sealed class RenameClassifier : IHunkClassifier
             }
         }
 
-        var title = string.Join(", ", map.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"`{p.Key}`→`{p.Value}`"));
-        var key = "rename:" + string.Join("|", map.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}>{p.Value}"));
+        string title = string.Join(", ", map.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"`{p.Key}`→`{p.Value}`"));
+        string key = "rename:" + string.Join("|", map.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}>{p.Value}"));
         return new(ChangeClass.Rename, FoldKind.Mechanical, ["pure rename " + title], new GroupClaim(key, "Renamed " + title));
     }
 
@@ -47,7 +47,7 @@ public sealed class RenameClassifier : IHunkClassifier
             return true;
         }
 
-        var renamed = proof.Before.Comments.Select(c => map.Aggregate(c, (text, p) => Regex.Replace(text, $@"\b{Regex.Escape(p.Key)}\b", p.Value)));
+        IEnumerable<string> renamed = proof.Before.Comments.Select(c => map.Aggregate(c, (text, p) => Regex.Replace(text, $@"\b{Regex.Escape(p.Key)}\b", p.Value)));
         return renamed.SequenceEqual(proof.After.Comments, StringComparer.Ordinal);
     }
 }
@@ -66,11 +66,11 @@ public static class IdentifierMap
             return null;
         }
 
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
-        var reverse = new Dictionary<string, string>(StringComparer.Ordinal);
-        for (var i = 0; i < before.Count; i++)
+        Dictionary<string, string> map = new Dictionary<string, string>(StringComparer.Ordinal);
+        Dictionary<string, string> reverse = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (int i = 0; i < before.Count; i++)
         {
-            var (a, b) = (before[i], after[i]);
+            (SyntaxToken a, SyntaxToken b) = (before[i], after[i]);
             if (CodeFingerprint.SameToken(a, b))
             {
                 continue;
@@ -89,7 +89,7 @@ public static class IdentifierMap
     }
 
     private static bool Bind(Dictionary<string, string> map, string from, string to) =>
-        map.TryGetValue(from, out var existing) ? existing == to : map.TryAdd(from, to);
+        map.TryGetValue(from, out string? existing) ? existing == to : map.TryAdd(from, to);
 }
 
 /// <summary>Every declaration and identifier in the pull request's changed C# files, on both sides.</summary>
@@ -113,18 +113,18 @@ internal sealed class RenameIndex
 
     private RenameIndex(HunkContext context)
     {
-        foreach (var path in context.Sources.Paths.Where(CSharpHunkProof.IsCSharp))
+        foreach (string path in context.Sources.Paths.Where(CSharpHunkProof.IsCSharp))
         {
             if (context.Sources.Base(path) is { } baseText &&
                 context.Workspace.GetOrAdd("fingerprint:base:" + path, () => CodeFingerprint.Of(baseText)) is { } before)
             {
                 baseIdentifiers[path] = Identifiers(before);
                 ObserveNames(before);
-                foreach (var token in before.Root.DescendantTokens().Where(t => t.IsKind(SyntaxKind.IdentifierToken)))
+                foreach (SyntaxToken token in before.Root.DescendantTokens().Where(t => t.IsKind(SyntaxKind.IdentifierToken)))
                 {
                     if (KindOf(token) is { } kind)
                     {
-                        if (!declarations.TryGetValue(token.ValueText, out var list))
+                        if (!declarations.TryGetValue(token.ValueText, out List<DeclarationKind>? list))
                         {
                             declarations[token.ValueText] = list = [];
                         }
@@ -146,13 +146,13 @@ internal sealed class RenameIndex
     public bool IsSafeRename(string path, string from, string to)
     {
         if (observedNames.Contains(from) || observedNames.Contains(to) ||
-            !declarations.TryGetValue(from, out var kinds) || kinds.Any(k => k == DeclarationKind.Leaky))
+            !declarations.TryGetValue(from, out List<DeclarationKind>? kinds) || kinds.Any(k => k == DeclarationKind.Leaky))
         {
             return false;
         }
 
-        if (!headIdentifiers.TryGetValue(path, out var head) || head.Contains(from) ||
-            !baseIdentifiers.TryGetValue(path, out var @base) || @base.Contains(to))
+        if (!headIdentifiers.TryGetValue(path, out HashSet<string>? head) || head.Contains(from) ||
+            !baseIdentifiers.TryGetValue(path, out HashSet<string>? @base) || @base.Contains(to))
         {
             return false;
         }
@@ -168,7 +168,7 @@ internal sealed class RenameIndex
     private void ObserveNames(CodeFingerprint fingerprint)
     {
         // Token equality under a rename does not preserve nameof output or reflected type identity.
-        foreach (var node in fingerprint.Root.DescendantNodes().Where(node =>
+        foreach (SyntaxNode node in fingerprint.Root.DescendantNodes().Where(node =>
                      node is TypeOfExpressionSyntax ||
                      node is InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" } }))
         {

@@ -45,7 +45,7 @@ public sealed partial class ReviewActions(
             return (fromGitHub, false);
         }
 
-        var visit = await visits.GetVisitAsync(session.Target, ct).ConfigureAwait(false);
+        PullRequestVisit? visit = await visits.GetVisitAsync(session.Target, ct).ConfigureAwait(false);
         if (visit?.LastReviewedHead is { Length: > 0 } reviewed)
         {
             return (reviewed, false);
@@ -56,8 +56,8 @@ public sealed partial class ReviewActions(
 
     public async Task<DiffRangeResult> GetRangeAsync(PullRequestSession session, string fromSha, string toSha, bool ignoreWhitespace, CancellationToken ct)
     {
-        var checkout = Checkout(session);
-        if (session.Ranges.TryGetValue((fromSha, toSha, ignoreWhitespace), out var cached))
+        IPullRequestCheckout checkout = Checkout(session);
+        if (session.Ranges.TryGetValue((fromSha, toSha, ignoreWhitespace), out DiffRangeResult? cached))
         {
             return cached;
         }
@@ -76,10 +76,10 @@ public sealed partial class ReviewActions(
                     $"Commit {Short(fromSha)} is gone from GitHub (history was rewritten), so there's nothing to compare with.");
             }
 
-            var isForcePush = !await checkout.IsAncestorAsync(fromSha, toSha, ct).ConfigureAwait(false);
-            var diff = await checkout.GetRangeDiffAsync(fromSha, toSha, ignoreWhitespace, null, ct).ConfigureAwait(false);
-            var files = ChangedFiles.FromUnifiedDiff(diff, reviewSettings.Resolve(session.Key.Repository).MechanicalPaths);
-            var result = new DiffRangeResult(
+            bool isForcePush = !await checkout.IsAncestorAsync(fromSha, toSha, ct).ConfigureAwait(false);
+            string diff = await checkout.GetRangeDiffAsync(fromSha, toSha, ignoreWhitespace, null, ct).ConfigureAwait(false);
+            IReadOnlyList<ChangedFile> files = ChangedFiles.FromUnifiedDiff(diff, reviewSettings.Resolve(session.Key.Repository).MechanicalPaths);
+            DiffRangeResult result = new DiffRangeResult(
                 files,
                 isForcePush,
                 isForcePush ? $"History was rewritten since {Short(fromSha)}; comparing file contents." : null);
@@ -95,17 +95,17 @@ public sealed partial class ReviewActions(
     /// <summary>The whole pull request's diff for one file with whitespace changes ignored (<c>git diff -w</c>).</summary>
     public async Task<ChangedFile?> GetWhitespaceInsensitiveFileAsync(PullRequestSession session, string path, CancellationToken ct)
     {
-        var checkout = Checkout(session);
-        if (session.WhitespaceDiffs.TryGetValue(path, out var cached))
+        IPullRequestCheckout checkout = Checkout(session);
+        if (session.WhitespaceDiffs.TryGetValue(path, out ChangedFile? cached))
         {
             return cached;
         }
 
         // A renamed file needs both paths: limited to the new one, git can't see the rename and reports a whole new file.
-        var original = session.Snapshot?.FindFile(path);
+        ChangedFile? original = session.Snapshot?.FindFile(path);
         string[] paths = original?.OldPath is { Length: > 0 } oldPath && oldPath != path ? [oldPath, path] : [path];
-        var diff = await checkout.GetRangeDiffAsync(checkout.MergeBaseSha, checkout.HeadSha, true, paths, ct).ConfigureAwait(false);
-        var file = ChangedFiles.FromUnifiedDiff(diff, reviewSettings.Resolve(session.Key.Repository).MechanicalPaths).FirstOrDefault(f => f.Path == path)
+        string diff = await checkout.GetRangeDiffAsync(checkout.MergeBaseSha, checkout.HeadSha, true, paths, ct).ConfigureAwait(false);
+        ChangedFile? file = ChangedFiles.FromUnifiedDiff(diff, reviewSettings.Resolve(session.Key.Repository).MechanicalPaths).FirstOrDefault(f => f.Path == path)
             ?? (original is null ? null : original with { Hunks = [], Additions = 0, Deletions = 0 });
         if (file is not null)
         {
@@ -122,7 +122,7 @@ public sealed partial class ReviewActions(
             throw new ReviewActionException(ReviewActionError.Invalid, "Comment body is empty.");
         }
 
-        var item = await GitHubAsync(() => gitHub.PostIssueCommentAsync(session.Key, body.Trim(), ct)).ConfigureAwait(false);
+        TimelineItem item = await GitHubAsync(() => gitHub.PostIssueCommentAsync(session.Key, body.Trim(), ct)).ConfigureAwait(false);
         if (session.Details is { } details)
         {
             session.SetDetails(details with { Timeline = [.. details.Timeline, item] });
@@ -150,7 +150,7 @@ public sealed partial class ReviewActions(
 
         try
         {
-            var posted = await GitHubAsync(() => gitHub.PostReviewCommentAsync(comment, ct)).ConfigureAwait(false);
+            PostedComment posted = await GitHubAsync(() => gitHub.PostReviewCommentAsync(comment, ct)).ConfigureAwait(false);
             _ = Task.Run(() => sessions.RefreshReviewStateAsync(session, session.Cancellation), CancellationToken.None);
             return (posted, null);
         }
@@ -182,7 +182,7 @@ public sealed partial class ReviewActions(
         await session.ReviewGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var reviewId = await EnsurePendingReviewAsync(session, ct).ConfigureAwait(false);
+            string reviewId = await EnsurePendingReviewAsync(session, ct).ConfigureAwait(false);
             if (replyToThreadId is not null)
             {
                 _ = (await GitHubAsync(() => gitHub.ReplyToThreadAsync(replyToThreadId, comment.Body.Trim(), reviewId, ct)).ConfigureAwait(false)).Id;
@@ -215,8 +215,8 @@ public sealed partial class ReviewActions(
             return found.Id;
         }
 
-        var head = session.Snapshot?.HeadSha ?? throw new ReviewActionException(ReviewActionError.Loading, "Pull request is still loading.");
-        var id = await GitHubAsync(() => gitHub.StartPendingReviewAsync(session.Key, head, ct)).ConfigureAwait(false);
+        string head = session.Snapshot?.HeadSha ?? throw new ReviewActionException(ReviewActionError.Loading, "Pull request is still loading.");
+        string id = await GitHubAsync(() => gitHub.StartPendingReviewAsync(session.Key, head, ct)).ConfigureAwait(false);
         session.SetReviewState(new ReviewThreadsResult(session.Threads, new PendingReview { Id = id }));
         return id;
     }
@@ -255,14 +255,14 @@ public sealed partial class ReviewActions(
     /// <summary>Replies at once, or inside the pending review when there is one (GitHub's rule).</summary>
     public async Task<ReviewThread> ReplyAsync(PullRequestSession session, string threadId, string body, CancellationToken ct)
     {
-        var thread = RequireThread(session, threadId);
+        ReviewThread thread = RequireThread(session, threadId);
         if (string.IsNullOrWhiteSpace(body))
         {
             throw new ReviewActionException(ReviewActionError.Invalid, "Reply is empty.");
         }
 
-        var comment = await GitHubAsync(() => gitHub.ReplyToThreadAsync(threadId, body.Trim(), session.PendingReview?.Id, ct)).ConfigureAwait(false);
-        var updated = thread with { Comments = [.. thread.Comments, comment] };
+        ThreadComment comment = await GitHubAsync(() => gitHub.ReplyToThreadAsync(threadId, body.Trim(), session.PendingReview?.Id, ct)).ConfigureAwait(false);
+        ReviewThread updated = thread with { Comments = [.. thread.Comments, comment] };
         ReplaceThread(session, updated);
         _ = Task.Run(() => sessions.RefreshReviewStateAsync(session, session.Cancellation), CancellationToken.None);
         return updated;
@@ -270,13 +270,13 @@ public sealed partial class ReviewActions(
 
     public async Task<ReviewThread> SetResolvedAsync(PullRequestSession session, string threadId, bool resolved, CancellationToken ct)
     {
-        var thread = RequireThread(session, threadId);
+        ReviewThread thread = RequireThread(session, threadId);
         await GitHubAsync(async () =>
         {
             await gitHub.SetThreadResolvedAsync(threadId, resolved, ct).ConfigureAwait(false);
             return true;
         }).ConfigureAwait(false);
-        var updated = thread with { IsResolved = resolved, CanResolve = !resolved, CanUnresolve = resolved };
+        ReviewThread updated = thread with { IsResolved = resolved, CanResolve = !resolved, CanUnresolve = resolved };
         ReplaceThread(session, updated);
         return updated;
     }
@@ -294,7 +294,7 @@ public sealed partial class ReviewActions(
         IReadOnlyList<string>? resolveThreadIds = null,
         IReadOnlyList<string>? requestReviewers = null)
     {
-        var snapshot = session.Snapshot ?? throw new ReviewActionException(ReviewActionError.Loading, "Pull request is still loading.");
+        PullRequestSnapshot snapshot = session.Snapshot ?? throw new ReviewActionException(ReviewActionError.Loading, "Pull request is still loading.");
         if (reviewEvent != ReviewEvent.Comment && string.Equals(session.ViewerLogin, snapshot.Metadata.Author, StringComparison.OrdinalIgnoreCase))
         {
             throw new ReviewActionException(ReviewActionError.Invalid, "You can't approve or request changes on your own pull request.");
@@ -311,7 +311,7 @@ public sealed partial class ReviewActions(
         await session.ReviewGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var reviewId = await EnsurePendingReviewAsync(session, ct).ConfigureAwait(false);
+            string reviewId = await EnsurePendingReviewAsync(session, ct).ConfigureAwait(false);
             submitted = await GitHubAsync(() => gitHub.SubmitReviewAsync(reviewId, reviewEvent, body?.Trim() ?? "", ct)).ConfigureAwait(false);
         }
         finally
@@ -329,7 +329,7 @@ public sealed partial class ReviewActions(
         }
 
         session.SetReviewState(new ReviewThreadsResult(session.Threads, null));
-        var followUpError = await FollowUpAsync(session, resolveThreadIds ?? [], requestReviewers ?? [], ct).ConfigureAwait(false);
+        string? followUpError = await FollowUpAsync(session, resolveThreadIds ?? [], requestReviewers ?? [], ct).ConfigureAwait(false);
         await sessions.RefreshReviewStateAsync(session, ct).ConfigureAwait(false);
         await sessions.RefreshDetailsAsync(session, ct).ConfigureAwait(false);
         return (submitted, snapshot.HeadSha, followUpError);
@@ -345,8 +345,8 @@ public sealed partial class ReviewActions(
         IReadOnlyList<string> requestReviewers,
         CancellationToken ct)
     {
-        var problems = new List<string>();
-        foreach (var threadId in resolveThreadIds.Where(id => id.Length > 0).Distinct(StringComparer.Ordinal))
+        List<string> problems = new List<string>();
+        foreach (string threadId in resolveThreadIds.Where(id => id.Length > 0).Distinct(StringComparer.Ordinal))
         {
             try
             {
@@ -358,7 +358,7 @@ public sealed partial class ReviewActions(
             }
         }
 
-        var logins = Logins(requestReviewers);
+        List<string> logins = Logins(requestReviewers);
         if (logins.Count > 0)
         {
             try
@@ -379,7 +379,7 @@ public sealed partial class ReviewActions(
     /// <summary>Asks the named users to review (again) and returns the pull request's reviewers afterwards.</summary>
     public async Task<IReadOnlyList<PullRequestReviewer>> RequestReviewersAsync(PullRequestSession session, IReadOnlyList<string> logins, CancellationToken ct)
     {
-        var names = Logins(logins);
+        List<string> names = Logins(logins);
         if (names.Count == 0)
         {
             throw new ReviewActionException(ReviewActionError.Invalid, "Name at least one reviewer.");
@@ -389,10 +389,10 @@ public sealed partial class ReviewActions(
         await sessions.RefreshDetailsAsync(session, ct).ConfigureAwait(false);
 
         // GitHub can take a moment to list a new request; show it requested either way.
-        var reviewers = (session.Details?.Reviewers ?? []).ToList();
-        foreach (var name in names)
+        List<PullRequestReviewer> reviewers = (session.Details?.Reviewers ?? []).ToList();
+        foreach (string name in names)
         {
-            var index = reviewers.FindIndex(r => r.Login.Equals(name, StringComparison.OrdinalIgnoreCase));
+            int index = reviewers.FindIndex(r => r.Login.Equals(name, StringComparison.OrdinalIgnoreCase));
             if (index < 0)
             {
                 reviewers.Add(new PullRequestReviewer(name, false, true, null));
@@ -447,17 +447,17 @@ public sealed partial class ReviewActions(
             return (session.Checkout?.HeadSha ?? "", []);
         }
 
-        var checkout = Checkout(session);
-        var head = checkout.HeadSha;
-        var threads = session.Threads;
-        var changes = new ThreadChange[threads.Count];
+        IPullRequestCheckout checkout = Checkout(session);
+        string head = checkout.HeadSha;
+        IReadOnlyList<ReviewThread> threads = session.Threads;
+        ThreadChange[] changes = new ThreadChange[threads.Count];
         await Parallel.ForEachAsync(
             Enumerable.Range(0, threads.Count),
             new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct },
             async (i, token) =>
             {
-                var thread = threads[i];
-                if (session.ThreadChanges.TryGetValue((head, thread.Id), out var cached))
+                ReviewThread thread = threads[i];
+                if (session.ThreadChanges.TryGetValue((head, thread.Id), out ThreadChange? cached))
                 {
                     changes[i] = cached;
                     return;
@@ -486,13 +486,13 @@ public sealed partial class ReviewActions(
     /// <summary>GitHub attaches comments only to lines in the diff; both ends of a range must be.</summary>
     private static void ValidateLines(PullRequestSession session, NewReviewComment comment)
     {
-        var snapshot = session.Snapshot ?? throw new ReviewActionException(ReviewActionError.Loading, "Pull request is still loading.");
+        PullRequestSnapshot snapshot = session.Snapshot ?? throw new ReviewActionException(ReviewActionError.Loading, "Pull request is still loading.");
         if (string.IsNullOrWhiteSpace(comment.Body))
         {
             throw new ReviewActionException(ReviewActionError.Invalid, "Comment body is empty.");
         }
 
-        var file = snapshot.FindFile(comment.Path);
+        ChangedFile? file = snapshot.FindFile(comment.Path);
         bool InDiff(int line, DiffSide side) => file is not null && (side == DiffSide.Left ? file.ContainsOldLine(line) : file.ContainsNewLine(line));
         if (!InDiff(comment.Line, comment.Side))
         {

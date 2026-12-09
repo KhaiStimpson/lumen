@@ -23,10 +23,10 @@ public sealed class DestructiveMigrationClassifier : IHunkClassifier
             return null;
         }
 
-        var changed = context.Hunk.Lines.Where(l => l.Kind != DiffLineKind.Context).ToList();
-        var parts = new List<HunkPart>();
-        var rest = new List<DiffLine>();
-        foreach (var group in changed.GroupBy(l => l.Kind == DiffLineKind.Added ? operations.FirstOrDefault(o => o.Covers(l.NewNumber)) : null))
+        List<DiffLine> changed = context.Hunk.Lines.Where(l => l.Kind != DiffLineKind.Context).ToList();
+        List<HunkPart> parts = new List<HunkPart>();
+        List<DiffLine> rest = new List<DiffLine>();
+        foreach (IGrouping<Operation?, DiffLine> group in changed.GroupBy(l => l.Kind == DiffLineKind.Added ? operations.FirstOrDefault(o => o.Covers(l.NewNumber)) : null))
         {
             if (group.Key is { } op)
             {
@@ -77,23 +77,23 @@ public sealed class DestructiveMigrationClassifier : IHunkClassifier
             return [];
         }
 
-        var root = CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Preview)).GetRoot();
-        var up = root.DescendantNodes().OfType<MethodDeclarationSyntax>().FirstOrDefault(m => m.Identifier.ValueText == "Up");
+        SyntaxNode root = CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Preview)).GetRoot();
+        MethodDeclarationSyntax? up = root.DescendantNodes().OfType<MethodDeclarationSyntax>().FirstOrDefault(m => m.Identifier.ValueText == "Up");
         if (up is null)
         {
             return [];
         }
 
-        var result = new List<Operation>();
-        foreach (var call in up.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        List<Operation> result = new List<Operation>();
+        foreach (InvocationExpressionSyntax call in up.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
             if (call.Expression is not MemberAccessExpressionSyntax access || Describe(access.Name, call.ArgumentList) is not { } description)
             {
                 continue;
             }
 
-            var statement = (SyntaxNode?)call.FirstAncestorOrSelf<StatementSyntax>() ?? call;
-            var span = statement.SyntaxTree.GetLineSpan(statement.Span);
+            SyntaxNode statement = (SyntaxNode?)call.FirstAncestorOrSelf<StatementSyntax>() ?? call;
+            FileLinePositionSpan span = statement.SyntaxTree.GetLineSpan(statement.Span);
             result.Add(new Operation(span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1, description));
         }
 
@@ -134,8 +134,8 @@ public sealed class DestructiveMigrationClassifier : IHunkClassifier
             return $"changes column `{column}` from `{oldType}` to `{type}`";
         }
 
-        if (int.TryParse(arg("maxLength", -1), out var max) &&
-            (arg("oldMaxLength", -1) is not { } oldText || (int.TryParse(oldText, out var oldMax) && max < oldMax)))
+        if (int.TryParse(arg("maxLength", -1), out int max) &&
+            (arg("oldMaxLength", -1) is not { } oldText || (int.TryParse(oldText, out int oldMax) && max < oldMax)))
         {
             return $"narrows column `{column}` to {max} characters";
         }

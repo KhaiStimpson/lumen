@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Folding;
 using AvaloniaEdit.Rendering;
@@ -50,18 +51,18 @@ internal sealed class OutlineFolding
     /// <summary>Shows <paramref name="structure"/>'s fold ranges; <paramref name="documentLines"/> maps file line - 1 to document line.</summary>
     public void Apply(CodeStructure structure, IReadOnlyList<int> documentLines)
     {
-        var document = _area.Document;
-        var foldings = new List<NewFolding>();
-        var ranges = new Dictionary<(int, int), StructureRange>();
-        foreach (var range in structure.FoldRanges)
+        TextDocument document = _area.Document;
+        List<NewFolding> foldings = new List<NewFolding>();
+        Dictionary<(int, int), StructureRange> ranges = new Dictionary<(int, int), StructureRange>();
+        foreach (StructureRange range in structure.FoldRanges)
         {
             if (range.StartLine < 1 || range.EndLine > documentLines.Count)
             {
                 continue;
             }
 
-            var startLine = document.GetLineByNumber(documentLines[range.StartLine - 1]);
-            var endLine = document.GetLineByNumber(documentLines[range.EndLine - 1]);
+            DocumentLine startLine = document.GetLineByNumber(documentLines[range.StartLine - 1]);
+            DocumentLine endLine = document.GetLineByNumber(documentLines[range.EndLine - 1]);
             if (endLine.LineNumber <= startLine.LineNumber)
             {
                 continue;
@@ -91,7 +92,7 @@ internal sealed class OutlineFolding
 
             // Install adds AvaloniaEdit's own +/- margin; the chevron margin replaces it. It stays in the tree, hidden:
             // the folding manager collapses lines through the text view that margin is attached to.
-            foreach (var margin in _area.LeftMargins.OfType<FoldingMargin>())
+            foreach (FoldingMargin margin in _area.LeftMargins.OfType<FoldingMargin>())
             {
                 margin.IsVisible = false;
             }
@@ -99,7 +100,7 @@ internal sealed class OutlineFolding
 
         FoldingElementGenerator.TextBrush = _owner.Brush("Text.Secondary");
         _manager.UpdateFoldings(foldings.OrderBy(f => f.StartOffset), -1);
-        foreach (var section in _manager.AllFoldings)
+        foreach (FoldingSection section in _manager.AllFoldings)
         {
             section.Tag = ranges.GetValueOrDefault((section.StartOffset, section.EndOffset));
         }
@@ -131,8 +132,8 @@ internal sealed class OutlineFolding
             return false;
         }
 
-        var line = _area.Document.GetLineByOffset(_area.Caret.Offset);
-        var section = StartingOn(line.LineNumber).FirstOrDefault()
+        DocumentLine line = _area.Document.GetLineByOffset(_area.Caret.Offset);
+        FoldingSection? section = StartingOn(line.LineNumber).FirstOrDefault()
             ?? _manager.GetFoldingsContaining(line.Offset).LastOrDefault()
             ?? _manager.GetFoldingsContaining(line.EndOffset).LastOrDefault();
         if (section is null)
@@ -153,8 +154,8 @@ internal sealed class OutlineFolding
             return false;
         }
 
-        var fold = !_manager.AllFoldings.Any(f => f.IsFolded);
-        foreach (var section in _manager.AllFoldings)
+        bool fold = !_manager.AllFoldings.Any(f => f.IsFolded);
+        foreach (FoldingSection section in _manager.AllFoldings)
         {
             section.IsFolded = fold;
         }
@@ -171,7 +172,7 @@ internal sealed class OutlineFolding
             return false;
         }
 
-        foreach (var section in _manager.AllFoldings)
+        foreach (FoldingSection section in _manager.AllFoldings)
         {
             section.IsFolded = section.Tag is StructureRange { Kind: StructureKind.Member or StructureKind.Comment or StructureKind.Imports or StructureKind.Region };
         }
@@ -188,8 +189,8 @@ internal sealed class OutlineFolding
             return;
         }
 
-        var offset = _area.Document.GetLineByNumber(line).Offset;
-        foreach (var section in _manager.GetFoldingsContaining(offset).Where(s => s.IsFolded && s.StartOffset < offset))
+        int offset = _area.Document.GetLineByNumber(line).Offset;
+        foreach (FoldingSection section in _manager.GetFoldingsContaining(offset).Where(s => s.IsFolded && s.StartOffset < offset))
         {
             section.IsFolded = false;
         }
@@ -247,20 +248,20 @@ internal sealed class OutlineFoldMargin : AbstractMargin
         }
 
         context.FillRectangle(_owner.Brush("Surface.Pane"), new Rect(Bounds.Size));
-        var quiet = new Pen(_owner.Brush("Text.Secondary"), 1.3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
-        var strong = new Pen(_owner.Brush("Text.Primary"), 1.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
-        foreach (var line in view.VisualLines)
+        Pen quiet = new Pen(_owner.Brush("Text.Secondary"), 1.3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        Pen strong = new Pen(_owner.Brush("Text.Primary"), 1.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        foreach (VisualLine line in view.VisualLines)
         {
-            var number = line.FirstDocumentLine.LineNumber;
+            int number = line.FirstDocumentLine.LineNumber;
             if (_folding.StartingOn(number).FirstOrDefault() is not { } section)
             {
                 continue;
             }
 
-            var height = Math.Min(line.Height, view.DefaultLineHeight);
-            var centre = new Point(MarginWidth / 2, line.VisualTop - view.VerticalOffset + (height / 2));
-            var pen = number == _hoverLine || section.IsFolded ? strong : quiet;
-            var s = 3.0;
+            double height = Math.Min(line.Height, view.DefaultLineHeight);
+            Point centre = new Point(MarginWidth / 2, line.VisualTop - view.VerticalOffset + (height / 2));
+            Pen pen = number == _hoverLine || section.IsFolded ? strong : quiet;
+            double s = 3.0;
             if (section.IsFolded)
             {
                 context.DrawLine(pen, new Point(centre.X - (s / 2), centre.Y - s), new Point(centre.X + (s / 2), centre.Y));
@@ -280,7 +281,7 @@ internal sealed class OutlineFoldMargin : AbstractMargin
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        var line = LineAt(e.GetPosition(this));
+        int? line = LineAt(e.GetPosition(this));
         if (line != _hoverLine)
         {
             _hoverLine = line;

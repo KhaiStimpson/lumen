@@ -70,7 +70,7 @@ public sealed partial class ReferenceRowViewModel : ObservableObject
     public ReferenceRowViewModel(SymbolUsage usage)
     {
         Usage = usage;
-        var location = usage.Location ?? new SymbolLocation();
+        SymbolLocation location = usage.Location ?? new SymbolLocation();
         Location = location;
         KindLabel = UsageLabels.For(usage);
         Enclosing = usage.Enclosing;
@@ -123,7 +123,7 @@ public sealed partial class ReferenceRowViewModel : ObservableObject
 
     private static (string Before, string Name, string After) Split(string text, int column, int length)
     {
-        var start = 0;
+        int start = 0;
         while (start < text.Length && start < column && char.IsWhiteSpace(text[start]))
         {
             start++;
@@ -134,7 +134,7 @@ public sealed partial class ReferenceRowViewModel : ObservableObject
             return (text.Trim(), "", "");
         }
 
-        var end = Math.Min(text.Length, column + Math.Max(0, length));
+        int end = Math.Min(text.Length, column + Math.Max(0, length));
         return (text[start..column], text[column..end], text[end..].TrimEnd());
     }
 }
@@ -378,9 +378,9 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
 
     private void Rebuild()
     {
-        var usages = _final ?? (IEnumerable<SymbolUsage>)_streamed;
-        var keepSelected = Selected?.Location;
-        var keepOpened = Opened?.Location;
+        IEnumerable<SymbolUsage> usages = _final ?? (IEnumerable<SymbolUsage>)_streamed;
+        SymbolLocation? keepSelected = Selected?.Location;
+        SymbolLocation? keepOpened = Opened?.Location;
         Rows = [.. usages
             .Select(u => new ReferenceRowViewModel(u))
             .OrderBy(r => r.IsDefinition ? 0 : 1)
@@ -388,7 +388,7 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
             .ThenBy(r => r.Path, StringComparer.Ordinal)
             .ThenBy(r => r.Line)
             .ThenBy(r => r.Location.Column)];
-        var visible = Rows.Where(r => Filter switch
+        List<ReferenceRowViewModel> visible = Rows.Where(r => Filter switch
         {
             ReferenceFilter.InChange => r.InChange,
             ReferenceFilter.Outside => !r.InChange,
@@ -397,9 +397,9 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
 
         // Grouped by file, in the order the rows came: definitions' files first, then changed files, then the rest.
         Groups.Clear();
-        foreach (var group in visible.GroupBy(r => r.Path))
+        foreach (IGrouping<string, ReferenceRowViewModel> group in visible.GroupBy(r => r.Path))
         {
-            var first = group.First();
+            ReferenceRowViewModel first = group.First();
             Groups.Add(new ReferenceGroupViewModel(group.Key, first.InChange, first.Usage.InMetadata, [.. group]));
         }
 
@@ -437,13 +437,13 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
         }
 
         _moved = true;
-        var index = Selected is null ? -1 : IndexOf(Selected);
+        int index = Selected is null ? -1 : IndexOf(Selected);
         Select(Visible[Math.Clamp(index + delta, 0, Visible.Count - 1)]);
     }
 
     private int IndexOf(ReferenceRowViewModel row)
     {
-        for (var i = 0; i < Visible.Count; i++)
+        for (int i = 0; i < Visible.Count; i++)
         {
             if (ReferenceEquals(Visible[i], row))
             {
@@ -477,10 +477,10 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var from = Opened is { } opened && IndexOf(opened) is var at and >= 0 ? at
+        int from = Opened is { } opened && IndexOf(opened) is var at and >= 0 ? at
             : Selected is { } selected && IndexOf(selected) is var s and >= 0 ? s - direction
             : direction > 0 ? -1 : Visible.Count;
-        var next = ((from + direction) % Visible.Count + Visible.Count) % Visible.Count;
+        int next = ((from + direction) % Visible.Count + Visible.Count) % Visible.Count;
         await OpenAsync(Visible[next]).ConfigureAwait(true);
     }
 

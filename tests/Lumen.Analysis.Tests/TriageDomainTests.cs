@@ -22,10 +22,10 @@ public class TriageDomainTests
     [Fact]
     public void HunkTriageRoundTripsThroughJson()
     {
-        var original = Hunk("src/A.cs", ChangeClass.Rename, FoldKind.Mechanical, "g1");
+        HunkTriage original = Hunk("src/A.cs", ChangeClass.Rename, FoldKind.Mechanical, "g1");
 
-        var json = JsonSerializer.Serialize(original);
-        var back = JsonSerializer.Deserialize<HunkTriage>(json)!;
+        string json = JsonSerializer.Serialize(original);
+        HunkTriage back = JsonSerializer.Deserialize<HunkTriage>(json)!;
 
         Assert.Equal(original.Path, back.Path);
         Assert.Equal(original.OldStart, back.OldStart);
@@ -42,7 +42,7 @@ public class TriageDomainTests
     [Fact]
     public void EnumsSerialiseAsNames()
     {
-        var json = JsonSerializer.Serialize(Hunk("a.cs", ChangeClass.BehaviourChange, FoldKind.Open));
+        string json = JsonSerializer.Serialize(Hunk("a.cs", ChangeClass.BehaviourChange, FoldKind.Open));
 
         Assert.Contains("\"BehaviourChange\"", json);
         Assert.Contains("\"Open\"", json);
@@ -51,7 +51,7 @@ public class TriageDomainTests
     [Fact]
     public void AdditionsAndDeletionsKeepNullSpans()
     {
-        var added = new HunkTriage
+        HunkTriage added = new HunkTriage
         {
             Path = "New.cs",
             NewStart = 1,
@@ -61,7 +61,7 @@ public class TriageDomainTests
             Reasons = ["new file"],
         };
 
-        var back = JsonSerializer.Deserialize<HunkTriage>(JsonSerializer.Serialize(added))!;
+        HunkTriage back = JsonSerializer.Deserialize<HunkTriage>(JsonSerializer.Serialize(added))!;
 
         Assert.Null(back.OldStart);
         Assert.Null(back.OldEnd);
@@ -73,7 +73,7 @@ public class TriageDomainTests
     [Fact]
     public void TriageGroupRoundTripsWithMembers()
     {
-        var group = new TriageGroup
+        TriageGroup group = new TriageGroup
         {
             Id = "g1",
             Class = ChangeClass.Rename,
@@ -85,7 +85,7 @@ public class TriageDomainTests
             ],
         };
 
-        var back = JsonSerializer.Deserialize<TriageGroup>(JsonSerializer.Serialize(group))!;
+        TriageGroup back = JsonSerializer.Deserialize<TriageGroup>(JsonSerializer.Serialize(group))!;
 
         Assert.Equal("g1", back.Id);
         Assert.Equal(ChangeClass.Rename, back.Class);

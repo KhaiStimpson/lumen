@@ -31,10 +31,10 @@ public static class TypeFactsExtractor
 
     public static IReadOnlyList<TypeFacts> Extract(SyntaxTree tree, string path, bool isTest)
     {
-        var root = tree.GetCompilationUnitRoot();
-        var results = new List<TypeFacts>();
+        CompilationUnitSyntax root = tree.GetCompilationUnitRoot();
+        List<TypeFacts> results = new List<TypeFacts>();
 
-        foreach (var type in root.DescendantNodes().OfType<ClassDeclarationSyntax>())
+        foreach (ClassDeclarationSyntax type in root.DescendantNodes().OfType<ClassDeclarationSyntax>())
         {
             // Nested types are rarely peers of top-level services; keep the model to top-level classes.
             if (type.Parent is TypeDeclarationSyntax || type.Modifiers.Any(SyntaxKind.StaticKeyword))
@@ -50,8 +50,8 @@ public static class TypeFactsExtractor
 
     private static TypeFacts ExtractType(ClassDeclarationSyntax type, string path, bool isTest)
     {
-        var traits = new Dictionary<string, TraitOccurrence>(StringComparer.Ordinal);
-        var fieldTypes = new Dictionary<string, string>(StringComparer.Ordinal);
+        Dictionary<string, TraitOccurrence> traits = new Dictionary<string, TraitOccurrence>(StringComparer.Ordinal);
+        Dictionary<string, string> fieldTypes = new Dictionary<string, string>(StringComparer.Ordinal);
         int? constructorLine = null;
 
         void Add(Trait trait, SyntaxNode node)
@@ -59,12 +59,12 @@ public static class TypeFactsExtractor
             traits.TryAdd(trait.Key, new TraitOccurrence(trait, LineOf(node)));
         }
 
-        foreach (var baseType in type.BaseList?.Types ?? default)
+        foreach (BaseTypeSyntax baseType in type.BaseList?.Types ?? default)
         {
             Add(new Trait(TraitKind.BaseType, Normalize(baseType.Type)), baseType);
         }
 
-        foreach (var attribute in type.AttributeLists.SelectMany(l => l.Attributes))
+        foreach (AttributeSyntax attribute in type.AttributeLists.SelectMany(l => l.Attributes))
         {
             Add(new Trait(TraitKind.Attribute, AttributeName(attribute)), attribute);
         }
@@ -72,19 +72,19 @@ public static class TypeFactsExtractor
         if (type.ParameterList is { } primary)
         {
             constructorLine = LineOf(primary);
-            foreach (var p in primary.Parameters.Where(p => p.Type is not null))
+            foreach (ParameterSyntax p in primary.Parameters.Where(p => p.Type is not null))
             {
                 Add(new Trait(TraitKind.Dependency, Normalize(p.Type!)), p);
                 fieldTypes[p.Identifier.ValueText] = Normalize(p.Type!);
             }
         }
 
-        foreach (var member in type.Members)
+        foreach (MemberDeclarationSyntax member in type.Members)
         {
             switch (member)
             {
                 case FieldDeclarationSyntax field:
-                    foreach (var v in field.Declaration.Variables)
+                    foreach (VariableDeclaratorSyntax v in field.Declaration.Variables)
                     {
                         fieldTypes[v.Identifier.ValueText] = Normalize(field.Declaration.Type);
                     }
@@ -95,14 +95,14 @@ public static class TypeFactsExtractor
                     break;
                 case ConstructorDeclarationSyntax ctor when !ctor.Modifiers.Any(SyntaxKind.StaticKeyword):
                     constructorLine ??= LineOf(ctor.Identifier);
-                    foreach (var p in ctor.ParameterList.Parameters.Where(p => p.Type is not null))
+                    foreach (ParameterSyntax p in ctor.ParameterList.Parameters.Where(p => p.Type is not null))
                     {
                         Add(new Trait(TraitKind.Dependency, Normalize(p.Type!)), p);
                     }
 
                     break;
                 case MethodDeclarationSyntax method:
-                    foreach (var attribute in method.AttributeLists.SelectMany(l => l.Attributes))
+                    foreach (AttributeSyntax attribute in method.AttributeLists.SelectMany(l => l.Attributes))
                     {
                         Add(new Trait(TraitKind.Attribute, AttributeName(attribute)), attribute);
                     }
@@ -111,7 +111,7 @@ public static class TypeFactsExtractor
             }
         }
 
-        foreach (var node in type.DescendantNodes())
+        foreach (SyntaxNode node in type.DescendantNodes())
         {
             switch (node)
             {
@@ -134,7 +134,7 @@ public static class TypeFactsExtractor
             }
         }
 
-        var name = type.Identifier.ValueText;
+        string name = type.Identifier.ValueText;
         return new TypeFacts
         {
             Name = name,
@@ -157,13 +157,13 @@ public static class TypeFactsExtractor
 
     private static string CaughtType(CatchClauseSyntax clause)
     {
-        var caught = clause.Declaration?.Type is { } t ? Normalize(t) : "Exception";
+        string caught = clause.Declaration?.Type is { } t ? Normalize(t) : "Exception";
         return caught == "Exception" ? "Exception" : "Specific";
     }
 
     private static string? ReceiverType(ExpressionSyntax receiver, Dictionary<string, string> fieldTypes)
     {
-        var identifier = receiver switch
+        string? identifier = receiver switch
         {
             IdentifierNameSyntax id => id.Identifier.ValueText,
             MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax, Name: var n } => n.Identifier.ValueText,
@@ -175,7 +175,7 @@ public static class TypeFactsExtractor
             return null;
         }
 
-        if (fieldTypes.TryGetValue(identifier, out var fieldType))
+        if (fieldTypes.TryGetValue(identifier, out string? fieldType))
         {
             return fieldType;
         }
@@ -198,7 +198,7 @@ public static class TypeFactsExtractor
 
     private static string AttributeName(AttributeSyntax attribute)
     {
-        var name = Normalize(attribute.Name);
+        string name = Normalize(attribute.Name);
         return name.EndsWith("Attribute", StringComparison.Ordinal) ? name[..^"Attribute".Length] : name;
     }
 
@@ -207,7 +207,7 @@ public static class TypeFactsExtractor
 
     private static string? SuffixOf(string name)
     {
-        for (var i = name.Length - 1; i > 0; i--)
+        for (int i = name.Length - 1; i > 0; i--)
         {
             if (char.IsUpper(name[i]))
             {

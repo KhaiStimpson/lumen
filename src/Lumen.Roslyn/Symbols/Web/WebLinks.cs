@@ -58,17 +58,17 @@ internal sealed partial class WebCode
             _styles = styles;
             _inline = inline;
 
-            foreach (var (path, style) in styles)
+            foreach ((string path, StyleModel style) in styles)
             {
-                foreach (var selector in style.Selectors.Where(s => s.IsClass))
+                foreach (StyleSelector selector in style.Selectors.Where(s => s.IsClass))
                 {
                     Add(_classRules, selector.Name, Place("class:" + selector.Name, path, selector.Start, selector.Length, "." + selector.Name, CodeSymbolKind.StyleRule));
                 }
 
-                foreach (var name in style.Names.Where(n => n.IsDefinition))
+                foreach (StyleName name in style.Names.Where(n => n.IsDefinition))
                 {
-                    var key = StyleKey(path, name.Kind, name.Name);
-                    if (!_styleNames.TryGetValue((name.Kind, name.Name), out var list))
+                    string key = StyleKey(path, name.Kind, name.Name);
+                    if (!_styleNames.TryGetValue((name.Kind, name.Name), out List<PlaceTarget>? list))
                     {
                         _styleNames[(name.Kind, name.Name)] = list = [];
                     }
@@ -77,9 +77,9 @@ internal sealed partial class WebCode
                 }
             }
 
-            foreach (var (path, document) in razor)
+            foreach ((string path, RazorDocument document) in razor)
             {
-                foreach (var element in document.Elements)
+                foreach (RazorElement element in document.Elements)
                 {
                     if ((element.Attribute("id") ?? element.Attribute("ID")) is { HasValue: true } id && Literal(document.Text, id) is { } value)
                     {
@@ -88,7 +88,7 @@ internal sealed partial class WebCode
 
                     if (element.Attribute("class") is { HasValue: true } classes)
                     {
-                        foreach (var (start, length, name) in ClassTokens(document.Text, classes))
+                        foreach ((int start, int length, string name) in ClassTokens(document.Text, classes))
                         {
                             Add(_classUses, name, Place("class:" + name, path, start, length, "." + name, CodeSymbolKind.Element));
                         }
@@ -99,9 +99,9 @@ internal sealed partial class WebCode
                 {
                     foreach (Match register in RegisterDirective().Matches(document.Text))
                     {
-                        var src = AttributeIn(register.Value, "Src");
-                        var prefix = AttributeIn(register.Value, "TagPrefix");
-                        var tag = AttributeIn(register.Value, "TagName");
+                        Group? src = AttributeIn(register.Value, "Src");
+                        Group? prefix = AttributeIn(register.Value, "TagPrefix");
+                        Group? tag = AttributeIn(register.Value, "TagName");
                         if (src is { } s && prefix is { } p && tag is { } t && nav.Virtual(path, s.Value) is { } control)
                         {
                             Add(_controls, path + "|" + p.Value + ":" + t.Value, (control, FileTarget(control)));
@@ -110,19 +110,19 @@ internal sealed partial class WebCode
                 }
             }
 
-            foreach (var (path, script) in scripts.Select(kv => (kv.Key, kv.Value)).Concat(inline.SelectMany(kv => kv.Value.Select(v => (kv.Key, v)))))
+            foreach ((string path, ScriptModel script) in scripts.Select(kv => (kv.Key, kv.Value)).Concat(inline.SelectMany(kv => kv.Value.Select(v => (kv.Key, v)))))
             {
-                foreach (var global in script.Globals.Where(g => g.IsDefinition))
+                foreach (ScriptGlobal global in script.Globals.Where(g => g.IsDefinition))
                 {
                     Add(_globals, global.Name, Place("jsg:" + global.Name, path, global.Start, global.Length, global.Name, CodeSymbolKind.Method));
                     _globalRoots.Add(global.Name.Split('.')[0]);
                 }
             }
 
-            foreach (var (path, script) in scripts)
+            foreach ((string path, ScriptModel script) in scripts)
             {
-                var exports = new Dictionary<string, PlaceTarget>(StringComparer.Ordinal);
-                foreach (var export in script.Exports)
+                Dictionary<string, PlaceTarget> exports = new Dictionary<string, PlaceTarget>(StringComparer.Ordinal);
+                foreach (ScriptExport export in script.Exports)
                 {
                     exports[export.Name] = export.Declaration >= 0
                         ? DeclarationTarget(path, script, export.Declaration)
@@ -135,7 +135,7 @@ internal sealed partial class WebCode
 
         private static void Add<T>(Dictionary<string, List<T>> map, string key, T value)
         {
-            if (!map.TryGetValue(key, out var list))
+            if (!map.TryGetValue(key, out List<T>? list))
             {
                 map[key] = list = [];
             }
@@ -158,7 +158,7 @@ internal sealed partial class WebCode
         {
             lock (_lines)
             {
-                if (!_lines.TryGetValue(path, out var lines))
+                if (!_lines.TryGetValue(path, out TextLines? lines))
                 {
                     _lines[path] = lines = new TextLines(_web.TextOf(path) ?? "");
                 }
@@ -169,13 +169,13 @@ internal sealed partial class WebCode
 
         private PlaceTarget Place(string key, string path, int offset, int length, string name, CodeSymbolKind kind)
         {
-            var (line, column) = LinesOf(path).Position(offset);
+            (int line, int column) = LinesOf(path).Position(offset);
             return new PlaceTarget(key, path, line, column, length, name, kind);
         }
 
         private PlaceTarget DeclarationTarget(string path, ScriptModel script, int declaration)
         {
-            var d = script.Declarations[declaration];
+            ScriptDeclaration d = script.Declarations[declaration];
             return Place("js:" + path + ":" + d.Start, path, d.Start, d.Length, d.Name, d.Kind);
         }
 
@@ -187,15 +187,15 @@ internal sealed partial class WebCode
                 return null;
             }
 
-            var value = text.Substring(attribute.ValueStart, attribute.ValueLength);
+            string value = text.Substring(attribute.ValueStart, attribute.ValueLength);
             return value.Contains('@', StringComparison.Ordinal) || value.Contains("<%", StringComparison.Ordinal) || value.Contains('{', StringComparison.Ordinal) ? null : value.Trim();
         }
 
         /// <summary>The class names in a class attribute, skipping any with Razor in or next to them.</summary>
         private static IEnumerable<(int Start, int Length, string Name)> ClassTokens(string text, RazorAttribute attribute)
         {
-            var i = attribute.ValueStart;
-            var end = attribute.ValueStart + attribute.ValueLength;
+            int i = attribute.ValueStart;
+            int end = attribute.ValueStart + attribute.ValueLength;
             while (i < end)
             {
                 while (i < end && char.IsWhiteSpace(text[i]))
@@ -203,7 +203,7 @@ internal sealed partial class WebCode
                     i++;
                 }
 
-                var start = i;
+                int start = i;
                 while (i < end && !char.IsWhiteSpace(text[i]))
                 {
                     i++;
@@ -211,7 +211,7 @@ internal sealed partial class WebCode
 
                 if (i > start)
                 {
-                    var name = text[start..i];
+                    string name = text[start..i];
                     if (ClassName().IsMatch(name))
                     {
                         yield return (start, i - start, name);
@@ -224,10 +224,10 @@ internal sealed partial class WebCode
 
         public WebFile? FileFor(string path) => KindOf(path) switch
         {
-            WebFileKind.Razor when _razor.TryGetValue(path, out var document) => Razor(path, document),
-            WebFileKind.WebForms when _razor.TryGetValue(path, out var document) => WebForms(path, document),
-            WebFileKind.Script when _scripts.TryGetValue(path, out var script) => Script(path, script),
-            WebFileKind.Style when _styles.TryGetValue(path, out var style) => Style(path, style),
+            WebFileKind.Razor when _razor.TryGetValue(path, out RazorDocument? document) => Razor(path, document),
+            WebFileKind.WebForms when _razor.TryGetValue(path, out RazorDocument? document) => WebForms(path, document),
+            WebFileKind.Script when _scripts.TryGetValue(path, out ScriptModel? script) => Script(path, script),
+            WebFileKind.Style when _styles.TryGetValue(path, out StyleModel? style) => Style(path, style),
             WebFileKind.CSharp => CSharp(path),
             _ => null,
         };
@@ -250,9 +250,9 @@ internal sealed partial class WebCode
                 return;
             }
 
-            var (line, column) = file.Lines.Position(offset);
-            var lineEnd = file.Lines.LineEnd(line);
-            var clipped = Math.Min(length, lineEnd - offset);
+            (int line, int column) = file.Lines.Position(offset);
+            int lineEnd = file.Lines.LineEnd(line);
+            int clipped = Math.Min(length, lineEnd - offset);
             if (clipped <= 0)
             {
                 return;
@@ -263,7 +263,7 @@ internal sealed partial class WebCode
 
         private static void Declare(WebFile file, int offset, int length, string key, string name, CodeSymbolKind kind, string detail)
         {
-            var (line, column) = file.Lines.Position(offset);
+            (int line, int column) = file.Lines.Position(offset);
             file.Declarations.Add(new WebDeclaration(line, column, length, key, name, kind, detail));
         }
 
@@ -272,22 +272,22 @@ internal sealed partial class WebCode
         /// <summary>"path::Type.Member" (the graph's member node) as a C# target.</summary>
         private CSharpTarget? MemberTarget(string node)
         {
-            var at = node.IndexOf("::", StringComparison.Ordinal);
-            if (at < 0 || !_index.CSharp.TryGetValue(node[..at], out var file))
+            int at = node.IndexOf("::", StringComparison.Ordinal);
+            if (at < 0 || !_index.CSharp.TryGetValue(node[..at], out CSharpFile? file))
             {
                 return null;
             }
 
-            var rest = node[(at + 2)..];
-            var dot = rest.LastIndexOf('.');
+            string rest = node[(at + 2)..];
+            int dot = rest.LastIndexOf('.');
             if (dot < 0)
             {
                 return null;
             }
 
-            var typeName = rest[..dot];
-            var member = rest[(dot + 1)..];
-            var type = file.Types.FirstOrDefault(t => t.SimpleName == typeName || t.Name == typeName);
+            string typeName = rest[..dot];
+            string member = rest[(dot + 1)..];
+            TypeInfo? type = file.Types.FirstOrDefault(t => t.SimpleName == typeName || t.Name == typeName);
             return type is null ? null : new CSharpTarget(CSharpKey(type.QualifiedName, member), file.Path, type.QualifiedName, member);
         }
 
@@ -297,11 +297,11 @@ internal sealed partial class WebCode
 
         private WebFile Razor(string path, RazorDocument document)
         {
-            var text = document.Text;
-            var file = new WebFile(path, WebFileKind.Razor, text) { Razor = document };
-            var name = FileName(path);
-            var view = _index.Razor.GetValueOrDefault(path);
-            var code = document.CSharpSpans.OrderBy(s => s.Start).ToList();
+            string text = document.Text;
+            WebFile file = new WebFile(path, WebFileKind.Razor, text) { Razor = document };
+            string name = FileName(path);
+            RazorFile? view = _index.Razor.GetValueOrDefault(path);
+            List<(int Start, int Length)> code = document.CSharpSpans.OrderBy(s => s.Start).ToList();
             bool InCode(int offset) => code.Any(s => offset >= s.Start && offset < s.Start + s.Length);
 
             Elements(file, path, document);
@@ -328,7 +328,7 @@ internal sealed partial class WebCode
 
             foreach (Match m in LayoutAssignment().Matches(text).Where(m => InCode(m.Groups["name"].Index)))
             {
-                var target = _nav.View(path, m.Groups["name"].Value);
+                string? target = _nav.View(path, m.Groups["name"].Value);
                 Link(file, m.Groups["name"].Index, m.Groups["name"].Length, m.Groups["name"].Value, target is null ? "" : $"`{name}` uses layout `{System.IO.Path.GetFileNameWithoutExtension(target)}` ({target})",
                     UsageKind.Render, target is null || target == path ? [] : [FileTarget(target)], "Layout");
             }
@@ -336,11 +336,11 @@ internal sealed partial class WebCode
             // @model, @inject and @using are C# in the projection; without one they still link to the type.
             if (_web.ProjectionOf(path) is null && view is not null)
             {
-                foreach (var directive in document.Directives.Where(d => d.Keyword is "model" or "inject" && d.Parts.Count > 0))
+                foreach (RazorDirective directive in document.Directives.Where(d => d.Keyword is "model" or "inject" && d.Parts.Count > 0))
                 {
-                    var (start, length) = directive.Parts[0];
-                    var typeName = text.Substring(start, length);
-                    var types = directive.Keyword == "model" ? _nav.Names.ResolveRazorModelTypes(typeName, view) : _nav.Names.ResolveRazorModel(typeName, view) is { } one ? [one] : [];
+                    (int start, int length) = directive.Parts[0];
+                    string typeName = text.Substring(start, length);
+                    List<TypeInfo> types = directive.Keyword == "model" ? _nav.Names.ResolveRazorModelTypes(typeName, view) : _nav.Names.ResolveRazorModel(typeName, view) is { } one ? [one] : [];
                     Link(file, start, length, typeName, $"`{name}` {(directive.Keyword == "model" ? "is typed with" : "injects")} `{typeName}`", UsageKind.ViewModel,
                         [.. types.Select(TypeTarget).OfType<WebTarget>()], directive.Keyword == "model" ? "Model" : "Inject");
                 }
@@ -353,12 +353,12 @@ internal sealed partial class WebCode
 
         private void Elements(WebFile file, string path, RazorDocument document)
         {
-            var text = document.Text;
-            var name = FileName(path);
-            var attributeHelpers = _nav.AttributeTagHelpers();
-            foreach (var element in document.Elements)
+            string text = document.Text;
+            string name = FileName(path);
+            Dictionary<string, List<(string Element, TypeInfo Type)>> attributeHelpers = _nav.AttributeTagHelpers();
+            foreach (RazorElement element in document.Elements)
             {
-                var tag = element.Name.ToLowerInvariant();
+                string tag = element.Name.ToLowerInvariant();
                 if ((element.Attribute("id") ?? element.Attribute("ID")) is { HasValue: true } id && Literal(text, id) is { } idValue)
                 {
                     Declare(file, id.ValueStart, id.ValueLength, IdKey(path, idValue), "#" + idValue, CodeSymbolKind.Element, $"<{element.Name} id=\"{idValue}\"> in {name}");
@@ -374,17 +374,17 @@ internal sealed partial class WebCode
                 }
                 else if (tag.Contains('-', StringComparison.Ordinal) && !HtmlElements.Contains(tag) && KindOf(path) == WebFileKind.Razor)
                 {
-                    var helper = _nav.TagHelper(tag);
+                    TypeInfo? helper = _nav.TagHelper(tag);
                     Link(file, element.NameStart, element.Name.Length, element.Name, helper is null ? "" : $"`<{element.Name}>` is tag helper `{helper.SimpleName}`",
                         UsageKind.TagHelper, helper is null ? [] : [TypeTarget(helper)!], "TagHelper");
                 }
 
-                foreach (var attribute in element.Attributes)
+                foreach (RazorAttribute attribute in element.Attributes)
                 {
-                    var attr = attribute.Name.ToLowerInvariant();
-                    if (attributeHelpers.TryGetValue(attr, out var helpers) && KindOf(path) == WebFileKind.Razor)
+                    string attr = attribute.Name.ToLowerInvariant();
+                    if (attributeHelpers.TryGetValue(attr, out List<(string Element, TypeInfo Type)>? helpers) && KindOf(path) == WebFileKind.Razor)
                     {
-                        var matching = helpers.Where(h => h.Element is "*" || h.Element == tag).Select(h => h.Type).DistinctBy(t => t.QualifiedName).ToList();
+                        List<TypeInfo> matching = helpers.Where(h => h.Element is "*" || h.Element == tag).Select(h => h.Type).DistinctBy(t => t.QualifiedName).ToList();
                         if (matching.Count > 0)
                         {
                             Link(file, attribute.NameStart, attribute.Name.Length, attribute.Name, $"`{attribute.Name}` on `<{element.Name}>` is handled by tag helper {string.Join(" and ", matching.Select(t => $"`{t.SimpleName}`"))}",
@@ -392,14 +392,14 @@ internal sealed partial class WebCode
                         }
                     }
 
-                    var value = Literal(text, attribute);
+                    string? value = Literal(text, attribute);
                     switch (attr)
                     {
                         case "asp-page" when value is not null:
                             PageLink(file, path, attribute.ValueStart, value, name, "asp-page");
                             break;
                         case "asp-page-handler" when value is not null:
-                            var page = element.Attribute("asp-page") is { } p ? Literal(text, p) ?? "@" : null;
+                            string? page = element.Attribute("asp-page") is { } p ? Literal(text, p) ?? "@" : null;
                             HandlerLink(file, path, attribute.ValueStart, value, page, name);
                             break;
                         case "src" or "asp-src-include" when tag == "script" && value is not null:
@@ -408,9 +408,9 @@ internal sealed partial class WebCode
                             LoadLink(file, path, attribute.ValueStart, attribute.ValueLength, value!, name);
                             break;
                         case "class" when attribute.HasValue:
-                            foreach (var (start, length, className) in ClassTokens(text, attribute))
+                            foreach ((int start, int length, string className) in ClassTokens(text, attribute))
                             {
-                                if (_classRules.TryGetValue(className, out var rules))
+                                if (_classRules.TryGetValue(className, out List<PlaceTarget>? rules))
                                 {
                                     Link(file, start, length, "." + className, $"class `{className}` is styled in {Describe(rules.Select(r => r.Path))}", UsageKind.Markup, rules, "Class", MaxClassTargets, severalAreOne: true);
                                 }
@@ -421,7 +421,7 @@ internal sealed partial class WebCode
                 }
 
                 // A WebForms user control registered with <%@ Register TagPrefix TagName Src %>.
-                if (tag.Contains(':', StringComparison.Ordinal) && _controls.TryGetValue(path + "|" + element.Name, out var controls))
+                if (tag.Contains(':', StringComparison.Ordinal) && _controls.TryGetValue(path + "|" + element.Name, out List<(string View, PlaceTarget Target)>? controls))
                 {
                     Link(file, element.NameStart, element.Name.Length, element.Name, $"`<{element.Name}>` is user control `{FileName(controls[0].View)}`", UsageKind.Render, [.. controls.Select(c => c.Target)], "Control");
                 }
@@ -430,25 +430,25 @@ internal sealed partial class WebCode
 
         private static string Describe(IEnumerable<string> paths)
         {
-            var distinct = paths.Distinct(StringComparer.Ordinal).ToList();
+            List<string> distinct = paths.Distinct(StringComparer.Ordinal).ToList();
             return distinct.Count == 0 ? "no file" : distinct.Count == 1 ? $"`{System.IO.Path.GetFileName(distinct[0])}`" : $"`{System.IO.Path.GetFileName(distinct[0])}` and {distinct.Count - 1} other file{(distinct.Count == 2 ? "" : "s")}";
         }
 
         private void PartialLink(WebFile file, string path, int offset, string partialName)
         {
-            var target = _nav.View(path, partialName);
+            string? target = _nav.View(path, partialName);
             Link(file, offset, partialName.Length, partialName, target is null ? "" : $"`{FileName(path)}` renders partial `{System.IO.Path.GetFileNameWithoutExtension(target)}` ({target})",
                 UsageKind.Render, target is null ? [] : [FileTarget(target)], "Partial");
         }
 
         private void ViewComponentLink(WebFile file, int offset, int length, string component, string from)
         {
-            var targets = new List<WebTarget>();
-            foreach (var target in _nav.ViewComponent(component))
+            List<WebTarget> targets = new List<WebTarget>();
+            foreach (string target in _nav.ViewComponent(component))
             {
-                if (_index.CSharp.TryGetValue(target, out var cs))
+                if (_index.CSharp.TryGetValue(target, out CSharpFile? cs))
                 {
-                    var type = cs.Types.FirstOrDefault(t => t.SimpleName == component + "ViewComponent" || t.AttributeText.Any(a => a.StartsWith("ViewComponent", StringComparison.Ordinal) && a.Contains($"\"{component}\"", StringComparison.Ordinal)))
+                    TypeInfo? type = cs.Types.FirstOrDefault(t => t.SimpleName == component + "ViewComponent" || t.AttributeText.Any(a => a.StartsWith("ViewComponent", StringComparison.Ordinal) && a.Contains($"\"{component}\"", StringComparison.Ordinal)))
                         ?? (cs.Types.Count > 0 ? cs.Types[0] : null);
                     if (type is not null)
                     {
@@ -466,7 +466,7 @@ internal sealed partial class WebCode
 
         private void PageLink(WebFile file, string path, int offset, string page, string from, string how)
         {
-            var target = _nav.Page(ViewOf(path), page);
+            LinkResolver.PageRoute? target = _nav.Page(ViewOf(path), page);
             Link(file, offset, page.Length, page, target is null ? "" : $"`{from}` links to page `{LinkResolver.Navigator.Title(target.View)}` (`{how}`)", UsageKind.Request,
                 target is null ? [] : [FileTarget(target.View)], "PageLink");
         }
@@ -480,23 +480,23 @@ internal sealed partial class WebCode
         /// </summary>
         private void HandlerLink(WebFile file, string path, int offset, string handler, string? page, string from)
         {
-            var members = new List<string>();
-            var view = ViewOf(path);
+            List<string> members = new List<string>();
+            string view = ViewOf(path);
             LinkResolver.PageRoute? route = page is null ? _nav.PageOfView(view) : page.StartsWith('@') ? null : _nav.Page(view, page);
-            if (route?.PageModel is { } model && _index.CSharp.TryGetValue(model, out var cs))
+            if (route?.PageModel is { } model && _index.CSharp.TryGetValue(model, out CSharpFile? cs))
             {
                 members.AddRange(LinkResolver.Navigator.Handlers(cs, handler));
             }
             else if (page is null || page.StartsWith('@'))
             {
-                var line = file.Lines.Position(offset).Line;
+                int line = file.Lines.Position(offset).Line;
                 members.AddRange(_graph.To(path).Where(l => l.Line == line && l.From.Contains("::", StringComparison.Ordinal) && l.Kind == EdgeKind.Ajax).Select(l => l.From));
                 members.AddRange(_graph.From(path).Where(l => l.Line == line && l.To.Contains("::", StringComparison.Ordinal) && l.Kind is EdgeKind.Ajax or EdgeKind.Possible).Select(l => l.To));
                 members = [.. members.Where(m => LinkResolver.HandlerParts(m.Split('.')[^1]).Name.Equals(handler, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.Ordinal)];
             }
 
-            var targets = members.Select(MemberTarget).OfType<WebTarget>().ToList();
-            var where = route is not null ? $" on page `{LinkResolver.Navigator.Title(route.View)}`" : targets.Count > 1 ? $" on the {targets.Count} pages that render it" : "";
+            List<WebTarget> targets = members.Select(MemberTarget).OfType<WebTarget>().ToList();
+            string where = route is not null ? $" on page `{LinkResolver.Navigator.Title(route.View)}`" : targets.Count > 1 ? $" on the {targets.Count} pages that render it" : "";
             Link(file, offset, handler.Length, handler, $"`{from}` posts to handler `{handler}`{where}", UsageKind.Request, targets, "Handler", max: 6, severalAreOne: route is not null || page is null);
         }
 
@@ -507,44 +507,44 @@ internal sealed partial class WebCode
                 return;
             }
 
-            var targets = KindOf(path) == WebFileKind.WebForms ? (_nav.Virtual(path, value) is { } t ? [t] : []) : _nav.Scripts(path, value);
-            var built = KindOf(path) != WebFileKind.WebForms && _nav.IsBuildOutput(value);
-            var what = built ? $"bundle `{value}`, built from {Describe(targets)}" : targets.Count > 1 ? $"{targets.Count} files matching `{value}`" : targets.Count == 1 ? $"`{FileName(targets[0])}`" : "";
+            List<string> targets = KindOf(path) == WebFileKind.WebForms ? (_nav.Virtual(path, value) is { } t ? [t] : []) : _nav.Scripts(path, value);
+            bool built = KindOf(path) != WebFileKind.WebForms && _nav.IsBuildOutput(value);
+            string what = built ? $"bundle `{value}`, built from {Describe(targets)}" : targets.Count > 1 ? $"{targets.Count} files matching `{value}`" : targets.Count == 1 ? $"`{FileName(targets[0])}`" : "";
             Link(file, offset, length, value, $"`{from}` loads {what}", UsageKind.Load, [.. targets.Select(FileTarget)], built ? "Bundle" : "Script", max: 30, severalAreOne: true);
         }
 
         /// <summary>Scripts inside a view: their own names, AJAX URLs to handlers, and ids and classes they select.</summary>
         private void InlineScripts(WebFile file, string path, RazorDocument document)
         {
-            var models = _inline.GetValueOrDefault(path) ?? [];
-            foreach (var model in models)
+            List<ScriptModel> models = _inline.GetValueOrDefault(path) ?? [];
+            foreach (ScriptModel model in models)
             {
                 ScriptNames(file, path, model);
             }
 
-            foreach (var element in document.Elements.Where(e => e.Name.Equals("script", StringComparison.OrdinalIgnoreCase) && e.RawContent.Start >= 0 && e.Attribute("src") is null))
+            foreach (RazorElement element in document.Elements.Where(e => e.Name.Equals("script", StringComparison.OrdinalIgnoreCase) && e.RawContent.Start >= 0 && e.Attribute("src") is null))
             {
-                var (start, length) = element.RawContent;
+                (int start, int length) = element.RawContent;
                 ScriptPatterns(file, path, document.Text, start, start + length, inView: true);
             }
         }
 
         private static void RazorOutline(WebFile file, RazorDocument document)
         {
-            foreach (var block in document.Blocks.OrderBy(b => b.Start))
+            foreach (RazorBlock block in document.Blocks.OrderBy(b => b.Start))
             {
-                var label = block.Kind switch { "code" => "@{ }", "section" => "@" + block.Label, _ => block.Label.StartsWith('@') ? block.Label : "@" + block.Label };
+                string label = block.Kind switch { "code" => "@{ }", "section" => "@" + block.Label, _ => block.Label.StartsWith('@') ? block.Label : "@" + block.Label };
                 file.AddFold(block.Start, block.End, CodeFoldKind.Block, label);
                 if (block.Kind is "section" or "functions" or "code" && block.Kind != "code")
                 {
-                    var (line, column) = file.Lines.Position(block.LabelStart);
-                    var end = file.Lines.Position(Math.Max(block.Start, block.End - 1)).Line;
+                    (int line, int column) = file.Lines.Position(block.LabelStart);
+                    int end = file.Lines.Position(Math.Max(block.Start, block.End - 1)).Line;
                     file.Outline.Add(new OutlineEntry(block.Kind == "section" ? block.Label["section ".Length..] : "@" + block.Kind, block.Kind == "section" ? CodeSymbolKind.Section : CodeSymbolKind.Class,
                         line, column, block.LabelLength, end, 0, block.Kind == "section" ? "@" + block.Label : "@" + block.Kind, false));
                 }
             }
 
-            foreach (var element in document.Elements)
+            foreach (RazorElement element in document.Elements)
             {
                 if (element.End > element.TagEnd)
                 {
@@ -553,10 +553,10 @@ internal sealed partial class WebCode
 
                 if (element.Name.Equals("form", StringComparison.OrdinalIgnoreCase))
                 {
-                    var handler = element.Attribute("asp-page-handler") is { } h ? Literal(document.Text, h) : null;
-                    var id = element.Attribute("id") is { } i ? Literal(document.Text, i) : null;
-                    var label = handler is not null ? "form → " + handler : id is not null ? "form #" + id : "form";
-                    var (line, column) = file.Lines.Position(element.NameStart);
+                    string? handler = element.Attribute("asp-page-handler") is { } h ? Literal(document.Text, h) : null;
+                    string? id = element.Attribute("id") is { } i ? Literal(document.Text, i) : null;
+                    string label = handler is not null ? "form → " + handler : id is not null ? "form #" + id : "form";
+                    (int line, int column) = file.Lines.Position(element.NameStart);
                     file.Outline.Add(new OutlineEntry(label, CodeSymbolKind.Element, line, column, element.Name.Length, file.Lines.Position(Math.Max(element.Start, element.End - 1)).Line, 0, label, false));
                 }
             }
@@ -574,16 +574,16 @@ internal sealed partial class WebCode
 
         private WebFile WebForms(string path, RazorDocument document)
         {
-            var text = document.Text;
-            var file = new WebFile(path, WebFileKind.WebForms, text) { Razor = document };
-            var name = FileName(path);
+            string text = document.Text;
+            WebFile file = new WebFile(path, WebFileKind.WebForms, text) { Razor = document };
+            string name = FileName(path);
             foreach (Match directive in PageDirective().Matches(text))
             {
-                foreach (var attribute in (string[])["CodeBehind", "CodeFile"])
+                foreach (string attribute in (string[])["CodeBehind", "CodeFile"])
                 {
                     if (AttributeIn(directive.Value, attribute) is { } value)
                     {
-                        var target = _nav.Virtual(path, value.Value) ?? (_index.CSharp.ContainsKey(path + ".cs") ? path + ".cs" : null);
+                        string? target = _nav.Virtual(path, value.Value) ?? (_index.CSharp.ContainsKey(path + ".cs") ? path + ".cs" : null);
                         Link(file, directive.Index + value.Index, value.Length, value.Value, $"`{name}` has its code-behind in `{(target is null ? value.Value : FileName(target))}`", UsageKind.Markup,
                             target is null ? [] : [FileTarget(target)], "CodeBehind");
                     }
@@ -591,8 +591,8 @@ internal sealed partial class WebCode
 
                 if (AttributeIn(directive.Value, "Inherits") is { } inherits)
                 {
-                    var qualified = inherits.Value.Split(',')[0].Trim();
-                    var types = _index.Types.Where(t => t.QualifiedName == qualified).DistinctBy(t => t.QualifiedName).ToList();
+                    string qualified = inherits.Value.Split(',')[0].Trim();
+                    List<TypeInfo> types = _index.Types.Where(t => t.QualifiedName == qualified).DistinctBy(t => t.QualifiedName).ToList();
                     if (types.Count == 0)
                     {
                         types = [.. _index.Named(qualified[(qualified.LastIndexOf('.') + 1)..]).DistinctBy(t => t.QualifiedName)];
@@ -601,11 +601,11 @@ internal sealed partial class WebCode
                     Link(file, directive.Index + inherits.Index, inherits.Length, qualified, $"`{name}` is a `{qualified}`", UsageKind.ViewModel, [.. types.Select(TypeTarget).OfType<WebTarget>()], "Inherits");
                 }
 
-                foreach (var attribute in (string[])["MasterPageFile", "VirtualPath"])
+                foreach (string attribute in (string[])["MasterPageFile", "VirtualPath"])
                 {
                     if (AttributeIn(directive.Value, attribute) is { } master)
                     {
-                        var target = _nav.Virtual(path, master.Value);
+                        string? target = _nav.Virtual(path, master.Value);
                         Link(file, directive.Index + master.Index, master.Length, master.Value, target is null ? "" : $"`{name}` uses master page `{FileName(target)}`", UsageKind.Render,
                             target is null || target == path ? [] : [FileTarget(target)], "MasterPage");
                     }
@@ -616,7 +616,7 @@ internal sealed partial class WebCode
             {
                 if (AttributeIn(register.Value, "Src") is { } src)
                 {
-                    var target = _nav.Virtual(path, src.Value);
+                    string? target = _nav.Virtual(path, src.Value);
                     Link(file, register.Index + src.Index, src.Length, src.Value, target is null ? "" : $"`{name}` registers user control `{FileName(target)}`", UsageKind.Render,
                         target is null ? [] : [FileTarget(target)], "Control");
                 }
@@ -636,14 +636,14 @@ internal sealed partial class WebCode
         /// <summary>A C# file's links into markup: <c>RedirectToPage("/X")</c>, <c>Url.Page</c>, <c>Partial("_X")</c>, <c>ViewComponent("X")</c>.</summary>
         private WebFile? CSharp(string path)
         {
-            var text = _web.TextOf(path);
+            string? text = _web.TextOf(path);
             if (text is null || !(text.Contains("Page(", StringComparison.Ordinal) || text.Contains("Partial(", StringComparison.Ordinal) || text.Contains("ViewComponent(", StringComparison.Ordinal)))
             {
                 return null;
             }
 
-            var file = new WebFile(path, WebFileKind.CSharp, text);
-            var name = FileName(path);
+            WebFile file = new WebFile(path, WebFileKind.CSharp, text);
+            string name = FileName(path);
             foreach (Match m in PageCall().Matches(text))
             {
                 PageLink(file, path, m.Groups["page"].Index, m.Groups["page"].Value, name, m.Groups["call"].Value);

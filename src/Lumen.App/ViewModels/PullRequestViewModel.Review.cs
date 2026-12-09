@@ -148,12 +148,12 @@ public sealed partial class PullRequestViewModel
     private void ApplyPendingReview(PendingReview review)
     {
         PendingReviewId = review.Id;
-        var editing = PendingComments.Where(c => c.IsEditing).ToDictionary(c => c.Id, c => c.EditBody, StringComparer.Ordinal);
+        Dictionary<string, string> editing = PendingComments.Where(c => c.IsEditing).ToDictionary(c => c.Id, c => c.EditBody, StringComparer.Ordinal);
         PendingComments.Clear();
-        foreach (var comment in review.Comments)
+        foreach (PendingComment comment in review.Comments)
         {
-            var item = new PendingCommentViewModel(comment);
-            if (editing.TryGetValue(comment.Id, out var body))
+            PendingCommentViewModel item = new PendingCommentViewModel(comment);
+            if (editing.TryGetValue(comment.Id, out string? body))
             {
                 item.IsEditing = true;
                 item.EditBody = body;
@@ -271,11 +271,11 @@ public sealed partial class PullRequestViewModel
         try
         {
             // Replies queued "and resolve" resolve after the review posts; reviewers are asked after that.
-            var request = new SubmitReviewRequest { PullRequest = Ref, Event = reviewEvent, Body = ReviewSummary.Trim() };
+            SubmitReviewRequest request = new SubmitReviewRequest { PullRequest = Ref, Event = reviewEvent, Body = ReviewSummary.Trim() };
             request.ResolveThreadIds.AddRange(QueuedResolves());
             request.RequestReviewers.AddRange(requestReviewers ?? []);
-            var replies = QueuedReplyCount;
-            var reply = await _source.SubmitReviewAsync(request, _lifetime.Token).ConfigureAwait(true);
+            int replies = QueuedReplyCount;
+            SubmitReviewReply reply = await _source.SubmitReviewAsync(request, _lifetime.Token).ConfigureAwait(true);
             ReviewSummary = "";
             _resolveIntents.Clear();
             ApplyPendingReview(new PendingReview());

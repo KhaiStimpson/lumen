@@ -31,7 +31,7 @@ internal sealed class LocalGitCheckout(string root, string baseSha, string headS
 
     public async Task<string?> ReadHeadFileAsync(string path, CancellationToken cancellationToken)
     {
-        var full = Path.Combine(root, path);
+        string full = Path.Combine(root, path);
         return File.Exists(full) ? await File.ReadAllTextAsync(full, cancellationToken) : null;
     }
 
@@ -40,15 +40,15 @@ internal sealed class LocalGitCheckout(string root, string baseSha, string headS
 
     private async Task<string> Git(CancellationToken cancellationToken, params string[] args)
     {
-        var psi = new ProcessStartInfo("git") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var a in args)
+        ProcessStartInfo psi = new ProcessStartInfo("git") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string a in args)
         {
             psi.ArgumentList.Add(a);
         }
 
-        using var process = Process.Start(psi)!;
-        var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+        using Process process = Process.Start(psi)!;
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        Task<string> stderr = process.StandardError.ReadToEndAsync(cancellationToken);
         await process.WaitForExitAsync(cancellationToken);
         return process.ExitCode == 0 ? await stdout : throw new InvalidOperationException(await stderr);
     }

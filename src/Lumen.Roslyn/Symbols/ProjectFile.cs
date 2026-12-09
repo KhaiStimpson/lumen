@@ -120,7 +120,7 @@ public static partial class ProjectFileReader
     public static ProjectFile Read(string projectPath, Func<string, string?> read, Func<string, bool> exists, Func<IReadOnlyList<TargetFramework>, TargetFramework>? pick = null)
     {
         projectPath = RepoPath.Normalize(projectPath);
-        var text = read(projectPath);
+        string? text = read(projectPath);
         if (text is null)
         {
             return new ProjectFile { Path = projectPath, Problem = "the project file couldn't be read" };
@@ -136,18 +136,18 @@ public static partial class ProjectFileReader
             return new ProjectFile { Path = projectPath, Problem = $"the project file isn't valid XML (line {ex.LineNumber})" };
         }
 
-        var directory = RepoPath.DirectoryOf(projectPath);
-        var sdkName = SdkOf(project.Root!);
-        var legacy = sdkName.Length == 0 && (project.Root!.Name.NamespaceName.Contains("msbuild/2003", StringComparison.Ordinal)
+        string directory = RepoPath.DirectoryOf(projectPath);
+        string sdkName = SdkOf(project.Root!);
+        bool legacy = sdkName.Length == 0 && (project.Root!.Name.NamespaceName.Contains("msbuild/2003", StringComparison.Ordinal)
             || project.Descendants().Any(e => e.Name.LocalName == "TargetFrameworkVersion"));
-        var sdk = legacy ? ProjectSdk.Legacy : SdkKind(sdkName);
+        ProjectSdk sdk = legacy ? ProjectSdk.Legacy : SdkKind(sdkName);
 
         // Pass 1 twice: once to learn the frameworks, once more with the chosen one so conditions on it hold.
-        var reader = new Evaluation(read, exists);
+        Evaluation reader = new Evaluation(read, exists);
         reader.Seed(projectPath, sdk, null);
         reader.Load(projectPath, project, legacy);
-        var frameworks = FrameworksOf(reader.Properties);
-        var framework = frameworks.Count switch
+        List<TargetFramework> frameworks = FrameworksOf(reader.Properties);
+        TargetFramework framework = frameworks.Count switch
         {
             0 => TargetFramework.Unknown,
             1 => frameworks[0],
@@ -157,15 +157,15 @@ public static partial class ProjectFileReader
         reader = new Evaluation(read, exists);
         reader.Seed(projectPath, sdk, framework);
         reader.Load(projectPath, project, legacy);
-        var p = reader.Properties;
-        var items = reader.Items();
+        Dictionary<string, string> p = reader.Properties;
+        List<(XElement Element, string Directory)> items = reader.Items();
 
         string Item(XElement e, string name) => reader.Substitute((string?)e.Attribute(name) ?? (string?)e.Elements().FirstOrDefault(c => c.Name.LocalName == name) ?? "");
         IEnumerable<(XElement Element, string Directory)> Of(string kind) => items.Where(i => i.Element.Name.LocalName == kind);
 
-        var usings = new List<UsingItem>();
-        var removedUsings = new List<string>();
-        foreach (var (element, _) in Of("Using"))
+        List<UsingItem> usings = new List<UsingItem>();
+        List<string> removedUsings = new List<string>();
+        foreach ((XElement element, string _) in Of("Using"))
         {
             if (Item(element, "Remove") is { Length: > 0 } removed)
             {
@@ -173,29 +173,29 @@ public static partial class ProjectFileReader
                 continue;
             }
 
-            foreach (var name in Split(Item(element, "Include")))
+            foreach (string name in Split(Item(element, "Include")))
             {
                 usings.Add(new UsingItem(name, Item(element, "Alias").Trim(), Item(element, "Static").Trim().Equals("true", StringComparison.OrdinalIgnoreCase)));
             }
         }
 
         // Central versions (Directory.Packages.props) and PackageReference Update items give versions to bare references.
-        var central = reader.CentralVersions();
-        foreach (var (element, _) in Of("PackageReference").Where(i => Item(i.Element, "Update").Length > 0))
+        Dictionary<string, string> central = reader.CentralVersions();
+        foreach ((XElement element, string _) in Of("PackageReference").Where(i => Item(i.Element, "Update").Length > 0))
         {
-            var version = Item(element, "Version");
+            string version = Item(element, "Version");
             if (version.Length > 0)
             {
                 central[Item(element, "Update").Trim()] = version;
             }
         }
 
-        var packages = new List<PackageRequest>();
-        foreach (var (element, _) in Of("PackageReference").Concat(Of("GlobalPackageReference")))
+        List<PackageRequest> packages = new List<PackageRequest>();
+        foreach ((XElement element, string _) in Of("PackageReference").Concat(Of("GlobalPackageReference")))
         {
-            foreach (var id in Split(Item(element, "Include")))
+            foreach (string id in Split(Item(element, "Include")))
             {
-                var version = Item(element, "VersionOverride") is { Length: > 0 } over ? over : Item(element, "Version");
+                string? version = Item(element, "VersionOverride") is { Length: > 0 } over ? over : Item(element, "Version");
                 if (version.Length == 0)
                 {
                     central.TryGetValue(id, out version);
@@ -205,10 +205,10 @@ public static partial class ProjectFileReader
             }
         }
 
-        var projectReferences = new List<string>();
-        foreach (var (element, itemDirectory) in Of("ProjectReference"))
+        List<string> projectReferences = new List<string>();
+        foreach ((XElement element, string itemDirectory) in Of("ProjectReference"))
         {
-            foreach (var include in Split(Item(element, "Include")))
+            foreach (string include in Split(Item(element, "Include")))
             {
                 if (RepoPath.Combine(itemDirectory, include) is { } resolved)
                 {
@@ -217,15 +217,15 @@ public static partial class ProjectFileReader
             }
         }
 
-        var compileIncludes = new List<string>();
-        var compileRemoves = new List<string>();
-        foreach (var (element, itemDirectory) in Of("Compile"))
+        List<string> compileIncludes = new List<string>();
+        List<string> compileRemoves = new List<string>();
+        foreach ((XElement element, string itemDirectory) in Of("Compile"))
         {
             compileIncludes.AddRange(Split(Item(element, "Include")).Select(i => RepoPath.Combine(itemDirectory, i)).OfType<string>());
             compileRemoves.AddRange(Split(Item(element, "Remove")).Select(i => RepoPath.Combine(itemDirectory, i)).OfType<string>());
         }
 
-        foreach (var exclude in Split(p.GetValueOrDefault("DefaultItemExcludes") ?? ""))
+        foreach (string exclude in Split(p.GetValueOrDefault("DefaultItemExcludes") ?? ""))
         {
             if (RepoPath.Combine(directory, exclude) is { } resolved)
             {
@@ -233,23 +233,23 @@ public static partial class ProjectFileReader
             }
         }
 
-        var references = new List<AssemblyReferenceItem>();
-        foreach (var (element, itemDirectory) in Of("Reference"))
+        List<AssemblyReferenceItem> references = new List<AssemblyReferenceItem>();
+        foreach ((XElement element, string itemDirectory) in Of("Reference"))
         {
-            var include = Item(element, "Include");
+            string include = Item(element, "Include");
             if (include.Length == 0)
             {
                 continue;
             }
 
-            var hint = Item(element, "HintPath");
+            string hint = Item(element, "HintPath");
             references.Add(new AssemblyReferenceItem(include.Split(',')[0].Trim(), hint.Length > 0 ? RepoPath.Combine(itemDirectory, hint) : null));
         }
 
-        var frameworkReferences = Of("FrameworkReference").SelectMany(i => Split(Item(i.Element, "Include"))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var visibleTo = Of("InternalsVisibleTo").SelectMany(i => Split(Item(i.Element, "Include"))).Distinct(StringComparer.Ordinal).ToList();
-        var defaultCompile = !legacy && !IsFalse(p.GetValueOrDefault("EnableDefaultCompileItems")) && !IsFalse(p.GetValueOrDefault("EnableDefaultItems"));
-        var implicitUsings = (p.GetValueOrDefault("ImplicitUsings") ?? "").Trim().ToLowerInvariant() is "enable" or "true";
+        List<string> frameworkReferences = Of("FrameworkReference").SelectMany(i => Split(Item(i.Element, "Include"))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        List<string> visibleTo = Of("InternalsVisibleTo").SelectMany(i => Split(Item(i.Element, "Include"))).Distinct(StringComparer.Ordinal).ToList();
+        bool defaultCompile = !legacy && !IsFalse(p.GetValueOrDefault("EnableDefaultCompileItems")) && !IsFalse(p.GetValueOrDefault("EnableDefaultItems"));
+        bool implicitUsings = (p.GetValueOrDefault("ImplicitUsings") ?? "").Trim().ToLowerInvariant() is "enable" or "true";
 
         return new ProjectFile
         {
@@ -288,7 +288,7 @@ public static partial class ProjectFileReader
 
     private static List<TargetFramework> FrameworksOf(IReadOnlyDictionary<string, string> properties)
     {
-        var text = properties.GetValueOrDefault("TargetFrameworks") is { Length: > 0 } many ? many
+        string text = properties.GetValueOrDefault("TargetFrameworks") is { Length: > 0 } many ? many
             : properties.GetValueOrDefault("TargetFramework") is { Length: > 0 } one ? one
             : properties.GetValueOrDefault("TargetFrameworkVersion") ?? "";
         return [.. Split(text).Select(TargetFramework.Parse).Where(f => f.IsKnown).Distinct()];
@@ -306,7 +306,7 @@ public static partial class ProjectFileReader
 
     private static ProjectSdk SdkKind(string sdk)
     {
-        var names = sdk.Split(';').Select(s => s.Split('/')[0].Trim()).ToList();
+        List<string> names = sdk.Split(';').Select(s => s.Split('/')[0].Trim()).ToList();
         bool Has(string name) => names.Any(n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
         return Has("Microsoft.NET.Sdk.Web") ? ProjectSdk.Web
             : Has("Microsoft.NET.Sdk.BlazorWebAssembly") ? ProjectSdk.BlazorWebAssembly
@@ -346,16 +346,16 @@ public static partial class ProjectFileReader
         /// </summary>
         private XElement Eager(XElement item)
         {
-            var here = Properties.GetValueOrDefault("MSBuildThisFileDirectory") ?? "";
+            string here = Properties.GetValueOrDefault("MSBuildThisFileDirectory") ?? "";
             if (!item.ToString().Contains("$(MSBuildThisFile", StringComparison.Ordinal))
             {
                 return item;
             }
 
-            var copy = new XElement(item);
-            foreach (var node in copy.DescendantsAndSelf())
+            XElement copy = new XElement(item);
+            foreach (XElement node in copy.DescendantsAndSelf())
             {
-                foreach (var attribute in node.Attributes())
+                foreach (XAttribute attribute in node.Attributes())
                 {
                     attribute.Value = attribute.Value.Replace("$(MSBuildThisFileDirectory)", here, StringComparison.Ordinal);
                 }
@@ -371,7 +371,7 @@ public static partial class ProjectFileReader
 
         public void Seed(string projectPath, ProjectSdk sdk, TargetFramework? framework)
         {
-            var directory = RepoPath.DirectoryOf(projectPath);
+            string directory = RepoPath.DirectoryOf(projectPath);
             Properties["Configuration"] = "Debug";
             Properties["Platform"] = "AnyCPU";
             Properties["MSBuildProjectName"] = Path.GetFileNameWithoutExtension(projectPath);
@@ -399,16 +399,16 @@ public static partial class ProjectFileReader
 
         public void Load(string projectPath, XDocument project, bool legacy)
         {
-            var directory = RepoPath.DirectoryOf(projectPath);
+            string directory = RepoPath.DirectoryOf(projectPath);
             _projectDirectory = directory;
 
             // Every Directory.Build.props above the project, outermost first, so the nearest one wins.
-            foreach (var props in Above(directory, "Directory.Build.props").Reverse())
+            foreach (string props in Above(directory, "Directory.Build.props").Reverse())
             {
                 LoadFile(props, 0);
             }
 
-            foreach (var props in Above(directory, "Directory.Packages.props").Reverse())
+            foreach (string props in Above(directory, "Directory.Packages.props").Reverse())
             {
                 LoadFile(props, 0);
             }
@@ -418,7 +418,7 @@ public static partial class ProjectFileReader
             _loaded.Add(projectPath);
             Walk(project.Root!, directory, 0);
 
-            foreach (var targets in Above(directory, "Directory.Build.targets").Reverse())
+            foreach (string targets in Above(directory, "Directory.Build.targets").Reverse())
             {
                 LoadFile(targets, 0);
             }
@@ -437,10 +437,10 @@ public static partial class ProjectFileReader
 
         private IEnumerable<string> Above(string directory, string fileName)
         {
-            var dir = directory;
+            string dir = directory;
             while (true)
             {
-                var candidate = dir.Length == 0 ? fileName : dir + "/" + fileName;
+                string candidate = dir.Length == 0 ? fileName : dir + "/" + fileName;
                 if (exists(candidate))
                 {
                     yield return candidate;
@@ -472,9 +472,9 @@ public static partial class ProjectFileReader
                 return;
             }
 
-            var previousFile = _currentFile;
-            var previousDirectory = Properties.GetValueOrDefault("MSBuildThisFileDirectory") ?? "";
-            var directory = RepoPath.DirectoryOf(path);
+            string previousFile = _currentFile;
+            string previousDirectory = Properties.GetValueOrDefault("MSBuildThisFileDirectory") ?? "";
+            string directory = RepoPath.DirectoryOf(path);
             _currentFile = path;
             Properties["MSBuildThisFileDirectory"] = DirectoryValue(directory);
             Walk(document.Root!, directory, depth);
@@ -484,7 +484,7 @@ public static partial class ProjectFileReader
 
         private void Walk(XElement root, string directory, int depth)
         {
-            foreach (var element in root.Elements())
+            foreach (XElement element in root.Elements())
             {
                 if (!Holds((string?)element.Attribute("Condition")))
                 {
@@ -494,19 +494,19 @@ public static partial class ProjectFileReader
                 switch (element.Name.LocalName)
                 {
                     case "PropertyGroup":
-                        foreach (var property in element.Elements().Where(e => Holds((string?)e.Attribute("Condition"))))
+                        foreach (XElement property in element.Elements().Where(e => Holds((string?)e.Attribute("Condition"))))
                         {
                             Properties[property.Name.LocalName] = Substitute(property.Value);
                         }
 
                         break;
                     case "ItemGroup":
-                        foreach (var item in element.Elements())
+                        foreach (XElement item in element.Elements())
                         {
                             if (item.Name.LocalName == "PackageVersion" && Holds((string?)item.Attribute("Condition")))
                             {
-                                var version = Substitute((string?)item.Attribute("Version") ?? (string?)item.Elements().FirstOrDefault(c => c.Name.LocalName == "Version") ?? "");
-                                foreach (var id in Split(Substitute((string?)item.Attribute("Include") ?? "")))
+                                string version = Substitute((string?)item.Attribute("Version") ?? (string?)item.Elements().FirstOrDefault(c => c.Name.LocalName == "Version") ?? "");
+                                foreach (string id in Split(Substitute((string?)item.Attribute("Include") ?? "")))
                                 {
                                     _central[id] = version;
                                 }
@@ -529,7 +529,7 @@ public static partial class ProjectFileReader
 
                         break;
                     case "Choose":
-                        var when = element.Elements().FirstOrDefault(e => e.Name.LocalName == "When" && Holds((string?)e.Attribute("Condition")))
+                        XElement? when = element.Elements().FirstOrDefault(e => e.Name.LocalName == "When" && Holds((string?)e.Attribute("Condition")))
                             ?? element.Elements().FirstOrDefault(e => e.Name.LocalName == "Otherwise");
                         if (when is not null)
                         {
@@ -561,7 +561,7 @@ public static partial class ProjectFileReader
 
             try
             {
-                var parser = new ConditionParser(Substitute(condition), path => exists(RepoPath.Combine(RepoPath.DirectoryOf(_currentFile), path) ?? path));
+                ConditionParser parser = new ConditionParser(Substitute(condition), path => exists(RepoPath.Combine(RepoPath.DirectoryOf(_currentFile), path) ?? path));
                 return parser.Parse() ?? true;
             }
             catch (FormatException)
@@ -578,17 +578,17 @@ public static partial class ProjectFileReader
 
         public bool? Parse()
         {
-            var value = Or();
+            bool value = Or();
             Skip();
             return _at == text.Length ? value : null;
         }
 
         private bool Or()
         {
-            var value = And();
+            bool value = And();
             while (Keyword("or"))
             {
-                var right = And();
+                bool right = And();
                 value = value || right;
             }
 
@@ -597,10 +597,10 @@ public static partial class ProjectFileReader
 
         private bool And()
         {
-            var value = Unary();
+            bool value = Unary();
             while (Keyword("and"))
             {
-                var right = Unary();
+                bool right = Unary();
                 value = value && right;
             }
 
@@ -619,19 +619,19 @@ public static partial class ProjectFileReader
             if (Peek('('))
             {
                 _at++;
-                var inner = Or();
+                bool inner = Or();
                 Expect(')');
                 return inner;
             }
 
-            var left = Operand();
+            string left = Operand();
             Skip();
-            foreach (var op in new[] { "==", "!=", "<=", ">=", "<", ">" })
+            foreach (string op in new[] { "==", "!=", "<=", ">=", "<", ">" })
             {
                 if (string.CompareOrdinal(text, _at, op, 0, op.Length) == 0)
                 {
                     _at += op.Length;
-                    var right = Operand();
+                    string right = Operand();
                     return op switch
                     {
                         "==" => string.Equals(left, right, StringComparison.OrdinalIgnoreCase),
@@ -646,7 +646,7 @@ public static partial class ProjectFileReader
 
         private static bool Compare(string left, string right, string op)
         {
-            if (!Version.TryParse(Pad(left), out var l) || !Version.TryParse(Pad(right), out var r))
+            if (!Version.TryParse(Pad(left), out Version? l) || !Version.TryParse(Pad(right), out Version? r))
             {
                 throw new FormatException();
             }
@@ -667,13 +667,13 @@ public static partial class ProjectFileReader
             Skip();
             if (Peek('\''))
             {
-                var end = text.IndexOf('\'', _at + 1);
+                int end = text.IndexOf('\'', _at + 1);
                 if (end < 0)
                 {
                     throw new FormatException();
                 }
 
-                var value = text[(_at + 1)..end];
+                string value = text[(_at + 1)..end];
                 _at = end + 1;
                 return value;
             }
@@ -682,12 +682,12 @@ public static partial class ProjectFileReader
             {
                 _at += 6;
                 Expect('(');
-                var path = Operand();
+                string path = Operand();
                 Expect(')');
                 return exists(path.Replace('\\', '/')) ? "true" : "false";
             }
 
-            var start = _at;
+            int start = _at;
             while (_at < text.Length && (char.IsLetterOrDigit(text[_at]) || text[_at] is '.' or '_' or '-'))
             {
                 _at++;

@@ -11,8 +11,8 @@ internal sealed partial class WebCode
 
         private WebFile Script(string path, ScriptModel model)
         {
-            var text = _web.TextOf(path) ?? "";
-            var file = new WebFile(path, WebFileKind.Script, text);
+            string text = _web.TextOf(path) ?? "";
+            WebFile file = new WebFile(path, WebFileKind.Script, text);
             ScriptNames(file, path, model);
             ScriptPatterns(file, path, text, 0, text.Length, inView: false);
             file.Outline.Sort((a, b) => a.Line != b.Line ? a.Line.CompareTo(b.Line) : a.Column.CompareTo(b.Column));
@@ -23,37 +23,37 @@ internal sealed partial class WebCode
         /// <summary>A script's own names, its imports and exports, dotted globals and plugins, outline and folds.</summary>
         private void ScriptNames(WebFile file, string path, ScriptModel model)
         {
-            var name = FileName(path);
+            string name = FileName(path);
 
             // What each import binding stands for in the module it comes from.
-            var imported = new Dictionary<int, PlaceTarget>();
-            foreach (var import in model.Imports)
+            Dictionary<int, PlaceTarget> imported = new Dictionary<int, PlaceTarget>();
+            foreach (ScriptImport import in model.Imports)
             {
-                var target = _nav.Import(path, import.Spec);
+                string? target = _nav.Import(path, import.Spec);
                 Link(file, import.Start, import.Length, import.Spec, target is null ? "" : $"`{name}` imports `{FileName(target)}`", UsageKind.Load, target is null ? [] : [FileTarget(target)], "Import");
-                if (target is null || !_exports.TryGetValue(target, out var exports))
+                if (target is null || !_exports.TryGetValue(target, out Dictionary<string, PlaceTarget>? exports))
                 {
                     continue;
                 }
 
-                foreach (var (importedName, declaration) in import.Bindings)
+                foreach ((string importedName, int declaration) in import.Bindings)
                 {
-                    var export = importedName == "*" ? FileTarget(target) : exports.GetValueOrDefault(importedName);
+                    PlaceTarget? export = importedName == "*" ? FileTarget(target) : exports.GetValueOrDefault(importedName);
                     if (export is null)
                     {
                         continue;
                     }
 
                     imported[declaration] = export;
-                    var local = model.Declarations[declaration];
-                    var (line, column) = file.Lines.Position(local.Start);
+                    ScriptDeclaration local = model.Declarations[declaration];
+                    (int line, int column) = file.Lines.Position(local.Start);
                     file.Links.Add(new WebLink(line, column, local.Length, local.Name, $"`{local.Name}` is `{importedName}` exported by `{FileName(target)}`", UsageKind.Load, [export]) { IsSymbol = true, Kind = export.Kind });
                 }
             }
 
-            foreach (var declaration in model.Declarations)
+            foreach (ScriptDeclaration declaration in model.Declarations)
             {
-                var detail = declaration.Kind switch
+                string detail = declaration.Kind switch
                 {
                     CodeSymbolKind.Method => "function " + declaration.Name,
                     CodeSymbolKind.Class => "class " + declaration.Name,
@@ -63,22 +63,22 @@ internal sealed partial class WebCode
                 Declare(file, declaration.Start, declaration.Length, "js:" + path + ":" + declaration.Start, declaration.Name, declaration.Kind, detail);
             }
 
-            foreach (var reference in model.References)
+            foreach (ScriptReference reference in model.References)
             {
-                var declaration = model.Declarations[reference.Declaration];
-                var target = imported.GetValueOrDefault(reference.Declaration) ?? DeclarationTarget(path, model, reference.Declaration);
-                var (line, column) = file.Lines.Position(reference.Start);
+                ScriptDeclaration declaration = model.Declarations[reference.Declaration];
+                PlaceTarget target = imported.GetValueOrDefault(reference.Declaration) ?? DeclarationTarget(path, model, reference.Declaration);
+                (int line, int column) = file.Lines.Position(reference.Start);
                 file.Links.Add(new WebLink(line, column, reference.Length, declaration.Name, declaration.Name, UsageKind.Reference, [target]) { IsSymbol = true, Kind = declaration.Kind });
             }
 
             // A function exported through a namespace (Shop.OrderLines = { render: render }) is that member too.
-            foreach (var (declaration, global) in model.Aliases)
+            foreach ((int declaration, string global) in model.Aliases)
             {
-                var d = model.Declarations[declaration];
+                ScriptDeclaration d = model.Declarations[declaration];
                 Declare(file, d.Start, d.Length, "jsg:" + global, d.Name, d.Kind, global);
             }
 
-            foreach (var global in model.Globals)
+            foreach (ScriptGlobal global in model.Globals)
             {
                 if (global.IsDefinition)
                 {
@@ -86,7 +86,7 @@ internal sealed partial class WebCode
                     continue;
                 }
 
-                if (!_globals.TryGetValue(global.Name, out var definitions))
+                if (!_globals.TryGetValue(global.Name, out List<PlaceTarget>? definitions))
                 {
                     // Unresolved only when the repository defines that namespace at all (Shop.*); a library's
                     // globals (Chart.defaults, bootstrap.Modal) and plain method calls aren't links.
@@ -98,20 +98,20 @@ internal sealed partial class WebCode
                     continue;
                 }
 
-                var own = definitions.Where(d => d.Path == path).ToList();
-                var targets = own.Count > 0 ? own : definitions;
-                var what = global.Name.StartsWith("$.fn.", StringComparison.Ordinal) ? $"jQuery plugin `{global.Name[5..]}`" : $"`{global.Name}`";
+                List<PlaceTarget> own = definitions.Where(d => d.Path == path).ToList();
+                List<PlaceTarget> targets = own.Count > 0 ? own : definitions;
+                string what = global.Name.StartsWith("$.fn.", StringComparison.Ordinal) ? $"jQuery plugin `{global.Name[5..]}`" : $"`{global.Name}`";
                 Link(file, global.Start, global.Length, global.Name, $"{what}, defined in {Describe(targets.Select(t => t.Path))}", UsageKind.Reference, targets, "Global");
             }
 
-            foreach (var entry in model.Outline)
+            foreach (ScriptOutline entry in model.Outline)
             {
-                var (line, column) = file.Lines.Position(entry.Start);
-                var end = file.Lines.Position(Math.Max(entry.Start, entry.End - 1)).Line;
+                (int line, int column) = file.Lines.Position(entry.Start);
+                int end = file.Lines.Position(Math.Max(entry.Start, entry.End - 1)).Line;
                 file.Outline.Add(new OutlineEntry(entry.Name, entry.Kind, line, column, entry.Length, end, entry.Depth, entry.Detail, false));
             }
 
-            foreach (var (start, end, kind, label, minimum) in model.Folds)
+            foreach ((int start, int end, CodeFoldKind kind, string label, int minimum) in model.Folds)
             {
                 file.AddFold(start, end, kind, label, minimum);
             }
@@ -123,16 +123,16 @@ internal sealed partial class WebCode
         /// </summary>
         private void ScriptPatterns(WebFile file, string path, string text, int start, int end, bool inView)
         {
-            var name = FileName(path);
-            var region = text[start..end];
+            string name = FileName(path);
+            string region = text[start..end];
             foreach (Match m in AjaxLiteral().Matches(region))
             {
-                var url = m.Groups["url"];
-                var offset = start + url.Index;
-                var line = file.Lines.Position(offset).Line;
-                var handler = HandlerInUrl().Match(url.Value);
-                var targets = new List<WebTarget>();
-                foreach (var link in _graph.From(path).Where(l => l.Line == line && l.To.Length > 0 && l.Kind is EdgeKind.Ajax or EdgeKind.Possible))
+                Group url = m.Groups["url"];
+                int offset = start + url.Index;
+                int line = file.Lines.Position(offset).Line;
+                Match handler = HandlerInUrl().Match(url.Value);
+                List<WebTarget> targets = new List<WebTarget>();
+                foreach (Link link in _graph.From(path).Where(l => l.Line == line && l.To.Length > 0 && l.Kind is EdgeKind.Ajax or EdgeKind.Possible))
                 {
                     if (link.To.Contains("::", StringComparison.Ordinal))
                     {
@@ -152,23 +152,23 @@ internal sealed partial class WebCode
                     continue;
                 }
 
-                var reason = handler.Success ? $"`{name}` calls `?handler={handler.Groups["h"].Value}`" : $"`{name}` calls `{url.Value}`";
+                string reason = handler.Success ? $"`{name}` calls `?handler={handler.Groups["h"].Value}`" : $"`{name}` calls `{url.Value}`";
                 Link(file, offset, url.Length, url.Value, reason, UsageKind.Request, targets, "Ajax", max: 6);
             }
 
             void IdSelector(int offset, string id)
             {
-                var line = file.Lines.Position(offset).Line;
-                var declared = _ids.GetValueOrDefault(id) ?? [];
+                int line = file.Lines.Position(offset).Line;
+                List<(string View, PlaceTarget Target)> declared = _ids.GetValueOrDefault(id) ?? [];
                 List<PlaceTarget> targets;
                 if (inView)
                 {
-                    var here = declared.Where(d => d.View == path).Select(d => d.Target).ToList();
+                    List<PlaceTarget> here = declared.Where(d => d.View == path).Select(d => d.Target).ToList();
                     targets = here.Count > 0 ? here : declared.Count <= MaxCandidates ? [.. declared.Select(d => d.Target)] : [];
                 }
                 else
                 {
-                    var views = _graph.From(path).Where(l => l.Line == line && l.Kind is EdgeKind.IdSelector or EdgeKind.Possible && l.Reason.Contains("`#" + id + "`", StringComparison.Ordinal)).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
+                    HashSet<string> views = _graph.From(path).Where(l => l.Line == line && l.Kind is EdgeKind.IdSelector or EdgeKind.Possible && l.Reason.Contains("`#" + id + "`", StringComparison.Ordinal)).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
                     targets = [.. declared.Where(d => views.Contains(d.View)).Select(d => d.Target)];
                     if (targets.Count == 0 && declared.Count == 1)
                     {
@@ -181,7 +181,7 @@ internal sealed partial class WebCode
 
             void ClassSelector(int offset, string className)
             {
-                if (_classRules.TryGetValue(className, out var rules))
+                if (_classRules.TryGetValue(className, out List<PlaceTarget>? rules))
                 {
                     Link(file, offset, className.Length, "." + className, $"`{name}` uses class `{className}`, styled in {Describe(rules.Select(r => r.Path))}", UsageKind.Selector, rules, "ClassSelector", MaxClassTargets, severalAreOne: true);
                 }
@@ -194,7 +194,7 @@ internal sealed partial class WebCode
 
             foreach (Match m in SelectorString().Matches(region))
             {
-                var selector = m.Groups["sel"];
+                Group selector = m.Groups["sel"];
                 if (selector.Value.TrimStart().StartsWith('<'))
                 {
                     continue;
@@ -202,7 +202,7 @@ internal sealed partial class WebCode
 
                 foreach (Match token in SelectorToken().Matches(selector.Value))
                 {
-                    var offset = start + selector.Index + token.Groups["n"].Index;
+                    int offset = start + selector.Index + token.Groups["n"].Index;
                     if (token.Groups["k"].Value == "#")
                     {
                         IdSelector(offset, token.Groups["n"].Value);
@@ -216,7 +216,7 @@ internal sealed partial class WebCode
 
             foreach (Match m in ClassCall().Matches(region))
             {
-                var list = m.Groups["cls"];
+                Group list = m.Groups["cls"];
                 foreach (Match token in ClassWord().Matches(list.Value))
                 {
                     ClassSelector(start + list.Index + token.Index, token.Value);
@@ -228,23 +228,23 @@ internal sealed partial class WebCode
 
         private WebFile Style(string path, StyleModel model)
         {
-            var text = _web.TextOf(path) ?? "";
-            var file = new WebFile(path, WebFileKind.Style, text);
-            var name = FileName(path);
-            var style = _index.Styles.GetValueOrDefault(path);
-            foreach (var import in model.Imports)
+            string text = _web.TextOf(path) ?? "";
+            WebFile file = new WebFile(path, WebFileKind.Style, text);
+            string name = FileName(path);
+            StyleFile? style = _index.Styles.GetValueOrDefault(path);
+            foreach (StyleImportRef import in model.Imports)
             {
-                var target = style is null ? null : _nav.StyleImport(style, import.Spec);
+                string? target = style is null ? null : _nav.StyleImport(style, import.Spec);
                 Link(file, import.Start, import.Length, import.Spec, target is null ? "" : $"`{name}` imports `{FileName(target)}`", UsageKind.Load, target is null ? [] : [FileTarget(target)], "StyleImport");
             }
 
-            foreach (var selector in model.Selectors)
+            foreach (StyleSelector selector in model.Selectors)
             {
                 if (selector.IsClass)
                 {
                     Declare(file, selector.Start, selector.Length, "class:" + selector.Name, "." + selector.Name, CodeSymbolKind.StyleRule, "." + selector.Name + " in " + name);
-                    var uses = _classUses.GetValueOrDefault(selector.Name) ?? [];
-                    var before = file.Links.Count;
+                    List<PlaceTarget> uses = _classUses.GetValueOrDefault(selector.Name) ?? [];
+                    int before = file.Links.Count;
                     Link(file, selector.Start, selector.Length, "." + selector.Name, $"class `{selector.Name}` is used in {Describe(uses.Select(u => u.Path))}", UsageKind.Markup,
                         [.. uses.Take(MaxClassTargets)], "ClassUse", max: MaxClassTargets, severalAreOne: true);
                     if (file.Links.Count > before)
@@ -255,32 +255,32 @@ internal sealed partial class WebCode
                 }
                 else
                 {
-                    var declared = _ids.GetValueOrDefault(selector.Name) ?? [];
+                    List<(string View, PlaceTarget Target)> declared = _ids.GetValueOrDefault(selector.Name) ?? [];
                     Link(file, selector.Start, selector.Length, "#" + selector.Name, $"`{name}` styles `#{selector.Name}`, declared in {Describe(declared.Select(d => d.View))}", UsageKind.Selector,
                         declared.Count <= MaxCandidates ? [.. declared.Select(d => d.Target)] : [], "IdSelector");
                 }
             }
 
             // Sass and Less names: this file's own, then what it imports (at any depth), then the one definition anywhere.
-            var imported = new List<string>();
-            var queue = new Queue<string>([path]);
-            var seen = new HashSet<string>(StringComparer.Ordinal);
+            List<string> imported = new List<string>();
+            Queue<string> queue = new Queue<string>([path]);
+            HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
             while (queue.Count > 0)
             {
-                var next = queue.Dequeue();
+                string next = queue.Dequeue();
                 if (!seen.Add(next))
                 {
                     continue;
                 }
 
                 imported.Add(next);
-                foreach (var link in _graph.From(next).Where(l => l.Kind == EdgeKind.Imports))
+                foreach (Link link in _graph.From(next).Where(l => l.Kind == EdgeKind.Imports))
                 {
                     queue.Enqueue(link.To);
                 }
             }
 
-            foreach (var styleName in model.Names)
+            foreach (StyleName styleName in model.Names)
             {
                 if (styleName.IsDefinition)
                 {
@@ -288,9 +288,9 @@ internal sealed partial class WebCode
                     continue;
                 }
 
-                var definitions = _styleNames.GetValueOrDefault((styleName.Kind, styleName.Name)) ?? [];
+                List<PlaceTarget> definitions = _styleNames.GetValueOrDefault((styleName.Kind, styleName.Name)) ?? [];
                 List<PlaceTarget> targets = [];
-                foreach (var candidate in imported)
+                foreach (string candidate in imported)
                 {
                     targets = [.. definitions.Where(d => d.Path == candidate)];
                     if (targets.Count > 0)
@@ -308,14 +308,14 @@ internal sealed partial class WebCode
                     UsageKind.Reference, targets, "StyleName");
             }
 
-            foreach (var entry in model.Outline)
+            foreach (ScriptOutline entry in model.Outline)
             {
-                var (line, column) = file.Lines.Position(entry.Start);
-                var end = file.Lines.Position(Math.Max(entry.Start, entry.End - 1)).Line;
+                (int line, int column) = file.Lines.Position(entry.Start);
+                int end = file.Lines.Position(Math.Max(entry.Start, entry.End - 1)).Line;
                 file.Outline.Add(new OutlineEntry(entry.Name, entry.Kind, line, column, Math.Max(1, entry.Length), end, entry.Depth, entry.Detail, false));
             }
 
-            foreach (var (start, end, kind, label, minimum) in model.Folds)
+            foreach ((int start, int end, CodeFoldKind kind, string label, int minimum) in model.Folds)
             {
                 file.AddFold(start, end, kind, label, minimum);
             }

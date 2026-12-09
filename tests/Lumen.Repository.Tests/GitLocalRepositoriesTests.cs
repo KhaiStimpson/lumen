@@ -24,7 +24,7 @@ public sealed class GitLocalRepositoriesTests : IDisposable
     [Fact]
     public async Task ABranchIsReadFromCommitsWithTheRightMergeBase()
     {
-        var review = await Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.Branch, FixtureRepository.HeadBranch), CancellationToken.None);
+        LocalReview review = await Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.Branch, FixtureRepository.HeadBranch), CancellationToken.None);
 
         Assert.Equal(_repo.BaseSha, review.Checkout.BaseSha);
         Assert.Equal(_repo.HeadSha, review.Checkout.HeadSha);
@@ -36,16 +36,16 @@ public sealed class GitLocalRepositoriesTests : IDisposable
     [Fact]
     public async Task TheMergeBaseIsListedAndReadFromTheObjectDatabase()
     {
-        var review = await Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.Branch, FixtureRepository.HeadBranch), CancellationToken.None);
+        LocalReview review = await Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.Branch, FixtureRepository.HeadBranch), CancellationToken.None);
         const string onlyAtHead = "src/Shop.Web/Pages/Orders/BulkEdit.cshtml";
         const string program = "src/Shop.Web/Program.cs";
 
-        var listed = await review.Checkout.ListBaseFilesAsync(CancellationToken.None);
+        IReadOnlyList<string>? listed = await review.Checkout.ListBaseFilesAsync(CancellationToken.None);
         Assert.NotNull(listed);
         Assert.Contains(program, listed);
         Assert.DoesNotContain(onlyAtHead, listed);
 
-        var texts = await review.Checkout.ReadBaseFilesAsync([program, onlyAtHead, "src"], CancellationToken.None);
+        IReadOnlyDictionary<string, string> texts = await review.Checkout.ReadBaseFilesAsync([program, onlyAtHead, "src"], CancellationToken.None);
         Assert.Equal([program], texts.Keys);
         Assert.Equal(File.ReadAllText(Path.Combine(FixtureRepository.FixtureDirectory, "base", "src", "Shop.Web", "Program.cs")), texts[program]);
     }
@@ -54,10 +54,10 @@ public sealed class GitLocalRepositoriesTests : IDisposable
     public async Task ABranchIsReadEvenWhenAnotherBranchIsCheckedOut()
     {
         _repo.Git("checkout", "-q", "main");
-        var review = await Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.Branch, FixtureRepository.HeadBranch), CancellationToken.None);
+        LocalReview review = await Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.Branch, FixtureRepository.HeadBranch), CancellationToken.None);
 
-        var head = await review.Checkout.ReadHeadFileAsync("src/Shop.Web/Program.cs", CancellationToken.None);
-        var onDisk = File.ReadAllText(_repo.PathOf("src/Shop.Web/Program.cs"));
+        string? head = await review.Checkout.ReadHeadFileAsync("src/Shop.Web/Program.cs", CancellationToken.None);
+        string onDisk = File.ReadAllText(_repo.PathOf("src/Shop.Web/Program.cs"));
 
         Assert.NotEqual(onDisk, head);
         Assert.Equal(File.ReadAllText(Path.Combine(FixtureRepository.FixtureDirectory, "head", "src", "Shop.Web", "Program.cs")), head);
@@ -68,14 +68,14 @@ public sealed class GitLocalRepositoriesTests : IDisposable
     {
         _repo.Write("src/Shop.Web/Uncommitted.cs", "namespace Shop.Web;\n\npublic sealed class Uncommitted { }\n");
         _repo.Write("src/Shop.Web/Program.cs", File.ReadAllText(_repo.PathOf("src/Shop.Web/Program.cs")) + "// edited, not committed\n");
-        var target = new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.WorkingTree);
+        LocalBranchTarget target = new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.WorkingTree);
 
-        var review = await Repositories.OpenAsync(target, CancellationToken.None);
+        LocalReview review = await Repositories.OpenAsync(target, CancellationToken.None);
 
         Assert.True(review.HasUncommittedChanges);
         Assert.NotEqual(_repo.HeadSha, review.Checkout.HeadSha);
         Assert.Equal(_repo.BaseSha, review.Checkout.MergeBaseSha);
-        var diff = await review.Checkout.GetDiffAsync(CancellationToken.None);
+        string diff = await review.Checkout.GetDiffAsync(CancellationToken.None);
         Assert.Contains("+++ b/src/Shop.Web/Uncommitted.cs", diff, StringComparison.Ordinal);
         Assert.Contains("+// edited, not committed", diff, StringComparison.Ordinal);
         Assert.EndsWith("// edited, not committed\n", await review.Checkout.ReadHeadFileAsync("src/Shop.Web/Program.cs", CancellationToken.None), StringComparison.Ordinal);
@@ -89,12 +89,12 @@ public sealed class GitLocalRepositoriesTests : IDisposable
     public async Task TheSameUncommittedChangesGetTheSameSnapshotHash()
     {
         _repo.Write("notes.txt", "uncommitted\n");
-        var target = new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.WorkingTree);
+        LocalBranchTarget target = new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.WorkingTree);
 
-        var first = await Repositories.OpenAsync(target, CancellationToken.None);
-        var second = await Repositories.OpenAsync(target, CancellationToken.None);
+        LocalReview first = await Repositories.OpenAsync(target, CancellationToken.None);
+        LocalReview second = await Repositories.OpenAsync(target, CancellationToken.None);
         _repo.Write("notes.txt", "uncommitted, then edited\n");
-        var third = await Repositories.OpenAsync(target, CancellationToken.None);
+        LocalReview third = await Repositories.OpenAsync(target, CancellationToken.None);
 
         Assert.Equal(first.Checkout.HeadSha, second.Checkout.HeadSha);
         Assert.NotEqual(first.Checkout.HeadSha, third.Checkout.HeadSha);
@@ -103,7 +103,7 @@ public sealed class GitLocalRepositoriesTests : IDisposable
     [Fact]
     public async Task ACleanWorkingTreeIsJustTheHeadCommit()
     {
-        var review = await Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.WorkingTree), CancellationToken.None);
+        LocalReview review = await Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.WorkingTree), CancellationToken.None);
 
         Assert.Equal(_repo.HeadSha, review.Checkout.HeadSha);
         Assert.False(review.HasUncommittedChanges);
@@ -123,12 +123,12 @@ public sealed class GitLocalRepositoriesTests : IDisposable
         _repo.Write("debug.log", "ignored\n");
 
         _repo.Git("status", "--porcelain");
-        var before = Fingerprint();
+        (string Status, string Index, string Refs, string Head, string Files, string Stash) before = Fingerprint();
         await Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.WorkingTree), CancellationToken.None);
-        var review = await Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.Branch, FixtureRepository.HeadBranch), CancellationToken.None);
+        LocalReview review = await Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.Branch, FixtureRepository.HeadBranch), CancellationToken.None);
         await review.Checkout.GetDiffAsync(CancellationToken.None);
         await review.Checkout.ReadHeadFileAsync("src/Shop.Web/Program.cs", CancellationToken.None);
-        var after = Fingerprint();
+        (string Status, string Index, string Refs, string Head, string Files, string Stash) after = Fingerprint();
 
         Assert.Equal(before.Status, after.Status);
         Assert.Equal(before.Index, after.Index);
@@ -141,9 +141,9 @@ public sealed class GitLocalRepositoriesTests : IDisposable
     [Fact]
     public async Task UnknownRefsAndFoldersAreExplained()
     {
-        var missingBase = await Assert.ThrowsAsync<ArgumentException>(() => Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "nope", LocalHeadKind.WorkingTree), CancellationToken.None));
-        var missingFolder = await Assert.ThrowsAsync<ArgumentException>(() => Repositories.OpenAsync(new LocalBranchTarget(Path.Combine(_repo.Root, "missing"), "main", LocalHeadKind.WorkingTree), CancellationToken.None));
-        var optionLike = await Assert.ThrowsAsync<ArgumentException>(() => Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.Branch, "--output=x"), CancellationToken.None));
+        ArgumentException missingBase = await Assert.ThrowsAsync<ArgumentException>(() => Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "nope", LocalHeadKind.WorkingTree), CancellationToken.None));
+        ArgumentException missingFolder = await Assert.ThrowsAsync<ArgumentException>(() => Repositories.OpenAsync(new LocalBranchTarget(Path.Combine(_repo.Root, "missing"), "main", LocalHeadKind.WorkingTree), CancellationToken.None));
+        ArgumentException optionLike = await Assert.ThrowsAsync<ArgumentException>(() => Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.Branch, "--output=x"), CancellationToken.None));
 
         Assert.Contains("'nope'", missingBase.Message, StringComparison.Ordinal);
         Assert.Contains("isn't a folder", missingFolder.Message, StringComparison.Ordinal);
@@ -158,9 +158,9 @@ public sealed class GitLocalRepositoriesTests : IDisposable
 
     private (string Status, string Index, string Refs, string Head, string Files, string Stash) Fingerprint()
     {
-        var index = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(_repo.Root, ".git", "index"))))
+        string index = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(_repo.Root, ".git", "index"))))
             + File.GetLastWriteTimeUtc(Path.Combine(_repo.Root, ".git", "index")).Ticks;
-        var files = string.Join('\n', Directory.EnumerateFiles(_repo.Root, "*", SearchOption.AllDirectories)
+        string files = string.Join('\n', Directory.EnumerateFiles(_repo.Root, "*", SearchOption.AllDirectories)
             .Where(f => !f.Contains(Path.DirectorySeparatorChar + ".git" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             .Order(StringComparer.Ordinal)
             .Select(f => $"{Path.GetRelativePath(_repo.Root, f)} {Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f)))} {File.GetLastWriteTimeUtc(f).Ticks}"));

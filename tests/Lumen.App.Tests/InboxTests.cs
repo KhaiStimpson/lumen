@@ -17,10 +17,10 @@ public sealed class InboxTests
 
     private static async Task<(MainWindow Window, MainWindowViewModel ViewModel, FixtureReviewSource Source)> ShowAsync()
     {
-        var source = Fixture.CreateSource();
-        var settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
-        var viewModel = new MainWindowViewModel(source, new AppSettings { RecentPullRequests = ["contoso/shop#42"] }, settingsPath);
-        var window = new MainWindow { DataContext = viewModel };
+        FixtureReviewSource source = Fixture.CreateSource();
+        string settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
+        MainWindowViewModel viewModel = new MainWindowViewModel(source, new AppSettings { RecentPullRequests = ["contoso/shop#42"] }, settingsPath);
+        MainWindow window = new MainWindow { DataContext = viewModel };
         window.Show();
         await Fixture.WaitUntilAsync(() => !viewModel.Home.IsLoading);
         await Fixture.PumpAsync(10);
@@ -30,13 +30,13 @@ public sealed class InboxTests
     [AvaloniaFact]
     public async Task StartsOnTheInboxWithThreeSectionsAndUnreadMarkers()
     {
-        var (window, vm, _) = await ShowAsync();
+        (MainWindow window, MainWindowViewModel vm, FixtureReviewSource _) = await ShowAsync();
         try
         {
             Assert.True(vm.IsHome);
-            var inbox = vm.Home;
+            InboxViewModel inbox = vm.Home;
             Assert.Equal(["Review requested", "My open pull requests", "Watched repositories"], inbox.Sections.Select(s => s.Title));
-            var top = inbox.Sections[0].Items[0];
+            InboxItemViewModel top = inbox.Sections[0].Items[0];
             Assert.Equal("contoso/shop#42", top.Reference);
             Assert.True(top.IsUnread);
             Assert.Equal("failure", top.ChecksKind);
@@ -49,7 +49,7 @@ public sealed class InboxTests
             Assert.True(window.GetVisualDescendants().OfType<InboxView>().Single().IsEffectivelyVisible);
             Directory.CreateDirectory(ScreensDirectory);
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            using var frame = window.CaptureRenderedFrame();
+            using WriteableBitmap? frame = window.CaptureRenderedFrame();
             frame!.Save(Path.Combine(ScreensDirectory, "20-inbox.png"), new PngBitmapEncoderOptions());
         }
         finally
@@ -61,7 +61,7 @@ public sealed class InboxTests
     [AvaloniaFact]
     public async Task OpeningAnItemOpensThePullRequestAndHomeComesBack()
     {
-        var (window, vm, _) = await ShowAsync();
+        (MainWindow window, MainWindowViewModel vm, FixtureReviewSource _) = await ShowAsync();
         try
         {
             await vm.Home.OpenItemCommand.ExecuteAsync(vm.Home.Sections[0].Items[0]);
@@ -82,13 +82,13 @@ public sealed class InboxTests
     [AvaloniaFact]
     public async Task ComingBackToTheWindowRefreshesFromGitHubAndWatchUpdatesApply()
     {
-        var (window, vm, source) = await ShowAsync();
+        (MainWindow window, MainWindowViewModel vm, FixtureReviewSource source) = await ShowAsync();
         try
         {
             await vm.OnActivatedAsync();
             Assert.Contains(true, source.InboxRequests);
 
-            var next = (await source.ListInboxAsync(false, CancellationToken.None)).Clone();
+            Inbox next = (await source.ListInboxAsync(false, CancellationToken.None)).Clone();
             next.Sections[0].Items.RemoveAt(0);
             source.PublishInbox(next);
             await Fixture.WaitUntilAsync(() => vm.Home.Sections[0].Items.Count == 1);
@@ -103,7 +103,7 @@ public sealed class InboxTests
     [AvaloniaFact]
     public async Task PastingAReferenceStillOpensAnything()
     {
-        var (window, vm, _) = await ShowAsync();
+        (MainWindow window, MainWindowViewModel vm, FixtureReviewSource _) = await ShowAsync();
         try
         {
             vm.Home.Reference = "not a pr";
@@ -124,12 +124,12 @@ public sealed class InboxTests
     [AvaloniaFact]
     public async Task WatchedRepositoriesAreEditedInSettings()
     {
-        var (window, vm, source) = await ShowAsync();
+        (MainWindow window, MainWindowViewModel vm, FixtureReviewSource source) = await ShowAsync();
         try
         {
             await vm.OpenSettingsAsync(SettingsSection.Inbox);
             await Fixture.PumpAsync();
-            var settings = vm.InboxSettings;
+            InboxSettingsViewModel settings = vm.InboxSettings;
 
             settings.NewRepository = "https://github.com/contoso/review-tools/pull/12";
             await settings.AddCommand.ExecuteAsync(null);
@@ -154,7 +154,7 @@ public sealed class InboxTests
     [Fact]
     public void AgesReadNaturally()
     {
-        var now = new DateTimeOffset(2026, 10, 12, 12, 0, 0, TimeSpan.Zero);
+        DateTimeOffset now = new DateTimeOffset(2026, 10, 12, 12, 0, 0, TimeSpan.Zero);
         Assert.Equal("just now", InboxItemViewModel.Age(now.AddSeconds(-20), now));
         Assert.Equal("5m ago", InboxItemViewModel.Age(now.AddMinutes(-5), now));
         Assert.Equal("3h ago", InboxItemViewModel.Age(now.AddHours(-3), now));

@@ -24,7 +24,7 @@ public sealed class TriageStoreTests : IDisposable
 
     private static TriageResult Result(string path)
     {
-        var hunk = new HunkTriage
+        HunkTriage hunk = new HunkTriage
         {
             Path = path,
             OldStart = 3,
@@ -43,12 +43,12 @@ public sealed class TriageStoreTests : IDisposable
     [Fact]
     public async Task TriageRoundTripsPerHeadAndVersion()
     {
-        await using var store = new SqliteReviewStore(DatabasePath);
+        await using SqliteReviewStore store = new SqliteReviewStore(DatabasePath);
         await store.SaveTriageAsync(Pr, "head-1", "v1", Result("a.cs"), Ct);
 
-        var found = await store.FindTriageAsync(Pr, "head-1", "v1", Ct);
+        TriageResult? found = await store.FindTriageAsync(Pr, "head-1", "v1", Ct);
 
-        var hunk = Assert.Single(found!.Hunks);
+        HunkTriage hunk = Assert.Single(found!.Hunks);
         Assert.Equal(("a.cs", ChangeClass.Rename, FoldKind.Mechanical, 4, "g0"), (hunk.Path, hunk.Class, hunk.Fold, hunk.ChangedLines, hunk.GroupId));
         Assert.Equal(["pure rename `Foo`→`Bar`"], hunk.Reasons);
         Assert.Equal("Renamed `Foo`→`Bar`", Assert.Single(found.Groups).Title);
@@ -57,7 +57,7 @@ public sealed class TriageStoreTests : IDisposable
     [Fact]
     public async Task OtherHeadsVersionsAndPullRequestsMiss()
     {
-        await using var store = new SqliteReviewStore(DatabasePath);
+        await using SqliteReviewStore store = new SqliteReviewStore(DatabasePath);
         await store.SaveTriageAsync(Pr, "head-1", "v1", Result("a.cs"), Ct);
 
         Assert.Null(await store.FindTriageAsync(Pr, "head-2", "v1", Ct));
@@ -69,14 +69,14 @@ public sealed class TriageStoreTests : IDisposable
     [Fact]
     public async Task SavingAgainReplacesAndSurvivesReopening()
     {
-        await using (var store = new SqliteReviewStore(DatabasePath))
+        await using (SqliteReviewStore store = new SqliteReviewStore(DatabasePath))
         {
             await store.SaveTriageAsync(Pr, "head-1", "v1", Result("a.cs"), Ct);
             await store.SaveTriageAsync(Pr, "head-1", "v1", Result("b.cs"), Ct);
         }
 
-        await using var reopened = new SqliteReviewStore(DatabasePath);
-        var found = await reopened.FindTriageAsync(Pr, "head-1", "v1", Ct);
+        await using SqliteReviewStore reopened = new SqliteReviewStore(DatabasePath);
+        TriageResult? found = await reopened.FindTriageAsync(Pr, "head-1", "v1", Ct);
 
         Assert.Equal("b.cs", Assert.Single(found!.Hunks).Path);
     }
@@ -84,9 +84,9 @@ public sealed class TriageStoreTests : IDisposable
     [Fact]
     public async Task LocalTargetsAreKeyedByCloneBaseAndHeadKind()
     {
-        await using var store = new SqliteReviewStore(DatabasePath);
-        var tree = new LocalBranchTarget(@"C:\src\shop", "main", LocalHeadKind.WorkingTree);
-        var branch = new LocalBranchTarget("c:/src/shop/", "main", LocalHeadKind.Branch, "feature/x");
+        await using SqliteReviewStore store = new SqliteReviewStore(DatabasePath);
+        LocalBranchTarget tree = new LocalBranchTarget(@"C:\src\shop", "main", LocalHeadKind.WorkingTree);
+        LocalBranchTarget branch = new LocalBranchTarget("c:/src/shop/", "main", LocalHeadKind.Branch, "feature/x");
 
         await store.SaveTriageAsync(tree, "snap-1", "v1", Result("tree.cs"), Ct);
         await store.SaveTriageAsync(branch, "snap-1", "v1", Result("branch.cs"), Ct);

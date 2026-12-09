@@ -27,10 +27,10 @@ public static class SlicingReportWriter
     /// </summary>
     public static SlicingReportExport Export(SlicingReportInput input, IEnumerable<string> extraNames, Random? random = null)
     {
-        var built = SlicingReportBuilder.Build(input, random ?? new Random(System.Security.Cryptography.RandomNumberGenerator.GetInt32(int.MaxValue)));
-        var text = Serialize(built.Report);
-        var tokens = ReportLeakCheck.RepositoryTokens(input.Graph.Index, input.Facts.Select(f => f.Path), input.Result, extraNames);
-        var leak = ReportLeakCheck.Check(text, tokens, built.StandIns);
+        BuiltReport built = SlicingReportBuilder.Build(input, random ?? new Random(System.Security.Cryptography.RandomNumberGenerator.GetInt32(int.MaxValue)));
+        string text = Serialize(built.Report);
+        Dictionary<string, string> tokens = ReportLeakCheck.RepositoryTokens(input.Graph.Index, input.Facts.Select(f => f.Path), input.Result, extraNames);
+        ReportLeak? leak = ReportLeakCheck.Check(text, tokens, built.StandIns);
         return leak is null ? new SlicingReportExport(text, null) : new SlicingReportExport("", leak);
     }
 

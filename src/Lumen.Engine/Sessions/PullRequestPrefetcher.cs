@@ -26,12 +26,12 @@ public sealed partial class PullRequestPrefetcher(
     /// <summary>Starts warming <paramref name="key"/> unless it already is; returns at once.</summary>
     public void Prepare(PullRequestKey key)
     {
-        if (_known.TryGetValue(key, out var known) && time.GetUtcNow() - known.At < Fresh)
+        if (_known.TryGetValue(key, out (PullRequestInfo Info, DateTimeOffset At) known) && time.GetUtcNow() - known.At < Fresh)
         {
             return;
         }
 
-        var started = new TaskCompletionSource();
+        TaskCompletionSource started = new TaskCompletionSource();
         if (!_inFlight.TryAdd(key, started.Task))
         {
             return;
@@ -44,7 +44,7 @@ public sealed partial class PullRequestPrefetcher(
                 await _slots.WaitAsync().ConfigureAwait(false);
                 try
                 {
-                    var info = await gitHub.GetPullRequestAsync(key, CancellationToken.None).ConfigureAwait(false);
+                    PullRequestInfo info = await gitHub.GetPullRequestAsync(key, CancellationToken.None).ConfigureAwait(false);
                     _known[key] = (info, time.GetUtcNow());
                     await workspace.PrefetchAsync(key, info.BaseSha, info.HeadSha, CancellationToken.None).ConfigureAwait(false);
                 }
@@ -67,10 +67,10 @@ public sealed partial class PullRequestPrefetcher(
 
     /// <summary>The head and base a prefetch saw within <see cref="Fresh"/>, if any; the open still checks with GitHub.</summary>
     public PullRequestInfo? Recent(PullRequestKey key) =>
-        _known.TryGetValue(key, out var known) && time.GetUtcNow() - known.At < Fresh ? known.Info : null;
+        _known.TryGetValue(key, out (PullRequestInfo Info, DateTimeOffset At) known) && time.GetUtcNow() - known.At < Fresh ? known.Info : null;
 
     /// <summary>Completes when the prefetch under way for <paramref name="key"/> (if any) finishes; for tests.</summary>
-    public Task WhenIdleAsync(PullRequestKey key) => _inFlight.TryGetValue(key, out var task) ? task : Task.CompletedTask;
+    public Task WhenIdleAsync(PullRequestKey key) => _inFlight.TryGetValue(key, out Task? task) ? task : Task.CompletedTask;
 
     public void Dispose() => _slots.Dispose();
 

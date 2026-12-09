@@ -63,10 +63,10 @@ public static class Converters
     private sealed class IntEqualsConverter : IValueConverter
     {
         public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-            value is int number && int.TryParse(parameter?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var expected) && number == expected;
+            value is int number && int.TryParse(parameter?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int expected) && number == expected;
 
         public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-            value is true && int.TryParse(parameter?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+            value is true && int.TryParse(parameter?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int number)
                 ? number
                 : Avalonia.Data.BindingOperations.DoNothing;
     }
@@ -75,8 +75,8 @@ public static class Converters
     {
         public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
-            var resourceKey = key(value?.ToString() ?? "");
-            return Avalonia.Application.Current is { } app && app.TryGetResource(resourceKey, app.ActualThemeVariant, out var resource)
+            string resourceKey = key(value?.ToString() ?? "");
+            return Avalonia.Application.Current is { } app && app.TryGetResource(resourceKey, app.ActualThemeVariant, out object? resource)
                 ? resource
                 : targetType == typeof(IBrush) ? Brushes.Gray : null;
         }

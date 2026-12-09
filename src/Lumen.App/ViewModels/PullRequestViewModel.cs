@@ -168,10 +168,10 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     /// <summary>Opens every fold in the files given (the "open all folds in slice" key).</summary>
     public void OpenFolds(IEnumerable<string> paths)
     {
-        var set = paths.ToHashSet(StringComparer.Ordinal);
-        foreach (var hunk in Triage?.Hunks.Where(h => set.Contains(h.Path) && DiffFolds.Folds(h)) ?? [])
+        HashSet<string> set = paths.ToHashSet(StringComparer.Ordinal);
+        foreach (HunkTriage hunk in Triage?.Hunks.Where(h => set.Contains(h.Path) && DiffFolds.Folds(h)) ?? [])
         {
-            var id = DiffFolds.IdFor(hunk);
+            string id = DiffFolds.IdFor(hunk);
             _expandedFolds.Add(id);
             _openedFolds.Add(id);
         }
@@ -184,15 +184,15 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     public FoldBadgeViewModel? ResolveFold(string cardId)
     {
-        var id = cardId.StartsWith(Diff.DiffFold.CardPrefix, StringComparison.Ordinal) ? cardId[Diff.DiffFold.CardPrefix.Length..] : cardId;
+        string id = cardId.StartsWith(Diff.DiffFold.CardPrefix, StringComparison.Ordinal) ? cardId[Diff.DiffFold.CardPrefix.Length..] : cardId;
         if (Triage?.Hunks.FirstOrDefault(h => DiffFolds.IdFor(h) == id) is not { } hunk)
         {
             return null;
         }
 
-        var group = hunk.GroupId.Length == 0 ? null : Triage.Groups.FirstOrDefault(g => g.Id == hunk.GroupId);
-        var members = group is null ? [] : Triage.Hunks.Where(h => h.GroupId == group.Id).ToList();
-        var index = members.FindIndex(m => DiffFolds.IdFor(m) == id);
+        TriageGroup? group = hunk.GroupId.Length == 0 ? null : Triage.Groups.FirstOrDefault(g => g.Id == hunk.GroupId);
+        List<HunkTriage> members = group is null ? [] : Triage.Hunks.Where(h => h.GroupId == group.Id).ToList();
+        int index = members.FindIndex(m => DiffFolds.IdFor(m) == id);
         return new FoldBadgeViewModel(this, id, hunk, _expandedFolds.Contains(id), group, members, Math.Max(0, index));
     }
 
@@ -204,14 +204,14 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
             return;
         }
 
-        var hunk = members[index];
+        HunkTriage hunk = members[index];
         if (Files.FirstOrDefault(f => f.Path == hunk.Path) is { } file && SelectedFile?.Path != hunk.Path)
         {
             await SelectFileAsync(file).ConfigureAwait(true);
         }
 
-        var start = hunk.NewStart > 0 ? hunk.NewStart : hunk.OldStart;
-        var end = hunk.NewEnd > 0 ? hunk.NewEnd : hunk.OldEnd;
+        int start = hunk.NewStart > 0 ? hunk.NewStart : hunk.OldStart;
+        int end = hunk.NewEnd > 0 ? hunk.NewEnd : hunk.OldEnd;
         FocusRange = (start, end);
         LineFocusRequested?.Invoke(this, (start, hunk.NewStart == 0));
     }
@@ -222,7 +222,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     partial void OnTriageChanged(TriageReady? value)
     {
         RebuildCurrentDiff();
-        foreach (var file in Files)
+        foreach (FileEntryViewModel file in Files)
         {
             file.FoldLines = value?.Files.FirstOrDefault(f => f.Path == file.Path)?.FoldLines;
         }
@@ -365,13 +365,13 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     private async Task WatchAsync(bool refresh)
     {
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, _watchCts.Token);
-        var token = linked.Token;
-        var request = _watchRequest.Clone();
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, _watchCts.Token);
+        CancellationToken token = linked.Token;
+        WatchPullRequestRequest request = _watchRequest.Clone();
         request.Refresh = refresh;
         try
         {
-            await foreach (var evt in _source.WatchAsync(request, token).ConfigureAwait(true))
+            await foreach (PullRequestEvent evt in _source.WatchAsync(request, token).ConfigureAwait(true))
             {
                 await ApplyAsync(evt).ConfigureAwait(true);
             }
@@ -538,9 +538,9 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         GeneratedFiles.Clear();
         Tree.Clear();
         _nodes.Clear();
-        foreach (var file in snapshot.Files)
+        foreach (ChangedFileSummary file in snapshot.Files)
         {
-            var entry = new FileEntryViewModel(file);
+            FileEntryViewModel entry = new FileEntryViewModel(file);
             Files.Add(entry);
             if (entry.IsMechanical)
             {
@@ -554,7 +554,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         OnPropertyChanged(nameof(ViewedCount));
         IsLoading = false;
 
-        var firstReviewable = Tree.SelectMany(n => n.Descendants().Prepend(n)).FirstOrDefault(n => n.File is not null)?.File ?? Files.FirstOrDefault();
+        FileEntryViewModel? firstReviewable = Tree.SelectMany(n => n.Descendants().Prepend(n)).FirstOrDefault(n => n.File is not null)?.File ?? Files.FirstOrDefault();
         if (SelectedFile is null && firstReviewable is not null)
         {
             await SelectFileAsync(firstReviewable).ConfigureAwait(true);
@@ -565,15 +565,15 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     {
         Tree.Clear();
         _nodes.Clear();
-        var filter = FileFilter.Trim();
-        var source = Scope is null ? (IEnumerable<FileEntryViewModel>)Files : ScopeFiles;
-        var visible = source.Where(f => !f.IsMechanical && (filter.Length == 0 || f.Path.Contains(filter, StringComparison.OrdinalIgnoreCase)));
-        foreach (var node in FileTreeNode.Build(visible))
+        string filter = FileFilter.Trim();
+        IEnumerable<FileEntryViewModel> source = Scope is null ? (IEnumerable<FileEntryViewModel>)Files : ScopeFiles;
+        IEnumerable<FileEntryViewModel> visible = source.Where(f => !f.IsMechanical && (filter.Length == 0 || f.Path.Contains(filter, StringComparison.OrdinalIgnoreCase)));
+        foreach (FileTreeNode node in FileTreeNode.Build(visible))
         {
             Tree.Add(node);
         }
 
-        foreach (var node in Tree.SelectMany(n => n.Descendants().Prepend(n)).Where(n => n.File is not null))
+        foreach (FileTreeNode node in Tree.SelectMany(n => n.Descendants().Prepend(n)).Where(n => n.File is not null))
         {
             _nodes[node.Path] = node;
         }
@@ -605,7 +605,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         }
 
         // Another file (or leaving a source view) is a jump: Alt+Left comes back to where the reader was.
-        var leaving = SelectedFile?.Path != file.Path || IsSourceView;
+        bool leaving = SelectedFile?.Path != file.Path || IsSourceView;
         if (leaving)
         {
             RecordJump();
@@ -614,11 +614,11 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
             DefinitionNote = null;
         }
 
-        var fromSource = IsSourceView;
+        bool fromSource = IsSourceView;
         Source = null;
         SelectedFile = file;
         SelectedNode = _nodes.GetValueOrDefault(file.Path);
-        var version = ++_diffVersion;
+        int version = ++_diffVersion;
         _ = LoadSymbolsAsync(file.Path);
         IsDiffLoading = false;
         if (CurrentDiff?.Path != file.Path || fromSource)
@@ -628,16 +628,16 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
             FocusRange = null;
         }
 
-        var reload = _watchCts;
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, reload.Token);
+        CancellationTokenSource reload = _watchCts;
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, reload.Token);
 
-        if (!_diffCache.TryGetValue(DiffKey(file.Path), out var diff))
+        if (!_diffCache.TryGetValue(DiffKey(file.Path), out FileDiff? diff))
         {
             IsDiffLoading = true;
             try
             {
-                var key = DiffKey(file.Path);
-                var request = new GetFileDiffRequest { PullRequest = Ref, Path = file.Path, IgnoreWhitespace = IgnoreWhitespace };
+                string key = DiffKey(file.Path);
+                GetFileDiffRequest request = new GetFileDiffRequest { PullRequest = Ref, Path = file.Path, IgnoreWhitespace = IgnoreWhitespace };
                 if (Scope is { } scope)
                 {
                     request.Range = new CommitRange { FromSha = scope.FromSha, ToSha = scope.ToSha };
@@ -700,7 +700,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
             return;
         }
 
-        var version = _diffVersion;
+        int version = _diffVersion;
         if (ShowFullFile)
         {
             await LoadHeadAsync(file, version).ConfigureAwait(true);
@@ -720,10 +720,10 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         }
 
         IsDiffLoading = true;
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, _watchCts.Token);
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, _watchCts.Token);
         try
         {
-            var source = await _source.GetSourceFileAsync(Ref, file.Path, linked.Token).ConfigureAwait(true);
+            SourceFile source = await _source.GetSourceFileAsync(Ref, file.Path, linked.Token).ConfigureAwait(true);
             if (linked.IsCancellationRequested)
             {
                 return;
@@ -760,8 +760,8 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
             return;
         }
 
-        var viewed = !file.IsViewed;
-        var twins = Files.Concat(ScopeFiles).Where(f => f.Path == file.Path).Append(file).Distinct().ToList();
+        bool viewed = !file.IsViewed;
+        List<FileEntryViewModel> twins = Files.Concat(ScopeFiles).Where(f => f.Path == file.Path).Append(file).Distinct().ToList();
         twins.ForEach(f => f.IsViewed = viewed);
         OnPropertyChanged(nameof(ViewedSummary));
         OnPropertyChanged(nameof(ViewedCount));
@@ -789,18 +789,18 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
             return;
         }
 
-        if (SelectedFile is null || !_diffCache.TryGetValue(DiffKey(SelectedFile.Path), out var diff))
+        if (SelectedFile is null || !_diffCache.TryGetValue(DiffKey(SelectedFile.Path), out FileDiff? diff))
         {
             return;
         }
 
-        var path = SelectedFile.Path;
+        string path = SelectedFile.Path;
         // The full file is the head's; a range that ends earlier shows its hunks only.
-        var head = ShowFullFile && ScopeEndsAtHead ? _headCache.GetValueOrDefault(path) : null;
-        var anchors = (ScopeEndsAtHead ? CardAnchors(path) : CommitCardAnchors(path)).Concat(PeekAnchors(path)).Concat(LensAnchors(path, diff, head));
+        string? head = ShowFullFile && ScopeEndsAtHead ? _headCache.GetValueOrDefault(path) : null;
+        IEnumerable<CardAnchor> anchors = (ScopeEndsAtHead ? CardAnchors(path) : CommitCardAnchors(path)).Concat(PeekAnchors(path)).Concat(LensAnchors(path, diff, head));
 
         // Triage spans are lines of the whole pull request's diff, so folds apply only when no range is chosen.
-        var folds = Scope is null ? DiffFolds.For(Triage, path, _expandedFolds) : null;
+        IReadOnlyList<DiffFold>? folds = Scope is null ? DiffFolds.For(Triage, path, _expandedFolds) : null;
         CurrentDiff = DiffDocument.Build(diff, anchors, head, folds);
         UpdateMarkers();
     }
@@ -828,7 +828,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     /// <summary>The files J/K and N/P step through: the current slice's in reading order, else the tree's order.</summary>
     private List<FileEntryViewModel> NavigableFiles()
     {
-        var ordered = SliceFileOrder();
+        List<FileEntryViewModel> ordered = SliceFileOrder();
         if (ordered.Count > 0)
         {
             return ordered;
@@ -856,8 +856,8 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     {
         get
         {
-            var files = NavigableFiles();
-            var index = SelectedFile is null ? -1 : files.FindIndex(f => f.Path == SelectedFile.Path);
+            List<FileEntryViewModel> files = NavigableFiles();
+            int index = SelectedFile is null ? -1 : files.FindIndex(f => f.Path == SelectedFile.Path);
             return files.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $"{(index < 0 ? 0 : index + 1)} of {files.Count}");
         }
     }

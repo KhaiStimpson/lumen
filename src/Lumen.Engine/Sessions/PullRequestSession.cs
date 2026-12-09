@@ -117,14 +117,14 @@ public sealed class PullRequestSession : IDisposable
 
         if (previous is null || !previous.Timeline.Select(t => (t.Id, t.Body)).SequenceEqual(details.Timeline.Select(t => (t.Id, t.Body))))
         {
-            var timeline = new TimelineUpdated();
+            TimelineUpdated timeline = new TimelineUpdated();
             timeline.Timeline.AddRange(details.Timeline.Select(Mapping.ProtoMapper.ToProto));
             Publish(new PullRequestEvent { TimelineUpdated = timeline });
         }
 
         if (previous is null || !previous.Checks.SequenceEqual(details.Checks))
         {
-            var checks = new ChecksUpdated { HeadSha = details.HeadSha };
+            ChecksUpdated checks = new ChecksUpdated { HeadSha = details.HeadSha };
             checks.Checks.AddRange(details.Checks.Select(Mapping.ProtoMapper.ToProto));
             Publish(new PullRequestEvent { ChecksUpdated = checks });
         }
@@ -189,7 +189,7 @@ public sealed class PullRequestSession : IDisposable
         lock (_gate)
         {
             _log.Add(evt);
-            foreach (var subscriber in _subscribers)
+            foreach (Channel<PullRequestEvent> subscriber in _subscribers)
             {
                 subscriber.Writer.TryWrite(evt);
             }
@@ -200,10 +200,10 @@ public sealed class PullRequestSession : IDisposable
     public async IAsyncEnumerable<PullRequestEvent> SubscribeAsync(
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var channel = Channel.CreateUnbounded<PullRequestEvent>(new UnboundedChannelOptions { SingleReader = true });
+        Channel<PullRequestEvent> channel = Channel.CreateUnbounded<PullRequestEvent>(new UnboundedChannelOptions { SingleReader = true });
         lock (_gate)
         {
-            foreach (var evt in _log)
+            foreach (PullRequestEvent evt in _log)
             {
                 channel.Writer.TryWrite(evt);
             }
@@ -213,7 +213,7 @@ public sealed class PullRequestSession : IDisposable
 
         try
         {
-            await foreach (var evt in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            await foreach (PullRequestEvent evt in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
                 yield return evt;
             }

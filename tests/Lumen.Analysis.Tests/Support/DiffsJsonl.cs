@@ -8,15 +8,15 @@ internal static class DiffsJsonl
 {
     public static IReadOnlyList<ChangedFile> Load(string path)
     {
-        var files = new List<ChangedFile>();
-        foreach (var line in File.ReadLines(path).Where(l => !string.IsNullOrWhiteSpace(l)))
+        List<ChangedFile> files = new List<ChangedFile>();
+        foreach (string line in File.ReadLines(path).Where(l => !string.IsNullOrWhiteSpace(l)))
         {
-            using var doc = JsonDocument.Parse(line);
-            var filePath = doc.RootElement.GetProperty("path").GetString()!;
-            var hunks = doc.RootElement.GetProperty("hunks").EnumerateArray().Select(ParseHunk).ToList();
-            var additions = hunks.Sum(h => h.Lines.Count(l => l.Kind == DiffLineKind.Added));
-            var deletions = hunks.Sum(h => h.Lines.Count(l => l.Kind == DiffLineKind.Removed));
-            var isNew = hunks.Count > 0 && hunks.All(h => h.OldCount == 0);
+            using JsonDocument doc = JsonDocument.Parse(line);
+            string filePath = doc.RootElement.GetProperty("path").GetString()!;
+            List<DiffHunk> hunks = doc.RootElement.GetProperty("hunks").EnumerateArray().Select(ParseHunk).ToList();
+            int additions = hunks.Sum(h => h.Lines.Count(l => l.Kind == DiffLineKind.Added));
+            int deletions = hunks.Sum(h => h.Lines.Count(l => l.Kind == DiffLineKind.Removed));
+            bool isNew = hunks.Count > 0 && hunks.All(h => h.OldCount == 0);
             files.Add(new ChangedFile(
                 filePath,
                 null,
@@ -36,13 +36,13 @@ internal static class DiffsJsonl
         Int(h, "oldCount"),
         Int(h, "newStart"),
         Int(h, "newCount"),
-        h.TryGetProperty("header", out var header) ? header.GetString() ?? "" : "",
+        h.TryGetProperty("header", out JsonElement header) ? header.GetString() ?? "" : "",
         h.GetProperty("lines").EnumerateArray().Select(ParseLine).ToList());
 
     private static DiffLine ParseLine(JsonElement l)
     {
-        var kind = l.TryGetProperty("kind", out var k) ? k.GetString() : null;
-        var diffKind = kind switch
+        string? kind = l.TryGetProperty("kind", out JsonElement k) ? k.GetString() : null;
+        DiffLineKind diffKind = kind switch
         {
             "DIFF_LINE_KIND_ADDED" => DiffLineKind.Added,
             "DIFF_LINE_KIND_REMOVED" => DiffLineKind.Removed,
@@ -50,10 +50,10 @@ internal static class DiffsJsonl
         };
         return new DiffLine(
             diffKind,
-            l.TryGetProperty("oldNumber", out var o) ? o.GetInt32() : null,
-            l.TryGetProperty("newNumber", out var n) ? n.GetInt32() : null,
-            l.TryGetProperty("text", out var t) ? t.GetString() ?? "" : "");
+            l.TryGetProperty("oldNumber", out JsonElement o) ? o.GetInt32() : null,
+            l.TryGetProperty("newNumber", out JsonElement n) ? n.GetInt32() : null,
+            l.TryGetProperty("text", out JsonElement t) ? t.GetString() ?? "" : "");
     }
 
-    private static int Int(JsonElement e, string name) => e.TryGetProperty(name, out var v) ? v.GetInt32() : 0;
+    private static int Int(JsonElement e, string name) => e.TryGetProperty(name, out JsonElement v) ? v.GetInt32() : 0;
 }

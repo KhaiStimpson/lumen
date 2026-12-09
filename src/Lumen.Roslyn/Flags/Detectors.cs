@@ -23,7 +23,7 @@ public sealed partial class WeakenedTestsDetector : IRedFlagDetector
             yield break;
         }
 
-        foreach (var line in file.AddedCode)
+        foreach (DiffLine line in file.AddedCode)
         {
             if (file.IsCSharp && SkipAdded().Match(line.Text) is { Success: true } skip)
             {
@@ -45,16 +45,16 @@ public sealed partial class WeakenedTestsDetector : IRedFlagDetector
             yield break;
         }
 
-        var headMethods = (file.HeadTree?.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>() ?? [])
+        Dictionary<string, MethodDeclarationSyntax> headMethods = (file.HeadTree?.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>() ?? [])
             .GroupBy(m => m.Identifier.ValueText).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-        var removedLines = file.Removed.Select(l => l.OldNumber!.Value).ToHashSet();
-        foreach (var test in baseTree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Where(IsTest))
+        HashSet<int> removedLines = file.Removed.Select(l => l.OldNumber!.Value).ToHashSet();
+        foreach (MethodDeclarationSyntax test in baseTree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Where(IsTest))
         {
-            var name = test.Identifier.ValueText;
-            if (!headMethods.TryGetValue(name, out var now))
+            string name = test.Identifier.ValueText;
+            if (!headMethods.TryGetValue(name, out MethodDeclarationSyntax? now))
             {
                 // Moved to another changed file is not deleted.
-                var movedTo = context.Files.Any(f => f != file && f.HeadTree?.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Any(m => m.Identifier.ValueText == name && IsTest(m)) == true);
+                bool movedTo = context.Files.Any(f => f != file && f.HeadTree?.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Any(m => m.Identifier.ValueText == name && IsTest(m)) == true);
                 if (!movedTo && removedLines.Contains(LineOf(test.Identifier)))
                 {
                     yield return new RedFlag(FlagKind.WeakenedTests, file.Path, DiffSide.Left, LineOf(test.Identifier), $"Test `{name}` deleted.");
@@ -63,12 +63,12 @@ public sealed partial class WeakenedTestsDetector : IRedFlagDetector
                 continue;
             }
 
-            var before = Asserts(test);
-            var after = Asserts(now);
-            var removedAsserts = before.Where(a => removedLines.Contains(LineOf(a))).ToList();
+            List<InvocationExpressionSyntax> before = Asserts(test);
+            List<InvocationExpressionSyntax> after = Asserts(now);
+            List<InvocationExpressionSyntax> removedAsserts = before.Where(a => removedLines.Contains(LineOf(a))).ToList();
             if (after.Count < before.Count && removedAsserts.Count > 0)
             {
-                var gone = before.Count - after.Count;
+                int gone = before.Count - after.Count;
                 yield return new RedFlag(FlagKind.WeakenedTests, file.Path, DiffSide.Left, LineOf(removedAsserts[0]),
                     string.Create(CultureInfo.InvariantCulture, $"{gone} assert{(gone == 1 ? "" : "s")} removed from `{name}` with no replacement ({before.Count} → {after.Count})."));
             }
@@ -120,7 +120,7 @@ public sealed partial class AntiforgeryDetector : IRedFlagDetector
 {
     public IEnumerable<RedFlag> Detect(FlagFile file, FlagContext context)
     {
-        foreach (var line in file.AddedCode)
+        foreach (DiffLine line in file.AddedCode)
         {
             if ((file.IsCSharp && line.Text.Contains("IgnoreAntiforgeryToken", StringComparison.Ordinal))
                 || (IsMarkup(file.Path) && AspOff().IsMatch(line.Text)))
@@ -134,20 +134,20 @@ public sealed partial class AntiforgeryDetector : IRedFlagDetector
             yield break;
         }
 
-        var added = file.Added.Select(l => l.NewNumber!.Value).ToHashSet();
-        var fileHasToken = head.Contains("RequestVerificationToken", StringComparison.Ordinal);
+        HashSet<int> added = file.Added.Select(l => l.NewNumber!.Value).ToHashSet();
+        bool fileHasToken = head.Contains("RequestVerificationToken", StringComparison.Ordinal);
         foreach (Match call in Post().Matches(head))
         {
-            var line = LineAt(head, call.Index);
+            int line = LineAt(head, call.Index);
             if (!added.Contains(line) || IsCommentLine(LineText(head, line)))
             {
                 continue;
             }
 
-            var text = CallText(head, call.Index + call.Length - 1);
-            var isPost = call.Value.Contains("post", StringComparison.OrdinalIgnoreCase) || PostType().IsMatch(text);
-            var sendsForm = text.Contains("serialize", StringComparison.Ordinal) || text.Contains("FormData", StringComparison.Ordinal);
-            var sendsToken = text.Contains("RequestVerificationToken", StringComparison.Ordinal) || (fileHasToken && text.Contains("headers", StringComparison.Ordinal));
+            string text = CallText(head, call.Index + call.Length - 1);
+            bool isPost = call.Value.Contains("post", StringComparison.OrdinalIgnoreCase) || PostType().IsMatch(text);
+            bool sendsForm = text.Contains("serialize", StringComparison.Ordinal) || text.Contains("FormData", StringComparison.Ordinal);
+            bool sendsToken = text.Contains("RequestVerificationToken", StringComparison.Ordinal) || (fileHasToken && text.Contains("headers", StringComparison.Ordinal));
             if (isPost && !sendsForm && !sendsToken)
             {
                 yield return new RedFlag(FlagKind.AntiforgeryOff, file.Path, DiffSide.Right, line,
@@ -179,7 +179,7 @@ public sealed partial class AuthorisationDetector : IRedFlagDetector
             yield break;
         }
 
-        foreach (var line in file.Removed.Where(l => !file.StillAdded(l.Text) && !IsCommentLine(l.Text)))
+        foreach (DiffLine line in file.Removed.Where(l => !file.StillAdded(l.Text) && !IsCommentLine(l.Text)))
         {
             if (Convention().IsMatch(line.Text))
             {
@@ -195,7 +195,7 @@ public sealed partial class AuthorisationDetector : IRedFlagDetector
             }
         }
 
-        foreach (var line in file.AddedCode)
+        foreach (DiffLine line in file.AddedCode)
         {
             if (line.Text.Contains("AllowAnonymousTo", StringComparison.Ordinal) || AllowAnonymous().IsMatch(line.Text))
             {
@@ -232,11 +232,11 @@ public sealed class OverPostingDetector : IRedFlagDetector
             yield break;
         }
 
-        var added = file.Added.Select(l => l.NewNumber!.Value).ToHashSet();
-        var baseTypes = baseTree.GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>().Select(t => t.Identifier.ValueText).ToHashSet(StringComparer.Ordinal);
-        var baseProperties = baseTree.GetRoot().DescendantNodes().OfType<PropertyDeclarationSyntax>()
+        HashSet<int> added = file.Added.Select(l => l.NewNumber!.Value).ToHashSet();
+        HashSet<string> baseTypes = baseTree.GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>().Select(t => t.Identifier.ValueText).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> baseProperties = baseTree.GetRoot().DescendantNodes().OfType<PropertyDeclarationSyntax>()
             .Select(p => (p.Parent as TypeDeclarationSyntax)?.Identifier.ValueText + "." + p.Identifier.ValueText).ToHashSet(StringComparer.Ordinal);
-        foreach (var property in headTree.GetRoot().DescendantNodes().OfType<PropertyDeclarationSyntax>())
+        foreach (PropertyDeclarationSyntax property in headTree.GetRoot().DescendantNodes().OfType<PropertyDeclarationSyntax>())
         {
             if (property.Parent is not TypeDeclarationSyntax owner || !baseTypes.Contains(owner.Identifier.ValueText) || !added.Contains(LineOf(property.Identifier))
                 || baseProperties.Contains(owner.Identifier.ValueText + "." + property.Identifier.ValueText) || !Settable(property))
@@ -276,10 +276,10 @@ public sealed partial class GuardRemovedDetector : IRedFlagDetector
             yield break;
         }
 
-        var added = file.Added.Select(l => l.Text).ToList();
-        var guarded = new Dictionary<string, int>(StringComparer.Ordinal);
+        List<string> added = file.Added.Select(l => l.Text).ToList();
+        Dictionary<string, int> guarded = new Dictionary<string, int>(StringComparer.Ordinal);
         // Moved elsewhere in the file is not removed.
-        foreach (var line in file.Removed.Where(l => !IsCommentLine(l.Text) && !file.HeadContains(RedFlag.Normalise(l.Text))))
+        foreach (DiffLine line in file.Removed.Where(l => !IsCommentLine(l.Text) && !file.HeadContains(RedFlag.Normalise(l.Text))))
         {
             if (Annotation().Match(line.Text) is { Success: true } annotation)
             {
@@ -291,11 +291,11 @@ public sealed partial class GuardRemovedDetector : IRedFlagDetector
             }
             else if (NullGuard().Match(line.Text) is { Success: true } guard && IsGuard(file, line, guard) && StillUsed(file, line, guard.Groups["name"].Value) && !MovedToAnotherFile(file, line, context))
             {
-                var name = guard.Groups["name"].Value;
-                var escaped = Regex.Escape(name);
-                var replaced = added.Any(a => Regex.IsMatch(a, $@"{escaped}\s*\?[.\[]|{escaped}\s*\?\?|ThrowIfNull\(\s*{escaped}\b|{escaped}\s*(is|==|!=)\s*(not\s+)?null|{escaped}\s*is\s*\{{|!\s*[\w.]*Try\w*\(.*\bout\s+(var\s+|[\w<>?]+\s+)?{escaped}\b"));
+                string name = guard.Groups["name"].Value;
+                string escaped = Regex.Escape(name);
+                bool replaced = added.Any(a => Regex.IsMatch(a, $@"{escaped}\s*\?[.\[]|{escaped}\s*\?\?|ThrowIfNull\(\s*{escaped}\b|{escaped}\s*(is|==|!=)\s*(not\s+)?null|{escaped}\s*is\s*\{{|!\s*[\w.]*Try\w*\(.*\bout\s+(var\s+|[\w<>?]+\s+)?{escaped}\b"));
                 // One guard written over a few lines (`if (x is null)` then its `throw`) is one flag.
-                var sameGuard = guarded.TryGetValue(name, out var at) && line.OldNumber!.Value - at <= 3;
+                bool sameGuard = guarded.TryGetValue(name, out int at) && line.OldNumber!.Value - at <= 3;
                 guarded[name] = line.OldNumber!.Value;
                 if (!replaced && !sameGuard)
                 {
@@ -322,9 +322,9 @@ public sealed partial class GuardRemovedDetector : IRedFlagDetector
             return true;
         }
 
-        var member = MemberAt(baseTree, number);
-        var root = name.Split('.')[0];
-        var now = headTree.GetRoot().DescendantNodes().OfType<MemberDeclarationSyntax>()
+        string member = MemberAt(baseTree, number);
+        string root = name.Split('.')[0];
+        MemberDeclarationSyntax? now = headTree.GetRoot().DescendantNodes().OfType<MemberDeclarationSyntax>()
             .Where(m => m is MethodDeclarationSyntax or ConstructorDeclarationSyntax or PropertyDeclarationSyntax)
             .FirstOrDefault(m => member.Length > 0 && MemberAt(headTree, LineOf(m)) == member);
         return now is not null && now.DescendantNodes().OfType<IdentifierNameSyntax>().Any(i => i.Identifier.ValueText == root);
@@ -339,10 +339,10 @@ public sealed partial class GuardRemovedDetector : IRedFlagDetector
             return false;
         }
 
-        var text = RedFlag.Normalise(check.ToString());
+        string text = RedFlag.Normalise(check.ToString());
         return context.Files.Where(f => f != file && f.HeadTree is not null).Any(f =>
         {
-            var added = f.Added.Select(l => l.NewNumber!.Value).ToHashSet();
+            HashSet<int> added = f.Added.Select(l => l.NewNumber!.Value).ToHashSet();
             return f.HeadTree!.GetRoot().DescendantNodes().OfType<IfStatementSyntax>().Any(i => added.Contains(LineOf(i)) && RedFlag.Normalise(i.ToString()) == text);
         });
     }
@@ -364,7 +364,7 @@ public sealed partial class GuardRemovedDetector : IRedFlagDetector
             return false;
         }
 
-        var check = tree.GetRoot().DescendantNodes().OfType<IfStatementSyntax>().FirstOrDefault(i => LineOf(i) == number);
+        IfStatementSyntax? check = tree.GetRoot().DescendantNodes().OfType<IfStatementSyntax>().FirstOrDefault(i => LineOf(i) == number);
         return check?.Statement switch
         {
             BlockSyntax block => block.Statements.LastOrDefault() is ReturnStatementSyntax or ThrowStatementSyntax or ContinueStatementSyntax or BreakStatementSyntax,
@@ -385,7 +385,7 @@ public sealed partial class RawOutputDetector : IRedFlagDetector
 {
     public IEnumerable<RedFlag> Detect(FlagFile file, FlagContext context)
     {
-        foreach (var line in file.AddedCode)
+        foreach (DiffLine line in file.AddedCode)
         {
             if ((IsMarkup(file.Path) || file.IsCSharp) && (RazorRaw().Match(line.Text) is { Success: true } raw))
             {
@@ -398,19 +398,19 @@ public sealed partial class RawOutputDetector : IRedFlagDetector
             yield break;
         }
 
-        var added = file.Added.Select(l => l.NewNumber!.Value).ToHashSet();
+        HashSet<int> added = file.Added.Select(l => l.NewNumber!.Value).ToHashSet();
         foreach (Match call in JQueryInsert().Matches(head))
         {
-            var line = LineAt(head, call.Index);
+            int line = LineAt(head, call.Index);
             if (!added.Contains(line) || IsCommentLine(LineText(head, line)))
             {
                 continue;
             }
 
-            var argument = CallText(head, call.Index + call.Length - 1);
+            string argument = CallText(head, call.Index + call.Length - 1);
             if (BuiltMarkup(argument))
             {
-                var method = call.Groups["m"].Success ? "." + call.Groups["m"].Value + "(" : "$(";
+                string method = call.Groups["m"].Success ? "." + call.Groups["m"].Value + "(" : "$(";
                 yield return new RedFlag(FlagKind.RawOutput, file.Path, DiffSide.Right, line, $"`{method}` is given markup built by concatenation.");
             }
         }
@@ -447,12 +447,12 @@ public sealed partial class RawSqlDetector : IRedFlagDetector
             yield break;
         }
 
-        var added = file.Added.Select(l => l.NewNumber!.Value).ToHashSet();
+        HashSet<int> added = file.Added.Select(l => l.NewNumber!.Value).ToHashSet();
         foreach (Match call in RawCall().Matches(head))
         {
-            var line = LineAt(head, call.Index);
-            var argument = CallText(head, call.Index + call.Length - 1);
-            var argumentLines = Enumerable.Range(line, argument.Count(c => c == '\n') + 1);
+            int line = LineAt(head, call.Index);
+            string argument = CallText(head, call.Index + call.Length - 1);
+            IEnumerable<int> argumentLines = Enumerable.Range(line, argument.Count(c => c == '\n') + 1);
             if (!IsCommentLine(LineText(head, line)) && argumentLines.Any(added.Contains) && (argument.Contains("$\"", StringComparison.Ordinal) || argument.Contains("$@\"", StringComparison.Ordinal)
                 || argument.Contains("@$\"", StringComparison.Ordinal) || Concatenated().IsMatch(argument)))
             {
@@ -483,12 +483,12 @@ public sealed partial class SwallowedErrorsDetector : IRedFlagDetector
 {
     public IEnumerable<RedFlag> Detect(FlagFile file, FlagContext context)
     {
-        var added = file.Added.Select(l => l.NewNumber!.Value).ToHashSet();
+        HashSet<int> added = file.Added.Select(l => l.NewNumber!.Value).ToHashSet();
         if (file.HeadTree is { } tree)
         {
-            foreach (var clause in tree.GetRoot().DescendantNodes().OfType<CatchClauseSyntax>())
+            foreach (CatchClauseSyntax clause in tree.GetRoot().DescendantNodes().OfType<CatchClauseSyntax>())
             {
-                var line = LineOf(clause.CatchKeyword);
+                int line = LineOf(clause.CatchKeyword);
                 if (!added.Contains(line))
                 {
                     continue;
@@ -507,7 +507,7 @@ public sealed partial class SwallowedErrorsDetector : IRedFlagDetector
 
         if (HasScript(file.Path))
         {
-            foreach (var line in file.AddedCode.Where(l => EmptyFail().IsMatch(l.Text)))
+            foreach (DiffLine line in file.AddedCode.Where(l => EmptyFail().IsMatch(l.Text)))
             {
                 yield return new RedFlag(FlagKind.SwallowedErrors, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Empty error handler: {Code(EmptyFail().Match(line.Text).Value)}.");
             }
@@ -545,10 +545,10 @@ public sealed partial class WarningsSilencedDetector : IRedFlagDetector
 {
     public IEnumerable<RedFlag> Detect(FlagFile file, FlagContext context)
     {
-        var name = Path.GetFileName(file.Path);
-        foreach (var line in file.AddedCode)
+        string name = Path.GetFileName(file.Path);
+        foreach (DiffLine line in file.AddedCode)
         {
-            var silenced = (file.IsCSharp && (Pragma().IsMatch(line.Text) || line.Text.Contains("SuppressMessage", StringComparison.Ordinal)))
+            bool silenced = (file.IsCSharp && (Pragma().IsMatch(line.Text) || line.Text.Contains("SuppressMessage", StringComparison.Ordinal)))
                 || (name.Equals(".editorconfig", StringComparison.OrdinalIgnoreCase) && Severity().IsMatch(line.Text))
                 || (IsBuildFile(file.Path) && line.Text.Contains("<NoWarn>", StringComparison.Ordinal));
             if (silenced)
@@ -560,7 +560,7 @@ public sealed partial class WarningsSilencedDetector : IRedFlagDetector
 
     public static bool IsBuildFile(string path)
     {
-        var name = Path.GetFileName(path);
+        string name = Path.GetFileName(path);
         return name.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".props", StringComparison.OrdinalIgnoreCase)
             || name.EndsWith(".targets", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase);
     }
@@ -582,15 +582,15 @@ public sealed partial class DependenciesDetector : IRedFlagDetector
     {
         if (WarningsSilencedDetector.IsBuildFile(file.Path))
         {
-            var removedPackages = file.Removed.Select(l => Package().Match(l.Text)).Where(m => m.Success).ToDictionary(m => m.Groups["id"].Value, m => m.Groups["v"].Value, StringComparer.OrdinalIgnoreCase);
-            var other = false;
-            foreach (var line in file.AddedCode)
+            Dictionary<string, string> removedPackages = file.Removed.Select(l => Package().Match(l.Text)).Where(m => m.Success).ToDictionary(m => m.Groups["id"].Value, m => m.Groups["v"].Value, StringComparer.OrdinalIgnoreCase);
+            bool other = false;
+            foreach (DiffLine line in file.AddedCode)
             {
                 if (Package().Match(line.Text) is { Success: true } package)
                 {
-                    var id = package.Groups["id"].Value;
-                    var version = package.Groups["v"].Value;
-                    yield return removedPackages.TryGetValue(id, out var was)
+                    string id = package.Groups["id"].Value;
+                    string version = package.Groups["v"].Value;
+                    yield return removedPackages.TryGetValue(id, out string? was)
                         ? new RedFlag(FlagKind.DependenciesAndBuild, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Package `{id}` upgraded: {was} → {version}.")
                         : new RedFlag(FlagKind.DependenciesAndBuild, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Package `{id}` {version} added.");
                 }
@@ -614,7 +614,7 @@ public sealed partial class DependenciesDetector : IRedFlagDetector
 
         if (IsMarkup(file.Path))
         {
-            foreach (var line in file.AddedCode.Where(l => CdnScript().IsMatch(l.Text)))
+            foreach (DiffLine line in file.AddedCode.Where(l => CdnScript().IsMatch(l.Text)))
             {
                 yield return new RedFlag(FlagKind.DependenciesAndBuild, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Script loaded from another site: `{CdnScript().Match(line.Text).Groups["src"].Value}`.");
             }
@@ -664,33 +664,33 @@ public sealed partial class SecurityConfigDetector : IRedFlagDetector
 
     public IEnumerable<RedFlag> Detect(FlagFile file, FlagContext context)
     {
-        var name = Path.GetFileName(file.Path);
-        var isStartup = name is "Program.cs" or "Startup.cs";
-        var isSettings = name.StartsWith("appsettings", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
+        string name = Path.GetFileName(file.Path);
+        bool isStartup = name is "Program.cs" or "Startup.cs";
+        bool isSettings = name.StartsWith("appsettings", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
         if (!isStartup && !isSettings)
         {
             yield break;
         }
 
         // Moved lines are not changes.
-        var changed = file.AddedCode.Where(l => !file.Removed.Any(r => RedFlag.Normalise(r.Text) == RedFlag.Normalise(l.Text))).Select(l => (Line: l, Side: DiffSide.Right, Number: l.NewNumber!.Value))
+        List<(DiffLine Line, DiffSide Side, int Number)> changed = file.AddedCode.Where(l => !file.Removed.Any(r => RedFlag.Normalise(r.Text) == RedFlag.Normalise(l.Text))).Select(l => (Line: l, Side: DiffSide.Right, Number: l.NewNumber!.Value))
             .Concat(file.Removed.Where(l => !file.StillAdded(l.Text) && !IsCommentLine(l.Text)).Select(l => (Line: l, Side: DiffSide.Left, Number: l.OldNumber!.Value)))
             .ToList();
-        var areas = isStartup ? CodeKeywords.Select(a => (a.Area, Match: (Func<DiffLine, int>)(l => Rank(l.Text, a.Keywords))))
+        IEnumerable<(Area Area, Func<DiffLine, int> Match)> areas = isStartup ? CodeKeywords.Select(a => (a.Area, Match: (Func<DiffLine, int>)(l => Rank(l.Text, a.Keywords))))
             : SettingKeys.Select(a => (a.Area, Match: (Func<DiffLine, int>)(l => SettingRank(file, l, a.Keys))));
-        foreach (var (area, match) in areas)
+        foreach ((Area area, Func<DiffLine, int> match) in areas)
         {
-            var hits = changed.Select(c => (c.Line, c.Side, c.Number, Rank: match(c.Line))).Where(h => h.Rank >= 0).ToList();
+            List<(DiffLine Line, DiffSide Side, int Number, int Rank)> hits = changed.Select(c => (c.Line, c.Side, c.Number, Rank: match(c.Line))).Where(h => h.Rank >= 0).ToList();
             if (hits.Count == 0)
             {
                 continue;
             }
 
             // The most telling line; head before base on a tie, so a change shows its new value.
-            var best = hits.OrderBy(h => h.Rank).ThenBy(h => h.Side).ThenBy(h => h.Number).First();
-            var also = hits.Where(h => h != best).Select(h => h.Number).Distinct().Order().ToList();
-            var where = also.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $" (also line{(also.Count == 1 ? "" : "s")} {string.Join(", ", also)})");
-            var verb = best.Side == DiffSide.Right ? "changed" : "removed";
+            (DiffLine Line, DiffSide Side, int Number, int Rank) best = hits.OrderBy(h => h.Rank).ThenBy(h => h.Side).ThenBy(h => h.Number).First();
+            List<int> also = hits.Where(h => h != best).Select(h => h.Number).Distinct().Order().ToList();
+            string where = also.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $" (also line{(also.Count == 1 ? "" : "s")} {string.Join(", ", also)})");
+            string verb = best.Side == DiffSide.Right ? "changed" : "removed";
             yield return new RedFlag(FlagKind.SecurityConfig, file.Path, best.Side, best.Number, $"{Title(area)} {verb}: {Code(best.Line.Text)}{where}.");
         }
     }
@@ -705,7 +705,7 @@ public sealed partial class SecurityConfigDetector : IRedFlagDetector
 
     private static int Rank(string text, string[] keywords)
     {
-        for (var i = 0; i < keywords.Length; i++)
+        for (int i = 0; i < keywords.Length; i++)
         {
             if (text.Contains(keywords[i], StringComparison.Ordinal))
             {
@@ -719,10 +719,10 @@ public sealed partial class SecurityConfigDetector : IRedFlagDetector
     /// <summary>A settings line counts when its own key or an enclosing section's key names the area.</summary>
     private static int SettingRank(FlagFile file, DiffLine line, string[] keys)
     {
-        var text = line.Kind == DiffLineKind.Added ? file.HeadText : file.BaseText;
-        var number = line.Kind == DiffLineKind.Added ? line.NewNumber : line.OldNumber;
-        var path = text is null || number is null ? [JsonKey(line.Text)] : JsonPath(text.Split('\n'), number.Value - 1);
-        for (var i = 0; i < keys.Length; i++)
+        string? text = line.Kind == DiffLineKind.Added ? file.HeadText : file.BaseText;
+        int? number = line.Kind == DiffLineKind.Added ? line.NewNumber : line.OldNumber;
+        List<string?> path = text is null || number is null ? [JsonKey(line.Text)] : JsonPath(text.Split('\n'), number.Value - 1);
+        for (int i = 0; i < keys.Length; i++)
         {
             if (path.Any(k => k is not null && k.Contains(keys[i], StringComparison.OrdinalIgnoreCase)))
             {
@@ -736,9 +736,9 @@ public sealed partial class SecurityConfigDetector : IRedFlagDetector
     /// <summary>The key on a line and the keys of the sections around it, found by indentation.</summary>
     private static List<string?> JsonPath(string[] lines, int index)
     {
-        var path = new List<string?> { JsonKey(lines[index]) };
-        var indent = Indent(lines[index]);
-        for (var i = index - 1; i >= 0 && indent > 0; i--)
+        List<string?> path = new List<string?> { JsonKey(lines[index]) };
+        int indent = Indent(lines[index]);
+        for (int i = index - 1; i >= 0 && indent > 0; i--)
         {
             if (string.IsNullOrWhiteSpace(lines[i]) || Indent(lines[i]) >= indent)
             {

@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Lumen.Roslyn.Slicing;
@@ -186,12 +188,12 @@ public static partial class MarkupReaders
 
     public static RazorFile ReadRazor(string path, string text)
     {
-        var lines = Lines(text);
-        var page = PageDirective().Match(text);
-        var model = ModelDirective().Match(text);
-        var layout = LayoutAssignment().Match(text);
-        var noLayout = NoLayoutAssignment().IsMatch(text);
-        var ns = NamespaceDirective().Match(text);
+        string[] lines = Lines(text);
+        Match page = PageDirective().Match(text);
+        Match model = ModelDirective().Match(text);
+        Match layout = LayoutAssignment().Match(text);
+        bool noLayout = NoLayoutAssignment().IsMatch(text);
+        Match ns = NamespaceDirective().Match(text);
         return new RazorFile(path)
         {
             PageRoute = page.Success ? page.Groups["route"].Value : null,
@@ -225,10 +227,10 @@ public static partial class MarkupReaders
     /// </summary>
     internal static List<MarkupRef> ElementAttributes(string text)
     {
-        var found = new List<MarkupRef>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var line = 1;
-        var counted = 0;
+        List<MarkupRef> found = new List<MarkupRef>();
+        HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+        int line = 1;
+        int counted = 0;
         int LineAt(int offset)
         {
             for (; counted < offset; counted++)
@@ -243,23 +245,23 @@ public static partial class MarkupReaders
         }
 
         static bool NameChar(char c) => char.IsLetterOrDigit(c) || c is '-' or '_' or ':' or '.' or '@';
-        var pairs = new List<(string, int)>();
-        for (var i = text.IndexOf('<'); i >= 0 && i < text.Length; i = text.IndexOf('<', i + 1))
+        List<(string, int)> pairs = new List<(string, int)>();
+        for (int i = text.IndexOf('<'); i >= 0 && i < text.Length; i = text.IndexOf('<', i + 1))
         {
             if (i + 1 >= text.Length || !char.IsLetter(text[i + 1]))
             {
                 continue;
             }
 
-            var k = i + 1;
+            int k = i + 1;
             while (k < text.Length && NameChar(text[k]))
             {
                 k++;
             }
 
-            var element = text[(i + 1)..k].ToLowerInvariant();
+            string element = text[(i + 1)..k].ToLowerInvariant();
             pairs.Clear();
-            var closed = false;
+            bool closed = false;
             while (k < text.Length)
             {
                 while (k < text.Length && char.IsWhiteSpace(text[k]))
@@ -278,7 +280,7 @@ public static partial class MarkupReaders
                     break;
                 }
 
-                var nameStart = k;
+                int nameStart = k;
                 while (k < text.Length && NameChar(text[k]))
                 {
                     k++;
@@ -290,7 +292,7 @@ public static partial class MarkupReaders
                 }
 
                 pairs.Add((text[nameStart..k].ToLowerInvariant(), nameStart));
-                var afterName = k;
+                int afterName = k;
                 while (k < text.Length && char.IsWhiteSpace(text[k]))
                 {
                     k++;
@@ -320,9 +322,9 @@ public static partial class MarkupReaders
                 continue;
             }
 
-            foreach (var (attribute, at) in pairs)
+            foreach ((string attribute, int at) in pairs)
             {
-                var pair = element + " " + attribute;
+                string pair = element + " " + attribute;
                 if (seen.Add(pair))
                 {
                     found.Add(new MarkupRef(pair, LineAt(at)));
@@ -341,11 +343,11 @@ public static partial class MarkupReaders
             return -1;
         }
 
-        var quote = text[at] is '"' or '\'' ? text[at] : (char?)null;
-        var depth = 0;
-        for (var k = quote is null ? at : at + 1; k < text.Length && k < at + 2000; k++)
+        char? quote = text[at] is '"' or '\'' ? text[at] : (char?)null;
+        int depth = 0;
+        for (int k = quote is null ? at : at + 1; k < text.Length && k < at + 2000; k++)
         {
-            var c = text[k];
+            char c = text[k];
             if (c == '(')
             {
                 depth++;
@@ -370,11 +372,11 @@ public static partial class MarkupReaders
     /// </summary>
     internal static List<HandlerRef> HandlerTargets(string text)
     {
-        var found = new List<HandlerRef>();
+        List<HandlerRef> found = new List<HandlerRef>();
         foreach (Match m in AspPageHandler().Matches(text))
         {
-            var start = text.LastIndexOf('<', m.Index);
-            var end = TagEnd(text, m.Index + m.Length);
+            int start = text.LastIndexOf('<', m.Index);
+            int end = TagEnd(text, m.Index + m.Length);
             string? page = null;
             if (start >= 0 && AspPageAny().Match(text[start..end]) is { Success: true } p)
             {
@@ -396,9 +398,9 @@ public static partial class MarkupReaders
     private static int TagEnd(string text, int from)
     {
         char? quote = null;
-        for (var k = from; k < text.Length; k++)
+        for (int k = from; k < text.Length; k++)
         {
-            var c = text[k];
+            char c = text[k];
             if (quote is { } q)
             {
                 if (c == q)
@@ -432,8 +434,8 @@ public static partial class MarkupReaders
     /// </summary>
     internal static List<MarkupRef> CodeNames(string text)
     {
-        var found = new List<MarkupRef>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        List<MarkupRef> found = new List<MarkupRef>();
+        HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
         void Take(int start, int end)
         {
             if (end <= start)
@@ -441,10 +443,10 @@ public static partial class MarkupReaders
                 return;
             }
 
-            var code = text[start..end];
+            string code = text[start..end];
             foreach (Match m in TypeUse().Matches(code))
             {
-                var name = m.Groups["t"].Value;
+                string name = m.Groups["t"].Value;
                 if (!RazorMembers.Contains(name) && seen.Add(name))
                 {
                     found.Add(new MarkupRef(name, LineOf(text, start + m.Groups["t"].Index)));
@@ -452,10 +454,10 @@ public static partial class MarkupReaders
             }
         }
 
-        var i = 0;
+        int i = 0;
         while ((i = text.IndexOf('@', i)) >= 0)
         {
-            var at = i;
+            int at = i;
             i++;
             if (i >= text.Length)
             {
@@ -471,34 +473,34 @@ public static partial class MarkupReaders
 
             if (text[i] == '*')
             {
-                var close = text.IndexOf("*@", i + 1, StringComparison.Ordinal);
+                int close = text.IndexOf("*@", i + 1, StringComparison.Ordinal);
                 i = close < 0 ? text.Length : close + 2;
                 continue;
             }
 
             if (text[i] is '{' or '(')
             {
-                var end = Balanced(text, i);
+                int end = Balanced(text, i);
                 Take(i + 1, end);
                 i = end;
                 continue;
             }
 
-            var word = Word(text, i);
+            string word = Word(text, i);
             switch (word)
             {
                 case "functions" or "code":
-                    var open = text.IndexOf('{', i);
+                    int open = text.IndexOf('{', i);
                     if (open >= 0 && text.AsSpan(i + word.Length, open - i - word.Length).IsWhiteSpace())
                     {
-                        var end = Balanced(text, open);
+                        int end = Balanced(text, open);
                         Take(open + 1, end);
                         i = end;
                     }
 
                     continue;
                 case "if" or "foreach" or "for" or "while" or "switch" or "using" or "lock":
-                    var paren = i + word.Length;
+                    int paren = i + word.Length;
                     while (paren < text.Length && text[paren] is ' ' or '\t')
                     {
                         paren++;
@@ -506,7 +508,7 @@ public static partial class MarkupReaders
 
                     if (paren < text.Length && text[paren] == '(')
                     {
-                        var end = Balanced(text, paren);
+                        int end = Balanced(text, paren);
                         Take(paren + 1, end);
                         i = end;
                     }
@@ -525,8 +527,8 @@ public static partial class MarkupReaders
             }
 
             // An implicit expression: Name(.Name | (…) | […])* with no spaces.
-            var start = i;
-            var j = i;
+            int start = i;
+            int j = i;
             while (j < text.Length)
             {
                 if (char.IsLetterOrDigit(text[j]) || text[j] == '_')
@@ -563,15 +565,15 @@ public static partial class MarkupReaders
     /// <summary>The index of the bracket closing the one at <paramref name="open"/>, skipping strings; the end of text if none.</summary>
     private static int Balanced(string text, int open)
     {
-        var (opener, closer) = text[open] switch { '{' => ('{', '}'), '(' => ('(', ')'), _ => ('[', ']') };
-        var depth = 0;
-        for (var k = open; k < text.Length; k++)
+        (char opener, char closer) = text[open] switch { '{' => ('{', '}'), '(' => ('(', ')'), _ => ('[', ']') };
+        int depth = 0;
+        for (int k = open; k < text.Length; k++)
         {
-            var c = text[k];
+            char c = text[k];
             if (c is '"' or '\'')
             {
                 // A string or char literal: skip to its unescaped end on the same line.
-                var q = c;
+                char q = c;
                 k++;
                 while (k < text.Length && text[k] != q && text[k] != '\n')
                 {
@@ -596,7 +598,7 @@ public static partial class MarkupReaders
 
     private static string Word(string text, int at)
     {
-        var end = at;
+        int end = at;
         while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_'))
         {
             end++;
@@ -615,18 +617,18 @@ public static partial class MarkupReaders
 
     public static ScriptFile ReadScript(string path, string text)
     {
-        var lines = Lines(text);
-        var literal = new List<MarkupRef>();
-        var built = new List<MarkupRef>();
-        for (var i = 0; i < lines.Length; i++)
+        string[] lines = Lines(text);
+        List<MarkupRef> literal = new List<MarkupRef>();
+        List<MarkupRef> built = new List<MarkupRef>();
+        for (int i = 0; i < lines.Length; i++)
         {
             foreach (Match m in AjaxLiteral().Matches(lines[i]))
             {
                 // A literal followed by `+`, or a template with `${…}`, before its `?` is only the start of a URL built at
                 // run time: the page is unknown. Values added to the query leave the page and handler literal.
-                var url = m.Groups["url"].Value;
-                var query = url.IndexOf('?', StringComparison.Ordinal) is var q and >= 0 ? q : url.Length;
-                var hole = url.IndexOf("${", StringComparison.Ordinal);
+                string url = m.Groups["url"].Value;
+                int query = url.IndexOf('?', StringComparison.Ordinal) is var q and >= 0 ? q : url.Length;
+                int hole = url.IndexOf("${", StringComparison.Ordinal);
                 if ((lines[i][(m.Index + m.Length)..].TrimStart().StartsWith('+') && query == url.Length) || (hole >= 0 && hole < query))
                 {
                     built.Add(new MarkupRef(UrlPattern(lines[i], m.Groups["url"].Index - 1), i + 1));
@@ -638,9 +640,9 @@ public static partial class MarkupReaders
             }
         }
 
-        var resolvedLines = literal.Concat(built).Select(r => r.Line).ToHashSet();
-        var loose = new List<MarkupRef>();
-        for (var i = 0; i < lines.Length; i++)
+        HashSet<int> resolvedLines = literal.Concat(built).Select(r => r.Line).ToHashSet();
+        List<MarkupRef> loose = new List<MarkupRef>();
+        for (int i = 0; i < lines.Length; i++)
         {
             if (resolvedLines.Contains(i + 1))
             {
@@ -650,7 +652,7 @@ public static partial class MarkupReaders
             foreach (Match m in AjaxCall().Matches(lines[i]))
             {
                 // `$.post(url + '?handler=Save')`: the literal part still names the handler.
-                var pattern = UrlPattern(lines[i], m.Index + m.Length);
+                string pattern = UrlPattern(lines[i], m.Index + m.Length);
                 if (pattern.Trim('*').Length > 0 && (pattern.Contains("handler=", StringComparison.OrdinalIgnoreCase) || pattern.StartsWith('/')))
                 {
                     built.Add(new MarkupRef(pattern, i + 1));
@@ -681,10 +683,10 @@ public static partial class MarkupReaders
 
     private static List<MarkupRef> GlobalDefinitions(string[] lines)
     {
-        var found = new List<MarkupRef>();
-        for (var i = 0; i < lines.Length; i++)
+        List<MarkupRef> found = new List<MarkupRef>();
+        for (int i = 0; i < lines.Length; i++)
         {
-            var m = GlobalDefinition().Match(lines[i]);
+            Match m = GlobalDefinition().Match(lines[i]);
             if (m.Success && m.Groups["plugin"].Success)
             {
                 found.Add(new MarkupRef("$.fn." + m.Groups["plugin"].Value, i + 1));
@@ -700,11 +702,11 @@ public static partial class MarkupReaders
 
     private static List<MarkupRef> GlobalUses(string[] lines)
     {
-        var found = new List<MarkupRef>();
-        for (var i = 0; i < lines.Length; i++)
+        List<MarkupRef> found = new List<MarkupRef>();
+        for (int i = 0; i < lines.Length; i++)
         {
-            var line = lines[i];
-            var trimmed = line.TrimStart();
+            string line = lines[i];
+            string trimmed = line.TrimStart();
             if (trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith('*'))
             {
                 continue;
@@ -734,10 +736,10 @@ public static partial class MarkupReaders
     /// </summary>
     private static List<MarkupRef> ScriptIds(string[] lines)
     {
-        var found = new List<MarkupRef>();
-        for (var i = 0; i < lines.Length; i++)
+        List<MarkupRef> found = new List<MarkupRef>();
+        for (int i = 0; i < lines.Length; i++)
         {
-            var line = lines[i];
+            string line = lines[i];
             if (!line.Contains('#', StringComparison.Ordinal) && !line.Contains("ById", StringComparison.Ordinal))
             {
                 continue;
@@ -767,15 +769,15 @@ public static partial class MarkupReaders
     /// </summary>
     private static string UrlPattern(string line, int start)
     {
-        var pattern = new System.Text.StringBuilder();
-        var i = start;
+        StringBuilder pattern = new System.Text.StringBuilder();
+        int i = start;
         while (i < line.Length && line[i] is not (',' or ')' or ';' or '}'))
         {
-            var c = line[i];
+            char c = line[i];
             if (c is '\'' or '"' or '`')
             {
-                var end = line.IndexOf(c, i + 1);
-                var content = end < 0 ? line[(i + 1)..] : line[(i + 1)..end];
+                int end = line.IndexOf(c, i + 1);
+                string content = end < 0 ? line[(i + 1)..] : line[(i + 1)..end];
                 pattern.Append(TemplateHole().Replace(content, "*"));
                 i = end < 0 ? line.Length : end + 1;
             }
@@ -785,7 +787,7 @@ public static partial class MarkupReaders
             }
             else
             {
-                var depth = 0;
+                int depth = 0;
                 while (i < line.Length && (depth > 0 || line[i] is not (',' or ')' or ';' or '+' or '}' or '\'' or '"' or '`')))
                 {
                     depth += line[i] == '(' ? 1 : line[i] == ')' ? -1 : 0;
@@ -805,10 +807,10 @@ public static partial class MarkupReaders
     /// <summary>Module specifiers that point at a file (start with ./, ../ or /), skipping comment lines.</summary>
     private static List<MarkupRef> ModuleImports(string[] lines)
     {
-        var found = new List<MarkupRef>();
-        for (var i = 0; i < lines.Length; i++)
+        List<MarkupRef> found = new List<MarkupRef>();
+        for (int i = 0; i < lines.Length; i++)
         {
-            var line = lines[i].TrimStart();
+            string line = lines[i].TrimStart();
             if (line.StartsWith("//", StringComparison.Ordinal) || line.StartsWith('*') || line.StartsWith("/*", StringComparison.Ordinal)
                 || !(line.Contains("import", StringComparison.Ordinal) || line.Contains("from", StringComparison.Ordinal) || line.Contains("require", StringComparison.Ordinal)))
             {
@@ -817,7 +819,7 @@ public static partial class MarkupReaders
 
             foreach (Match m in ModuleSpecifier().Matches(lines[i]))
             {
-                var spec = m.Groups["spec"].Value;
+                string spec = m.Groups["spec"].Value;
                 if ((spec.StartsWith("./", StringComparison.Ordinal) || spec.StartsWith("../", StringComparison.Ordinal) || (spec.StartsWith('/') && !spec.StartsWith("//", StringComparison.Ordinal)))
                     && !spec.Contains("${", StringComparison.Ordinal))
                 {
@@ -831,25 +833,25 @@ public static partial class MarkupReaders
 
     public static StyleFile ReadStyle(string path, string text)
     {
-        var lines = Lines(StripCssComments(text));
-        var imports = new List<MarkupRef>();
-        var ids = new List<MarkupRef>();
-        for (var i = 0; i < lines.Length; i++)
+        string[] lines = Lines(StripCssComments(text));
+        List<MarkupRef> imports = new List<MarkupRef>();
+        List<MarkupRef> ids = new List<MarkupRef>();
+        for (int i = 0; i < lines.Length; i++)
         {
-            var line = lines[i];
-            var trimmed = line.TrimStart();
+            string line = lines[i];
+            string trimmed = line.TrimStart();
             if (trimmed.StartsWith("//", StringComparison.Ordinal))
             {
                 continue;
             }
 
-            var at = StyleImport().Match(line);
+            Match at = StyleImport().Match(line);
             if (at.Success)
             {
                 // `@import 'a', 'b';` imports both; `url(...)` is the plain-CSS form.
                 foreach (Match target in StyleImportTarget().Matches(line[(at.Index + at.Length)..]))
                 {
-                    var value = target.Groups["q"].Success ? target.Groups["q"].Value : target.Groups["u"].Value;
+                    string value = target.Groups["q"].Success ? target.Groups["q"].Value : target.Groups["u"].Value;
                     if (value.Length > 0 && !value.Contains("://", StringComparison.Ordinal) && !value.StartsWith("//", StringComparison.Ordinal) && !value.StartsWith("sass:", StringComparison.Ordinal))
                     {
                         imports.Add(new MarkupRef(value, i + 1));
@@ -868,11 +870,11 @@ public static partial class MarkupReaders
             }
 
             // A selector is the text before a `{`, back to the previous `;`, `{` or `}`: declarations never reach it.
-            var start = 0;
-            for (var brace = line.IndexOf('{', StringComparison.Ordinal); brace >= 0; brace = line.IndexOf('{', brace + 1))
+            int start = 0;
+            for (int brace = line.IndexOf('{', StringComparison.Ordinal); brace >= 0; brace = line.IndexOf('{', brace + 1))
             {
-                var from = Math.Max(start, line.LastIndexOfAny([';', '{', '}'], Math.Max(0, brace - 1)) + 1);
-                var selector = line[Math.Min(from, brace)..brace];
+                int from = Math.Max(start, line.LastIndexOfAny([';', '{', '}'], Math.Max(0, brace - 1)) + 1);
+                string selector = line[Math.Min(from, brace)..brace];
                 if (!selector.TrimStart().StartsWith('@') && !selector.Contains("#{", StringComparison.Ordinal))
                 {
                     ids.AddRange(SelectorIds(selector, i + 1));
@@ -898,19 +900,19 @@ public static partial class MarkupReaders
     /// <summary>bundleconfig.json / compilerconfig.json: an array of { outputFileName|outputFile, inputFiles|inputFile }.</summary>
     public static BuildConfigFile ReadBuildConfig(string path, string text)
     {
-        var outputs = new List<BuildOutput>();
-        using var json = System.Text.Json.JsonDocument.Parse(text, new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true });
+        List<BuildOutput> outputs = new List<BuildOutput>();
+        using JsonDocument json = System.Text.Json.JsonDocument.Parse(text, new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true });
         if (json.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array)
         {
             return new BuildConfigFile(path);
         }
 
-        var lines = Lines(text);
-        foreach (var entry in json.RootElement.EnumerateArray().Where(e => e.ValueKind == System.Text.Json.JsonValueKind.Object))
+        string[] lines = Lines(text);
+        foreach (JsonElement entry in json.RootElement.EnumerateArray().Where(e => e.ValueKind == System.Text.Json.JsonValueKind.Object))
         {
             string? output = null;
-            var inputs = new List<string>();
-            foreach (var property in entry.EnumerateObject())
+            List<string> inputs = new List<string>();
+            foreach (JsonProperty property in entry.EnumerateObject())
             {
                 if (property.Name is "outputFileName" or "outputFile" && property.Value.ValueKind == System.Text.Json.JsonValueKind.String)
                 {
@@ -926,7 +928,7 @@ public static partial class MarkupReaders
 
             if (output is { Length: > 0 } && inputs.Count > 0)
             {
-                var line = Array.FindIndex(lines, l => l.Contains(output, StringComparison.Ordinal)) + 1;
+                int line = Array.FindIndex(lines, l => l.Contains(output, StringComparison.Ordinal)) + 1;
                 outputs.Add(new BuildOutput(output.Replace('\\', '/'), [.. inputs.Select(i => i.Replace('\\', '/'))], line));
             }
         }
@@ -936,8 +938,8 @@ public static partial class MarkupReaders
 
     public static WebFormsFile ReadWebForms(string path, string text)
     {
-        var lines = Lines(text);
-        var directive = WebFormsDirective().Match(text);
+        string[] lines = Lines(text);
+        Match directive = WebFormsDirective().Match(text);
         string? Attr(string name) => directive.Success && Regex.Match(directive.Value, name + "\\s*=\\s*\"(?<v>[^\"]+)\"", RegexOptions.IgnoreCase) is { Success: true } m ? m.Groups["v"].Value : null;
         return new WebFormsFile(path)
         {
@@ -953,8 +955,8 @@ public static partial class MarkupReaders
     /// <summary>1-based line of a character offset.</summary>
     private static int LineOf(string text, int offset)
     {
-        var line = 1;
-        for (var i = 0; i < offset && i < text.Length; i++)
+        int line = 1;
+        for (int i = 0; i < offset && i < text.Length; i++)
         {
             if (text[i] == '\n')
             {
@@ -969,8 +971,8 @@ public static partial class MarkupReaders
 
     private static List<MarkupRef> Find(string[] lines, Regex pattern, string group)
     {
-        var found = new List<MarkupRef>();
-        for (var i = 0; i < lines.Length; i++)
+        List<MarkupRef> found = new List<MarkupRef>();
+        for (int i = 0; i < lines.Length; i++)
         {
             foreach (Match m in pattern.Matches(lines[i]))
             {

@@ -41,7 +41,7 @@ public sealed class ReviewProgressReader(IReviewStore cache, IReviewMarkStore ma
     /// <param name="changedLines">Added plus removed lines GitHub reports now.</param>
     public async Task<ReviewProgress> ReadAsync(ReviewTarget target, string? currentHead, int changedLines, CancellationToken ct)
     {
-        var progress = new ReviewProgress { ChangedLines = changedLines };
+        ReviewProgress progress = new ReviewProgress { ChangedLines = changedLines };
         if (await cache.GetCacheAsync(Key(target), ct).ConfigureAwait(false) is not { } json
             || JsonSerializer.Deserialize<AnalysisSummary>(json, Json) is not { } summary)
         {
@@ -53,9 +53,9 @@ public sealed class ReviewProgressReader(IReviewStore cache, IReviewMarkStore ma
         progress.ToReadLines = summary.OpenLines;
         progress.ChangedLines = changedLines > 0 ? changedLines : summary.ChangedLines;
         progress.OutOfDate = currentHead is { Length: > 0 } head && !string.Equals(head, summary.Head, StringComparison.OrdinalIgnoreCase);
-        var marked = (await marks.GetMarksAsync(target, ct).ConfigureAwait(false)).ToDictionary(m => m.Unit, m => m.Fingerprint, StringComparer.Ordinal);
+        Dictionary<string, string> marked = (await marks.GetMarksAsync(target, ct).ConfigureAwait(false)).ToDictionary(m => m.Unit, m => m.Fingerprint, StringComparer.Ordinal);
         bool Reviewed(IReadOnlyList<string> units) => units.Count > 0
-            && units.All(u => marked.TryGetValue(u, out var fp) && summary.Fingerprints.TryGetValue(u, out var now) && fp == now);
+            && units.All(u => marked.TryGetValue(u, out string? fp) && summary.Fingerprints.TryGetValue(u, out string? now) && fp == now);
         progress.SlicesTotal = summary.SliceUnits.Count;
         progress.SlicesReviewed = summary.SliceUnits.Count(Reviewed);
         progress.MechanicalLines = summary.MechanicalLines;

@@ -28,7 +28,7 @@ public static class MechanicalClassifier
     /// <param name="extraPatterns">The repository's own mechanical path patterns (see <see cref="PathPattern"/>).</param>
     public static MechanicalClassification Classify(string path, IReadOnlyList<DiffHunk> hunks, IReadOnlyList<string>? extraPatterns = null)
     {
-        var fileName = Path.GetFileName(path);
+        string fileName = Path.GetFileName(path);
 
         if (extraPatterns is { Count: > 0 } && PathPattern.MatchesAny(extraPatterns, path))
         {
@@ -53,7 +53,7 @@ public static class MechanicalClassifier
             return new(true, "Generated code");
         }
 
-        var segments = path.Split('/');
+        string[] segments = path.Split('/');
         if (segments.Any(s => s.Equals("Migrations", StringComparison.OrdinalIgnoreCase)) &&
             path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
         {

@@ -86,8 +86,8 @@ public static class DossierAnalysis
             return (SignatureState.Unknown, null);
         }
 
-        var parents = Parents(headOutline, head);
-        var candidates = baseOutline.Where(b => b.Name == head.Name && b.Kind == head.Kind && Parents(baseOutline, b).SequenceEqual(parents)).ToList();
+        IReadOnlyList<string> parents = Parents(headOutline, head);
+        List<OutlineItem> candidates = baseOutline.Where(b => b.Name == head.Name && b.Kind == head.Kind && Parents(baseOutline, b).SequenceEqual(parents)).ToList();
         if (candidates.Count == 0)
         {
             return (SignatureState.New, null);
@@ -112,8 +112,8 @@ public static class DossierAnalysis
             return null;
         }
 
-        var notChanged = callers.Count(c => c != CallerState.Changed);
-        var outside = callers.Count(c => c == CallerState.Outside);
+        int notChanged = callers.Count(c => c != CallerState.Changed);
+        int outside = callers.Count(c => c == CallerState.Outside);
         switch (signature)
         {
             case SignatureState.Changed when notChanged > 0:
@@ -141,8 +141,8 @@ public static class DossierAnalysis
     /// <summary>A comment that quotes the evidence, for the reviewer to edit before adding it.</summary>
     public static string CommentFor(string member, string? headDetail, IEnumerable<DossierCallerViewModel> callers)
     {
-        var lines = callers.Where(c => c.State != CallerState.Changed).Select(c => $"- `{c.Location.Path}:{c.Location.Line}`{(c.Caller.Length > 0 ? $" in `{c.Caller}`" : "")}").ToList();
-        var subject = headDetail is { Length: > 0 } ? headDetail : member;
+        List<string> lines = callers.Where(c => c.State != CallerState.Changed).Select(c => $"- `{c.Location.Path}:{c.Location.Line}`{(c.Caller.Length > 0 ? $" in `{c.Caller}`" : "")}").ToList();
+        string subject = headDetail is { Length: > 0 } ? headDetail : member;
         return lines.Count == 0
             ? $"`{subject}`: "
             : $"The signature changed to `{subject}`, but {(lines.Count == 1 ? "this caller wasn't" : "these callers weren't")} changed by this PR:\n{string.Join('\n', lines)}";

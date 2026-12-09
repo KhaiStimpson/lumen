@@ -34,17 +34,17 @@ public sealed partial class CodeFingerprint
     /// <summary>Null when the text does not parse cleanly: a file with errors proves nothing.</summary>
     public static CodeFingerprint? Of(string text)
     {
-        var tree = CSharpSyntaxTree.ParseText(text, ParseOptions);
-        var root = tree.GetRoot();
+        SyntaxTree tree = CSharpSyntaxTree.ParseText(text, ParseOptions);
+        SyntaxNode root = tree.GetRoot();
         if (root.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
         {
             return null;
         }
 
-        var tokens = new List<SyntaxToken>();
-        var comments = new List<string>();
-        var structure = new List<string>();
-        foreach (var token in root.DescendantTokens(descendIntoTrivia: false))
+        List<SyntaxToken> tokens = new List<SyntaxToken>();
+        List<string> comments = new List<string>();
+        List<string> structure = new List<string>();
+        foreach (SyntaxToken token in root.DescendantTokens(descendIntoTrivia: false))
         {
             Collect(token.LeadingTrivia, comments, structure);
             if (!token.IsKind(SyntaxKind.EndOfFileToken))
@@ -68,7 +68,7 @@ public sealed partial class CodeFingerprint
 
     private static void Collect(SyntaxTriviaList trivia, List<string> comments, List<string> structure)
     {
-        foreach (var t in trivia)
+        foreach (SyntaxTrivia t in trivia)
         {
             switch (t.Kind())
             {

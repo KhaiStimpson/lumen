@@ -26,8 +26,8 @@ public sealed class App : Application
     {
         // Capture mode renders screenshots unattended: it starts from default preferences in a throwaway file, so nothing
         // it changes (zoom, split view, pane widths, recent pull requests) reaches the user's own app.json.
-        var settingsPath = Options.CapturePath is null ? AppSettings.DefaultPath : CaptureSettingsPath();
-        var settings = AppSettings.Load(settingsPath);
+        string settingsPath = Options.CapturePath is null ? AppSettings.DefaultPath : CaptureSettingsPath();
+        AppSettings settings = AppSettings.Load(settingsPath);
         RequestedThemeVariant = (Options.Theme ?? settings.Theme) switch
         {
             "Light" => ThemeVariant.Light,
@@ -36,18 +36,18 @@ public sealed class App : Application
         };
 
         ReducedMotionPreference = settings.ReducedMotion;
-        var system = SystemMotionPreference.PrefersReducedMotion();
+        bool system = SystemMotionPreference.PrefersReducedMotion();
         Motion = new MotionService(() => Options.ReducedMotion ?? ReducedMotionPreference ?? system);
 
         IReviewSource source = Options.FixtureDirectory is { } fixture
             ? new FixtureReviewSource(fixture)
             : new EngineReviewSource(new EngineLauncher(EngineEndpoint.DefaultName));
 
-        var viewModel = new MainWindowViewModel(source, settings, settingsPath);
+        MainWindowViewModel viewModel = new MainWindowViewModel(source, settings, settingsPath);
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var window = new MainWindow { DataContext = viewModel };
+            MainWindow window = new MainWindow { DataContext = viewModel };
             desktop.MainWindow = window;
             desktop.ShutdownRequested += async (_, _) => await source.DisposeAsync().ConfigureAwait(false);
 
@@ -110,8 +110,8 @@ public sealed record LaunchOptions
 
     public static LaunchOptions Parse(string[] args)
     {
-        var options = new LaunchOptions();
-        for (var i = 0; i < args.Length; i++)
+        LaunchOptions options = new LaunchOptions();
+        for (int i = 0; i < args.Length; i++)
         {
             string? Next() => i + 1 < args.Length ? args[++i] : null;
             options = args[i] switch

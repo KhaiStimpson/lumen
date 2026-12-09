@@ -48,7 +48,7 @@ public sealed record EngineSettings
     /// <summary>Missing or unreadable settings fall back to the safe defaults rather than stopping the engine.</summary>
     public static EngineSettings Load(string dataDirectory)
     {
-        var path = PathIn(dataDirectory);
+        string path = PathIn(dataDirectory);
         try
         {
             return File.Exists(path)
@@ -67,10 +67,10 @@ public sealed record EngineSettings
     /// </summary>
     public static EngineSettings LoadAndDropUnknownKeys(string dataDirectory)
     {
-        var settings = Load(dataDirectory);
+        EngineSettings settings = Load(dataDirectory);
         try
         {
-            var path = PathIn(dataDirectory);
+            string path = PathIn(dataDirectory);
             if (File.Exists(path) && HasUnknownKeys(File.ReadAllText(path)))
             {
                 settings.Save(dataDirectory);
@@ -92,9 +92,9 @@ public sealed record EngineSettings
             return false;
         }
 
-        foreach (var (section, value) in root)
+        foreach ((string? section, JsonNode? value) in root)
         {
-            if (!KnownKeys.TryGetValue(section, out var keys))
+            if (!KnownKeys.TryGetValue(section, out string[]? keys))
             {
                 return true;
             }
@@ -111,8 +111,8 @@ public sealed record EngineSettings
     /// <summary>Hand-edited JSON can contain null sections or values outside the ranges the settings UI permits.</summary>
     private EngineSettings Normalised()
     {
-        var review = Review ?? new ReviewSettings();
-        var inbox = Inbox ?? new InboxPreferences();
+        ReviewSettings review = Review ?? new ReviewSettings();
+        InboxPreferences inbox = Inbox ?? new InboxPreferences();
         return this with
         {
             Inbox = inbox with
@@ -156,7 +156,7 @@ public sealed class EngineSettingsStore(EngineSettings initial, string dataDirec
         ArgumentNullException.ThrowIfNull(change);
         lock (_gate)
         {
-            var next = change(Current);
+            EngineSettings next = change(Current);
             next.Save(dataDirectory);
             Current = next;
             return next;

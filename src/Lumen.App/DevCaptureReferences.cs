@@ -28,8 +28,8 @@ internal static class DevCaptureReferences
             return;
         }
 
-        var view = window.GetVisualDescendants().OfType<PullRequestView>().FirstOrDefault();
-        var (name, argument) = step.IndexOf(':', StringComparison.Ordinal) is var colon and > 0 ? (step[..colon], step[(colon + 1)..]) : (step, "");
+        PullRequestView? view = window.GetVisualDescendants().OfType<PullRequestView>().FirstOrDefault();
+        (string name, string argument) = step.IndexOf(':', StringComparison.Ordinal) is var colon and > 0 ? (step[..colon], step[(colon + 1)..]) : (step, "");
         switch (name)
         {
             case "refs" when view is not null && await DevCaptureNavigation.PlaceCaretAsync(view, pr, argument).ConfigureAwait(true) is not null:
@@ -40,7 +40,7 @@ internal static class DevCaptureReferences
                 await pr.FindAllReferencesAtCaretAsync().ConfigureAwait(true);
                 if (pr.References is { } done)
                 {
-                    var first = done.Rows.Take(Math.Max(2, done.Rows.Count / 3)).Select(r => r.Usage).ToList();
+                    List<SymbolUsage> first = done.Rows.Take(Math.Max(2, done.Rows.Count / 3)).Select(r => r.Usage).ToList();
                     pr.ShowSearchInProgress(UsageSearch.References, done.Symbol, done.SymbolKind, first, 23, 67);
                 }
 
@@ -92,7 +92,7 @@ internal static class DevCaptureReferences
                 break;
             case "lenses":
                 await DevCaptureNavigation.WaitForSymbolsAsync(pr).ConfigureAwait(true);
-                for (var i = 0; i < 100 && !(pr.Lenses.Count > 0 && pr.Lenses.All(l => l.IsLoaded)); i++)
+                for (int i = 0; i < 100 && !(pr.Lenses.Count > 0 && pr.Lenses.All(l => l.IsLoaded)); i++)
                 {
                     await Task.Delay(100).ConfigureAwait(true);
                 }
@@ -112,7 +112,7 @@ internal static class DevCaptureReferences
                 break;
             case "baseat" or "basedef" or "basehover" or "baserefs" when view is not null && BasePosition(argument) is { } position:
                 await WaitForBaseAsync(pr).ConfigureAwait(true);
-                var editor = pr.ShowsSplit ? view.SplitEditor.Left : view.Editor;
+                DiffEditor editor = pr.ShowsSplit ? view.SplitEditor.Left : view.Editor;
                 if (editor.ToDocumentPosition(position) is not { } at)
                 {
                     break;
@@ -141,7 +141,7 @@ internal static class DevCaptureReferences
 
     private static async Task WaitForBaseAsync(PullRequestViewModel pr)
     {
-        for (var i = 0; i < 300 && !pr.CurrentSymbols.IsReady(LineSide.Left); i++)
+        for (int i = 0; i < 300 && !pr.CurrentSymbols.IsReady(LineSide.Left); i++)
         {
             await Task.Delay(200).ConfigureAwait(true);
         }

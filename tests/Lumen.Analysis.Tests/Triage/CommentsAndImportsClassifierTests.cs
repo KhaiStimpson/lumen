@@ -24,7 +24,7 @@ public class CommentsAndImportsClassifierTests
     [Fact]
     public void ChangedLineCommentIsCommentsOnly()
     {
-        var hunk = TriageHarness.Single(Base, Base.Replace("// Sums the lines.", "// Sums every order line.", StringComparison.Ordinal));
+        HunkTriage hunk = TriageHarness.Single(Base, Base.Replace("// Sums the lines.", "// Sums every order line.", StringComparison.Ordinal));
 
         Assert.Equal(ChangeClass.CommentsOnly, hunk.Class);
         Assert.Equal(FoldKind.Mechanical, hunk.Fold);
@@ -34,9 +34,9 @@ public class CommentsAndImportsClassifierTests
     [Fact]
     public void AddedDocCommentIsCommentsOnly()
     {
-        var head = Base.Replace("    // Sums the lines.\n", "    // Sums the lines.\n    /// <summary>The order total.</summary>\n", StringComparison.Ordinal);
+        string head = Base.Replace("    // Sums the lines.\n", "    // Sums the lines.\n    /// <summary>The order total.</summary>\n", StringComparison.Ordinal);
 
-        var hunk = TriageHarness.Single(Base, head);
+        HunkTriage hunk = TriageHarness.Single(Base, head);
 
         Assert.Equal(ChangeClass.CommentsOnly, hunk.Class);
         Assert.Equal(["comments and doc comments only"], hunk.Reasons);
@@ -45,7 +45,7 @@ public class CommentsAndImportsClassifierTests
     [Fact]
     public void NearMissCommentPlusCodeChangeIsNotCommentsOnly()
     {
-        var head = Base
+        string head = Base
             .Replace("// Sums the lines.", "// Sums the lines twice.", StringComparison.Ordinal)
             .Replace("lines.Sum();", "lines.Sum() * 2;", StringComparison.Ordinal);
 
@@ -55,7 +55,7 @@ public class CommentsAndImportsClassifierTests
     [Fact]
     public void CommentingOutCodeIsNotCommentsOnly()
     {
-        var head = Base.Replace("    public int Total", "    // public int Total", StringComparison.Ordinal);
+        string head = Base.Replace("    public int Total", "    // public int Total", StringComparison.Ordinal);
 
         Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(Base, head).Class);
     }
@@ -63,7 +63,7 @@ public class CommentsAndImportsClassifierTests
     [Fact]
     public void AddedUsingIsImportsOnly()
     {
-        var hunk = TriageHarness.Single(Base, Base.Replace("using System.Linq;", "using System.Linq;\nusing System.Text;", StringComparison.Ordinal));
+        HunkTriage hunk = TriageHarness.Single(Base, Base.Replace("using System.Linq;", "using System.Linq;\nusing System.Text;", StringComparison.Ordinal));
 
         Assert.Equal(ChangeClass.ImportsOnly, hunk.Class);
         Assert.Equal(FoldKind.Open, hunk.Fold);
@@ -73,7 +73,7 @@ public class CommentsAndImportsClassifierTests
     [Fact]
     public void RemovedUsingIsImportsOnly()
     {
-        var hunk = TriageHarness.Single(Base, Base.Replace("using System;\n", "", StringComparison.Ordinal));
+        HunkTriage hunk = TriageHarness.Single(Base, Base.Replace("using System;\n", "", StringComparison.Ordinal));
 
         Assert.Equal(ChangeClass.ImportsOnly, hunk.Class);
         Assert.Equal(FoldKind.Open, hunk.Fold);
@@ -83,9 +83,9 @@ public class CommentsAndImportsClassifierTests
     [Fact]
     public void ReorderedUsingsAreImportsOnly()
     {
-        var head = Base.Replace("using System;\nusing System.Linq;", "using System.Linq;\nusing System;", StringComparison.Ordinal);
+        string head = Base.Replace("using System;\nusing System.Linq;", "using System.Linq;\nusing System;", StringComparison.Ordinal);
 
-        var hunk = TriageHarness.Single(Base, head);
+        HunkTriage hunk = TriageHarness.Single(Base, head);
 
         Assert.Equal(ChangeClass.ImportsOnly, hunk.Class);
         Assert.Equal(FoldKind.Mechanical, hunk.Fold);
@@ -101,20 +101,20 @@ public class CommentsAndImportsClassifierTests
             namespace A { public static class Extensions { public static int Value<T>(this T value) => 1; } }
             namespace B { public static class Extensions { public static int Value(this string value) => 2; } }
             """;
-        var after = "using B;\n" + before;
+        string after = "using B;\n" + before;
 
         static string BoundNamespace(string text)
         {
-            var tree = CSharpSyntaxTree.ParseText(text);
-            var compilation = CSharpCompilation.Create("ImportProof", [tree], [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]);
-            var call = tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>().Single();
-            var symbol = Assert.IsAssignableFrom<IMethodSymbol>(compilation.GetSemanticModel(tree).GetSymbolInfo(call).Symbol);
+            SyntaxTree tree = CSharpSyntaxTree.ParseText(text);
+            CSharpCompilation compilation = CSharpCompilation.Create("ImportProof", [tree], [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]);
+            InvocationExpressionSyntax call = tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>().Single();
+            IMethodSymbol symbol = Assert.IsAssignableFrom<IMethodSymbol>(compilation.GetSemanticModel(tree).GetSymbolInfo(call).Symbol);
             return symbol.ContainingNamespace.ToDisplayString();
         }
 
         Assert.Equal("A", BoundNamespace(before));
         Assert.Equal("B", BoundNamespace(after));
-        var hunk = TriageHarness.Single(before, after);
+        HunkTriage hunk = TriageHarness.Single(before, after);
         Assert.Equal(ChangeClass.ImportsOnly, hunk.Class);
         Assert.Equal(FoldKind.Open, hunk.Fold);
         Assert.Contains("name binding may change", hunk.Reasons);
@@ -135,7 +135,7 @@ public class CommentsAndImportsClassifierTests
     [InlineData("global using System.Text;")]
     public void AliasStaticAndGlobalUsingsAreNotImportsOnly(string directive)
     {
-        var hunk = TriageHarness.Single(Base, Base.Replace("using System.Linq;", "using System.Linq;\n" + directive, StringComparison.Ordinal));
+        HunkTriage hunk = TriageHarness.Single(Base, Base.Replace("using System.Linq;", "using System.Linq;\n" + directive, StringComparison.Ordinal));
 
         Assert.Equal(ChangeClass.BehaviourChange, hunk.Class);
     }

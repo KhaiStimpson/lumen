@@ -21,15 +21,15 @@ public static partial class LinkResolver
 
     public static LinkGraph Build(RepositoryIndex index)
     {
-        var links = new List<Link>();
-        var resolver = new Names(index);
-        var pages = PageRoutes(index);
-        foreach (var file in index.CSharp.Values)
+        List<Link> links = new List<Link>();
+        Names resolver = new Names(index);
+        List<PageRoute> pages = PageRoutes(index);
+        foreach (CSharpFile file in index.CSharp.Values)
         {
             CSharpLinks(index, resolver, file, pages, links);
         }
 
-        foreach (var view in index.Razor.Values)
+        foreach (RazorFile view in index.Razor.Values)
         {
             RazorLinks(index, resolver, view, pages, links);
             LayoutLinks(index, view, links);
@@ -38,7 +38,7 @@ public static partial class LinkResolver
         HostHandlerLinks(index, pages, links);
 
         // WebForms first: a master page's scripts are site-wide, which the script links need to know.
-        foreach (var form in index.WebForms.Values)
+        foreach (WebFormsFile form in index.WebForms.Values)
         {
             WebFormsLinks(index, form, links);
         }
@@ -55,29 +55,29 @@ public static partial class LinkResolver
 
     private static void CSharpLinks(RepositoryIndex index, Names names, CSharpFile file, List<PageRoute> pages, List<Link> links)
     {
-        var isTest = TestPaths.IsTest(file.Path);
+        bool isTest = TestPaths.IsTest(file.Path);
 
         // An integration test that requests a page tests that page: `client.GetAsync("/Orders/Edit/5")`.
         if (isTest)
         {
-            foreach (var page in file.RequestPaths.Select(r => RequestedPage(pages, r)).OfType<PageRoute>().DistinctBy(r => r.View))
+            foreach (PageRoute page in file.RequestPaths.Select(r => RequestedPage(pages, r)).OfType<PageRoute>().DistinctBy(r => r.View))
             {
-                var title = PageTitle(page.View);
+                string title = PageTitle(page.View);
                 links.Add(new Link(file.Path, page.View, EdgeKind.Tests, $"`{Path.GetFileNameWithoutExtension(file.Path)}` tests page `{title}` (requests it)"));
             }
         }
 
-        foreach (var type in file.Types)
+        foreach (TypeInfo type in file.Types)
         {
-            var from = file.Path;
-            var injected = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var parameter in type.Injected.Concat(type.Members.SelectMany(m => m.FromServices)))
+            string from = file.Path;
+            HashSet<string> injected = new HashSet<string>(StringComparer.Ordinal);
+            foreach (TypeRef parameter in type.Injected.Concat(type.Members.SelectMany(m => m.FromServices)))
             {
                 Inject(names, file, type, parameter, links, injected, viaFromServices: type.Members.Any(m => m.FromServices.Contains(parameter)));
             }
 
             // Interfaces it implements: the implementation reaches its contract.
-            foreach (var baseType in type.BaseTypes)
+            foreach (TypeRef baseType in type.BaseTypes)
             {
                 if (names.Resolve(baseType, file) is { IsInterface: true } contract && contract.Path != from)
                 {
@@ -86,14 +86,14 @@ public static partial class LinkResolver
             }
 
             // DbSet use: `_db.Orders` → Order. The DbContext itself is a dead end for growth (it lists every entity).
-            foreach (var context in type.Names.Select(n => names.ResolveSimple(n, file, type.Names)).OfType<TypeInfo>().Where(IsDbContext).Distinct())
+            foreach (TypeInfo context in type.Names.Select(n => names.ResolveSimple(n, file, type.Names)).OfType<TypeInfo>().Where(IsDbContext).Distinct())
             {
                 if (context.Path != from)
                 {
                     links.Add(new Link(from, context.Path, EdgeKind.References, $"`{type.SimpleName}` uses `{context.SimpleName}`"));
                 }
 
-                foreach (var (property, entity) in context.DbSets.Where(kv => type.Accessed.Contains(kv.Key)))
+                foreach ((string property, string entity) in context.DbSets.Where(kv => type.Accessed.Contains(kv.Key)))
                 {
                     if (names.ResolveSimple(entity, index.CSharp[context.Path]) is { } entityType && entityType.Path != from)
                     {
@@ -104,8 +104,8 @@ public static partial class LinkResolver
 
             // Everything else it names: entities, DTOs, input models, helpers. Tests "test" what they construct.
             // A DbContext names every entity, so nothing grows out of it (it is reached, never expanded).
-            var constructed = type.Constructed;
-            foreach (var name in IsDbContext(type) ? (IEnumerable<string>)[] : type.Names)
+            IReadOnlySet<string> constructed = type.Constructed;
+            foreach (string name in IsDbContext(type) ? (IEnumerable<string>)[] : type.Names)
             {
                 if (injected.Contains(name) || names.ResolveSimple(name, file, type.Names) is not { } target || target.Path == from || IsDbContext(target))
                 {
@@ -113,11 +113,11 @@ public static partial class LinkResolver
                 }
 
                 // A partial class is every file that declares part of it.
-                foreach (var part in names.Parts(target).Where(p => p.Path != from))
+                foreach (TypeInfo part in names.Parts(target).Where(p => p.Path != from))
                 {
                     if (isTest && !TestPaths.IsTest(part.Path))
                     {
-                        var kind = constructed.Contains(name) ? "constructs" : "uses";
+                        string kind = constructed.Contains(name) ? "constructs" : "uses";
                         links.Add(new Link(from, part.Path, EdgeKind.Tests, $"`{type.SimpleName}` tests `{target.SimpleName}` ({kind} it)"));
                     }
                     else
@@ -129,16 +129,16 @@ public static partial class LinkResolver
 
             // Member nodes: a handler or controller action links to what its body names, and to the services it calls
             // through the type's fields (`_orders.Save()` → `IOrderService` → `OrderService`). For sub-sections and AJAX targets.
-            foreach (var member in type.Members.Where(m => IsEntryMember(type, m)))
+            foreach (MemberInfo member in type.Members.Where(m => IsEntryMember(type, m)))
             {
-                var node = $"{from}::{type.SimpleName}.{member.Name}";
-                var what = IsHandler(member.Name) ? "a handler" : "an action";
+                string node = $"{from}::{type.SimpleName}.{member.Name}";
+                string what = IsHandler(member.Name) ? "a handler" : "an action";
                 links.Add(new Link(node, from, EdgeKind.References, $"`{member.Name}` is {what} of `{type.SimpleName}`"));
-                foreach (var name in member.Names)
+                foreach (string name in member.Names)
                 {
-                    if (type.MemberTypes.TryGetValue(name, out var declared))
+                    if (type.MemberTypes.TryGetValue(name, out TypeRef? declared))
                     {
-                        foreach (var service in Services(names, file, declared))
+                        foreach (TypeInfo service in Services(names, file, declared))
                         {
                             if (service.Path != from && !IsDbContext(service))
                             {
@@ -156,9 +156,9 @@ public static partial class LinkResolver
                 }
 
                 // What it reads from the database: `_db.Orders` in the handler → `Order`.
-                foreach (var context in type.MemberTypes.Where(kv => member.Names.Contains(kv.Key)).Select(kv => names.Resolve(kv.Value, file)).OfType<TypeInfo>().Where(IsDbContext).Distinct())
+                foreach (TypeInfo context in type.MemberTypes.Where(kv => member.Names.Contains(kv.Key)).Select(kv => names.Resolve(kv.Value, file)).OfType<TypeInfo>().Where(IsDbContext).Distinct())
                 {
-                    foreach (var (property, entity) in context.DbSets.Where(kv => member.Accessed.Contains(kv.Key)))
+                    foreach ((string property, string entity) in context.DbSets.Where(kv => member.Accessed.Contains(kv.Key)))
                     {
                         if (names.ResolveSimple(entity, index.CSharp[context.Path]) is { } entityType && entityType.Path != from)
                         {
@@ -170,9 +170,9 @@ public static partial class LinkResolver
         }
 
         // A tag helper (or any C#) that writes a script tag loads that script.
-        foreach (var literal in file.PathLiterals)
+        foreach (string literal in file.PathLiterals)
         {
-            foreach (var src in ScriptPaths(literal))
+            foreach (string src in ScriptPaths(literal))
             {
                 if (ResolveScript(index, file.Path, src) is { } script)
                 {
@@ -184,16 +184,16 @@ public static partial class LinkResolver
 
     private static void Inject(Names names, CSharpFile file, TypeInfo type, TypeRef parameter, List<Link> links, HashSet<string> injected, bool viaFromServices)
     {
-        var verb = viaFromServices ? "takes [FromServices]" : "injects";
+        string verb = viaFromServices ? "takes [FromServices]" : "injects";
         if (Wrappers.Contains(parameter.Name) && parameter.Arguments.Count > 0)
         {
             // IEnumerable<T> and friends: whatever is registered, so a possible link.
-            foreach (var argument in parameter.Arguments)
+            foreach (TypeRef argument in parameter.Arguments)
             {
                 injected.Add(argument.Name);
                 if (names.Resolve(argument, file) is { } inner)
                 {
-                    foreach (var candidate in Implementations(names, inner).DefaultIfEmpty(inner))
+                    foreach (TypeInfo candidate in Implementations(names, inner).DefaultIfEmpty(inner))
                     {
                         links.Add(new Link(file.Path, candidate.Path, EdgeKind.Possible, $"`{type.SimpleName}` {verb} `{parameter}`: `{candidate.SimpleName}` may be one of them"));
                     }
@@ -211,7 +211,7 @@ public static partial class LinkResolver
 
         if (!target.IsInterface)
         {
-            foreach (var part in names.Parts(target).Where(p => p.Path != file.Path))
+            foreach (TypeInfo part in names.Parts(target).Where(p => p.Path != file.Path))
             {
                 links.Add(new Link(file.Path, part.Path, EdgeKind.Injects, $"`{type.SimpleName}` {verb} `{target.SimpleName}`"));
             }
@@ -220,18 +220,18 @@ public static partial class LinkResolver
         }
 
         links.Add(new Link(file.Path, target.Path, EdgeKind.Injects, $"`{type.SimpleName}` {verb} `{target.SimpleName}`"));
-        var implementations = Implementations(names, target);
+        List<TypeInfo> implementations = Implementations(names, target);
         if (implementations.Count == 1)
         {
-            var impl = implementations[0];
-            foreach (var part in names.Parts(impl).Where(p => p.Path != file.Path))
+            TypeInfo impl = implementations[0];
+            foreach (TypeInfo part in names.Parts(impl).Where(p => p.Path != file.Path))
             {
                 links.Add(new Link(file.Path, part.Path, EdgeKind.Injects, $"`{type.SimpleName}` {verb} `{target.SimpleName}` → `{impl.SimpleName}`"));
             }
         }
         else
         {
-            foreach (var impl in implementations)
+            foreach (TypeInfo impl in implementations)
             {
                 links.Add(new Link(file.Path, impl.Path, EdgeKind.Possible,
                     $"`{type.SimpleName}` {verb} `{target.SimpleName}`, which has {implementations.Count} implementations: `{impl.SimpleName}` is one"));
@@ -266,11 +266,11 @@ public static partial class LinkResolver
     /// </summary>
     private static PageRoute? RequestedPage(List<PageRoute> pages, string request)
     {
-        var path = request.Split('?', '#')[0];
-        var byRoute = PageLookup.For(pages).ByRoute;
+        string path = request.Split('?', '#')[0];
+        Dictionary<string, PageRoute> byRoute = PageLookup.For(pages).ByRoute;
         while (true)
         {
-            var clean = path.TrimEnd('/');
+            string clean = path.TrimEnd('/');
             if (clean.EndsWith("/Index", StringComparison.OrdinalIgnoreCase))
             {
                 clean = clean[..^"/Index".Length];
@@ -281,8 +281,8 @@ public static partial class LinkResolver
                 return page;
             }
 
-            var cut = clean.LastIndexOf('/');
-            var last = cut < 0 ? "" : clean[(cut + 1)..];
+            int cut = clean.LastIndexOf('/');
+            string last = cut < 0 ? "" : clean[(cut + 1)..];
             if (cut <= 0 || !(last.Contains("{}", StringComparison.Ordinal) || last.Any(char.IsDigit)))
             {
                 return null;
@@ -300,7 +300,7 @@ public static partial class LinkResolver
     /// <summary>"OnPostSaveAsync" → ("Post", "Save"); "OnGet" → ("Get", "").</summary>
     public static (string Verb, string Name) HandlerParts(string member)
     {
-        var m = HandlerName().Match(member);
+        Match m = HandlerName().Match(member);
         return (m.Groups["verb"].Value, m.Groups["name"].Value);
     }
 
@@ -314,32 +314,32 @@ public static partial class LinkResolver
 
     private static List<PageRoute> PageRoutes(RepositoryIndex index)
     {
-        var routes = new List<PageRoute>();
-        foreach (var view in index.Razor.Values.Where(v => v.PageRoute is not null))
+        List<PageRoute> routes = new List<PageRoute>();
+        foreach (RazorFile view in index.Razor.Values.Where(v => v.PageRoute is not null))
         {
-            var path = view.Path;
-            var rooted = "/" + path;
-            var pagesAt = rooted.IndexOf("/Pages/", StringComparison.Ordinal);
+            string path = view.Path;
+            string rooted = "/" + path;
+            int pagesAt = rooted.IndexOf("/Pages/", StringComparison.Ordinal);
             if (pagesAt < 0)
             {
                 continue;
             }
 
-            var area = AreaOf(rooted);
-            var relative = rooted[(pagesAt + "/Pages/".Length)..^".cshtml".Length];
+            string? area = AreaOf(rooted);
+            string relative = rooted[(pagesAt + "/Pages/".Length)..^".cshtml".Length];
             if (relative.EndsWith("Index", StringComparison.Ordinal))
             {
                 relative = relative[..^"Index".Length].TrimEnd('/');
             }
 
-            var route = "/" + (area is null ? "" : area + "/") + relative;
-            var template = view.PageRoute!;
+            string route = "/" + (area is null ? "" : area + "/") + relative;
+            string template = view.PageRoute!;
             if (template.StartsWith('/'))
             {
                 route = template.Split('{')[0].TrimEnd('/');
             }
 
-            var model = index.CSharp.ContainsKey(path + ".cs") ? path + ".cs" : null;
+            string? model = index.CSharp.ContainsKey(path + ".cs") ? path + ".cs" : null;
             routes.Add(new PageRoute(route.Length == 0 ? "/" : route, path, model));
         }
 
@@ -348,27 +348,27 @@ public static partial class LinkResolver
 
     private static string? AreaOf(string path)
     {
-        var m = Regex.Match("/" + path.TrimStart('/'), @"/Areas/(?<area>[^/]+)/");
+        Match m = Regex.Match("/" + path.TrimStart('/'), @"/Areas/(?<area>[^/]+)/");
         return m.Success ? m.Groups["area"].Value : null;
     }
 
     private static void RazorLinks(RepositoryIndex index, Names names, RazorFile view, List<PageRoute> pages, List<Link> links)
     {
-        var path = view.Path;
-        var name = Path.GetFileName(path);
-        var codeBehind = path + ".cs";
-        var linked = new HashSet<string>(StringComparer.Ordinal) { path, codeBehind };
-        if (index.CSharp.TryGetValue(codeBehind, out var model))
+        string path = view.Path;
+        string name = Path.GetFileName(path);
+        string codeBehind = path + ".cs";
+        HashSet<string> linked = new HashSet<string>(StringComparer.Ordinal) { path, codeBehind };
+        if (index.CSharp.TryGetValue(codeBehind, out CSharpFile? model))
         {
-            var modelType = model.Types.FirstOrDefault(t => t.DerivesFrom("PageModel") || t.SimpleName.EndsWith("Model", StringComparison.Ordinal));
-            var title = view.PageRoute is not null ? $"page `{PageTitle(path)}`" : $"`{name}`";
+            TypeInfo? modelType = model.Types.FirstOrDefault(t => t.DerivesFrom("PageModel") || t.SimpleName.EndsWith("Model", StringComparison.Ordinal));
+            string title = view.PageRoute is not null ? $"page `{PageTitle(path)}`" : $"`{name}`";
             links.Add(new Link(path, codeBehind, EdgeKind.PageModel, $"{title} has its PageModel `{modelType?.SimpleName ?? Path.GetFileName(codeBehind)}` in `{Path.GetFileName(codeBehind)}`"));
             links.Add(new Link(codeBehind, path, EdgeKind.PageModel, $"`{modelType?.SimpleName ?? Path.GetFileName(codeBehind)}` renders `{name}`"));
 
             // The rest of a partial PageModel (Detail.Compose.cshtml.cs) is the same page model.
             if (modelType is not null)
             {
-                foreach (var part in index.Named(modelType.SimpleName).Where(t => t.QualifiedName == modelType.QualifiedName && t.Path != codeBehind).Select(t => t.Path).Distinct(StringComparer.Ordinal))
+                foreach (string part in index.Named(modelType.SimpleName).Where(t => t.QualifiedName == modelType.QualifiedName && t.Path != codeBehind).Select(t => t.Path).Distinct(StringComparer.Ordinal))
                 {
                     links.Add(new Link(path, part, EdgeKind.PageModel, $"{title} has more of its PageModel `{modelType.SimpleName}` in `{Path.GetFileName(part)}`"));
                     links.Add(new Link(part, path, EdgeKind.PageModel, $"`{Path.GetFileName(part)}` is part of `{modelType.SimpleName}`, which renders `{name}`"));
@@ -378,13 +378,13 @@ public static partial class LinkResolver
         }
         else if (view.Model is { } modelName)
         {
-            foreach (var modelInfo in names.ResolveRazorModelTypes(modelName, view).Where(t => linked.Add(t.Path)))
+            foreach (TypeInfo modelInfo in names.ResolveRazorModelTypes(modelName, view).Where(t => linked.Add(t.Path)))
             {
                 links.Add(new Link(path, modelInfo.Path, EdgeKind.References, $"`{name}` is typed with `@model {modelName.Trim()}`"));
             }
         }
 
-        foreach (var injected in view.Injected)
+        foreach (MarkupRef injected in view.Injected)
         {
             if (names.ResolveRazorModel(injected.Value, view) is { } service)
             {
@@ -394,7 +394,7 @@ public static partial class LinkResolver
         }
 
         // Types the view's own C# names (`@Icons.Render(…)`, `new TriageBarModel(…)`), when each resolves to one type it can see.
-        foreach (var used in view.CodeNames)
+        foreach (MarkupRef used in view.CodeNames)
         {
             if (names.ResolveRazorModel(used.Value, view) is { } type && linked.Add(type.Path))
             {
@@ -402,7 +402,7 @@ public static partial class LinkResolver
             }
         }
 
-        foreach (var partial in view.Partials)
+        foreach (MarkupRef partial in view.Partials)
         {
             if (ResolvePartial(index, path, partial.Value) is { } target)
             {
@@ -410,15 +410,15 @@ public static partial class LinkResolver
             }
         }
 
-        foreach (var component in view.ViewComponents)
+        foreach (MarkupRef component in view.ViewComponents)
         {
-            foreach (var target in ResolveViewComponent(index, component.Value))
+            foreach (string target in ResolveViewComponent(index, component.Value))
             {
                 links.Add(new Link(path, target, EdgeKind.ViewComponent, $"`{name}` invokes view component `{component.Value}`", component.Line));
             }
         }
 
-        foreach (var element in view.Elements.DistinctBy(e => e.Value))
+        foreach (MarkupRef element in view.Elements.DistinctBy(e => e.Value))
         {
             if (ResolveTagHelper(index, element.Value) is { } helper)
             {
@@ -427,37 +427,37 @@ public static partial class LinkResolver
         }
 
         // Tag helpers that target an attribute ([HtmlTargetElement("input", Attributes = "date-picker")]).
-        var attributeHelpers = Lookups.For(index).AttributeTagHelpers();
+        Dictionary<string, List<(string Element, TypeInfo Type)>> attributeHelpers = Lookups.For(index).AttributeTagHelpers();
         if (attributeHelpers.Count > 0)
         {
-            foreach (var pair in view.ElementAttributes)
+            foreach (MarkupRef pair in view.ElementAttributes)
             {
-                var space = pair.Value.IndexOf(' ', StringComparison.Ordinal);
-                var (element, attribute) = (pair.Value[..space], pair.Value[(space + 1)..]);
-                if (!attributeHelpers.TryGetValue(attribute, out var helpers))
+                int space = pair.Value.IndexOf(' ', StringComparison.Ordinal);
+                (string element, string attribute) = (pair.Value[..space], pair.Value[(space + 1)..]);
+                if (!attributeHelpers.TryGetValue(attribute, out List<(string Element, TypeInfo Type)>? helpers))
                 {
                     continue;
                 }
 
-                foreach (var helper in helpers.Where(h => h.Element is "*" || h.Element == element).Select(h => h.Type).Where(t => linked.Add(t.Path)))
+                foreach (TypeInfo helper in helpers.Where(h => h.Element is "*" || h.Element == element).Select(h => h.Type).Where(t => linked.Add(t.Path)))
                 {
                     links.Add(new Link(path, helper.Path, EdgeKind.TagHelper, $"`{name}` uses tag helper `{helper.SimpleName}` (`{attribute}` on `<{element}>`)", pair.Line));
                 }
             }
         }
 
-        foreach (var script in view.Scripts)
+        foreach (MarkupRef script in view.Scripts)
         {
-            foreach (var target in ResolveScripts(index, path, script.Value))
+            foreach (string target in ResolveScripts(index, path, script.Value))
             {
                 // A layout's scripts are site-wide: they never join a page slice.
-                var kind = view.IsLayout ? EdgeKind.SiteWide : EdgeKind.Script;
-                var how = script.Value.Contains('*', StringComparison.Ordinal) ? $"(`asp-src-include=\"{script.Value}\"`)" : "";
+                EdgeKind kind = view.IsLayout ? EdgeKind.SiteWide : EdgeKind.Script;
+                string how = script.Value.Contains('*', StringComparison.Ordinal) ? $"(`asp-src-include=\"{script.Value}\"`)" : "";
                 links.Add(new Link(path, target, kind, $"`{name}` loads `{Path.GetFileName(target)}` {how}".TrimEnd(), script.Line));
             }
         }
 
-        foreach (var link in view.PageLinks)
+        foreach (MarkupRef link in view.PageLinks)
         {
             if (ResolvePage(pages, path, link.Value) is { } target)
             {
@@ -465,25 +465,25 @@ public static partial class LinkResolver
             }
         }
 
-        foreach (var dynamic in view.DynamicPageLinks)
+        foreach (MarkupRef dynamic in view.DynamicPageLinks)
         {
             links.Add(new Link(path, "", EdgeKind.Possible, $"`{name}` links to a page built from `{dynamic.Value.Trim()}` (line {dynamic.Line})", dynamic.Line));
         }
 
         // Form and Url.Page handlers name the page's own handler methods.
         // Only those posting to this page itself: no asp-page on the element, or one naming this page.
-        if (index.CSharp.TryGetValue(codeBehind, out var pageModel))
+        if (index.CSharp.TryGetValue(codeBehind, out CSharpFile? pageModel))
         {
-            foreach (var handler in view.HandlerTargets.Where(h => h.Page is null || (!h.PageIsDynamic && ResolvePage(pages, path, h.Page)?.View == path)).DistinctBy(h => h.Handler))
+            foreach (HandlerRef handler in view.HandlerTargets.Where(h => h.Page is null || (!h.PageIsDynamic && ResolvePage(pages, path, h.Page)?.View == path)).DistinctBy(h => h.Handler))
             {
-                foreach (var member in HandlerMembers(pageModel, handler.Handler, verb: null))
+                foreach (string member in HandlerMembers(pageModel, handler.Handler, verb: null))
                 {
                     links.Add(new Link(path, member, EdgeKind.Ajax, $"`{name}` posts to handler `{handler.Handler}` → `{member.Split('.')[^1]}`", handler.Line));
                 }
             }
         }
 
-        foreach (var url in view.AjaxUrls)
+        foreach (MarkupRef url in view.AjaxUrls)
         {
             ResolveAjax(index, pages, path, url, links, path);
         }
@@ -497,9 +497,9 @@ public static partial class LinkResolver
     /// </summary>
     private static void LayoutLinks(RepositoryIndex index, RazorFile view, List<Link> links)
     {
-        var path = view.Path;
-        var name = Path.GetFileName(path);
-        var lookups = Lookups.For(index);
+        string path = view.Path;
+        string name = Path.GetFileName(path);
+        Lookups lookups = Lookups.For(index);
         if (view.IsViewImports)
         {
             if (view.IsViewStart && view.Layout is { } started && ResolveView(index, path, started) is { } startedLayout)
@@ -510,12 +510,12 @@ public static partial class LinkResolver
             return;
         }
 
-        foreach (var imports in lookups.AppliesTo(path, "_ViewImports.cshtml"))
+        foreach (string imports in lookups.AppliesTo(path, "_ViewImports.cshtml"))
         {
             links.Add(new Link(path, imports, EdgeKind.Layout, $"`{name}` takes its usings and tag helpers from `{RelativeTo(path, imports)}`"));
         }
 
-        var isMainView = view.PageRoute is not null || (IsMvcView(path) && !view.IsPartial && !view.IsLayout);
+        bool isMainView = view.PageRoute is not null || (IsMvcView(path) && !view.IsPartial && !view.IsLayout);
         if (view.Layout is { } own)
         {
             if (ResolveView(index, path, own) is { } layout && layout != path)
@@ -531,11 +531,11 @@ public static partial class LinkResolver
 
         // _ViewStart files run from the root down: the nearest one that sets Layout wins, unless the view sets its own.
         string? inherited = null;
-        var setBy = "";
-        foreach (var start in lookups.AppliesTo(path, "_ViewStart.cshtml"))
+        string setBy = "";
+        foreach (string start in lookups.AppliesTo(path, "_ViewStart.cshtml"))
         {
             links.Add(new Link(path, start, EdgeKind.Layout, $"`{name}` runs `{RelativeTo(path, start)}`"));
-            if (index.Razor.TryGetValue(start, out var startFile) && (startFile.Layout is not null || startFile.NoLayout))
+            if (index.Razor.TryGetValue(start, out RazorFile? startFile) && (startFile.Layout is not null || startFile.NoLayout))
             {
                 (inherited, setBy) = (startFile.Layout, start);
             }
@@ -560,37 +560,37 @@ public static partial class LinkResolver
     /// </summary>
     private static void HostHandlerLinks(RepositoryIndex index, List<PageRoute> pages, List<Link> links)
     {
-        var renderedBy = links.Where(l => l.Kind is EdgeKind.Partial or EdgeKind.ViewComponent && index.Razor.ContainsKey(l.To))
+        ILookup<string, string> renderedBy = links.Where(l => l.Kind is EdgeKind.Partial or EdgeKind.ViewComponent && index.Razor.ContainsKey(l.To))
             .ToLookup(l => l.To, l => l.From, StringComparer.Ordinal);
-        var hosts = new Dictionary<string, List<PageRoute>>(StringComparer.Ordinal);
-        var byView = PageLookup.For(pages).ByView;
+        Dictionary<string, List<PageRoute>> hosts = new Dictionary<string, List<PageRoute>>(StringComparer.Ordinal);
+        Dictionary<string, PageRoute> byView = PageLookup.For(pages).ByView;
         List<PageRoute> HostsOf(string view)
         {
-            if (hosts.TryGetValue(view, out var known))
+            if (hosts.TryGetValue(view, out List<PageRoute>? known))
             {
                 return known;
             }
 
-            var found = new List<PageRoute>();
-            var seen = new HashSet<string>(StringComparer.Ordinal) { view };
-            var queue = new Queue<string>(renderedBy[view]);
+            List<PageRoute> found = new List<PageRoute>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal) { view };
+            Queue<string> queue = new Queue<string>(renderedBy[view]);
             while (queue.Count > 0 && found.Count <= MaxHandlerHosts)
             {
-                var next = queue.Dequeue();
+                string next = queue.Dequeue();
                 if (!seen.Add(next))
                 {
                     continue;
                 }
 
-                if (byView.TryGetValue(next, out var page))
+                if (byView.TryGetValue(next, out PageRoute? page))
                 {
                     found.Add(page);
                     continue;
                 }
 
-                if (index.Razor.TryGetValue(next, out var parent) && !parent.IsLayout)
+                if (index.Razor.TryGetValue(next, out RazorFile? parent) && !parent.IsLayout)
                 {
-                    foreach (var up in renderedBy[next])
+                    foreach (string up in renderedBy[next])
                     {
                         queue.Enqueue(up);
                     }
@@ -600,12 +600,12 @@ public static partial class LinkResolver
             return hosts[view] = found;
         }
 
-        foreach (var view in index.Razor.Values.Where(v => v.PageRoute is null && !v.IsLayout && !v.IsViewImports && v.HandlerTargets.Count > 0))
+        foreach (RazorFile view in index.Razor.Values.Where(v => v.PageRoute is null && !v.IsLayout && !v.IsViewImports && v.HandlerTargets.Count > 0))
         {
-            var name = Path.GetFileName(view.Path);
-            foreach (var handler in view.HandlerTargets.DistinctBy(h => (h.Handler, h.Page)))
+            string name = Path.GetFileName(view.Path);
+            foreach (HandlerRef handler in view.HandlerTargets.DistinctBy(h => (h.Handler, h.Page)))
             {
-                var targets = handler.Page is null || handler.PageIsDynamic
+                List<PageRoute> targets = handler.Page is null || handler.PageIsDynamic
                     ? HostsOf(view.Path)
                     : ResolvePage(pages, view.Path, handler.Page) is { } page ? [page] : [];
                 if (targets.Count > MaxHandlerHosts)
@@ -613,16 +613,16 @@ public static partial class LinkResolver
                     continue;
                 }
 
-                foreach (var target in targets)
+                foreach (PageRoute target in targets)
                 {
-                    if (target.PageModel is not { } modelPath || !index.CSharp.TryGetValue(modelPath, out var model))
+                    if (target.PageModel is not { } modelPath || !index.CSharp.TryGetValue(modelPath, out CSharpFile? model))
                     {
                         continue;
                     }
 
-                    foreach (var member in HandlerMembers(model, handler.Handler, verb: null))
+                    foreach (string member in HandlerMembers(model, handler.Handler, verb: null))
                     {
-                        var method = member.Split('.')[^1];
+                        string method = member.Split('.')[^1];
                         links.Add(handler.PageIsDynamic
                             ? new Link(view.Path, member, EdgeKind.Possible, $"`{name}` posts to handler `{handler.Handler}` on a page chosen at run time (`{handler.Page}`); `{PageTitle(target.View)}` renders it and has `{method}`", handler.Line)
                             : new Link(member, view.Path, EdgeKind.Ajax, $"`{method}` handles {(handler.Page is null ? "a form in" : "the post from")} `{name}`{(handler.Page is null ? $", which `{PageTitle(target.View)}` renders" : "")}", handler.Line));
@@ -639,8 +639,8 @@ public static partial class LinkResolver
     /// <summary>"Pages/Orders/Edit.cshtml" and "Pages/_ViewStart.cshtml" → "../_ViewStart.cshtml"; same folder → the file name.</summary>
     private static string RelativeTo(string from, string to)
     {
-        var fromDir = Path.GetDirectoryName(from)?.Replace('\\', '/') ?? "";
-        var toDir = Path.GetDirectoryName(to)?.Replace('\\', '/') ?? "";
+        string fromDir = Path.GetDirectoryName(from)?.Replace('\\', '/') ?? "";
+        string toDir = Path.GetDirectoryName(to)?.Replace('\\', '/') ?? "";
         if (fromDir == toDir)
         {
             return Path.GetFileName(to);
@@ -659,34 +659,34 @@ public static partial class LinkResolver
     /// </summary>
     private static string? ResolveView(RepositoryIndex index, string from, string name)
     {
-        var lookups = Lookups.For(index);
-        var file = name.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) ? name : name + ".cshtml";
-        var fromDir = Path.GetDirectoryName(from)?.Replace('\\', '/') ?? "";
+        Lookups lookups = Lookups.For(index);
+        string file = name.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) ? name : name + ".cshtml";
+        string fromDir = Path.GetDirectoryName(from)?.Replace('\\', '/') ?? "";
         // "~/Pages/Shared/_X.cshtml" and "../Shared/_X.cshtml" are paths; "Orders/_Row" is a name searched like any other.
         if (file.Contains('/', StringComparison.Ordinal) && (file.StartsWith('~') || file.StartsWith('/') || name.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase)))
         {
             if (file.StartsWith('~') || file.StartsWith('/'))
             {
-                var suffix = "/" + file.TrimStart('~', '/');
-                var matches = lookups.RazorNamed(Path.GetFileName(file)).Where(c => ("/" + c).EndsWith(suffix, StringComparison.OrdinalIgnoreCase)).ToList();
+                string suffix = "/" + file.TrimStart('~', '/');
+                List<string> matches = lookups.RazorNamed(Path.GetFileName(file)).Where(c => ("/" + c).EndsWith(suffix, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (matches.Count <= 1)
                 {
                     return matches.FirstOrDefault();
                 }
 
                 // One per project: the one in the view's own project (the longest shared prefix) when that is unique.
-                var best = matches.Max(m => CommonPrefix(m, from));
-                var closest = matches.Where(m => CommonPrefix(m, from) == best).ToList();
+                int best = matches.Max(m => CommonPrefix(m, from));
+                List<string> closest = matches.Where(m => CommonPrefix(m, from) == best).ToList();
                 return closest.Count == 1 ? closest[0] : null;
             }
 
             return lookups.RazorAt(Normalize(fromDir.Length == 0 ? file : fromDir + "/" + file));
         }
 
-        for (var dir = fromDir; ; dir = dir.Contains('/', StringComparison.Ordinal) ? dir[..dir.LastIndexOf('/')] : "")
+        for (string dir = fromDir; ; dir = dir.Contains('/', StringComparison.Ordinal) ? dir[..dir.LastIndexOf('/')] : "")
         {
-            var prefix = dir.Length == 0 ? "" : dir + "/";
-            foreach (var folder in (string[])["", "Shared/", "Pages/Shared/", "Views/Shared/"])
+            string prefix = dir.Length == 0 ? "" : dir + "/";
+            foreach (string folder in (string[])["", "Shared/", "Pages/Shared/", "Views/Shared/"])
             {
                 if (lookups.RazorAt(prefix + folder + file) is { } found)
                 {
@@ -700,15 +700,15 @@ public static partial class LinkResolver
             }
         }
 
-        var anywhere = lookups.RazorNamed(file);
+        List<string> anywhere = lookups.RazorNamed(file);
         return anywhere.Count == 1 ? anywhere[0] : null;
     }
 
     /// <summary>Resolves "." and ".." segments: "Pages/Orders/../Shared/_X.cshtml" → "Pages/Shared/_X.cshtml".</summary>
     private static string Normalize(string path)
     {
-        var parts = new List<string>();
-        foreach (var part in path.Split('/'))
+        List<string> parts = new List<string>();
+        foreach (string part in path.Split('/'))
         {
             if (part is "" or ".")
             {
@@ -733,9 +733,9 @@ public static partial class LinkResolver
 
     private static string PageTitle(string viewPath)
     {
-        var rooted = "/" + viewPath;
-        var at = rooted.IndexOf("/Pages/", StringComparison.Ordinal);
-        var title = at < 0 ? Path.GetFileNameWithoutExtension(viewPath) : rooted[(at + "/Pages/".Length)..^".cshtml".Length];
+        string rooted = "/" + viewPath;
+        int at = rooted.IndexOf("/Pages/", StringComparison.Ordinal);
+        string title = at < 0 ? Path.GetFileNameWithoutExtension(viewPath) : rooted[(at + "/Pages/".Length)..^".cshtml".Length];
         return AreaOf(rooted) is { } area ? $"{area}/{title}" : title;
     }
 
@@ -751,13 +751,13 @@ public static partial class LinkResolver
 
     private static IEnumerable<string> FindViewComponent(RepositoryIndex index, string name)
     {
-        var type = index.Types.FirstOrDefault(t => t.SimpleName == name + "ViewComponent" || t.AttributeText.Any(a => a.Contains($"\"{name}\"", StringComparison.Ordinal) && a.StartsWith("ViewComponent", StringComparison.Ordinal)));
+        TypeInfo? type = index.Types.FirstOrDefault(t => t.SimpleName == name + "ViewComponent" || t.AttributeText.Any(a => a.Contains($"\"{name}\"", StringComparison.Ordinal) && a.StartsWith("ViewComponent", StringComparison.Ordinal)));
         if (type is not null)
         {
             yield return type.Path;
         }
 
-        foreach (var view in index.Razor.Keys.Where(p => p.Contains($"/Components/{name}/", StringComparison.OrdinalIgnoreCase)))
+        foreach (string view in index.Razor.Keys.Where(p => p.Contains($"/Components/{name}/", StringComparison.OrdinalIgnoreCase)))
         {
             yield return view;
         }
@@ -768,13 +768,13 @@ public static partial class LinkResolver
 
     private static TypeInfo? FindTagHelper(RepositoryIndex index, string element)
     {
-        var byAttribute = index.Types.Where(t => t.AttributeText.Any(a => a.Contains($"\"{element}\"", StringComparison.Ordinal) && a.StartsWith("HtmlTargetElement", StringComparison.Ordinal))).ToList();
+        List<TypeInfo> byAttribute = index.Types.Where(t => t.AttributeText.Any(a => a.Contains($"\"{element}\"", StringComparison.Ordinal) && a.StartsWith("HtmlTargetElement", StringComparison.Ordinal))).ToList();
         if (byAttribute.Count == 1)
         {
             return byAttribute[0];
         }
 
-        var byName = index.Named(MarkupReaders.Pascal(element) + "TagHelper");
+        IReadOnlyList<TypeInfo> byName = index.Named(MarkupReaders.Pascal(element) + "TagHelper");
         return byName.Count == 1 ? byName[0] : null;
     }
 
@@ -787,8 +787,8 @@ public static partial class LinkResolver
 
     private static List<string> ResolveScripts(RepositoryIndex index, string from, string src)
     {
-        var clean = src.Split('?')[0].TrimStart('~').TrimStart('/');
-        var extension = clean.EndsWith(".css", StringComparison.OrdinalIgnoreCase) ? ".css" : ".js";
+        string clean = src.Split('?')[0].TrimStart('~').TrimStart('/');
+        string extension = clean.EndsWith(".css", StringComparison.OrdinalIgnoreCase) ? ".css" : ".js";
         if (clean.Length == 0 || clean.StartsWith("http", StringComparison.OrdinalIgnoreCase) || clean.StartsWith("//", StringComparison.Ordinal))
         {
             return [];
@@ -796,12 +796,12 @@ public static partial class LinkResolver
 
         if (clean.Contains('*', StringComparison.Ordinal))
         {
-            var pattern = "wwwroot/" + clean;
+            string pattern = "wwwroot/" + clean;
             return Lookups.For(index).Globs.GetOrAdd(pattern, _ =>
                 [.. index.AllPaths.Where(p => p.EndsWith(extension, StringComparison.OrdinalIgnoreCase) && Analysis.PathPattern.Matches("**/" + pattern, p))]);
         }
 
-        var candidates = Lookups.For(index).UnderWwwroot(clean);
+        List<string> candidates = Lookups.For(index).UnderWwwroot(clean);
         if (candidates.Count > 0)
         {
             return [.. candidates.OrderByDescending(c => CommonPrefix(c, from)).Take(1)];
@@ -809,7 +809,7 @@ public static partial class LinkResolver
 
         // Not in the repository: build output. A bundle or compile config names its sources; failing that, the one Sass
         // or Less entry stylesheet of the same name ("css/orders.css" from "Styles/orders.scss") is its source.
-        var built = BuildOutputs(index).Where(o => o.Output.EndsWith("wwwroot/" + clean, StringComparison.OrdinalIgnoreCase))
+        (string Output, List<string> Inputs, string Config, int Line) built = BuildOutputs(index).Where(o => o.Output.EndsWith("wwwroot/" + clean, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(o => CommonPrefix(o.Output, from)).FirstOrDefault();
         if (built.Output is not null)
         {
@@ -818,8 +818,8 @@ public static partial class LinkResolver
 
         if (extension == ".css")
         {
-            var stem = Path.GetFileNameWithoutExtension(clean);
-            var sources = index.Styles.Values.Where(s => !s.IsPartial && StyleSources.Contains(Path.GetExtension(s.Path).ToLowerInvariant())
+            string stem = Path.GetFileNameWithoutExtension(clean);
+            List<StyleFile> sources = index.Styles.Values.Where(s => !s.IsPartial && StyleSources.Contains(Path.GetExtension(s.Path).ToLowerInvariant())
                 && Path.GetFileNameWithoutExtension(s.Path).Equals(stem, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
             if (sources is [var only])
             {
@@ -837,7 +837,7 @@ public static partial class LinkResolver
     /// </summary>
     private static string? ResolveImport(RepositoryIndex index, string from, string spec)
     {
-        var clean = spec.Split('?', '#')[0];
+        string clean = spec.Split('?', '#')[0];
         string[] Candidates(string basePath) => Path.GetExtension(basePath).Length > 0 && !basePath.EndsWith('/')
             ? [basePath, basePath + ".js"]
             : [basePath + ".js", basePath + ".mjs", basePath.TrimEnd('/') + "/index.js"];
@@ -854,7 +854,7 @@ public static partial class LinkResolver
 
     private static PageRoute? ResolvePage(List<PageRoute> pages, string from, string page)
     {
-        var area = AreaOf(from);
+        string? area = AreaOf(from);
         string route;
         if (page.StartsWith('/'))
         {
@@ -863,10 +863,10 @@ public static partial class LinkResolver
         else
         {
             // "./Details" or "Details": relative to the current page's folder.
-            var byView = PageLookup.For(pages).ByView;
-            var current = byView.GetValueOrDefault(from)?.Route ?? "/";
-            var folder = current.Contains('/', StringComparison.Ordinal) ? current[..current.LastIndexOf('/')] : "";
-            var fromFile = Path.GetFileNameWithoutExtension(from);
+            Dictionary<string, PageRoute> byView = PageLookup.For(pages).ByView;
+            string current = byView.GetValueOrDefault(from)?.Route ?? "/";
+            string folder = current.Contains('/', StringComparison.Ordinal) ? current[..current.LastIndexOf('/')] : "";
+            string fromFile = Path.GetFileNameWithoutExtension(from);
             if (fromFile == "Index" && byView.ContainsKey(from))
             {
                 folder = current;
@@ -881,11 +881,11 @@ public static partial class LinkResolver
 
     private static IEnumerable<string> HandlerMembers(CSharpFile pageModel, string handler, string? verb)
     {
-        foreach (var type in pageModel.Types)
+        foreach (TypeInfo type in pageModel.Types)
         {
-            foreach (var member in type.Members.Where(m => IsHandler(m.Name)))
+            foreach (MemberInfo member in type.Members.Where(m => IsHandler(m.Name)))
             {
-                var (v, n) = HandlerParts(member.Name);
+                (string v, string n) = HandlerParts(member.Name);
                 if (n.Equals(handler, StringComparison.OrdinalIgnoreCase) && (verb is null || v == verb))
                 {
                     yield return $"{pageModel.Path}::{type.SimpleName}.{member.Name}";
@@ -898,21 +898,21 @@ public static partial class LinkResolver
 
     private static void ScriptLinks(RepositoryIndex index, List<PageRoute> pages, List<Link> links)
     {
-        var loadedBy = links.Where(l => l.Kind == EdgeKind.Script && l.To.EndsWith(".js", StringComparison.OrdinalIgnoreCase))
+        Dictionary<string, List<string>> loadedBy = links.Where(l => l.Kind == EdgeKind.Script && l.To.EndsWith(".js", StringComparison.OrdinalIgnoreCase))
             .GroupBy(l => l.To, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Select(l => l.From).ToList(), StringComparer.Ordinal);
         // Views declaring each id (distinct, in index order), and each view's ids: a common id is declared in thousands.
-        var ids = index.Razor.Values.SelectMany(v => v.Ids.Select(i => (i.Value, v.Path))).GroupBy(x => x.Value, StringComparer.Ordinal)
+        Dictionary<string, List<string>> ids = index.Razor.Values.SelectMany(v => v.Ids.Select(i => (i.Value, v.Path))).GroupBy(x => x.Value, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Select(x => x.Path).Distinct(StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
-        var viewIds = index.Razor.Values.ToDictionary(v => v.Path, v => v.Ids.Select(i => i.Value).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
-        var parents = links.Where(l => l.Kind is EdgeKind.Partial or EdgeKind.ViewComponent or EdgeKind.TagHelper).ToLookup(l => l.To, l => l.From, StringComparer.Ordinal);
+        Dictionary<string, HashSet<string>> viewIds = index.Razor.Values.ToDictionary(v => v.Path, v => v.Ids.Select(i => i.Value).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+        ILookup<string, string> parents = links.Where(l => l.Kind is EdgeKind.Partial or EdgeKind.ViewComponent or EdgeKind.TagHelper).ToLookup(l => l.To, l => l.From, StringComparer.Ordinal);
         Dictionary<string, List<(PageRoute Page, string Member)>>? handlers = null;
 
         // Module imports first: a module imported by a page's script is loaded by that page too.
-        var imports = new List<Link>();
-        foreach (var script in index.Scripts.Values.Where(s => !s.IsVendored))
+        List<Link> imports = new List<Link>();
+        foreach (ScriptFile script in index.Scripts.Values.Where(s => !s.IsVendored))
         {
-            foreach (var import in script.Imports)
+            foreach (MarkupRef import in script.Imports)
             {
                 if (ResolveImport(index, script.Path, import.Value) is { } target && target != script.Path)
                 {
@@ -922,49 +922,49 @@ public static partial class LinkResolver
         }
 
         links.AddRange(imports);
-        var importers = imports.ToLookup(l => l.To, l => l.From, StringComparer.Ordinal);
+        ILookup<string, string> importers = imports.ToLookup(l => l.To, l => l.From, StringComparer.Ordinal);
         GlobalLinks(index, links, imports);
 
-        foreach (var script in index.Scripts.Values.Where(s => !s.IsVendored))
+        foreach (ScriptFile script in index.Scripts.Values.Where(s => !s.IsVendored))
         {
-            var owners = PagesLoading(index, parents, loadedBy, importers, script.Path);
-            foreach (var url in script.AjaxUrls)
+            List<string> owners = PagesLoading(index, parents, loadedBy, importers, script.Path);
+            foreach (MarkupRef url in script.AjaxUrls)
             {
-                foreach (var owner in owners.DefaultIfEmpty(""))
+                foreach (string owner in owners.DefaultIfEmpty(""))
                 {
                     ResolveAjax(index, pages, owner, url, links, script.Path);
                 }
             }
 
-            foreach (var loose in script.LooseAjax)
+            foreach (MarkupRef loose in script.LooseAjax)
             {
                 links.Add(new Link(script.Path, "", EdgeKind.Possible, $"`{Path.GetFileName(script.Path)}` calls a URL built at run time (`{loose.Value}`, line {loose.Line})", loose.Line));
             }
 
-            foreach (var built in script.BuiltUrls)
+            foreach (MarkupRef built in script.BuiltUrls)
             {
                 handlers ??= HandlersByName(index, pages);
                 BuiltUrlLinks(script.Path, built, owners, pages, handlers, links);
             }
 
-            foreach (var selector in script.IdSelectors.DistinctBy(s => s.Value))
+            foreach (MarkupRef selector in script.IdSelectors.DistinctBy(s => s.Value))
             {
-                var declaring = ids.GetValueOrDefault(selector.Value) ?? [];
+                List<string> declaring = ids.GetValueOrDefault(selector.Value) ?? [];
                 if (declaring.Count == 1)
                 {
                     IdLink(index, script.Path, declaring[0], owners, selector, $"declared in `{Path.GetFileName(declaring[0])}`", links);
                 }
-                else if (declaring.Count > 1 && owners.Where(o => viewIds.TryGetValue(o, out var declared) && declared.Contains(selector.Value)).Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 and <= MaxPossibleIdViews } loading)
+                else if (declaring.Count > 1 && owners.Where(o => viewIds.TryGetValue(o, out HashSet<string>? declared) && declared.Contains(selector.Value)).Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 and <= MaxPossibleIdViews } loading)
                 {
                     // Of the views declaring it, the ones that load this script are the ones it means.
-                    foreach (var view in loading)
+                    foreach (string view in loading)
                     {
                         IdLink(index, script.Path, view, owners, selector, $"declared in `{Path.GetFileName(view)}`, which loads it", links);
                     }
                 }
                 else if (declaring.Count is > 1 and <= MaxPossibleIdViews)
                 {
-                    foreach (var view in declaring)
+                    foreach (string view in declaring)
                     {
                         links.Add(new Link(script.Path, view, EdgeKind.Possible, $"`#{selector.Value}` is declared in {declaring.Count} views: `{Path.GetFileName(view)}` is one", selector.Line));
                     }
@@ -982,20 +982,20 @@ public static partial class LinkResolver
     /// <summary>Every page handler by its name ("Summary" → <c>BulkEditModel.OnGetSummaryAsync</c>), case-insensitive.</summary>
     private static Dictionary<string, List<(PageRoute Page, string Member)>> HandlersByName(RepositoryIndex index, List<PageRoute> pages)
     {
-        var found = new Dictionary<string, List<(PageRoute, string)>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var page in pages)
+        Dictionary<string, List<(PageRoute, string)>> found = new Dictionary<string, List<(PageRoute, string)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (PageRoute page in pages)
         {
-            if (page.PageModel is not { } modelPath || !index.CSharp.TryGetValue(modelPath, out var model))
+            if (page.PageModel is not { } modelPath || !index.CSharp.TryGetValue(modelPath, out CSharpFile? model))
             {
                 continue;
             }
 
-            foreach (var type in model.Types)
+            foreach (TypeInfo type in model.Types)
             {
-                foreach (var member in type.Members.Where(m => IsHandler(m.Name)))
+                foreach (MemberInfo member in type.Members.Where(m => IsHandler(m.Name)))
                 {
-                    var name = HandlerParts(member.Name).Name;
-                    if (!found.TryGetValue(name, out var list))
+                    string name = HandlerParts(member.Name).Name;
+                    if (!found.TryGetValue(name, out List<(PageRoute, string)>? list))
                     {
                         found[name] = list = [];
                     }
@@ -1015,17 +1015,17 @@ public static partial class LinkResolver
     /// </summary>
     private static void BuiltUrlLinks(string script, MarkupRef built, List<string> owners, List<PageRoute> pages, Dictionary<string, List<(PageRoute Page, string Member)>> handlers, List<Link> links)
     {
-        var name = Path.GetFileName(script);
-        var pattern = built.Value;
-        var pagePart = pattern.Split('?')[0];
-        var route = pagePart.StartsWith('/') ? new Regex("^" + Regex.Escape(pagePart.TrimEnd('/')).Replace("\\*", "[^?]*", StringComparison.Ordinal) + "(/.*)?$", RegexOptions.IgnoreCase) : null;
+        string name = Path.GetFileName(script);
+        string pattern = built.Value;
+        string pagePart = pattern.Split('?')[0];
+        Regex? route = pagePart.StartsWith('/') ? new Regex("^" + Regex.Escape(pagePart.TrimEnd('/')).Replace("\\*", "[^?]*", StringComparison.Ordinal) + "(/.*)?$", RegexOptions.IgnoreCase) : null;
         bool Fits(PageRoute page) => route is null || route.IsMatch(page.Route) || route.IsMatch(page.Route + "/x");
 
-        var handler = Regex.Match(pattern, @"handler=(?<h>\w+)");
+        Match handler = Regex.Match(pattern, @"handler=(?<h>\w+)");
         List<(string To, string What)> candidates;
         if (handler.Success)
         {
-            var named = (handlers.GetValueOrDefault(handler.Groups["h"].Value) ?? []).Where(h => Fits(h.Page)).ToList();
+            List<(PageRoute Page, string Member)> named = (handlers.GetValueOrDefault(handler.Groups["h"].Value) ?? []).Where(h => Fits(h.Page)).ToList();
             if (route is null && named.Where(h => owners.Contains(h.Page.View)).ToList() is { Count: > 0 } loading)
             {
                 named = loading;
@@ -1044,7 +1044,7 @@ public static partial class LinkResolver
 
         if (candidates.Count is > 0 and <= MaxPossibleIdViews)
         {
-            foreach (var (to, what) in candidates)
+            foreach ((string to, string what) in candidates)
             {
                 links.Add(new Link(script, to, EdgeKind.Possible, $"`{name}` calls `{pattern}`, built at run time: could be {what}", built.Line));
             }
@@ -1063,12 +1063,12 @@ public static partial class LinkResolver
     /// </summary>
     private static void GlobalLinks(RepositoryIndex index, List<Link> links, List<Link> imports)
     {
-        var definers = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var script in index.Scripts.Values.Where(s => !s.IsVendored))
+        Dictionary<string, List<string>> definers = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (ScriptFile script in index.Scripts.Values.Where(s => !s.IsVendored))
         {
-            foreach (var name in script.Defines.Select(d => d.Value).Distinct(StringComparer.Ordinal))
+            foreach (string name in script.Defines.Select(d => d.Value).Distinct(StringComparer.Ordinal))
             {
-                if (!definers.TryGetValue(name, out var list))
+                if (!definers.TryGetValue(name, out List<string>? list))
                 {
                     definers[name] = list = [];
                 }
@@ -1083,39 +1083,39 @@ public static partial class LinkResolver
         }
 
         // Site-wide scripts: loaded by a layout, or imported (at any depth) by one that is.
-        var siteWide = links.Where(l => l.Kind == EdgeKind.SiteWide && index.Scripts.ContainsKey(l.To)).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
-        var imported = imports.ToLookup(l => l.From, l => l.To, StringComparer.Ordinal);
-        var queue = new Queue<string>(siteWide);
+        HashSet<string> siteWide = links.Where(l => l.Kind == EdgeKind.SiteWide && index.Scripts.ContainsKey(l.To)).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
+        ILookup<string, string> imported = imports.ToLookup(l => l.From, l => l.To, StringComparer.Ordinal);
+        Queue<string> queue = new Queue<string>(siteWide);
         while (queue.Count > 0)
         {
-            foreach (var next in imported[queue.Dequeue()].Where(siteWide.Add))
+            foreach (string next in imported[queue.Dequeue()].Where(siteWide.Add))
             {
                 queue.Enqueue(next);
             }
         }
 
-        foreach (var script in index.Scripts.Values.Where(s => !s.IsVendored))
+        foreach (ScriptFile script in index.Scripts.Values.Where(s => !s.IsVendored))
         {
-            var name = Path.GetFileName(script.Path);
-            var linked = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var use in script.Uses)
+            string name = Path.GetFileName(script.Path);
+            HashSet<string> linked = new HashSet<string>(StringComparer.Ordinal);
+            foreach (MarkupRef use in script.Uses)
             {
                 if (DefinedPrefix(definers, use.Value) is not { } defined || definers[defined].Contains(script.Path))
                 {
                     continue;
                 }
 
-                var found = definers[defined];
-                var what = defined.StartsWith("$.fn.", StringComparison.Ordinal) ? $"jQuery plugin `{defined[5..]}`" : $"`{defined}`";
+                List<string> found = definers[defined];
+                string what = defined.StartsWith("$.fn.", StringComparison.Ordinal) ? $"jQuery plugin `{defined[5..]}`" : $"`{defined}`";
                 if (found is [var only] && linked.Add(only))
                 {
-                    var siteWideDefiner = siteWide.Contains(only);
+                    bool siteWideDefiner = siteWide.Contains(only);
                     links.Add(new Link(script.Path, only, siteWideDefiner ? EdgeKind.SiteWide : EdgeKind.UsesGlobal,
                         $"`{name}` uses {what}, defined in {(siteWideDefiner ? "site-wide " : "")}`{Path.GetFileName(only)}`", use.Line));
                 }
                 else if (found.Count is > 1 and <= MaxPossibleIdViews)
                 {
-                    foreach (var definer in found.Where(linked.Add))
+                    foreach (string definer in found.Where(linked.Add))
                     {
                         links.Add(new Link(script.Path, definer, EdgeKind.Possible, $"`{name}` uses {what}, defined in {found.Count} scripts: `{Path.GetFileName(definer)}` is one", use.Line));
                     }
@@ -1132,7 +1132,7 @@ public static partial class LinkResolver
             return definers.ContainsKey(use) ? use : null;
         }
 
-        for (var name = use; name.Contains('.', StringComparison.Ordinal); name = name[..name.LastIndexOf('.')])
+        for (string name = use; name.Contains('.', StringComparison.Ordinal); name = name[..name.LastIndexOf('.')])
         {
             if (definers.ContainsKey(name))
             {
@@ -1151,11 +1151,11 @@ public static partial class LinkResolver
     /// </summary>
     private static void IdLink(RepositoryIndex index, string script, string view, List<string> owners, MarkupRef selector, string declared, List<Link> links)
     {
-        var name = Path.GetFileName(script);
-        var isPage = index.Razor.TryGetValue(view, out var razor) && razor.PageRoute is not null;
+        string name = Path.GetFileName(script);
+        bool isPage = index.Razor.TryGetValue(view, out RazorFile? razor) && razor.PageRoute is not null;
         if (isPage && owners.Count > 0 && !(owners.Count == 1 && owners[0] == view))
         {
-            var why = owners.Contains(view) ? $"one of the {owners.Count} pages loading it" : "which doesn't load it";
+            string why = owners.Contains(view) ? $"one of the {owners.Count} pages loading it" : "which doesn't load it";
             links.Add(new Link(script, view, EdgeKind.Possible, $"`{name}` selects `#{selector.Value}`, declared in page `{PageTitle(view)}`, {why}", selector.Line));
             return;
         }
@@ -1169,13 +1169,13 @@ public static partial class LinkResolver
     /// </summary>
     private static List<string> PagesLoading(RepositoryIndex index, ILookup<string, string> parents, Dictionary<string, List<string>> loadedBy, ILookup<string, string> importers, string script)
     {
-        var pages = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var queue = new Queue<string>();
+        List<string> pages = new List<string>();
+        HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+        Queue<string> queue = new Queue<string>();
         queue.Enqueue(script);
         while (queue.Count > 0)
         {
-            var node = queue.Dequeue();
+            string node = queue.Dequeue();
             if (!seen.Add(node))
             {
                 continue;
@@ -1183,7 +1183,7 @@ public static partial class LinkResolver
 
             if (index.Scripts.ContainsKey(node))
             {
-                foreach (var loader in (loadedBy.GetValueOrDefault(node) ?? []).Concat(importers[node]))
+                foreach (string loader in (loadedBy.GetValueOrDefault(node) ?? []).Concat(importers[node]))
                 {
                     queue.Enqueue(loader);
                 }
@@ -1191,13 +1191,13 @@ public static partial class LinkResolver
                 continue;
             }
 
-            if (index.Razor.TryGetValue(node, out var view) && view.PageRoute is not null)
+            if (index.Razor.TryGetValue(node, out RazorFile? view) && view.PageRoute is not null)
             {
                 pages.Add(node);
                 continue;
             }
 
-            foreach (var parent in parents[node])
+            foreach (string parent in parents[node])
             {
                 queue.Enqueue(parent);
             }
@@ -1208,9 +1208,9 @@ public static partial class LinkResolver
 
     private static void ResolveAjax(RepositoryIndex index, List<PageRoute> pages, string ownerPage, MarkupRef url, List<Link> links, string from)
     {
-        var value = url.Value;
-        var handler = Regex.Match(value, @"handler=(?<h>\w+)");
-        var pagePart = value.Split('?')[0];
+        string value = url.Value;
+        Match handler = Regex.Match(value, @"handler=(?<h>\w+)");
+        string pagePart = value.Split('?')[0];
         if (pagePart.EndsWith("/Index", StringComparison.OrdinalIgnoreCase))
         {
             pagePart = pagePart[..^"/Index".Length];
@@ -1218,7 +1218,7 @@ public static partial class LinkResolver
         PageRoute? page = pagePart.Length > 0 && !pagePart.Contains('{', StringComparison.Ordinal)
             ? PageLookup.For(pages).ByRoute.GetValueOrDefault(pagePart.TrimEnd('/'))
             : PageLookup.For(pages).ByView.GetValueOrDefault(ownerPage);
-        if (page?.PageModel is not { } modelPath || !index.CSharp.TryGetValue(modelPath, out var model))
+        if (page?.PageModel is not { } modelPath || !index.CSharp.TryGetValue(modelPath, out CSharpFile? model))
         {
             if (handler.Success)
             {
@@ -1234,8 +1234,8 @@ public static partial class LinkResolver
             return;
         }
 
-        var members = HandlerMembers(model, handler.Groups["h"].Value, verb: null).ToList();
-        foreach (var member in members)
+        List<string> members = HandlerMembers(model, handler.Groups["h"].Value, verb: null).ToList();
+        foreach (string member in members)
         {
             links.Add(new Link(from, member, EdgeKind.Ajax, $"`{Path.GetFileName(from)}` calls `?handler={handler.Groups["h"].Value}` → `{member.Split('.')[^1]}`", url.Line));
         }
@@ -1255,10 +1255,10 @@ public static partial class LinkResolver
     private static void StyleLinks(RepositoryIndex index, List<Link> links)
     {
         Dictionary<string, List<string>>? ids = null;
-        foreach (var style in index.Styles.Values)
+        foreach (StyleFile style in index.Styles.Values)
         {
-            var name = Path.GetFileName(style.Path);
-            foreach (var import in style.Imports)
+            string name = Path.GetFileName(style.Path);
+            foreach (MarkupRef import in style.Imports)
             {
                 if (ResolveStyleImport(index, style, import.Value) is { } target && target != style.Path)
                 {
@@ -1267,11 +1267,11 @@ public static partial class LinkResolver
             }
 
             // site.css beside site.scss: the .css is that source's output.
-            var extension = Path.GetExtension(style.Path);
+            string extension = Path.GetExtension(style.Path);
             if (extension.Equals(".css", StringComparison.OrdinalIgnoreCase))
             {
-                var stem = style.Path[..^extension.Length];
-                foreach (var source in StyleSources.Select(e => stem + e).Where(index.Styles.ContainsKey))
+                string stem = style.Path[..^extension.Length];
+                foreach (string source in StyleSources.Select(e => stem + e).Where(index.Styles.ContainsKey))
                 {
                     links.Add(new Link(style.Path, source, EdgeKind.BuiltFrom, $"`{name}` is compiled from `{Path.GetFileName(source)}` beside it"));
                 }
@@ -1281,7 +1281,7 @@ public static partial class LinkResolver
             {
                 ids ??= index.Razor.Values.SelectMany(v => v.Ids.Select(i => (i.Value, v.Path))).GroupBy(x => x.Value, StringComparer.Ordinal)
                     .ToDictionary(g => g.Key, g => g.Select(x => x.Path).Distinct(StringComparer.Ordinal).Take(2).ToList(), StringComparer.Ordinal);
-                foreach (var selector in style.IdSelectors.DistinctBy(s => s.Value))
+                foreach (MarkupRef selector in style.IdSelectors.DistinctBy(s => s.Value))
                 {
                     if (ids.GetValueOrDefault(selector.Value) is [var view])
                     {
@@ -1298,27 +1298,27 @@ public static partial class LinkResolver
     /// </summary>
     private static string? ResolveStyleImport(RepositoryIndex index, StyleFile from, string spec)
     {
-        var clean = spec.Split('?', '#')[0].Replace('\\', '/');
+        string clean = spec.Split('?', '#')[0].Replace('\\', '/');
         if (clean.StartsWith('~') && !clean.StartsWith("~/", StringComparison.Ordinal))
         {
             return null; // webpack's "~package": a node_modules import.
         }
 
-        var rooted = clean.StartsWith('/') || clean.StartsWith("~/", StringComparison.Ordinal);
-        var basePath = rooted ? clean.TrimStart('~', '/') : Join(Path.GetDirectoryName(from.Path)?.Replace('\\', '/') ?? "", clean);
+        bool rooted = clean.StartsWith('/') || clean.StartsWith("~/", StringComparison.Ordinal);
+        string? basePath = rooted ? clean.TrimStart('~', '/') : Join(Path.GetDirectoryName(from.Path)?.Replace('\\', '/') ?? "", clean);
         if (basePath is null)
         {
             return null;
         }
 
-        var folder = basePath.Contains('/', StringComparison.Ordinal) ? basePath[..(basePath.LastIndexOf('/') + 1)] : "";
-        var file = basePath[folder.Length..];
-        var candidates = new List<string>();
-        var hasExtension = Path.GetExtension(file).ToLowerInvariant() is ".css" or ".scss" or ".sass" or ".less";
+        string folder = basePath.Contains('/', StringComparison.Ordinal) ? basePath[..(basePath.LastIndexOf('/') + 1)] : "";
+        string file = basePath[folder.Length..];
+        List<string> candidates = new List<string>();
+        bool hasExtension = Path.GetExtension(file).ToLowerInvariant() is ".css" or ".scss" or ".sass" or ".less";
         if (from.IsSass)
         {
-            var stems = hasExtension ? [file] : SassExtensions.Select(e => file + e).ToArray();
-            foreach (var stem in stems)
+            string[] stems = hasExtension ? [file] : SassExtensions.Select(e => file + e).ToArray();
+            foreach (string stem in stems)
             {
                 candidates.Add(folder + "_" + stem);
                 candidates.Add(folder + stem);
@@ -1346,8 +1346,8 @@ public static partial class LinkResolver
     /// <summary>"a/b" + "../c/d" → "a/c/d"; null if it climbs above the root.</summary>
     private static string? Join(string folder, string relative)
     {
-        var parts = new List<string>(folder.Length == 0 ? [] : folder.Split('/'));
-        foreach (var part in relative.Split('/'))
+        List<string> parts = new List<string>(folder.Length == 0 ? [] : folder.Split('/'));
+        foreach (string part in relative.Split('/'))
         {
             if (part == "..")
             {
@@ -1370,9 +1370,9 @@ public static partial class LinkResolver
     /// <summary>Each output of a bundleconfig.json or compilerconfig.json is built from its inputs (globs expanded).</summary>
     private static void BuildLinks(RepositoryIndex index, List<Link> links)
     {
-        foreach (var (output, inputs, config, line) in BuildOutputs(index))
+        foreach ((string output, List<string> inputs, string config, int line) in BuildOutputs(index))
         {
-            foreach (var input in inputs.Where(i => i != output))
+            foreach (string input in inputs.Where(i => i != output))
             {
                 links.Add(new Link(output, input, EdgeKind.BuiltFrom, $"`{Path.GetFileName(output)}` is built from `{Path.GetFileName(input)}` (`{Path.GetFileName(config)}`)", line));
             }
@@ -1382,19 +1382,19 @@ public static partial class LinkResolver
     /// <summary>Every output named in a build config with its inputs as repository paths; outputs need not exist.</summary>
     private static List<(string Output, List<string> Inputs, string Config, int Line)> BuildOutputs(RepositoryIndex index) => Lookups.For(index).BuildOutputs(() =>
     {
-        var found = new List<(string, List<string>, string, int)>();
-        foreach (var config in index.BuildConfigs.Values)
+        List<(string, List<string>, string, int)> found = new List<(string, List<string>, string, int)>();
+        foreach (BuildConfigFile config in index.BuildConfigs.Values)
         {
-            var folder = Path.GetDirectoryName(config.Path)?.Replace('\\', '/') ?? "";
-            foreach (var output in config.Outputs)
+            string folder = Path.GetDirectoryName(config.Path)?.Replace('\\', '/') ?? "";
+            foreach (BuildOutput output in config.Outputs)
             {
                 if (Join(folder, output.Output) is not { } outputPath)
                 {
                     continue;
                 }
 
-                var inputs = new List<string>();
-                foreach (var input in output.Inputs.Where(i => !i.StartsWith('!')))
+                List<string> inputs = new List<string>();
+                foreach (string input in output.Inputs.Where(i => !i.StartsWith('!')))
                 {
                     if (Join(folder, input) is not { } inputPath)
                     {
@@ -1424,16 +1424,16 @@ public static partial class LinkResolver
     /// </summary>
     private static void CollocatedLinks(RepositoryIndex index, List<Link> links)
     {
-        foreach (var path in index.Scripts.Keys.Concat(index.Styles.Keys))
+        foreach (string path in index.Scripts.Keys.Concat(index.Styles.Keys))
         {
-            var extension = Path.GetExtension(path);
-            var view = path[..^extension.Length];
-            if (!view.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) || !index.Razor.TryGetValue(view, out var razor))
+            string extension = Path.GetExtension(path);
+            string view = path[..^extension.Length];
+            if (!view.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) || !index.Razor.TryGetValue(view, out RazorFile? razor))
             {
                 continue;
             }
 
-            var what = index.Scripts.ContainsKey(path) ? "collocated script" : "scoped styles";
+            string what = index.Scripts.ContainsKey(path) ? "collocated script" : "scoped styles";
             links.Add(new Link(view, path, razor.IsLayout ? EdgeKind.SiteWide : EdgeKind.Script, $"`{Path.GetFileName(view)}` has its {what} in `{Path.GetFileName(path)}`"));
         }
     }
@@ -1442,11 +1442,11 @@ public static partial class LinkResolver
 
     private static void WebFormsLinks(RepositoryIndex index, WebFormsFile form, List<Link> links)
     {
-        var name = Path.GetFileName(form.Path);
-        var lookups = Lookups.For(index);
+        string name = Path.GetFileName(form.Path);
+        Lookups lookups = Lookups.For(index);
 
         // CodeBehind="Default.aspx.cs" is beside the page: another folder's Default.aspx.cs is never it.
-        var codeBehind = form.CodeBehind is { } cb && ResolveVirtual(index, form.Path, cb) is { } found && index.CSharp.ContainsKey(found)
+        string? codeBehind = form.CodeBehind is { } cb && ResolveVirtual(index, form.Path, cb) is { } found && index.CSharp.ContainsKey(found)
             ? found
             : index.CSharp.ContainsKey(form.Path + ".cs") ? form.Path + ".cs" : null;
         if (codeBehind is not null)
@@ -1464,7 +1464,7 @@ public static partial class LinkResolver
             links.Add(new Link(form.Path, masterPath, EdgeKind.Layout, $"`{name}` uses master page `{Path.GetFileName(masterPath)}`", form.MasterPageLine));
         }
 
-        foreach (var register in form.Registers)
+        foreach (MarkupRef register in form.Registers)
         {
             if (ResolveVirtual(index, form.Path, register.Value) is { } target && index.WebForms.ContainsKey(target))
             {
@@ -1472,7 +1472,7 @@ public static partial class LinkResolver
             }
         }
 
-        foreach (var script in form.Scripts)
+        foreach (MarkupRef script in form.Scripts)
         {
             if (ResolveVirtual(index, form.Path, script.Value) is { } target)
             {
@@ -1490,34 +1490,34 @@ public static partial class LinkResolver
     /// </summary>
     private static string? ResolveVirtual(RepositoryIndex index, string from, string reference)
     {
-        var clean = reference.Split('?', '#')[0].Trim().Replace('\\', '/');
+        string clean = reference.Split('?', '#')[0].Trim().Replace('\\', '/');
         if (clean.Length == 0 || clean.Contains("://", StringComparison.Ordinal) || clean.StartsWith("//", StringComparison.Ordinal) || clean.Contains("<%", StringComparison.Ordinal))
         {
             return null;
         }
 
-        var lookups = Lookups.For(index);
+        Lookups lookups = Lookups.For(index);
         if (clean.StartsWith('~') || clean.StartsWith('/'))
         {
-            var suffix = "/" + clean.TrimStart('~', '/');
-            var matches = lookups.PathsNamed(Path.GetFileName(clean)).Where(p => ("/" + p).EndsWith(suffix, StringComparison.OrdinalIgnoreCase)).ToList();
+            string suffix = "/" + clean.TrimStart('~', '/');
+            List<string> matches = lookups.PathsNamed(Path.GetFileName(clean)).Where(p => ("/" + p).EndsWith(suffix, StringComparison.OrdinalIgnoreCase)).ToList();
             if (matches.Count <= 1)
             {
                 return matches.FirstOrDefault();
             }
 
-            var best = matches.Max(m => CommonPrefix(m, from));
-            var closest = matches.Where(m => CommonPrefix(m, from) == best).ToList();
+            int best = matches.Max(m => CommonPrefix(m, from));
+            List<string> closest = matches.Where(m => CommonPrefix(m, from) == best).ToList();
             return closest.Count == 1 ? closest[0] : null;
         }
 
-        var dir = Path.GetDirectoryName(from)?.Replace('\\', '/') ?? "";
+        string dir = Path.GetDirectoryName(from)?.Replace('\\', '/') ?? "";
         return lookups.PathAt(Normalize(dir.Length == 0 ? clean : dir + "/" + clean));
     }
 
     private static int CommonPrefix(string a, string b)
     {
-        var i = 0;
+        int i = 0;
         while (i < a.Length && i < b.Length && a[i] == b[i])
         {
             i++;
@@ -1548,14 +1548,14 @@ public static partial class LinkResolver
         {
             if (_bySuffix is null)
             {
-                var map = new Dictionary<string, List<TypeInfo>>(StringComparer.Ordinal);
-                foreach (var type in Index.Types)
+                Dictionary<string, List<TypeInfo>> map = new Dictionary<string, List<TypeInfo>>(StringComparer.Ordinal);
+                foreach (TypeInfo type in Index.Types)
                 {
-                    var qualified = type.QualifiedName;
-                    for (var at = 0; at >= 0; at = qualified.IndexOf('.', at) is var dot and >= 0 ? dot + 1 : -1)
+                    string qualified = type.QualifiedName;
+                    for (int at = 0; at >= 0; at = qualified.IndexOf('.', at) is var dot and >= 0 ? dot + 1 : -1)
                     {
-                        var suffix = qualified[at..];
-                        if (!map.TryGetValue(suffix, out var list))
+                        string suffix = qualified[at..];
+                        if (!map.TryGetValue(suffix, out List<TypeInfo>? list))
                         {
                             map[suffix] = list = [];
                         }
@@ -1594,7 +1594,7 @@ public static partial class LinkResolver
         public IEnumerable<TypeInfo> Parts(TypeInfo type)
         {
             yield return type;
-            foreach (var other in Index.Named(type.SimpleName))
+            foreach (TypeInfo other in Index.Named(type.SimpleName))
             {
                 if (other.QualifiedName == type.QualifiedName && other.Path != type.Path)
                 {
@@ -1607,7 +1607,7 @@ public static partial class LinkResolver
         {
             if (reference.Qualifier is { } qualifier)
             {
-                var full = $"{qualifier}.{reference.Name}";
+                string full = $"{qualifier}.{reference.Name}";
                 return Index.Named(reference.Name).FirstOrDefault(t => t.QualifiedName == full || t.QualifiedName.EndsWith("." + full, StringComparison.Ordinal) || t.Name == full);
             }
 
@@ -1620,7 +1620,7 @@ public static partial class LinkResolver
         /// </summary>
         public List<TypeInfo> Implementations(TypeInfo contract)
         {
-            if (_implementations.TryGetValue(contract.QualifiedName, out var known))
+            if (_implementations.TryGetValue(contract.QualifiedName, out List<TypeInfo>? known))
             {
                 return known;
             }
@@ -1628,7 +1628,7 @@ public static partial class LinkResolver
             _byBaseName ??= Index.Types.Where(t => !t.IsInterface && t.Kind is "class" or "record")
                 .SelectMany(t => t.BaseTypes.Select(b => (b.Name, Type: t)))
                 .ToLookup(x => x.Name, x => x.Type, StringComparer.Ordinal);
-            var found = _byBaseName[contract.SimpleName].Distinct()
+            List<TypeInfo> found = _byBaseName[contract.SimpleName].Distinct()
                 .Where(t => t.BaseTypes.Any(b => b.Name == contract.SimpleName && Resolve(b, Index.CSharp[t.Path]) is { } resolved && resolved.QualifiedName == contract.QualifiedName))
                 .DistinctBy(t => t.QualifiedName)
                 .ToList();
@@ -1646,14 +1646,14 @@ public static partial class LinkResolver
         /// </summary>
         public TypeInfo? ResolveSimple(string name, CSharpFile file, IReadOnlySet<string>? written)
         {
-            var strict = written is not null;
-            if (_cache.TryGetValue((file.Path, name, strict), out var cached))
+            bool strict = written is not null;
+            if (_cache.TryGetValue((file.Path, name, strict), out TypeInfo? cached))
             {
                 return cached;
             }
 
-            var candidates = Whole(Index.Named(name));
-            var resolved = Pick(candidates, file.Path, file.Namespace, file.Usings.Concat(Index.GlobalUsings));
+            IReadOnlyList<TypeInfo> candidates = Whole(Index.Named(name));
+            TypeInfo? resolved = Pick(candidates, file.Path, file.Namespace, file.Usings.Concat(Index.GlobalUsings));
             if (resolved is not null && strict && candidates.Count == 1 && !Sees(file, resolved, written!))
             {
                 resolved = null;
@@ -1675,10 +1675,10 @@ public static partial class LinkResolver
                 return true;
             }
 
-            if (!_visible.TryGetValue(file.Path, out var visible))
+            if (!_visible.TryGetValue(file.Path, out HashSet<string>? visible))
             {
                 visible = file.Usings.Concat(Index.GlobalUsings).ToHashSet(StringComparer.Ordinal);
-                for (var parent = file.Namespace; parent.Length > 0; parent = parent.Contains('.', StringComparison.Ordinal) ? parent[..parent.LastIndexOf('.')] : "")
+                for (string parent = file.Namespace; parent.Length > 0; parent = parent.Contains('.', StringComparison.Ordinal) ? parent[..parent.LastIndexOf('.')] : "")
                 {
                     visible.Add(parent);
                 }
@@ -1693,10 +1693,10 @@ public static partial class LinkResolver
 
             // Partly qualified: `Models.Order` from namespace `Shop.Web` names `Shop.Web.Models.Order`, and a fully
             // written-out `Shop.Web.Models.Order` names it from anywhere.
-            var segments = type.Namespace.Split('.');
-            for (var keep = segments.Length - 1; keep >= 0; keep--)
+            string[] segments = type.Namespace.Split('.');
+            for (int keep = segments.Length - 1; keep >= 0; keep--)
             {
-                var prefix = string.Join('.', segments[..keep]);
+                string prefix = string.Join('.', segments[..keep]);
                 if ((keep == 0 || visible.Contains(prefix)) && segments[keep..].All(written.Contains))
                 {
                     return true;
@@ -1708,11 +1708,11 @@ public static partial class LinkResolver
 
         public TypeInfo? ResolveRazorModel(string name, RazorFile view)
         {
-            var clean = name.Split('<')[0].Trim();
+            string clean = name.Split('<')[0].Trim();
             if (clean.Contains('.', StringComparison.Ordinal))
             {
-                var simple = clean[(clean.LastIndexOf('.') + 1)..];
-                var exact = OneTypeEach(QualifiedSuffix(clean));
+                string simple = clean[(clean.LastIndexOf('.') + 1)..];
+                List<TypeInfo> exact = OneTypeEach(QualifiedSuffix(clean));
                 if (exact.Count == 1)
                 {
                     return exact[0];
@@ -1721,7 +1721,7 @@ public static partial class LinkResolver
                 clean = simple;
             }
 
-            var (ns, usings) = RazorScope(view);
+            (string ns, List<string> usings) = RazorScope(view);
             return Pick(OneTypeEach(Index.Named(clean)), view.Path, ns, usings);
         }
 
@@ -1748,17 +1748,17 @@ public static partial class LinkResolver
         /// </summary>
         public (string Namespace, List<string> Usings) RazorScope(RazorFile view)
         {
-            if (_razorScopes.TryGetValue(view.Path, out var known))
+            if (_razorScopes.TryGetValue(view.Path, out (string, List<string>) known))
             {
                 return known;
             }
 
-            var usings = new List<string>(view.Usings);
-            var ns = view.Namespace;
-            var imports = Lookups.For(Index).AppliesTo(view.Path, "_ViewImports.cshtml");
-            for (var i = imports.Count - 1; i >= 0; i--)
+            List<string> usings = new List<string>(view.Usings);
+            string? ns = view.Namespace;
+            List<string> imports = Lookups.For(Index).AppliesTo(view.Path, "_ViewImports.cshtml");
+            for (int i = imports.Count - 1; i >= 0; i--)
             {
-                if (!Index.Razor.TryGetValue(imports[i], out var file))
+                if (!Index.Razor.TryGetValue(imports[i], out RazorFile? file))
                 {
                     continue;
                 }
@@ -1766,9 +1766,9 @@ public static partial class LinkResolver
                 usings.AddRange(file.Usings);
                 if (ns is null && file.Namespace is { } declared)
                 {
-                    var from = Path.GetDirectoryName(file.Path)?.Replace('\\', '/') ?? "";
-                    var to = Path.GetDirectoryName(view.Path)?.Replace('\\', '/') ?? "";
-                    var rest = to.Length > from.Length ? to[(from.Length == 0 ? 0 : from.Length + 1)..] : "";
+                    string from = Path.GetDirectoryName(file.Path)?.Replace('\\', '/') ?? "";
+                    string to = Path.GetDirectoryName(view.Path)?.Replace('\\', '/') ?? "";
+                    string rest = to.Length > from.Length ? to[(from.Length == 0 ? 0 : from.Length + 1)..] : "";
                     ns = rest.Length == 0 ? declared : declared + "." + rest.Replace('/', '.');
                 }
             }
@@ -1794,25 +1794,25 @@ public static partial class LinkResolver
             }
 
             // The file's own type, then its namespace, then what it imports, then the namespace's parents.
-            var sameFile = candidates.Where(c => c.Path == path).ToList();
+            List<TypeInfo> sameFile = candidates.Where(c => c.Path == path).ToList();
             if (sameFile.Count == 1)
             {
                 return sameFile[0];
             }
 
-            var sameNamespace = candidates.Where(c => c.Namespace == ns).ToList();
+            List<TypeInfo> sameNamespace = candidates.Where(c => c.Namespace == ns).ToList();
             if (sameNamespace.Count == 1)
             {
                 return sameNamespace[0];
             }
 
-            var visible = usings.ToHashSet(StringComparer.Ordinal);
-            for (var parent = ns; parent.Length > 0; parent = parent.Contains('.', StringComparison.Ordinal) ? parent[..parent.LastIndexOf('.')] : "")
+            HashSet<string> visible = usings.ToHashSet(StringComparer.Ordinal);
+            for (string parent = ns; parent.Length > 0; parent = parent.Contains('.', StringComparison.Ordinal) ? parent[..parent.LastIndexOf('.')] : "")
             {
                 visible.Add(parent);
             }
 
-            var imported = candidates.Where(c => visible.Contains(c.Namespace)).ToList();
+            List<TypeInfo> imported = candidates.Where(c => visible.Contains(c.Namespace)).ToList();
             return imported.Count == 1 ? imported[0] : null;
         }
     }
@@ -1854,29 +1854,29 @@ public static partial class LinkResolver
                     return _attributeHelpers;
                 }
 
-                var map = new Dictionary<string, List<(string, TypeInfo)>>(StringComparer.Ordinal);
-                foreach (var type in _index.Types.Where(t => !t.IsInterface))
+                Dictionary<string, List<(string, TypeInfo)>> map = new Dictionary<string, List<(string, TypeInfo)>>(StringComparer.Ordinal);
+                foreach (TypeInfo type in _index.Types.Where(t => !t.IsInterface))
                 {
-                    foreach (var attribute in type.AttributeText.Where(a => a.StartsWith("HtmlTargetElement", StringComparison.Ordinal)))
+                    foreach (string attribute in type.AttributeText.Where(a => a.StartsWith("HtmlTargetElement", StringComparison.Ordinal)))
                     {
-                        var names = Regex.Match(attribute, @"Attributes\s*=\s*""(?<a>[^""]+)""");
+                        Match names = Regex.Match(attribute, @"Attributes\s*=\s*""(?<a>[^""]+)""");
                         if (!names.Success)
                         {
                             continue;
                         }
 
-                        var tag = Regex.Match(attribute, @"^HtmlTargetElement\s*\(\s*""(?<t>[^""]+)""") is { Success: true } t ? t.Groups["t"].Value.ToLowerInvariant() : "*";
+                        string tag = Regex.Match(attribute, @"^HtmlTargetElement\s*\(\s*""(?<t>[^""]+)""") is { Success: true } t ? t.Groups["t"].Value.ToLowerInvariant() : "*";
 
                         // "date-picker, [data-mask], asp-format" → names; a selector's value part ("[x=y]") is dropped.
-                        foreach (var raw in names.Groups["a"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        foreach (string raw in names.Groups["a"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                         {
-                            var attr = raw.Trim('[', ']').Split('=', '^', '$')[0].Trim().ToLowerInvariant();
+                            string attr = raw.Trim('[', ']').Split('=', '^', '$')[0].Trim().ToLowerInvariant();
                             if (attr.Length == 0)
                             {
                                 continue;
                             }
 
-                            if (!map.TryGetValue(attr, out var list))
+                            if (!map.TryGetValue(attr, out List<(string, TypeInfo)>? list))
                             {
                                 map[attr] = list = [];
                             }
@@ -1931,8 +1931,8 @@ public static partial class LinkResolver
         /// </summary>
         public List<string> AppliesTo(string view, string fileName)
         {
-            var found = new List<string>();
-            var dir = Path.GetDirectoryName(view)?.Replace('\\', '/') ?? "";
+            List<string> found = new List<string>();
+            string dir = Path.GetDirectoryName(view)?.Replace('\\', '/') ?? "";
             while (true)
             {
                 if (RazorAt(dir.Length == 0 ? fileName : dir + "/" + fileName) is { } file && file != view)
@@ -1988,13 +1988,13 @@ public static partial class LinkResolver
         private static Dictionary<string, List<string>> BuildWwwroot(RepositoryIndex index)
         {
             const string Root = "wwwroot/";
-            var map = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-            foreach (var path in index.AllPaths)
+            Dictionary<string, List<string>> map = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (string path in index.AllPaths)
             {
-                for (var at = path.IndexOf(Root, StringComparison.OrdinalIgnoreCase); at >= 0; at = path.IndexOf(Root, at + 1, StringComparison.OrdinalIgnoreCase))
+                for (int at = path.IndexOf(Root, StringComparison.OrdinalIgnoreCase); at >= 0; at = path.IndexOf(Root, at + 1, StringComparison.OrdinalIgnoreCase))
                 {
-                    var key = path[(at + Root.Length)..];
-                    if (!map.TryGetValue(key, out var list))
+                    string key = path[(at + Root.Length)..];
+                    if (!map.TryGetValue(key, out List<string>? list))
                     {
                         map[key] = list = [];
                     }
@@ -2017,7 +2017,7 @@ public static partial class LinkResolver
 
         private PageLookup(List<PageRoute> pages)
         {
-            foreach (var page in pages)
+            foreach (PageRoute page in pages)
             {
                 ByRoute.TryAdd(page.Route, page);
                 ByView.TryAdd(page.View, page);

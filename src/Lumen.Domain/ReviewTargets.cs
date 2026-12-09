@@ -31,7 +31,7 @@ public abstract record ReviewTarget
             return false;
         }
 
-        if (key.StartsWith("pr:", StringComparison.Ordinal) && PullRequestKey.TryParse(key[3..], out var pr))
+        if (key.StartsWith("pr:", StringComparison.Ordinal) && PullRequestKey.TryParse(key[3..], out PullRequestKey? pr))
         {
             target = new PullRequestTarget(pr);
             return true;
@@ -39,8 +39,8 @@ public abstract record ReviewTarget
 
         if (key.StartsWith("local:", StringComparison.Ordinal))
         {
-            var parts = key[6..].Split('|');
-            if (parts.Length == 3 && parts[2].Split(':', 2) is [var kind, ..] split && Enum.TryParse<LocalHeadKind>(kind, out var headKind))
+            string[] parts = key[6..].Split('|');
+            if (parts.Length == 3 && parts[2].Split(':', 2) is [var kind, ..] split && Enum.TryParse<LocalHeadKind>(kind, out LocalHeadKind headKind))
             {
                 target = new LocalBranchTarget(parts[0], parts[1], headKind, split.Length > 1 ? split[1] : null);
                 return true;
@@ -106,7 +106,7 @@ public sealed record LocalBranchTarget : ReviewTarget
 
     private static string SafeName(string name)
     {
-        var safe = new string([.. name.Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' ? c : '-')]).Trim('-', '.');
+        string safe = new string([.. name.Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' ? c : '-')]).Trim('-', '.');
         return safe.Length == 0 ? "clone" : safe.Length > 60 ? safe[..60] : safe;
     }
 
@@ -116,7 +116,7 @@ public sealed record LocalBranchTarget : ReviewTarget
     /// <summary>Forward slashes, no trailing slash, lower-case drive letter: one clone, one key.</summary>
     public static string Normalise(string path)
     {
-        var full = path.Trim().Replace('\\', '/').TrimEnd('/');
+        string full = path.Trim().Replace('\\', '/').TrimEnd('/');
         return full.Length >= 2 && full[1] == ':' ? char.ToLowerInvariant(full[0]) + full[1..] : full;
     }
 }

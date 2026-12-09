@@ -25,8 +25,8 @@ internal static class DevCaptureNavigation
             return;
         }
 
-        var view = window.GetVisualDescendants().OfType<PullRequestView>().FirstOrDefault();
-        var (name, argument) = step.IndexOf(':', StringComparison.Ordinal) is var colon and > 0 ? (step[..colon], step[(colon + 1)..]) : (step, "");
+        PullRequestView? view = window.GetVisualDescendants().OfType<PullRequestView>().FirstOrDefault();
+        (string name, string argument) = step.IndexOf(':', StringComparison.Ordinal) is var colon and > 0 ? (step[..colon], step[(colon + 1)..]) : (step, "");
         switch (name)
         {
             case "filepath" when pr.Files.FirstOrDefault(f => f.Path == argument) is { } file:
@@ -84,7 +84,7 @@ internal static class DevCaptureNavigation
 
     internal static async Task WaitForSymbolsAsync(PullRequestViewModel pr)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(60);
+        DateTime deadline = DateTime.UtcNow.AddSeconds(60);
         while (DateTime.UtcNow < deadline && !pr.CurrentSymbols.IsReady(LineSide.Right) && pr.FileSymbolsNote is null)
         {
             await Task.Delay(200).ConfigureAwait(true);
@@ -97,16 +97,16 @@ internal static class DevCaptureNavigation
     internal static async Task<FilePosition?> PlaceCaretAsync(PullRequestView view, PullRequestViewModel pr, string argument, bool moveCaret = true)
     {
         await WaitForSymbolsAsync(pr).ConfigureAwait(true);
-        var (word, nth) = argument.IndexOf('@', StringComparison.Ordinal) is var at and > 0
+        (string word, int nth) = argument.IndexOf('@', StringComparison.Ordinal) is var at and > 0
             ? (argument[..at], int.Parse(argument[(at + 1)..], System.Globalization.CultureInfo.InvariantCulture))
             : (argument, 1);
-        var editor = pr.ShowsSplit ? view.SplitEditor.Right : view.Editor;
+        DiffEditor editor = pr.ShowsSplit ? view.SplitEditor.Right : view.Editor;
         if (editor.Diff is not { } diff || OccurrenceHighlighter.Find(diff, word).Skip(nth - 1).FirstOrDefault() is not { } match)
         {
             return null;
         }
 
-        var position = new DocumentPosition(match.DocumentLine, match.Column + 1);
+        DocumentPosition position = new DocumentPosition(match.DocumentLine, match.Column + 1);
         if (moveCaret)
         {
             editor.TextEditor.TextArea.Focus();

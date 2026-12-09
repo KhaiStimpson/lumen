@@ -34,9 +34,9 @@ internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbo
         string? baseDirectory = null,
         IReadOnlyDictionary<string, IEnumerable<int>>? removedLines = null)
     {
-        var workspace = await CodeWorkspace.BuildAsync(CodeFiles.FromDirectory(directory));
+        CodeWorkspace workspace = await CodeWorkspace.BuildAsync(CodeFiles.FromDirectory(directory));
         await workspace.WebReadyAsync();
-        var change = changedLines is null ? SymbolChange.None : SymbolChange.Of(changedLines);
+        SymbolChange change = changedLines is null ? SymbolChange.None : SymbolChange.Of(changedLines);
         CodeWorkspace? baseWorkspace = null;
         if (baseDirectory is not null)
         {
@@ -44,7 +44,7 @@ internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbo
             await baseWorkspace.WebReadyAsync();
         }
 
-        var baseChange = removedLines is null ? SymbolChange.None : SymbolChange.Of(removedLines);
+        SymbolChange baseChange = removedLines is null ? SymbolChange.None : SymbolChange.Of(removedLines);
         return new SymbolReviewSource(inner, SymbolSource.Ready(workspace, change, baseWorkspace, baseChange), directory, baseDirectory);
     }
 
@@ -56,19 +56,19 @@ internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbo
     /// <param name="headDirectory">The head's code in place of <see cref="FixtureHead"/> (a copy a test edited), same line numbers.</param>
     public static async Task<SymbolReviewSource> CreateForFixtureAsync(string fixtureDirectory, bool withBase = false, string? headDirectory = null)
     {
-        var inner = new FixtureReviewSource(fixtureDirectory);
-        var pullRequest = new PullRequestRef { Owner = "contoso", Name = "shop", Number = 42 };
-        var changed = new Dictionary<string, IEnumerable<int>>(StringComparer.Ordinal);
-        var removed = new Dictionary<string, IEnumerable<int>>(StringComparer.Ordinal);
-        foreach (var line in await File.ReadAllLinesAsync(Path.Combine(fixtureDirectory, "diffs.jsonl")))
+        FixtureReviewSource inner = new FixtureReviewSource(fixtureDirectory);
+        PullRequestRef pullRequest = new PullRequestRef { Owner = "contoso", Name = "shop", Number = 42 };
+        Dictionary<string, IEnumerable<int>> changed = new Dictionary<string, IEnumerable<int>>(StringComparer.Ordinal);
+        Dictionary<string, IEnumerable<int>> removed = new Dictionary<string, IEnumerable<int>>(StringComparer.Ordinal);
+        foreach (string line in await File.ReadAllLinesAsync(Path.Combine(fixtureDirectory, "diffs.jsonl")))
         {
             if (line.Trim().Length == 0)
             {
                 continue;
             }
 
-            var path = System.Text.Json.JsonDocument.Parse(line).RootElement.GetProperty("path").GetString()!;
-            var diff = await inner.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = pullRequest, Path = path }, CancellationToken.None);
+            string path = System.Text.Json.JsonDocument.Parse(line).RootElement.GetProperty("path").GetString()!;
+            FileDiff diff = await inner.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = pullRequest, Path = path }, CancellationToken.None);
             changed[path] = [.. diff.Hunks.SelectMany(h => h.Lines).Where(l => l.Kind == DiffLineKind.Added).Select(l => l.NewNumber)];
             removed[path] = [.. diff.Hunks.SelectMany(h => h.Lines).Where(l => l.Kind == DiffLineKind.Removed).Select(l => l.OldNumber)];
         }

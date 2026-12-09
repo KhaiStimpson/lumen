@@ -75,7 +75,7 @@ internal sealed class OccurrenceHighlighter : IBackgroundRenderer
             return;
         }
 
-        var word = WordAtCaret(document);
+        string? word = WordAtCaret(document);
         if (word is null || word.Length < 2)
         {
             Set(null, []);
@@ -94,24 +94,24 @@ internal sealed class OccurrenceHighlighter : IBackgroundRenderer
     {
         if (!_area.Selection.IsEmpty)
         {
-            var selected = _area.Selection.GetText();
+            string selected = _area.Selection.GetText();
             return selected.Length > 0 && selected.All(WordDiff.IsWordChar) ? selected : null;
         }
 
-        var offset = Math.Clamp(_area.Caret.Offset, 0, document.TextLength);
-        var line = document.GetLineByOffset(offset);
+        int offset = Math.Clamp(_area.Caret.Offset, 0, document.TextLength);
+        DocumentLine line = document.GetLineByOffset(offset);
         if (_owner.Diff?.RowAt(line.LineNumber)?.Kind is DiffRowKind.Card or DiffRowKind.HunkHeader or DiffRowKind.Filler)
         {
             return null;
         }
 
-        var start = offset;
+        int start = offset;
         while (start > line.Offset && WordDiff.IsWordChar(document.GetCharAt(start - 1)))
         {
             start--;
         }
 
-        var end = offset;
+        int end = offset;
         while (end < line.EndOffset && WordDiff.IsWordChar(document.GetCharAt(end)))
         {
             end++;
@@ -123,20 +123,20 @@ internal sealed class OccurrenceHighlighter : IBackgroundRenderer
     /// <summary>Every whole-word, case-sensitive occurrence of <paramref name="word"/> in code rows.</summary>
     public static IReadOnlyList<FindMatch> Find(DiffDocument diff, string word)
     {
-        var matches = new List<FindMatch>();
-        var lines = diff.Text.Split('\n');
-        for (var i = 0; i < lines.Length; i++)
+        List<FindMatch> matches = new List<FindMatch>();
+        string[] lines = diff.Text.Split('\n');
+        for (int i = 0; i < lines.Length; i++)
         {
             if (diff.RowAt(i + 1)?.Kind is DiffRowKind.Card or DiffRowKind.HunkHeader or DiffRowKind.Filler)
             {
                 continue;
             }
 
-            var text = lines[i];
-            for (var at = text.IndexOf(word, StringComparison.Ordinal); at >= 0; at = text.IndexOf(word, at + word.Length, StringComparison.Ordinal))
+            string text = lines[i];
+            for (int at = text.IndexOf(word, StringComparison.Ordinal); at >= 0; at = text.IndexOf(word, at + word.Length, StringComparison.Ordinal))
             {
-                var before = at > 0 && WordDiff.IsWordChar(text[at - 1]);
-                var after = at + word.Length < text.Length && WordDiff.IsWordChar(text[at + word.Length]);
+                bool before = at > 0 && WordDiff.IsWordChar(text[at - 1]);
+                bool after = at + word.Length < text.Length && WordDiff.IsWordChar(text[at + word.Length]);
                 if (!before && !after)
                 {
                     matches.Add(new FindMatch(i + 1, at, word.Length));
@@ -171,20 +171,20 @@ internal sealed class OccurrenceHighlighter : IBackgroundRenderer
             return;
         }
 
-        var first = textView.VisualLines[0].FirstDocumentLine.LineNumber;
-        var last = textView.VisualLines[^1].LastDocumentLine.LineNumber;
-        var fill = _owner.Brush("Code.Occurrence");
-        var edge = new Pen(_owner.Brush("Code.Occurrence.Edge"), 1);
-        foreach (var match in Occurrences)
+        int first = textView.VisualLines[0].FirstDocumentLine.LineNumber;
+        int last = textView.VisualLines[^1].LastDocumentLine.LineNumber;
+        IBrush fill = _owner.Brush("Code.Occurrence");
+        Pen edge = new Pen(_owner.Brush("Code.Occurrence.Edge"), 1);
+        foreach (FindMatch match in Occurrences)
         {
             if (match.DocumentLine < first || match.DocumentLine > last || match.DocumentLine > document.LineCount)
             {
                 continue;
             }
 
-            var line = document.GetLineByNumber(match.DocumentLine);
-            var start = line.Offset + Math.Min(match.Column, line.Length);
-            var builder = new BackgroundGeometryBuilder { CornerRadius = 2, AlignToWholePixels = true, BorderThickness = 1 };
+            DocumentLine line = document.GetLineByNumber(match.DocumentLine);
+            int start = line.Offset + Math.Min(match.Column, line.Length);
+            BackgroundGeometryBuilder builder = new BackgroundGeometryBuilder { CornerRadius = 2, AlignToWholePixels = true, BorderThickness = 1 };
             builder.AddSegment(textView, new TextSegment { StartOffset = start, Length = Math.Min(match.Length, line.EndOffset - start) });
             if (builder.CreateGeometry() is { } geometry)
             {

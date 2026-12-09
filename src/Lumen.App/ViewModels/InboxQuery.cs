@@ -94,9 +94,9 @@ public sealed record InboxRow
 
     public static InboxRow From(LocalBranchItem item)
     {
-        var path = item.Ref.ClonePath.TrimEnd('\\', '/');
-        var folder = path[(Math.Max(path.LastIndexOf('\\'), path.LastIndexOf('/')) + 1)..];
-        var head = item.Ref.WorkingTree ? "Working tree" : item.Ref.HeadRef;
+        string path = item.Ref.ClonePath.TrimEnd('\\', '/');
+        string folder = path[(Math.Max(path.LastIndexOf('\\'), path.LastIndexOf('/')) + 1)..];
+        string head = item.Ref.WorkingTree ? "Working tree" : item.Ref.HeadRef;
         return new InboxRow
         {
             Key = $"local:{path}@{head}..{item.Ref.BaseRef}".ToLowerInvariant(),
@@ -186,12 +186,12 @@ public sealed class InboxQuery
             return null;
         }
 
-        var negated = token.Length > 1 && token[0] == '-';
-        var body = negated ? token[1..] : token;
-        var colon = body.IndexOf(':', StringComparison.Ordinal);
+        bool negated = token.Length > 1 && token[0] == '-';
+        string body = negated ? token[1..] : token;
+        int colon = body.IndexOf(':', StringComparison.Ordinal);
         if (colon > 0 && IsKey(body[..colon]))
         {
-            var values = SplitValues(body[(colon + 1)..]);
+            List<string> values = SplitValues(body[(colon + 1)..]);
             return new QueryTerm(body[..colon].ToLowerInvariant(), values, negated);
         }
 
@@ -207,13 +207,13 @@ public sealed class InboxQuery
     /// <summary>Adds the value to the key's (not negated) term, or removes it if present; drops the term when it empties.</summary>
     public InboxQuery Toggle(string key, string value)
     {
-        var existing = Terms.FirstOrDefault(t => t.Key == key && !t.Negated);
+        QueryTerm? existing = Terms.FirstOrDefault(t => t.Key == key && !t.Negated);
         if (existing is null)
         {
             return With(new QueryTerm(key, [value], false));
         }
 
-        var values = existing.Values.Contains(value, StringComparer.OrdinalIgnoreCase)
+        List<string> values = existing.Values.Contains(value, StringComparer.OrdinalIgnoreCase)
             ? existing.Values.Where(v => !v.Equals(value, StringComparison.OrdinalIgnoreCase)).ToList()
             : [.. existing.Values, value];
         return new([.. Terms.SelectMany(t => !ReferenceEquals(t, existing) ? [t] : values.Count == 0 ? [] : new[] { t with { Values = values } })]);
@@ -225,8 +225,8 @@ public sealed class InboxQuery
     /// <summary>Adds the token as its own term, or removes it if present.</summary>
     public InboxQuery ToggleToken(string token)
     {
-        var wanted = ParseTerm(token)!;
-        var found = Terms.FirstOrDefault(t => Same(t, wanted));
+        QueryTerm wanted = ParseTerm(token)!;
+        QueryTerm? found = Terms.FirstOrDefault(t => Same(t, wanted));
         return found is null ? With(wanted) : Without(found);
     }
 
@@ -238,8 +238,8 @@ public sealed class InboxQuery
 
     public QueryMatch Match(InboxRow row, QueryContext context)
     {
-        var unknown = false;
-        foreach (var term in Terms)
+        bool unknown = false;
+        foreach (QueryTerm term in Terms)
         {
             switch (Match(term, row, context))
             {
@@ -261,10 +261,10 @@ public sealed class InboxQuery
             return QueryMatch.Yes;
         }
 
-        var result = QueryMatch.No;
-        foreach (var value in term.Values)
+        QueryMatch result = QueryMatch.No;
+        foreach (string value in term.Values)
         {
-            var one = MatchValue(term.Key, value, row, context);
+            QueryMatch one = MatchValue(term.Key, value, row, context);
             if (one == QueryMatch.Yes)
             {
                 result = QueryMatch.Yes;
@@ -288,11 +288,11 @@ public sealed class InboxQuery
     private static QueryMatch MatchValue(string key, string value, InboxRow row, QueryContext context)
     {
         static QueryMatch Is(bool yes) => yes ? QueryMatch.Yes : QueryMatch.No;
-        var v = value.Trim();
+        string v = value.Trim();
         switch (key)
         {
             case "":
-                var hay = $"{row.Title} {row.Repository} {row.Author} {row.Branch} #{row.Number.ToString(CultureInfo.InvariantCulture)}";
+                string hay = $"{row.Title} {row.Repository} {row.Author} {row.Branch} #{row.Number.ToString(CultureInfo.InvariantCulture)}";
                 return Is(hay.Contains(v, StringComparison.OrdinalIgnoreCase));
             case "repo":
                 if (v.EndsWith("/*", StringComparison.Ordinal))
@@ -300,7 +300,7 @@ public sealed class InboxQuery
                     return Is(row.Repository.StartsWith(v[..^1], StringComparison.OrdinalIgnoreCase));
                 }
 
-                var name = row.Repository[(row.Repository.IndexOf('/', StringComparison.Ordinal) + 1)..];
+                string name = row.Repository[(row.Repository.IndexOf('/', StringComparison.Ordinal) + 1)..];
                 return Is(row.Repository.Equals(v, StringComparison.OrdinalIgnoreCase) || name.Equals(v, StringComparison.OrdinalIgnoreCase));
             case "author":
                 return Is(v.Equals("me", StringComparison.OrdinalIgnoreCase)
@@ -348,7 +348,7 @@ public sealed class InboxQuery
                     return QueryMatch.Unknown;
                 }
 
-                var needle = v.Replace('\\', '/');
+                string needle = v.Replace('\\', '/');
                 return Is(row.Progress.Paths.Any(p => p.Contains(needle, StringComparison.OrdinalIgnoreCase))
                     || row.Progress.Slices.Any(s => s.Title.Contains(v, StringComparison.OrdinalIgnoreCase)));
             case "flags":
@@ -371,9 +371,9 @@ public sealed class InboxQuery
     /// <summary>FlagKind.RawSql → "raw-sql".</summary>
     public static string FlagName(FlagKind kind)
     {
-        var name = kind.ToString();
-        var text = new StringBuilder();
-        for (var i = 0; i < name.Length; i++)
+        string name = kind.ToString();
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < name.Length; i++)
         {
             if (i > 0 && char.IsUpper(name[i]))
             {
@@ -389,20 +389,20 @@ public sealed class InboxQuery
     /// <summary>"&lt;200", "&gt;=50", "100", "100..500" against a number. Anything unreadable matches nothing.</summary>
     public static bool Compare(string spec, int value)
     {
-        var range = spec.Split("..", 2);
+        string[] range = spec.Split("..", 2);
         if (range.Length == 2)
         {
-            return int.TryParse(range[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var lo)
-                && int.TryParse(range[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var hi)
+            return int.TryParse(range[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int lo)
+                && int.TryParse(range[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int hi)
                 && value >= lo && value <= hi;
         }
 
-        var (op, rest) = spec.StartsWith("<=", StringComparison.Ordinal) ? ("<=", spec[2..])
+        (string op, string rest) = spec.StartsWith("<=", StringComparison.Ordinal) ? ("<=", spec[2..])
             : spec.StartsWith(">=", StringComparison.Ordinal) ? (">=", spec[2..])
             : spec.StartsWith('<') ? ("<", spec[1..])
             : spec.StartsWith('>') ? (">", spec[1..])
             : ("=", spec);
-        if (!int.TryParse(rest, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n))
+        if (!int.TryParse(rest, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
         {
             return false;
         }
@@ -420,9 +420,9 @@ public sealed class InboxQuery
     /// <summary>"&lt;7d" (within a week), "&gt;30d" (older than a month); units m, h, d, w. No operator means within.</summary>
     public static bool Within(string spec, TimeSpan age)
     {
-        var older = spec.StartsWith('>');
-        var body = spec.TrimStart('<', '>', '=');
-        if (body.Length < 2 || !double.TryParse(body[..^1], NumberStyles.Float, CultureInfo.InvariantCulture, out var n))
+        bool older = spec.StartsWith('>');
+        string body = spec.TrimStart('<', '>', '=');
+        if (body.Length < 2 || !double.TryParse(body[..^1], NumberStyles.Float, CultureInfo.InvariantCulture, out double n))
         {
             return false;
         }
@@ -451,18 +451,18 @@ public sealed class InboxQuery
     /// <summary>The title cut into plain and matched parts for the free-text words.</summary>
     public static IReadOnlyList<(string Text, bool Match)> Highlight(string title, IEnumerable<string> words)
     {
-        var marks = new bool[title.Length];
-        foreach (var word in words.Where(w => w.Length > 0))
+        bool[] marks = new bool[title.Length];
+        foreach (string word in words.Where(w => w.Length > 0))
         {
-            for (var at = title.IndexOf(word, StringComparison.OrdinalIgnoreCase); at >= 0; at = title.IndexOf(word, at + word.Length, StringComparison.OrdinalIgnoreCase))
+            for (int at = title.IndexOf(word, StringComparison.OrdinalIgnoreCase); at >= 0; at = title.IndexOf(word, at + word.Length, StringComparison.OrdinalIgnoreCase))
             {
                 Array.Fill(marks, true, at, word.Length);
             }
         }
 
-        var parts = new List<(string, bool)>();
-        var start = 0;
-        for (var i = 1; i <= title.Length; i++)
+        List<(string, bool)> parts = new List<(string, bool)>();
+        int start = 0;
+        for (int i = 1; i <= title.Length; i++)
         {
             if (i == title.Length || marks[i] != marks[start])
             {
@@ -482,15 +482,15 @@ public sealed class InboxQuery
     /// </summary>
     public static IReadOnlyList<QuerySuggestion> Suggest(string committed, string text, IReadOnlyList<InboxRow> rows, QueryContext context)
     {
-        var words = Tokens(text).ToList();
-        var partial = text.Length == 0 || char.IsWhiteSpace(text[^1]) ? "" : words.LastOrDefault() ?? "";
-        var rest = Parse($"{committed} {string.Join(' ', partial.Length == 0 ? words : words.SkipLast(1))}");
-        var negated = partial.StartsWith('-');
-        var body = negated ? partial[1..] : partial;
-        var colon = body.IndexOf(':', StringComparison.Ordinal);
+        List<string> words = Tokens(text).ToList();
+        string partial = text.Length == 0 || char.IsWhiteSpace(text[^1]) ? "" : words.LastOrDefault() ?? "";
+        InboxQuery rest = Parse($"{committed} {string.Join(' ', partial.Length == 0 ? words : words.SkipLast(1))}");
+        bool negated = partial.StartsWith('-');
+        string body = negated ? partial[1..] : partial;
+        int colon = body.IndexOf(':', StringComparison.Ordinal);
         if (colon <= 0 || !IsKey(body[..colon]))
         {
-            var keys = KeyHelp.Where(k => k.Key.StartsWith(body, StringComparison.OrdinalIgnoreCase))
+            IEnumerable<QuerySuggestion> keys = KeyHelp.Where(k => k.Key.StartsWith(body, StringComparison.OrdinalIgnoreCase))
                 .Select(k => new QuerySuggestion($"{(negated ? "-" : "")}{k.Key}:", k.Key + ":", k.Detail, null, IsKey: true));
             if (body.Length < 2)
             {
@@ -498,18 +498,18 @@ public sealed class InboxQuery
             }
 
             // "fail" also offers checks:failing: values whose name starts with the word, across the fixed lists.
-            var direct = new[] { ("is", IsValues), ("review", ReviewValues), ("checks", CheckValues) }
+            IEnumerable<QuerySuggestion> direct = new[] { ("is", IsValues), ("review", ReviewValues), ("checks", CheckValues) }
                 .SelectMany(k => k.Item2.Where(v => v.StartsWith(body, StringComparison.OrdinalIgnoreCase)).Select(v => (k.Item1, v)))
                 .Select(kv => ValueSuggestion(rest, new QueryTerm(kv.Item1, [], negated), kv.v, rows, context, ""));
             return [.. keys, .. direct.Where(s => s.Count > 0)];
         }
 
-        var key = body[..colon].ToLowerInvariant();
-        var typed = body[(colon + 1)..].Split(',');
-        var chosen = typed[..^1].Where(v => v.Length > 0).ToList();
-        var last = typed[^1];
-        var term = new QueryTerm(key, chosen, negated);
-        var within = rows.Where(r => rest.Match(r, context) == QueryMatch.Yes).ToList();
+        string key = body[..colon].ToLowerInvariant();
+        string[] typed = body[(colon + 1)..].Split(',');
+        List<string> chosen = typed[..^1].Where(v => v.Length > 0).ToList();
+        string last = typed[^1];
+        QueryTerm term = new QueryTerm(key, chosen, negated);
+        List<InboxRow> within = rows.Where(r => rest.Match(r, context) == QueryMatch.Yes).ToList();
         return [.. Candidates(key, within, context)
             .Where(c => !chosen.Contains(c.Value, StringComparer.OrdinalIgnoreCase)
                 && (last.Length == 0 || c.Value.Contains(last, StringComparison.OrdinalIgnoreCase)))
@@ -521,9 +521,9 @@ public sealed class InboxQuery
 
     private static QuerySuggestion ValueSuggestion(InboxQuery rest, QueryTerm term, string value, IReadOnlyList<InboxRow> rows, QueryContext context, string detail)
     {
-        var with = term with { Values = [.. term.Values, value] };
-        var query = rest.With(with);
-        var count = rows.Count(r => query.Match(r, context) == QueryMatch.Yes);
+        QueryTerm with = term with { Values = [.. term.Values, value] };
+        InboxQuery query = rest.With(with);
+        int count = rows.Count(r => query.Match(r, context) == QueryMatch.Yes);
         return new QuerySuggestion(with.ToString(), value, detail, count, IsKey: false);
     }
 
@@ -560,9 +560,9 @@ public sealed class InboxQuery
     /// <summary>Space-separated words; a double-quoted run is one word.</summary>
     public static IEnumerable<string> Tokens(string text)
     {
-        var word = new StringBuilder();
-        var quoted = false;
-        foreach (var c in text)
+        StringBuilder word = new StringBuilder();
+        bool quoted = false;
+        foreach (char c in text)
         {
             if (c == '"')
             {
@@ -591,10 +591,10 @@ public sealed class InboxQuery
 
     private static List<string> SplitValues(string text)
     {
-        var values = new List<string>();
-        var word = new StringBuilder();
-        var quoted = false;
-        foreach (var c in text)
+        List<string> values = new List<string>();
+        StringBuilder word = new StringBuilder();
+        bool quoted = false;
+        foreach (char c in text)
         {
             if (c == '"')
             {

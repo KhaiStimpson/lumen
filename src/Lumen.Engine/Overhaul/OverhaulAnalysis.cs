@@ -9,6 +9,7 @@ using Lumen.Domain;
 using Lumen.Engine.Mapping;
 using Lumen.Engine.Sessions;
 using Lumen.Roslyn.Slicing;
+using Lumen.Roslyn.Slicing.Report;
 
 namespace Lumen.Engine.Overhaul;
 
@@ -60,19 +61,19 @@ public sealed partial class OverhaulAnalysis(
         Task<TriageResult?> triageTask,
         CancellationToken cancellationToken)
     {
-        var slicing = SliceAsync(session, snapshot, checkout, triageTask, cancellationToken);
-        var triage = await triageTask.ConfigureAwait(false);
+        Task<SliceResult> slicing = SliceAsync(session, snapshot, checkout, triageTask, cancellationToken);
+        TriageResult? triage = await triageTask.ConfigureAwait(false);
 
         // Flags come from triage and marks from storage: neither waits on slicing, which can take minutes on a big change.
         session.Flags = triage?.Flags ?? [];
-        var flags = new FlagsReady();
+        FlagsReady flags = new FlagsReady();
         flags.Flags.AddRange(session.Flags.Select(ProtoMapper.ToProto));
         session.Publish(new PullRequestEvent { FlagsReady = flags });
         await PublishMarksAsync(session, cancellationToken).ConfigureAwait(false);
 
-        var slices = await slicing.ConfigureAwait(false);
+        SliceResult slices = await slicing.ConfigureAwait(false);
         session.Slices = slices.FellBack ? null : slices;
-        var index = slices.FellBack ? null : session.Index ?? await MemberIndexAsync(snapshot, checkout, options.MemberUnitLines, cancellationToken).ConfigureAwait(false);
+        RepositoryIndex? index = slices.FellBack ? null : session.Index ?? await MemberIndexAsync(snapshot, checkout, options.MemberUnitLines, cancellationToken).ConfigureAwait(false);
         session.Units = Units(snapshot, triage, index, options.MemberUnitLines);
         session.Publish(new PullRequestEvent { SlicesReady = ToProto(slices, session.Units.Values) });
         await tracking.RememberAsync(session, snapshot.HeadSha, cancellationToken).ConfigureAwait(false);
@@ -84,12 +85,12 @@ public sealed partial class OverhaulAnalysis(
     private async Task<SliceResult> SliceAsync(PullRequestSession session, Domain.PullRequestSnapshot snapshot, IPullRequestCheckout checkout, Task<TriageResult?> triageTask, CancellationToken ct)
     {
         await Task.Yield();
-        var stopwatch = Stopwatch.StartNew();
-        var step = Stopwatch.StartNew();
-        var stage = "reading the repository";
-        var times = new Roslyn.Slicing.Report.SliceRunTimes();
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        Stopwatch step = Stopwatch.StartNew();
+        string stage = "reading the repository";
+        SliceRunTimes times = new Roslyn.Slicing.Report.SliceRunTimes();
         LinkGraph? graph = null;
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using CancellationTokenSource budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(options.SliceBudget);
         try
         {
@@ -97,7 +98,7 @@ public sealed partial class OverhaulAnalysis(
             // the time goes in the app itself (no log needed).
             // A head sliced before needs neither the repository's files nor its index: the slicing report builds the
             // index when it is asked for.
-            var key = CacheKey(session.Target, snapshot.HeadSha, snapshot.MergeBaseSha);
+            string key = CacheKey(session.Target, snapshot.HeadSha, snapshot.MergeBaseSha);
             if (await cache.GetCacheAsync(key, ct).ConfigureAwait(false) is { } cached && JsonSerializer.Deserialize<SliceResult>(cached, Json) is { } hit)
             {
                 session.SliceRun = new SlicingRun(null, hit, times with { Total = stopwatch.Elapsed, FromCache = true });
@@ -105,8 +106,8 @@ public sealed partial class OverhaulAnalysis(
             }
 
             SliceProgress(session, "Building feature slices: reading the repository…");
-            var index = await BuildIndexAsync(checkout, budget.Token).ConfigureAwait(false);
-            var indexed = index.CSharp.Count + index.Razor.Count + index.Scripts.Count + index.WebForms.Count;
+            RepositoryIndex index = await BuildIndexAsync(checkout, budget.Token).ConfigureAwait(false);
+            int indexed = index.CSharp.Count + index.Razor.Count + index.Scripts.Count + index.WebForms.Count;
             session.Index = index;
             times = times with { Index = step.Elapsed };
 
@@ -116,11 +117,11 @@ public sealed partial class OverhaulAnalysis(
             graph = await Task.Run(() => LinkResolver.Build(index), budget.Token).ConfigureAwait(false);
             times = times with { Links = step.Elapsed };
             stage = "waiting for triage";
-            var triage = await triageTask.WaitAsync(budget.Token).ConfigureAwait(false);
+            TriageResult? triage = await triageTask.WaitAsync(budget.Token).ConfigureAwait(false);
             stage = "grouping changes";
             SliceProgress(session, string.Create(CultureInfo.InvariantCulture, $"Building feature slices: grouping {snapshot.Files.Count:N0} changed files (linked in {Describe(times.Links)})…"));
             step.Restart();
-            var result = await Task.Run(() => Slicer.Slice(graph, Slicer.Facts(snapshot, triage), options.Slicer, budget.Token), budget.Token).ConfigureAwait(false);
+            SliceResult result = await Task.Run(() => Slicer.Slice(graph, Slicer.Facts(snapshot, triage), options.Slicer, budget.Token), budget.Token).ConfigureAwait(false);
             result = result with { Duration = stopwatch.Elapsed };
             session.SliceRun = new SlicingRun(graph, result, times with { Slicing = step.Elapsed, Total = stopwatch.Elapsed });
             await cache.SetCacheAsync(key, JsonSerializer.Serialize(result, Json), ct).ConfigureAwait(false);
@@ -130,14 +131,14 @@ public sealed partial class OverhaulAnalysis(
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             LogOverBudget(logger, session.Key, (long)options.SliceBudget.TotalMilliseconds);
-            var over = SliceResult.Fallback($"Slicing took longer than {Describe(options.SliceBudget)} (it stopped while {stage}), so the change is shown as a file list.", stopwatch.Elapsed);
+            SliceResult over = SliceResult.Fallback($"Slicing took longer than {Describe(options.SliceBudget)} (it stopped while {stage}), so the change is shown as a file list.", stopwatch.Elapsed);
             session.SliceRun = new SlicingRun(graph, over, times with { Total = stopwatch.Elapsed, StoppedIn = SlicingRun.Step(stage) });
             return over;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             LogSliceFailed(logger, ex, session.Key);
-            var failed = SliceResult.Fallback($"Slicing failed while {stage} ({ex.GetType().Name}), so the change is shown as a file list.", stopwatch.Elapsed);
+            SliceResult failed = SliceResult.Fallback($"Slicing failed while {stage} ({ex.GetType().Name}), so the change is shown as a file list.", stopwatch.Elapsed);
             session.SliceRun = new SlicingRun(graph, failed, times with { Total = stopwatch.Elapsed, StoppedIn = SlicingRun.Step(stage) });
             return failed;
         }
@@ -156,10 +157,10 @@ public sealed partial class OverhaulAnalysis(
     /// <summary>Every file at head, reading the ones the link resolver understands (code, views, scripts, WebForms).</summary>
     public static async Task<RepositoryIndex> BuildIndexAsync(IPullRequestCheckout checkout, CancellationToken ct)
     {
-        var paths = await checkout.ListHeadFilesAsync(ct).ConfigureAwait(false);
-        var indexed = paths.Where(RepositoryIndex.IsIndexed).ToList();
-        var texts = await checkout.ReadHeadFilesAsync(indexed, ct).ConfigureAwait(false);
-        var files = paths.Select(p => new KeyValuePair<string, string>(p, texts.GetValueOrDefault(p) ?? ""));
+        IReadOnlyList<string> paths = await checkout.ListHeadFilesAsync(ct).ConfigureAwait(false);
+        List<string> indexed = paths.Where(RepositoryIndex.IsIndexed).ToList();
+        IReadOnlyDictionary<string, string> texts = await checkout.ReadHeadFilesAsync(indexed, ct).ConfigureAwait(false);
+        IEnumerable<KeyValuePair<string, string>> files = paths.Select(p => new KeyValuePair<string, string>(p, texts.GetValueOrDefault(p) ?? ""));
         return RepositoryIndex.Build(files, Parsed);
     }
 
@@ -170,7 +171,7 @@ public sealed partial class OverhaulAnalysis(
     public static async Task<RepositoryIndex> MemberIndexAsync(Domain.PullRequestSnapshot snapshot, IPullRequestCheckout checkout, int memberUnitLines, CancellationToken ct)
     {
         List<string> large = [.. snapshot.Files.Where(f => f.Kind != Domain.FileChangeKind.Deleted && f.Additions + f.Deletions > memberUnitLines).Select(f => f.Path)];
-        var texts = large.Count == 0 ? new Dictionary<string, string>() : await checkout.ReadHeadFilesAsync(large, ct).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string> texts = large.Count == 0 ? new Dictionary<string, string>() : await checkout.ReadHeadFilesAsync(large, ct).ConfigureAwait(false);
         return RepositoryIndex.Build(texts, Parsed);
     }
 
@@ -182,29 +183,29 @@ public sealed partial class OverhaulAnalysis(
     /// </summary>
     public static Dictionary<string, Domain.UnitFingerprint> Units(Domain.PullRequestSnapshot snapshot, TriageResult? triage, RepositoryIndex? index, int memberUnitLines)
     {
-        var units = new Dictionary<string, Domain.UnitFingerprint>(StringComparer.Ordinal);
-        var folds = (triage?.Hunks ?? []).ToLookup(h => h.Path, StringComparer.Ordinal);
-        foreach (var file in snapshot.Files)
+        Dictionary<string, Domain.UnitFingerprint> units = new Dictionary<string, Domain.UnitFingerprint>(StringComparer.Ordinal);
+        ILookup<string, Domain.HunkTriage> folds = (triage?.Hunks ?? []).ToLookup(h => h.Path, StringComparer.Ordinal);
+        foreach (ChangedFile file in snapshot.Files)
         {
-            var lines = ChangedLines(file).ToList();
-            var openSpans = folds[file.Path].Where(h => h.Fold == Domain.FoldKind.Open).ToList();
+            List<(Domain.DiffLine Line, int At)> lines = ChangedLines(file).ToList();
+            List<Domain.HunkTriage> openSpans = folds[file.Path].Where(h => h.Fold == Domain.FoldKind.Open).ToList();
             bool IsOpen((Domain.DiffLine Line, int At) x) => !folds[file.Path].Any()
                 ? !file.Mechanical.IsMechanical
                 : openSpans.Any(h => x.Line.Kind == Domain.DiffLineKind.Added
                     ? h.NewStart <= x.Line.NewNumber && x.Line.NewNumber <= h.NewEnd
                     : h.OldStart <= x.Line.OldNumber && x.Line.OldNumber <= h.OldEnd);
 
-            var members = index is not null && file.Additions + file.Deletions > memberUnitLines && index.CSharp.TryGetValue(file.Path, out var cs)
+            List<(string Unit, int StartLine, int EndLine)> members = index is not null && file.Additions + file.Deletions > memberUnitLines && index.CSharp.TryGetValue(file.Path, out CSharpFile? cs)
                 ? cs.Types.SelectMany(t => t.Members.Where(m => m.Kind != "field").Select(m => (Unit: $"{file.Path}::{t.Name}.{(m.Kind == "constructor" ? t.SimpleName : m.Name)}", m.StartLine, m.EndLine))).ToList()
                 : [];
-            var byMember = members.Count == 0 ? [] : lines.GroupBy(x => members.FirstOrDefault(m => x.At >= m.StartLine && x.At <= m.EndLine).Unit ?? file.Path).ToList();
+            List<IGrouping<string, (Domain.DiffLine Line, int At)>> byMember = members.Count == 0 ? [] : lines.GroupBy(x => members.FirstOrDefault(m => x.At >= m.StartLine && x.At <= m.EndLine).Unit ?? file.Path).ToList();
             if (byMember.Count(g => g.Key != file.Path) < 2)
             {
                 units[file.Path] = new Domain.UnitFingerprint(file.Path, file.Path, Fingerprint(lines.Select(x => x.Line)), lines.Count(IsOpen));
                 continue;
             }
 
-            foreach (var group in byMember)
+            foreach (IGrouping<string, (Domain.DiffLine Line, int At)> group in byMember)
             {
                 units[group.Key] = new Domain.UnitFingerprint(group.Key, file.Path, Fingerprint(group.Select(x => x.Line)), group.Count(IsOpen));
             }
@@ -216,10 +217,10 @@ public sealed partial class OverhaulAnalysis(
     /// <summary>Changed lines with the head line they sit at (a removed line takes the next head line).</summary>
     private static IEnumerable<(Domain.DiffLine Line, int At)> ChangedLines(ChangedFile file)
     {
-        foreach (var hunk in file.Hunks)
+        foreach (Domain.DiffHunk hunk in file.Hunks)
         {
-            var pending = new List<Domain.DiffLine>();
-            foreach (var line in hunk.Lines)
+            List<Domain.DiffLine> pending = new List<Domain.DiffLine>();
+            foreach (Domain.DiffLine line in hunk.Lines)
             {
                 if (line.Kind == Domain.DiffLineKind.Removed)
                 {
@@ -227,8 +228,8 @@ public sealed partial class OverhaulAnalysis(
                     continue;
                 }
 
-                var at = line.NewNumber ?? 0;
-                foreach (var removed in pending)
+                int at = line.NewNumber ?? 0;
+                foreach (Domain.DiffLine removed in pending)
                 {
                     yield return (removed, at);
                 }
@@ -240,7 +241,7 @@ public sealed partial class OverhaulAnalysis(
                 }
             }
 
-            foreach (var removed in pending)
+            foreach (Domain.DiffLine removed in pending)
             {
                 yield return (removed, hunk.NewStart + hunk.NewCount);
             }
@@ -249,7 +250,7 @@ public sealed partial class OverhaulAnalysis(
 
     public static string Fingerprint(IEnumerable<Domain.DiffLine> lines)
     {
-        var text = string.Join('\n', lines.Select(l => (l.Kind == Domain.DiffLineKind.Added ? "+" : "-") + Domain.RedFlag.Normalise(l.Text)));
+        string text = string.Join('\n', lines.Select(l => (l.Kind == Domain.DiffLineKind.Added ? "+" : "-") + Domain.RedFlag.Normalise(l.Text)));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16].ToLowerInvariant();
     }
 
@@ -257,7 +258,7 @@ public sealed partial class OverhaulAnalysis(
 
     public static SlicesReady ToProto(SliceResult result, IEnumerable<Domain.UnitFingerprint> units)
     {
-        var ready = new SlicesReady
+        SlicesReady ready = new SlicesReady
         {
             FellBack = result.FellBack,
             FallbackReason = result.FallbackReason ?? "",
@@ -265,7 +266,7 @@ public sealed partial class OverhaulAnalysis(
         };
         ready.Slices.AddRange(result.Slices.Select(s =>
         {
-            var slice = new Contracts.Slice
+            Contracts.Slice slice = new Contracts.Slice
             {
                 Id = s.Id,
                 Title = s.Title,
@@ -277,7 +278,7 @@ public sealed partial class OverhaulAnalysis(
             slice.Sections.AddRange(s.Sections);
             slice.Files.AddRange(s.Files.Select(f =>
             {
-                var file = new Contracts.SliceFile { Path = f.Path, Order = f.Order, Why = f.Why, Section = f.Section, OutsideCallers = f.OutsideCallers };
+                Contracts.SliceFile file = new Contracts.SliceFile { Path = f.Path, Order = f.Order, Why = f.Why, Section = f.Section, OutsideCallers = f.OutsideCallers };
                 file.Members.AddRange(f.Members);
                 return file;
             }));
@@ -297,8 +298,8 @@ public sealed partial class OverhaulAnalysis(
     {
         try
         {
-            var stored = await marks.GetMarksAsync(session.Target, cancellationToken).ConfigureAwait(false);
-            var update = new MarksUpdated();
+            IReadOnlyList<Domain.ReviewMark> stored = await marks.GetMarksAsync(session.Target, cancellationToken).ConfigureAwait(false);
+            MarksUpdated update = new MarksUpdated();
             update.Marks.AddRange(stored.Select(m => new Contracts.ReviewMark { Unit = m.Unit, Fingerprint = m.Fingerprint }));
             session.Publish(new PullRequestEvent { MarksUpdated = update });
         }
@@ -312,19 +313,19 @@ public sealed partial class OverhaulAnalysis(
     {
         try
         {
-            var changed = snapshot.Files.Sum(f => f.Additions + f.Deletions);
-            var open = triage?.Hunks.Where(h => h.Fold == Domain.FoldKind.Open).Sum(h => h.ChangedLines) ?? changed;
-            var sliceUnits = session.Slices?.Slices.Where(s => s.Kind != Domain.SliceKind.MechanicalOnly)
+            int changed = snapshot.Files.Sum(f => f.Additions + f.Deletions);
+            int open = triage?.Hunks.Where(h => h.Fold == Domain.FoldKind.Open).Sum(h => h.ChangedLines) ?? changed;
+            List<IReadOnlyList<string>> sliceUnits = session.Slices?.Slices.Where(s => s.Kind != Domain.SliceKind.MechanicalOnly)
                 .Select(s => (IReadOnlyList<string>)[.. s.Files.SelectMany(f => session.Units.Values.Where(u => u.Path == f.Path).Select(u => u.Unit))])
                 .ToList() ?? [];
-            var hunks = triage?.Hunks ?? [];
-            var slices = session.Slices?.Slices.Where(s => s.Kind != Domain.SliceKind.MechanicalOnly).Select(s =>
+            IReadOnlyList<Domain.HunkTriage> hunks = triage?.Hunks ?? [];
+            List<SummarySlice> slices = session.Slices?.Slices.Where(s => s.Kind != Domain.SliceKind.MechanicalOnly).Select(s =>
             {
-                var paths = s.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-                var units = session.Units.Values.Where(u => paths.Contains(u.Path)).ToList();
+                HashSet<string> paths = s.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+                List<Domain.UnitFingerprint> units = session.Units.Values.Where(u => paths.Contains(u.Path)).ToList();
                 return new SummarySlice(s.Id, s.Title, s.Kind, units.Sum(u => u.OpenLines), s.Files.Count, [.. units.Select(u => u.Unit)]);
             }).ToList() ?? [];
-            var summary = new AnalysisSummary(snapshot.HeadSha, changed, open, sliceUnits, session.Units.ToDictionary(kv => kv.Key, kv => kv.Value.Fingerprint, StringComparer.Ordinal))
+            AnalysisSummary summary = new AnalysisSummary(snapshot.HeadSha, changed, open, sliceUnits, session.Units.ToDictionary(kv => kv.Key, kv => kv.Value.Fingerprint, StringComparer.Ordinal))
             {
                 MechanicalLines = triage is null ? snapshot.Files.Where(f => f.Mechanical.IsMechanical).Sum(f => f.Additions + f.Deletions) : hunks.Where(h => h.Fold == Domain.FoldKind.Mechanical).Sum(h => h.ChangedLines),
                 BoilerplateLines = hunks.Where(h => h.Fold == Domain.FoldKind.Boilerplate).Sum(h => h.ChangedLines),

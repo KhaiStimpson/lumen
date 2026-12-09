@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Google.Protobuf.Collections;
 using Grpc.Core;
 using Lumen.App.Diff;
 using Lumen.App.Services;
@@ -132,8 +133,8 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var path = ShownPath;
-        var member = CurrentMember;
+        string? path = ShownPath;
+        OutlineItem? member = CurrentMember;
         if (path is null || member is null || OutlineSide == CodeSide.Base || !DossierAnalysis.Follows(path, member.Kind))
         {
             if (DossierMember is not null)
@@ -212,9 +213,9 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var isAdded = Files.FirstOrDefault(f => f.Path == path)?.Model.Kind == FileChangeKind.Added;
-        var baseOutline = isAdded ? [] : CurrentSymbols.Base is { Status: SymbolStatus.Ready } @base ? @base.Outline : null;
-        var (state, baseDetail) = DossierAnalysis.CompareSignature(member, head.Outline, baseOutline);
+        bool isAdded = Files.FirstOrDefault(f => f.Path == path)?.Model.Kind == FileChangeKind.Added;
+        RepeatedField<OutlineItem>? baseOutline = isAdded ? [] : CurrentSymbols.Base is { Status: SymbolStatus.Ready } @base ? @base.Outline : null;
+        (SignatureState state, string? baseDetail) = DossierAnalysis.CompareSignature(member, head.Outline, baseOutline);
         DossierHeadSignature = member.Detail.Length > 0 ? member.Detail : member.Name;
         DossierBaseSignature = baseDetail ?? "";
         DossierSignature = state;
@@ -263,24 +264,24 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var key = CallerKey(path, member);
-        if (_callerCache.TryGetValue(key, out var cached))
+        string key = CallerKey(path, member);
+        if (_callerCache.TryGetValue(key, out IReadOnlyList<SymbolUsage>? cached))
         {
             ApplyDossierCallers(cached);
             return;
         }
 
-        var load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        CancellationTokenSource load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _callersLoad = load;
-        var token = load.Token;
+        CancellationToken token = load.Token;
         DossierCallersStatus = "Looking for callers…";
-        var calls = new List<SymbolUsage>();
+        List<SymbolUsage> calls = new List<SymbolUsage>();
         string? problem;
         try
         {
             // The caret passes through members on its way somewhere: only ask about one it rests in.
             await Task.Delay(150, token).ConfigureAwait(true);
-            (var found, problem) = await SearchUsagesAsync(path, member.Line, member.Column, UsageSearch.Callers, token).ConfigureAwait(true);
+            (List<SymbolUsage> found, problem) = await SearchUsagesAsync(path, member.Line, member.Column, UsageSearch.Callers, token).ConfigureAwait(true);
             calls.AddRange(found);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -316,7 +317,7 @@ public sealed partial class PullRequestViewModel
         }
 
         // One row per call site.
-        var distinct = calls
+        List<SymbolUsage> distinct = calls
             .Where(u => !u.InMetadata && u.Kind != UsageKind.Definition && u.Location is { Path.Length: > 0 })
             .DistinctBy(u => (u.Location.Path, u.Location.Line, u.Location.Column))
             .ToList();
@@ -327,9 +328,9 @@ public sealed partial class PullRequestViewModel
     /// <summary>One usage search run to the end: its usages, or why there are none.</summary>
     private async Task<(List<SymbolUsage> Usages, string? Problem)> SearchUsagesAsync(string path, int line, int column, UsageSearch search, CancellationToken token)
     {
-        var found = new List<SymbolUsage>();
-        var request = new FindUsagesRequest { PullRequest = Ref, Path = path, Side = CodeSide.Head, Line = line, Column = column, Search = search };
-        await foreach (var update in _source.FindUsagesAsync(request, token).ConfigureAwait(true))
+        List<SymbolUsage> found = new List<SymbolUsage>();
+        FindUsagesRequest request = new FindUsagesRequest { PullRequest = Ref, Path = path, Side = CodeSide.Head, Line = line, Column = column, Search = search };
+        await foreach (UsagesUpdate update in _source.FindUsagesAsync(request, token).ConfigureAwait(true))
         {
             if (update.Status != SymbolStatus.Ready)
             {
@@ -364,16 +365,16 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var order = SliceOrder();
-        var changed = DossierSignature == SignatureState.Changed;
-        var number = 0;
-        foreach (var usage in calls
+        List<SliceViewModel> order = SliceOrder();
+        bool changed = DossierSignature == SignatureState.Changed;
+        int number = 0;
+        foreach (SymbolUsage usage in calls
                      .OrderBy(u => DossierAnalysis.StateOf(u.Location) switch { CallerState.Outside => 0, CallerState.Unchanged => 1, _ => 2 })
                      .ThenBy(u => u.Location.Path, StringComparer.Ordinal)
                      .ThenBy(u => u.Location.Line))
         {
-            var slice = order.FindIndex(s => s.Files.Any(f => f.Path == usage.Location.Path));
-            var sliceLabel = slice < 0 ? "" : string.Create(CultureInfo.InvariantCulture, $"slice {slice + 1}");
+            int slice = order.FindIndex(s => s.Files.Any(f => f.Path == usage.Location.Path));
+            string sliceLabel = slice < 0 ? "" : string.Create(CultureInfo.InvariantCulture, $"slice {slice + 1}");
             DossierCallers.Add(new DossierCallerViewModel(usage, sliceLabel, changed, OpenCallerAsync) { Number = ++number });
         }
 
@@ -398,9 +399,9 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var marked = SliceOrder().SelectMany(s => s.Files).Where(f => f.IsMarked).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-        var viewed = Files.Where(f => f.IsViewed).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-        foreach (var caller in DossierCallers)
+        HashSet<string> marked = SliceOrder().SelectMany(s => s.Files).Where(f => f.IsMarked).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> viewed = Files.Where(f => f.IsViewed).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        foreach (DossierCallerViewModel caller in DossierCallers)
         {
             caller.IsRead = caller.State == CallerState.Outside ? null : marked.Contains(caller.Location.Path) || viewed.Contains(caller.Location.Path);
         }
@@ -414,7 +415,7 @@ public sealed partial class PullRequestViewModel
             return false;
         }
 
-        var target = DossierCallers[number - 1].Location;
+        SymbolLocation target = DossierCallers[number - 1].Location;
         if (CodePositionProvider?.Invoke(false) is not { } at)
         {
             return await OpenCallerAsync(target).ConfigureAwait(true);
@@ -441,9 +442,9 @@ public sealed partial class PullRequestViewModel
             RebuildDossierCallers();
         }
 
-        var states = _dossierUsages?.Select(u => DossierAnalysis.StateOf(u.Location)).ToList();
+        List<CallerState>? states = _dossierUsages?.Select(u => DossierAnalysis.StateOf(u.Location)).ToList();
         DossierFinding = DossierAnalysis.HasCallers(member.Kind) ? DossierAnalysis.Assess(DossierSignature, states) : null;
-        var key = CallerKey(path, member);
+        string key = CallerKey(path, member);
         if (DossierFinding is { IsCheck: true } && states is not null)
         {
             _memberChecks[key] = new MemberCheck(path, member.Line, member.EndLine, member.Column, DossierTitle, states.Count(s => s != CallerState.Changed));
@@ -475,10 +476,10 @@ public sealed partial class PullRequestViewModel
 
     private void RefreshDossierDrafts()
     {
-        var inMember = DossierMember is { } member && DossierPath is { } path
+        List<PendingCommentViewModel> inMember = DossierMember is { } member && DossierPath is { } path
             ? PendingComments.Where(c => c.Path == path && c.Side == LineSide.Right && c.Line >= member.Line && c.Line <= member.EndLine).ToList()
             : [];
-        foreach (var comment in PendingComments)
+        foreach (PendingCommentViewModel comment in PendingComments)
         {
             comment.IsAtCaret = inMember.Contains(comment);
         }
@@ -486,7 +487,7 @@ public sealed partial class PullRequestViewModel
         if (!inMember.SequenceEqual(DossierDrafts))
         {
             DossierDrafts.Clear();
-            foreach (var comment in inMember)
+            foreach (PendingCommentViewModel comment in inMember)
             {
                 DossierDrafts.Add(comment);
             }
@@ -515,14 +516,14 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var line = Enumerable.Range(member.Line, Math.Max(1, member.EndLine - member.Line + 1)).FirstOrDefault(l => diff.Contains(LineSide.Right, l));
+        int line = Enumerable.Range(member.Line, Math.Max(1, member.EndLine - member.Line + 1)).FirstOrDefault(l => diff.Contains(LineSide.Right, l));
         if (line == 0)
         {
             Toast = "None of this member's lines are in the diff, so GitHub can't attach a comment to it.";
             return;
         }
 
-        var draft = Drafts.FirstOrDefault(d => d.Path == path && d.Side == LineSide.Right && d.Line == line);
+        CommentDraftViewModel? draft = Drafts.FirstOrDefault(d => d.Path == path && d.Side == LineSide.Right && d.Line == line);
         if (draft is null)
         {
             draft = new CommentDraftViewModel(string.Create(CultureInfo.InvariantCulture, $"draft:{++_draftIds}"), path, LineSide.Right, line, null, LinesText(path, line, line))

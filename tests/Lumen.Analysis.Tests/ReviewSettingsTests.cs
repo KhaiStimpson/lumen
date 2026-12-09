@@ -1,3 +1,5 @@
+using Lumen.Domain;
+
 namespace Lumen.Analysis.Tests;
 
 public sealed class ReviewSettingsTests
@@ -26,7 +28,7 @@ public sealed class ReviewSettingsTests
     [Fact]
     public void RepositoryPatternsMarkFilesMechanical()
     {
-        var result = MechanicalClassifier.Classify("src/Contracts/Generated/Order.cs", [], ["src/Contracts/Generated/**"]);
+        MechanicalClassification result = MechanicalClassifier.Classify("src/Contracts/Generated/Order.cs", [], ["src/Contracts/Generated/**"]);
 
         Assert.True(result.IsMechanical);
         Assert.Equal("Marked mechanical in settings", result.Reason);

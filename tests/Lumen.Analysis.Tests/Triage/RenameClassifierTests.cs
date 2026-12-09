@@ -32,7 +32,7 @@ public class RenameClassifierTests
     [Fact]
     public void RenamedLocalIsPureRename()
     {
-        var hunk = TriageHarness.Single(Service, Rename(Service, "subtotal", "gross"));
+        HunkTriage hunk = TriageHarness.Single(Service, Rename(Service, "subtotal", "gross"));
 
         Assert.Equal(ChangeClass.Rename, hunk.Class);
         Assert.Equal(FoldKind.Mechanical, hunk.Fold);
@@ -43,13 +43,13 @@ public class RenameClassifierTests
     [Fact]
     public void RenamedPrivateMethodAcrossHunksIsOneGroup()
     {
-        var padded = Service.Replace("    // Rounds to cents.", string.Concat(Enumerable.Repeat("    // spacer\n", 10)) + "    // Rounds to cents.", StringComparison.Ordinal);
+        string padded = Service.Replace("    // Rounds to cents.", string.Concat(Enumerable.Repeat("    // spacer\n", 10)) + "    // Rounds to cents.", StringComparison.Ordinal);
 
-        var result = TriageHarness.Run(new TestFile("src/OrderService.cs", padded, Rename(padded, "Round", "RoundToCents")));
+        TriageResult result = TriageHarness.Run(new TestFile("src/OrderService.cs", padded, Rename(padded, "Round", "RoundToCents")));
 
         Assert.Equal(2, result.Hunks.Count);
         Assert.All(result.Hunks, h => Assert.Equal(ChangeClass.Rename, h.Class));
-        var group = Assert.Single(result.Groups);
+        TriageGroup group = Assert.Single(result.Groups);
         Assert.Equal("Renamed `Round`→`RoundToCents`", group.Title);
         Assert.Equal(2, group.Members.Count);
     }
@@ -60,22 +60,22 @@ public class RenameClassifierTests
         const string decl = "namespace Shop;\n\npublic class Basket\n{\n    public Basket() { }\n}\n";
         const string use = "namespace Shop;\n\npublic class Checkout\n{\n    private readonly Basket basket = new Basket();\n}\n";
 
-        var result = TriageHarness.Run(
+        TriageResult result = TriageHarness.Run(
             new TestFile("src/Basket.cs", decl, Rename(decl, "Basket", "Cart")),
             new TestFile("src/Checkout.cs", use, Rename(use, "Basket", "Cart")));
 
         Assert.All(result.Hunks, h => Assert.Equal(ChangeClass.Rename, h.Class));
-        var group = Assert.Single(result.Groups);
+        TriageGroup group = Assert.Single(result.Groups);
         Assert.Equal(["src/Basket.cs", "src/Checkout.cs"], group.Members.Select(m => m.Path));
     }
 
     [Fact]
     public void DocCommentFollowingTheRenameIsStillPureRename()
     {
-        var head = Rename(Service, "Round", "RoundToCents").Replace("// Rounds to cents.", "// RoundToCents rounds to cents.", StringComparison.Ordinal);
-        var basis = Service.Replace("// Rounds to cents.", "// Round rounds to cents.", StringComparison.Ordinal);
+        string head = Rename(Service, "Round", "RoundToCents").Replace("// Rounds to cents.", "// RoundToCents rounds to cents.", StringComparison.Ordinal);
+        string basis = Service.Replace("// Rounds to cents.", "// Round rounds to cents.", StringComparison.Ordinal);
 
-        var hunk = TriageHarness.Single(basis, head);
+        HunkTriage hunk = TriageHarness.Single(basis, head);
 
         Assert.Equal(ChangeClass.Rename, hunk.Class);
     }
@@ -83,7 +83,7 @@ public class RenameClassifierTests
     [Fact]
     public void NearMissRenamePlusChangedLiteralIsNotRename()
     {
-        var head = Rename(Service, "subtotal", "gross").Replace("qty * rate", "qty * rate + 1", StringComparison.Ordinal);
+        string head = Rename(Service, "subtotal", "gross").Replace("qty * rate", "qty * rate + 1", StringComparison.Ordinal);
 
         Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(Service, head).Class);
     }
@@ -91,7 +91,7 @@ public class RenameClassifierTests
     [Fact]
     public void NearMissInconsistentMapIsNotRename()
     {
-        var head = Service
+        string head = Service
             .Replace("var subtotal = qty * rate;", "var gross = qty * rate;", StringComparison.Ordinal)
             .Replace("return Round(subtotal);", "return Round(net);", StringComparison.Ordinal);
 
@@ -101,7 +101,7 @@ public class RenameClassifierTests
     [Fact]
     public void PartialRenameIsNotRename()
     {
-        var head = Service.Replace("var subtotal = qty * rate;", "var gross = qty * rate;\n        var subtotal = gross;", StringComparison.Ordinal);
+        string head = Service.Replace("var subtotal = qty * rate;", "var gross = qty * rate;\n        var subtotal = gross;", StringComparison.Ordinal);
 
         Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(Service, head).Class);
     }
@@ -110,7 +110,7 @@ public class RenameClassifierTests
     public void RenameThatCapturesAnExistingNameIsNotRename()
     {
         // Renaming the local `subtotal` to `rate` now reads the local where the field was read.
-        var head = Rename(Service, "subtotal", "rate");
+        string head = Rename(Service, "subtotal", "rate");
 
         Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(Service, head).Class);
     }

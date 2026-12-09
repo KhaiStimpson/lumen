@@ -35,7 +35,7 @@ public static partial class LinkResolver
         /// <summary>True when <paramref name="src"/> names a build output (a bundle, a compiled stylesheet) rather than a file.</summary>
         public bool IsBuildOutput(string src)
         {
-            var clean = src.Split('?')[0].TrimStart('~').TrimStart('/');
+            string clean = src.Split('?')[0].TrimStart('~').TrimStart('/');
             return clean.Length > 0 && Lookups.For(index).UnderWwwroot(clean).Count == 0
                 && BuildOutputs(index).Any(o => o.Output.EndsWith("wwwroot/" + clean, StringComparison.OrdinalIgnoreCase));
         }

@@ -1,3 +1,4 @@
+using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -15,8 +16,8 @@ public sealed class StructureTests
     [AvaloniaFact]
     public async Task CtrlTSearchesSymbolsInThePaletteAndEnterGoesThere()
     {
-        await using var session = await NavigationSession.OpenAsync();
-        var palette = session.ViewModel.Palette;
+        await using NavigationSession session = await NavigationSession.OpenAsync();
+        CommandPaletteViewModel palette = session.ViewModel.Palette;
 
         await session.PressAsync(PhysicalKey.T, RawInputModifiers.Control);
         Assert.True(palette.IsOpen);
@@ -25,13 +26,13 @@ public sealed class StructureTests
 
         // Typing is debounced; a newer query cancels the older one.
         palette.Query = "@Invo";
-        var first = palette.SymbolSearchTask;
+        Task first = palette.SymbolSearchTask;
         palette.Query = "@GIFP";
         await first;
         await palette.SymbolSearchTask;
         await Fixture.PumpAsync(5);
 
-        var hit = palette.Items.First();
+        PaletteItemViewModel hit = palette.Items.First();
         Assert.Equal(PaletteItemKind.Symbol, hit.Kind);
         Assert.StartsWith("GetInvoicesForPeriodAsync", hit.Title, StringComparison.Ordinal);
         Assert.Equal("method", hit.KindLabel);
@@ -54,8 +55,8 @@ public sealed class StructureTests
     [AvaloniaFact]
     public async Task CtrlF2OpensTheOutlineFiltersItAndFollowsTheReader()
     {
-        await using var session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
+        PullRequestViewModel pr = session.PullRequest;
         pr.ShowFullFile = true;
         await Fixture.PumpAsync(20);
 
@@ -65,7 +66,7 @@ public sealed class StructureTests
         Assert.Equal("InvoiceService › GetInvoicesForPeriodAsync", pr.CurrentMemberLabel);
 
         await session.PressAsync(PhysicalKey.F2, RawInputModifiers.Control);
-        var outline = pr.Outline!;
+        FileOutlineViewModel outline = pr.Outline!;
         Assert.True(session.View.FindControl<OutlineView>("OutlineHost")!.IsEffectivelyVisible);
         Assert.Equal("InvoiceService", outline.Items[0].Name);
         Assert.Contains(outline.Items, i => i.IsChanged && i.Name == "GetInvoicesForPeriodAsync");
@@ -83,7 +84,7 @@ public sealed class StructureTests
         Assert.All(outline.Items, i => Assert.True(i.Name.Contains("Invoice", StringComparison.OrdinalIgnoreCase) || i.Detail.Contains("Invoice", StringComparison.OrdinalIgnoreCase)));
         outline.Filter = "";
         await session.PressAsync(PhysicalKey.ArrowUp);
-        var target = outline.Selected!;
+        OutlineEntryViewModel target = outline.Selected!;
         await session.PressAsync(PhysicalKey.Enter);
         await Fixture.PumpAsync(20);
         Assert.Null(pr.Outline);
@@ -99,8 +100,8 @@ public sealed class StructureTests
     [AvaloniaFact]
     public async Task ScriptsViewsAndStylesheetsHaveOutlinesToo()
     {
-        await using var session = await NavigationSession.OpenAsync("src/Shop.Web/wwwroot/js/pages/orders-edit.js");
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync("src/Shop.Web/wwwroot/js/pages/orders-edit.js");
+        PullRequestViewModel pr = session.PullRequest;
         pr.OpenOutline();
         Assert.NotNull(pr.Outline);
         Assert.Contains(pr.Outline!.All, i => i.Name == "showErrors");
@@ -120,17 +121,17 @@ public sealed class StructureTests
     [AvaloniaFact]
     public async Task LensesStandAboveChangedMembersWithCountsAndOpenTheReferences()
     {
-        await using var session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
-        var pr = session.PullRequest;
-        var editor = session.Editor;
+        await using NavigationSession session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
+        PullRequestViewModel pr = session.PullRequest;
+        DiffEditor editor = session.Editor;
         await Fixture.WaitUntilAsync(() => pr.Lenses.Count > 0 && pr.Lenses.All(l => l.IsLoaded), TimeSpan.FromSeconds(30));
         await Fixture.PumpAsync(10);
 
-        var lens = pr.Lenses.Single(l => l.Member.Name == "GetInvoicesForPeriodAsync");
+        MemberLensViewModel lens = pr.Lenses.Single(l => l.Member.Name == "GetInvoicesForPeriodAsync");
         Assert.Matches(@"^\d+ references?, \d+ outside this change$", lens.Text);
 
         // The lens row sits directly above the declaration's line (or the first of its lines the diff shows).
-        var lensLine = editor.Diff!.CardLine(lens.Id)!.Value;
+        int lensLine = editor.Diff!.CardLine(lens.Id)!.Value;
         Assert.Equal(DiffRowKind.Card, editor.Diff.RowAt(lensLine)!.Kind);
         Assert.True(editor.Diff.RowAt(lensLine + 1)!.NewNumber >= lens.Member.Line);
         Assert.IsType<LensView>(editor.CardFor(lens.Id));
@@ -158,7 +159,7 @@ public sealed class StructureTests
         pr.ShowFullFile = true;
         await Fixture.PumpAsync(20);
         Assert.NotNull(editor.Diff!.CardLine(lens.Id));
-        var classLens = pr.Lenses.Single(l => l.Member.Name == "InvoiceService");
+        MemberLensViewModel classLens = pr.Lenses.Single(l => l.Member.Name == "InvoiceService");
         Assert.False(classLens.IsDisplaced);
         Assert.Equal(0, classLens.IndentColumns);
         Assert.Equal(4, lens.IndentColumns);
@@ -169,8 +170,8 @@ public sealed class StructureTests
         try
         {
             await Fixture.PumpAsync(10);
-            var field = typeof(CommunityToolkit.Mvvm.ComponentModel.ObservableObject).GetField("PropertyChanged", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            var handlers = (field?.GetValue(CodeAreaSettings.Current) as Delegate)?.GetInvocationList().Select(d => d.Target?.GetType().Name + "." + d.Method.Name) ?? [];
+            FieldInfo? field = typeof(CommunityToolkit.Mvvm.ComponentModel.ObservableObject).GetField("PropertyChanged", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            IEnumerable<string> handlers = (field?.GetValue(CodeAreaSettings.Current) as Delegate)?.GetInvocationList().Select(d => d.Target?.GetType().Name + "." + d.Method.Name) ?? [];
             Assert.True(pr.CurrentDiff!.CardLine(lens.Id) is null, string.Join(", ", handlers) + " setting: " + CodeAreaSettings.Current.MemberLenses + " cards: " + string.Join(";", pr.CurrentDiff!.Rows.Where(r => r.CardId is not null).Select(r => r.CardId)) + " lens: " + lens.Id + " source: " + pr.IsSourceView + " file: " + pr.SelectedFile?.Path);
             Assert.Null(editor.Diff!.CardLine(lens.Id));
         }
@@ -186,9 +187,9 @@ public sealed class StructureTests
     [AvaloniaFact]
     public async Task ArrivingLensesKeepTheLineAtTheTopWhereItWas()
     {
-        await using var session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
-        var pr = session.PullRequest;
-        var editor = session.Editor;
+        await using NavigationSession session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
+        PullRequestViewModel pr = session.PullRequest;
+        DiffEditor editor = session.Editor;
         pr.ShowFullFile = true;
         await Fixture.WaitUntilAsync(() => pr.Lenses.Count > 0);
         await Fixture.PumpAsync(10);
@@ -196,12 +197,12 @@ public sealed class StructureTests
         try
         {
             await Fixture.PumpAsync(10);
-            var lens = pr.Lenses[0];
+            MemberLensViewModel lens = pr.Lenses[0];
             await editor.RevealDocumentLineAtTopAsync(editor.Diff!.DocumentLineForNewLine(lens.Member.Line + 2)!.Value, null);
             await Fixture.PumpAsync(10);
-            var watched = lens.Member.Line + 2;
+            int watched = lens.Member.Line + 2;
             double ScreenY() => editor.TextView.GetVisualTopByDocumentLine(editor.Diff!.DocumentLineForNewLine(watched)!.Value) - editor.VerticalOffset;
-            var before = ScreenY();
+            double before = ScreenY();
 
             CodeAreaSettings.Current.MemberLenses = true;
             await Fixture.WaitUntilAsync(() => editor.Diff!.CardLine(lens.Id) is not null);
@@ -220,7 +221,7 @@ public sealed class StructureTests
     [AvaloniaFact]
     public void LensesInADiffDocumentStandAboveTheirLineInBothViews()
     {
-        var document = DiffDocument.Build(
+        DiffDocument document = DiffDocument.Build(
             EditorHost.Diff(
                 "src/Orders.cs",
                 (DiffLineKind.Context, 1, 1, "class Order {"),
@@ -228,12 +229,12 @@ public sealed class StructureTests
                 (DiffLineKind.Added, 0, 2, "    void Save(int a, int b)"),
                 (DiffLineKind.Context, 3, 3, "}")),
             [new CardAnchor("lens:x", LineSide.Right, 2) { Before = true }]);
-        var line = document.CardLine("lens:x")!.Value;
+        int line = document.CardLine("lens:x")!.Value;
         Assert.Equal(DiffRowKind.Removed, document.RowAt(line - 1)!.Kind);
         Assert.Equal(2, document.RowAt(line + 1)!.NewNumber);
 
-        var split = document.Split();
-        var lensLine = split.Right.CardLine("lens:x")!.Value;
+        SplitDocument split = document.Split();
+        int lensLine = split.Right.CardLine("lens:x")!.Value;
         Assert.Equal(2, split.Right.RowAt(lensLine + 1)!.NewNumber);
         Assert.Equal("spacer:lens:x", split.Left.RowAt(lensLine)!.CardId);
     }

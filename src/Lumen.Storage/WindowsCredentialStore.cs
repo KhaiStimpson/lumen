@@ -18,15 +18,15 @@ public sealed partial class WindowsCredentialStore : ISecretStore
     public string? Read(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (!CredRead(name, GenericCredential, 0, out var pointer))
+        if (!CredRead(name, GenericCredential, 0, out nint pointer))
         {
-            var error = Marshal.GetLastPInvokeError();
+            int error = Marshal.GetLastPInvokeError();
             return error == ErrorNotFound ? null : throw new Win32Exception(error);
         }
 
         try
         {
-            var credential = Marshal.PtrToStructure<Credential>(pointer);
+            Credential credential = Marshal.PtrToStructure<Credential>(pointer);
             return credential.CredentialBlobSize == 0
                 ? ""
                 : Marshal.PtrToStringUni(credential.CredentialBlob, credential.CredentialBlobSize / sizeof(char));
@@ -42,12 +42,12 @@ public sealed partial class WindowsCredentialStore : ISecretStore
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(secret);
 
-        var target = Marshal.StringToHGlobalUni(name);
-        var user = Marshal.StringToHGlobalUni(Environment.UserName);
-        var blob = Marshal.StringToHGlobalUni(secret);
+        nint target = Marshal.StringToHGlobalUni(name);
+        nint user = Marshal.StringToHGlobalUni(Environment.UserName);
+        nint blob = Marshal.StringToHGlobalUni(secret);
         try
         {
-            var credential = new Credential
+            Credential credential = new Credential
             {
                 Type = GenericCredential,
                 TargetName = target,
@@ -79,13 +79,13 @@ public sealed partial class WindowsCredentialStore : ISecretStore
             return true;
         }
 
-        var error = Marshal.GetLastPInvokeError();
+        int error = Marshal.GetLastPInvokeError();
         return error == ErrorNotFound ? false : throw new Win32Exception(error);
     }
 
     private static void Clear(IntPtr buffer, int length)
     {
-        for (var i = 0; i < length; i++)
+        for (int i = 0; i < length; i++)
         {
             Marshal.WriteByte(buffer, i, 0);
         }

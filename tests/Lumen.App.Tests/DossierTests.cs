@@ -4,6 +4,8 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
+using Lumen.App.Markdown;
+using Lumen.App.Services;
 using Lumen.App.ViewModels;
 using Lumen.Contracts;
 
@@ -35,7 +37,7 @@ public sealed class DossierTests
     [InlineData("Plain comment", ReviewLabel.None, "Plain comment")]
     public void ALabelIsTheBoldPrefixTheCommentStartsWith(string body, ReviewLabel label, string rest)
     {
-        var read = ReviewLabels.Read(body);
+        (ReviewLabel Label, string Remainder) read = ReviewLabels.Read(body);
         Assert.Equal(label, read.Label);
         Assert.Equal(rest, read.Remainder);
     }
@@ -43,14 +45,14 @@ public sealed class DossierTests
     [Fact]
     public void SettingALabelReplacesTheOldOneAndNoneTakesItOff()
     {
-        var body = ReviewLabels.With("the callers", ReviewLabel.Question);
+        string body = ReviewLabels.With("the callers", ReviewLabel.Question);
         Assert.Equal("**Question:** the callers", body);
         body = ReviewLabels.With(body, ReviewLabel.MustFix);
         Assert.Equal("**Must fix:** the callers", body);
         Assert.Equal("the callers", ReviewLabels.With(body, ReviewLabel.None));
 
         // The composer's chips toggle: the same chip again takes the label off.
-        var draft = new CommentDraftViewModel("draft:1", "a.cs", Diff.LineSide.Right, 3, null, null) { Body = "the callers" };
+        CommentDraftViewModel draft = new CommentDraftViewModel("draft:1", "a.cs", Diff.LineSide.Right, 3, null, null) { Body = "the callers" };
         draft.SetLabel("MustFix");
         Assert.True(draft.IsMustFix);
         draft.SetLabel("MustFix");
@@ -68,11 +70,11 @@ public sealed class DossierTests
     [Fact]
     public void TheSignatureIsComparedWithTheSameMemberInTheSameTypeInTheBase()
     {
-        var head = Item("SaveAsync", "SaveAsync(Order, CancellationToken, bool)", 30, 36, 1);
+        OutlineItem head = Item("SaveAsync", "SaveAsync(Order, CancellationToken, bool)", 30, 36, 1);
         IReadOnlyList<OutlineItem> headOutline = [HeadType, head];
 
         // Same name, other parameters: changed, and the base's detail is kept to show.
-        var changed = DossierAnalysis.CompareSignature(head, headOutline, [HeadType, Item("SaveAsync", "SaveAsync(Order, CancellationToken)", 28, 34, 1)]);
+        (SignatureState State, string? BaseDetail) changed = DossierAnalysis.CompareSignature(head, headOutline, [HeadType, Item("SaveAsync", "SaveAsync(Order, CancellationToken)", 28, 34, 1)]);
         Assert.Equal((SignatureState.Changed, "SaveAsync(Order, CancellationToken)"), changed);
 
         // Same detail: unchanged, wherever it moved to.
@@ -80,7 +82,7 @@ public sealed class DossierTests
 
         // Not in the base under this name (or only in another type): new, or renamed.
         Assert.Equal(SignatureState.New, DossierAnalysis.CompareSignature(head, headOutline, [HeadType, Item("Save", "Save(Order)", 28, 34, 1)]).State);
-        var otherType = Item("CartService", "CartService", 1, 100, 0, CodeSymbolKind.Class);
+        OutlineItem otherType = Item("CartService", "CartService", 1, 100, 0, CodeSymbolKind.Class);
         Assert.Equal(SignatureState.New, DossierAnalysis.CompareSignature(head, headOutline, [otherType, Item("SaveAsync", "SaveAsync(Order)", 28, 34, 1)]).State);
 
         // Overloads with none matching can't be told apart; no base outline is unknown too.
@@ -98,13 +100,13 @@ public sealed class DossierTests
         Assert.Null(DossierAnalysis.Assess(SignatureState.Changed, null));
 
         // Changed, with call sites this PR didn't touch: look at them.
-        var check = DossierAnalysis.Assess(SignatureState.Changed, [CallerState.Changed, CallerState.Unchanged, CallerState.Outside])!;
+        DossierFinding check = DossierAnalysis.Assess(SignatureState.Changed, [CallerState.Changed, CallerState.Unchanged, CallerState.Outside])!;
         Assert.True(check.IsCheck);
         Assert.Equal("Check", check.Label);
         Assert.Equal("2 callers weren't changed by this PR. 1 is outside it.", check.Text);
 
         // Changed, and every call site moved with it.
-        var ok = DossierAnalysis.Assess(SignatureState.Changed, [CallerState.Changed, CallerState.Changed])!;
+        DossierFinding ok = DossierAnalysis.Assess(SignatureState.Changed, [CallerState.Changed, CallerState.Changed])!;
         Assert.True(ok.IsOk);
         Assert.Equal("All 2 callers were changed in this PR too.", ok.Text);
 
@@ -132,12 +134,12 @@ public sealed class DossierTests
             Enclosing = enclosing,
         };
 
-        var callers = new[]
+        DossierCallerViewModel[] callers = new[]
         {
             new DossierCallerViewModel(Call("Jobs/Nightly.cs", 58, false, "NightlyJob.Run()"), "", true, _ => Task.CompletedTask),
             new DossierCallerViewModel(Call("Pages/Checkout.cshtml.cs", 75, true, "CheckoutModel.OnPostAsync()"), "slice 1", true, _ => Task.CompletedTask),
         };
-        var comment = DossierAnalysis.CommentFor("SaveAsync", "SaveAsync(Order, CancellationToken, bool)", callers);
+        string comment = DossierAnalysis.CommentFor("SaveAsync", "SaveAsync(Order, CancellationToken, bool)", callers);
         Assert.Equal("The signature changed to `SaveAsync(Order, CancellationToken, bool)`, but this caller wasn't changed by this PR:\n- `Jobs/Nightly.cs:58` in `NightlyJob.Run()`", comment);
         Assert.Equal("Jobs/Nightly.cs:58 · outside this PR", callers[0].WhereLabel);
         Assert.True(callers[0].NeedsLook);
@@ -161,8 +163,8 @@ public sealed class DossierTests
     [AvaloniaFact]
     public async Task TheDossierFollowsTheCaretIntoAMemberAndListsItsCallersThroughTheInterface()
     {
-        await using var session = await NavigationSession.OpenAsync(OrderService, withBase: true);
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync(OrderService, withBase: true);
+        PullRequestViewModel pr = session.PullRequest;
         pr.ShowFullFile = true;
         await Fixture.PumpAsync(20);
         Assert.True(pr.IsRightPaneOpen);
@@ -186,8 +188,8 @@ public sealed class DossierTests
         session.Capture("dossier-1-caller-through-interface.png");
 
         // A caller goes there, with history to come back.
-        var back = pr.History.Back.Count;
-        var caller = pr.DossierCallers[0];
+        int back = pr.History.Back.Count;
+        DossierCallerViewModel caller = pr.DossierCallers[0];
         await caller.OpenCommand.ExecuteAsync(null);
         await Fixture.PumpAsync(20);
         Assert.Equal(caller.Location.Path, pr.ShownPath);
@@ -217,8 +219,8 @@ public sealed class DossierTests
     [AvaloniaFact]
     public async Task CallersAreNumberedForPeekingAndSayWhetherYouHaveReadThem()
     {
-        await using var session = await NavigationSession.OpenAsync(OrderService, withBase: true);
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync(OrderService, withBase: true);
+        PullRequestViewModel pr = session.PullRequest;
         pr.ShowFullFile = true;
         await Fixture.PumpAsync(20);
         await session.CaretOnAsync("GetOrderAsync");
@@ -230,14 +232,14 @@ public sealed class DossierTests
 
         // Read or unread only means something inside the PR; ticking the caller's file Viewed makes it read.
         Assert.All(pr.DossierCallers.Where(c => c.State == CallerState.Outside), c => Assert.Null(c.IsRead));
-        var edit = pr.DossierCallers.First(c => c.Location.Path == "src/Shop.Web/Pages/Orders/Edit.cshtml.cs");
+        DossierCallerViewModel edit = pr.DossierCallers.First(c => c.Location.Path == "src/Shop.Web/Pages/Orders/Edit.cshtml.cs");
         Assert.Equal("Unread", edit.ReadLabel);
         await pr.ToggleViewedAsync(pr.Files.First(f => f.Path == edit.Location.Path));
         await Fixture.PumpAsync(5);
         Assert.Equal("Read", edit.ReadLabel);
 
         // A digit peeks at that caller under the caret's line: the file and the Dossier stay where they were.
-        var number = edit.Number;
+        int number = edit.Number;
         Assert.InRange(number, 1, 9);
         session.Window.Focus();
         await session.PressAsync(PhysicalKey.Digit0 + number);
@@ -254,20 +256,20 @@ public sealed class DossierTests
     [AvaloniaFact]
     public async Task TheSliceNumbersAndWhyTogetherLiveOnTheSliceHeader()
     {
-        await using var session = await NavigationSession.OpenAsync(OrderService, withBase: true);
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync(OrderService, withBase: true);
+        PullRequestViewModel pr = session.PullRequest;
         await Fixture.PumpAsync(20);
         Assert.True(pr.HasCurrentSlice);
 
-        var title = session.Find<StackPanel>("SliceTitle");
-        var why = Assert.IsType<StackPanel>(ToolTip.GetTip(title));
+        StackPanel title = session.Find<StackPanel>("SliceTitle");
+        StackPanel why = Assert.IsType<StackPanel>(ToolTip.GetTip(title));
         Assert.IsType<Grid>(ToolTip.GetTip(session.Find<Border>("SliceBarArea")));
 
         // Hovering the title shows why the files are together, bound to the current slice.
         ToolTip.SetIsOpen(title, true);
         await Fixture.PumpAsync(10);
         Assert.Same(pr, why.DataContext);
-        var edges = why.GetLogicalDescendants().OfType<ItemsControl>().First();
+        ItemsControl edges = why.GetLogicalDescendants().OfType<ItemsControl>().First();
         Assert.Equal(pr.CurrentSlice!.Edges.Count, edges.ItemCount);
         ToolTip.SetIsOpen(title, false);
         Assert.DoesNotContain(session.Window.GetVisualDescendants().OfType<Control>(), c => c.Name == "WhySection");
@@ -279,22 +281,22 @@ public sealed class DossierTests
     /// </summary>
     private static string HeadWithChangedSaveAsync()
     {
-        var copy = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"head-{Guid.NewGuid():N}");
-        foreach (var file in Directory.EnumerateFiles(SymbolReviewSource.FixtureHead, "*", SearchOption.AllDirectories))
+        string copy = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"head-{Guid.NewGuid():N}");
+        foreach (string file in Directory.EnumerateFiles(SymbolReviewSource.FixtureHead, "*", SearchOption.AllDirectories))
         {
-            var target = Path.Combine(copy, Path.GetRelativePath(SymbolReviewSource.FixtureHead, file));
+            string target = Path.Combine(copy, Path.GetRelativePath(SymbolReviewSource.FixtureHead, file));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
         }
 
-        foreach (var (path, from, to) in new[]
+        foreach ((string path, string from, string to) in new[]
                  {
                      (OrderServiceInterface, "Task SaveAsync(Order order, CancellationToken cancellationToken = default);", "Task SaveAsync(Order order, CancellationToken cancellationToken = default, bool notifyCustomer = false);"),
                      (OrderService, "public async Task SaveAsync(Order order, CancellationToken cancellationToken = default)", "public async Task SaveAsync(Order order, CancellationToken cancellationToken = default, bool notifyCustomer = false)"),
                  })
         {
-            var file = Path.Combine(copy, path);
-            var text = File.ReadAllText(file);
+            string file = Path.Combine(copy, path);
+            string text = File.ReadAllText(file);
             Assert.Contains(from, text);
             File.WriteAllText(file, text.Replace(from, to, StringComparison.Ordinal));
         }
@@ -305,12 +307,12 @@ public sealed class DossierTests
     [AvaloniaFact]
     public async Task AChangedSignatureWithUntouchedCallersBecomesACommentTheReviewTabAndTheSubmitDialog()
     {
-        var head = HeadWithChangedSaveAsync();
+        string head = HeadWithChangedSaveAsync();
         try
         {
-            await using var session = await NavigationSession.OpenAsync(OrderServiceInterface, withBase: true, headDirectory: head);
-            var pr = session.PullRequest;
-            var fixture = (Services.FixtureReviewSource)session.Source.Inner;
+            await using NavigationSession session = await NavigationSession.OpenAsync(OrderServiceInterface, withBase: true, headDirectory: head);
+            PullRequestViewModel pr = session.PullRequest;
+            FixtureReviewSource fixture = (Services.FixtureReviewSource)session.Source.Inner;
             pr.ShowFullFile = true;
             await Fixture.PumpAsync(20);
 
@@ -328,10 +330,10 @@ public sealed class DossierTests
             // + Comment with this evidence: a composer in the pane, quoting the untouched call sites, not under the line.
             await session.ClickAsync(session.Find<Button>("DossierFindingComment"));
             await Fixture.PumpAsync(10);
-            var composer = pr.DossierComposer!;
+            CommentDraftViewModel composer = pr.DossierComposer!;
             Assert.True(composer.IsInPane);
             Assert.StartsWith("The signature changed to `SaveAsync(Order, CancellationToken, bool)`", composer.Body);
-            foreach (var caller in pr.DossierCallers.Where(c => c.State != CallerState.Changed))
+            foreach (DossierCallerViewModel caller in pr.DossierCallers.Where(c => c.State != CallerState.Changed))
             {
                 Assert.Contains($"`{caller.Location.Path}:{caller.Location.Line}`", composer.Body);
             }
@@ -344,7 +346,7 @@ public sealed class DossierTests
             session.Capture("dossier-3-comment-with-evidence.png");
 
             // Ctrl+Enter adds it to the review; the Dossier lists it under the member.
-            var focusedBefore = session.Window.FocusManager?.GetFocusedElement();
+            IInputElement? focusedBefore = session.Window.FocusManager?.GetFocusedElement();
             await session.PressAsync(PhysicalKey.Enter, RawInputModifiers.Control);
             await Fixture.PumpAsync(30);
             Assert.True(pr.PendingComments.Count == 1, $"focused={focusedBefore} {(focusedBefore as Control)?.Name} error={composer.Error} submit={pr.IsSubmitOpen} drafts={pr.Drafts.Count}");
@@ -360,14 +362,14 @@ public sealed class DossierTests
             Assert.True(pr.IsReviewTab);
             Assert.True(pr.IsTrayOpen);
             Assert.Contains(pr.ReviewChecks, c => c.IsDone && c.Text.StartsWith("IOrderService.SaveAsync:", StringComparison.Ordinal));
-            var group = Assert.Single(pr.ReviewGroups);
-            var comment = Assert.Single(group.Comments);
+            ReviewDraftGroupViewModel group = Assert.Single(pr.ReviewGroups);
+            PendingCommentViewModel comment = Assert.Single(group.Comments);
             Assert.Contains("SaveAsync", comment.Quote);
             Assert.True(session.Find<Views.ReviewPaneView>("ReviewPane").IsEffectivelyVisible);
             Assert.False(session.Find<Views.InspectorView>("Inspector").IsEffectivelyVisible);
             Assert.DoesNotContain("`", comment.Headline, StringComparison.Ordinal);
             Assert.Contains(pr.Threads, t => t.Summary.StartsWith("Must fix: The signature changed to SaveAsync(", StringComparison.Ordinal));
-            var body = session.Window.GetVisualDescendants().OfType<Markdown.MarkdownView>().First(v => v.Name == "PendingBody");
+            MarkdownView body = session.Window.GetVisualDescendants().OfType<Markdown.MarkdownView>().First(v => v.Name == "PendingBody");
             Assert.True(body.IsEffectivelyVisible);
             session.Capture("dossier-4-review-tab.png");
 
@@ -395,7 +397,7 @@ public sealed class DossierTests
             Assert.True(pr.IsSubmitOpen);
             await session.PressAsync(PhysicalKey.Enter, RawInputModifiers.Control);
             await Fixture.WaitUntilAsync(() => fixture.SubmittedReviews.Count == 1);
-            var submitted = fixture.SubmittedReviews.Single();
+            SubmitReviewRequest submitted = fixture.SubmittedReviews.Single();
             Assert.Equal(ReviewEvent.RequestChanges, submitted.Event);
             Assert.StartsWith("The retry change is fine", submitted.Body);
             await Fixture.WaitUntilAsync(() => !pr.IsSubmitOpen);

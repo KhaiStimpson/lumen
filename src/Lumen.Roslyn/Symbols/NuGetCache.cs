@@ -15,17 +15,17 @@ public sealed record NuGetVersion(Version Number, string Prerelease) : IComparab
             return null;
         }
 
-        var core = text.Trim().Split('+')[0];
-        var dash = core.IndexOf('-', StringComparison.Ordinal);
-        var label = dash < 0 ? "" : core[(dash + 1)..];
-        var numbers = dash < 0 ? core : core[..dash];
-        var parts = numbers.Split('.');
+        string core = text.Trim().Split('+')[0];
+        int dash = core.IndexOf('-', StringComparison.Ordinal);
+        string label = dash < 0 ? "" : core[(dash + 1)..];
+        string numbers = dash < 0 ? core : core[..dash];
+        string[] parts = numbers.Split('.');
         if (parts.Length is < 1 or > 4 || parts.Any(p => p.Length == 0 || !p.All(char.IsDigit)))
         {
             return null;
         }
 
-        var values = parts.Select(p => int.Parse(p, CultureInfo.InvariantCulture)).Concat(Enumerable.Repeat(0, 4 - parts.Length)).ToArray();
+        int[] values = parts.Select(p => int.Parse(p, CultureInfo.InvariantCulture)).Concat(Enumerable.Repeat(0, 4 - parts.Length)).ToArray();
         return new NuGetVersion(new Version(values[0], values[1], values[2], values[3]), label);
     }
 
@@ -36,7 +36,7 @@ public sealed record NuGetVersion(Version Number, string Prerelease) : IComparab
             return 1;
         }
 
-        var byNumber = Number.CompareTo(other.Number);
+        int byNumber = Number.CompareTo(other.Number);
         if (byNumber != 0)
         {
             return byNumber;
@@ -48,12 +48,12 @@ public sealed record NuGetVersion(Version Number, string Prerelease) : IComparab
             return (Prerelease.Length == 0 ? 1 : 0) - (other.Prerelease.Length == 0 ? 1 : 0);
         }
 
-        var mine = Prerelease.Split('.');
-        var theirs = other.Prerelease.Split('.');
-        for (var i = 0; i < Math.Min(mine.Length, theirs.Length); i++)
+        string[] mine = Prerelease.Split('.');
+        string[] theirs = other.Prerelease.Split('.');
+        for (int i = 0; i < Math.Min(mine.Length, theirs.Length); i++)
         {
-            var bothNumbers = int.TryParse(mine[i], NumberStyles.None, CultureInfo.InvariantCulture, out var a) & int.TryParse(theirs[i], NumberStyles.None, CultureInfo.InvariantCulture, out var b);
-            var c = bothNumbers ? a.CompareTo(b) : string.Compare(mine[i], theirs[i], StringComparison.OrdinalIgnoreCase);
+            bool bothNumbers = int.TryParse(mine[i], NumberStyles.None, CultureInfo.InvariantCulture, out int a) & int.TryParse(theirs[i], NumberStyles.None, CultureInfo.InvariantCulture, out int b);
+            int c = bothNumbers ? a.CompareTo(b) : string.Compare(mine[i], theirs[i], StringComparison.OrdinalIgnoreCase);
             if (c != 0)
             {
                 return c;
@@ -77,7 +77,7 @@ public sealed record VersionRange(NuGetVersion? Min, bool MinInclusive, NuGetVer
 {
     public static VersionRange Parse(string? text)
     {
-        var t = (text ?? "").Trim();
+        string t = (text ?? "").Trim();
         if (t.Length == 0 || t == "*")
         {
             return new VersionRange(null, true, null, true, "");
@@ -90,12 +90,12 @@ public sealed record VersionRange(NuGetVersion? Min, bool MinInclusive, NuGetVer
 
         if (t[0] is '[' or '(')
         {
-            var minInclusive = t[0] == '[';
-            var maxInclusive = t[^1] == ']';
-            var inner = t[1..^1].Split(',');
+            bool minInclusive = t[0] == '[';
+            bool maxInclusive = t[^1] == ']';
+            string[] inner = t[1..^1].Split(',');
             if (inner.Length == 1)
             {
-                var exact = NuGetVersion.Parse(inner[0]);
+                NuGetVersion? exact = NuGetVersion.Parse(inner[0]);
                 return new VersionRange(exact, true, exact, true, null);
             }
 
@@ -149,27 +149,27 @@ public sealed class NuGetCache(string root)
 
     public PackageResolution Resolve(IEnumerable<PackageRequest> direct, TargetFramework framework, IReadOnlySet<string> frameworkAssemblies)
     {
-        var chosen = new Dictionary<string, (NuGetVersion? Version, string Folder)>(StringComparer.OrdinalIgnoreCase);
-        var pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var missing = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        var otherVersion = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        var queue = new Queue<(string Id, string Version, bool Direct)>();
-        foreach (var request in direct)
+        Dictionary<string, (NuGetVersion? Version, string Folder)> chosen = new Dictionary<string, (NuGetVersion? Version, string Folder)>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        SortedSet<string> missing = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        SortedSet<string> otherVersion = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        Queue<(string Id, string Version, bool Direct)> queue = new Queue<(string Id, string Version, bool Direct)>();
+        foreach (PackageRequest request in direct)
         {
             queue.Enqueue((request.Id, request.Version, true));
         }
 
-        var steps = 0;
+        int steps = 0;
         while (queue.Count > 0 && steps++ < 5_000)
         {
-            var (id, versionText, isDirect) = queue.Dequeue();
+            (string id, string versionText, bool isDirect) = queue.Dequeue();
             if (framework.Family == FrameworkFamily.NetCore && (NotWalked.Contains(id) || id.StartsWith("runtime.", StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
 
-            var range = VersionRange.Parse(versionText);
-            if (chosen.TryGetValue(id, out var existing))
+            VersionRange range = VersionRange.Parse(versionText);
+            if (chosen.TryGetValue(id, out (NuGetVersion? Version, string Folder) existing))
             {
                 // A direct reference keeps its version; a transitive one moves up when something needs a newer one.
                 if (pinned.Contains(id) || range.Min is null || existing.Version is null || range.Min <= existing.Version)
@@ -178,7 +178,7 @@ public sealed class NuGetCache(string root)
                 }
             }
 
-            var (folder, version, exact) = Pick(id, range);
+            (string? folder, NuGetVersion? version, bool exact) = Pick(id, range);
             if (folder is null)
             {
                 if (!chosen.ContainsKey(id))
@@ -200,18 +200,18 @@ public sealed class NuGetCache(string root)
                 pinned.Add(id);
             }
 
-            foreach (var dependency in Assets(folder, framework).Dependencies)
+            foreach ((string Id, string Version) dependency in Assets(folder, framework).Dependencies)
             {
                 queue.Enqueue((dependency.Id, dependency.Version, false));
             }
         }
 
-        var assemblies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (_, (_, folder)) in chosen.OrderBy(kv => pinned.Contains(kv.Key) ? 0 : 1))
+        Dictionary<string, string> assemblies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string _, (NuGetVersion? _, string folder)) in chosen.OrderBy(kv => pinned.Contains(kv.Key) ? 0 : 1))
         {
-            foreach (var dll in Assets(folder, framework).Assemblies)
+            foreach (string dll in Assets(folder, framework).Assemblies)
             {
-                var name = Path.GetFileNameWithoutExtension(dll);
+                string name = Path.GetFileNameWithoutExtension(dll);
                 if (!frameworkAssemblies.Contains(name))
                 {
                     assemblies.TryAdd(name, dll);
@@ -229,21 +229,21 @@ public sealed class NuGetCache(string root)
     /// <summary>The installed folder for a package: the exact version, else the lowest that satisfies, else the newest.</summary>
     private (string? Folder, NuGetVersion? Version, bool Exact) Pick(string id, VersionRange range)
     {
-        var installed = _versions.GetOrAdd(id, Installed);
+        string[] installed = _versions.GetOrAdd(id, Installed);
         if (installed.Length == 0)
         {
             return (null, null, false);
         }
 
-        var parsed = installed.Select(f => (Folder: f, Version: NuGetVersion.Parse(Path.GetFileName(f)))).Where(x => x.Version is not null).ToList();
-        var satisfying = parsed.Where(x => range.Satisfies(x.Version!)).OrderBy(x => x.Version).ToList();
+        List<(string Folder, NuGetVersion? Version)> parsed = installed.Select(f => (Folder: f, Version: NuGetVersion.Parse(Path.GetFileName(f)))).Where(x => x.Version is not null).ToList();
+        List<(string Folder, NuGetVersion? Version)> satisfying = parsed.Where(x => range.Satisfies(x.Version!)).OrderBy(x => x.Version).ToList();
         if (satisfying.Count > 0)
         {
-            var pick = range.FloatPrefix is not null ? satisfying[^1] : satisfying[0];
+            (string Folder, NuGetVersion? Version) pick = range.FloatPrefix is not null ? satisfying[^1] : satisfying[0];
             return (pick.Folder, pick.Version, true);
         }
 
-        var newest = parsed.OrderByDescending(x => x.Version).FirstOrDefault();
+        (string Folder, NuGetVersion? Version) newest = parsed.OrderByDescending(x => x.Version).FirstOrDefault();
         return newest.Folder is null ? (null, null, false) : (newest.Folder, newest.Version, false);
     }
 
@@ -264,7 +264,7 @@ public sealed class NuGetCache(string root)
             return [];
         }
 
-        var folder = Path.Combine(Root, id.ToLowerInvariant());
+        string folder = Path.Combine(Root, id.ToLowerInvariant());
         if (!Directory.Exists(folder))
         {
             return [];
@@ -278,16 +278,16 @@ public sealed class NuGetCache(string root)
 
     private static PackageAssets ReadAssets(string folder, TargetFramework framework)
     {
-        var assemblies = new List<string>();
-        foreach (var kind in new[] { "ref", "lib" })
+        List<string> assemblies = new List<string>();
+        foreach (string kind in new[] { "ref", "lib" })
         {
-            var root = Path.Combine(folder, kind);
+            string root = Path.Combine(folder, kind);
             if (!Directory.Exists(root))
             {
                 continue;
             }
 
-            var best = framework.Best(Directory.GetDirectories(root), d => TargetFramework.Parse(Path.GetFileName(d)));
+            string? best = framework.Best(Directory.GetDirectories(root), d => TargetFramework.Parse(Path.GetFileName(d)));
             if (best is not null)
             {
                 assemblies.AddRange(Directory.GetFiles(best, "*.dll"));
@@ -295,26 +295,26 @@ public sealed class NuGetCache(string root)
             }
         }
 
-        var dependencies = new List<(string, string)>();
-        var nuspec = Directory.EnumerateFiles(folder, "*.nuspec").FirstOrDefault();
+        List<(string, string)> dependencies = new List<(string, string)>();
+        string? nuspec = Directory.EnumerateFiles(folder, "*.nuspec").FirstOrDefault();
         if (nuspec is not null)
         {
             try
             {
-                var document = XDocument.Load(nuspec);
-                var element = document.Descendants().FirstOrDefault(e => e.Name.LocalName == "dependencies");
+                XDocument document = XDocument.Load(nuspec);
+                XElement? element = document.Descendants().FirstOrDefault(e => e.Name.LocalName == "dependencies");
                 if (element is not null)
                 {
-                    var groups = element.Elements().Where(e => e.Name.LocalName == "group").ToList();
+                    List<XElement> groups = element.Elements().Where(e => e.Name.LocalName == "group").ToList();
                     IEnumerable<XElement> chosen = element.Elements().Where(e => e.Name.LocalName == "dependency");
                     if (groups.Count > 0)
                     {
-                        var group = framework.Best(groups.Where(g => g.Attribute("targetFramework") is not null), g => NuspecFramework((string)g.Attribute("targetFramework")!))
+                        XElement? group = framework.Best(groups.Where(g => g.Attribute("targetFramework") is not null), g => NuspecFramework((string)g.Attribute("targetFramework")!))
                             ?? groups.FirstOrDefault(g => g.Attribute("targetFramework") is null);
                         chosen = group?.Elements().Where(e => e.Name.LocalName == "dependency") ?? [];
                     }
 
-                    foreach (var dependency in chosen)
+                    foreach (XElement dependency in chosen)
                     {
                         if ((string?)dependency.Attribute("id") is { Length: > 0 } id
                             && !((string?)dependency.Attribute("exclude") ?? "").Contains("Compile", StringComparison.OrdinalIgnoreCase))
@@ -336,13 +336,13 @@ public sealed class NuGetCache(string root)
     /// <summary>".NETStandard2.0", ".NETFramework4.6.1", ".NETCoreApp3.1", "net6.0" → a framework.</summary>
     public static TargetFramework NuspecFramework(string text)
     {
-        var t = text.Trim();
-        foreach (var (prefix, moniker) in new[] { (".NETStandard", "netstandard"), (".NETCoreApp", "netcoreapp"), (".NETFramework", "v"), ("net", "net") })
+        string t = text.Trim();
+        foreach ((string prefix, string moniker) in new[] { (".NETStandard", "netstandard"), (".NETCoreApp", "netcoreapp"), (".NETFramework", "v"), ("net", "net") })
         {
             if (t.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && prefix != "net")
             {
-                var version = t[prefix.Length..];
-                if (prefix == ".NETCoreApp" && Version.TryParse(version, out var core) && core.Major >= 5)
+                string version = t[prefix.Length..];
+                if (prefix == ".NETCoreApp" && Version.TryParse(version, out Version? core) && core.Major >= 5)
                 {
                     return TargetFramework.Parse("net" + version);
                 }

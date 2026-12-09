@@ -9,7 +9,7 @@ public sealed class GitRunnerTests
     [Fact]
     public async Task NonZeroExitThrowsWithCommandAndStandardError()
     {
-        var error = await Assert.ThrowsAsync<GitCommandException>(() =>
+        GitCommandException error = await Assert.ThrowsAsync<GitCommandException>(() =>
             git.RunAsync(Path.GetTempPath(), ["rev-parse", "--verify", "definitely-not-a-ref"], CancellationToken.None));
 
         Assert.Equal(128, error.ExitCode);
@@ -21,7 +21,7 @@ public sealed class GitRunnerTests
     [Fact]
     public async Task ThrowOnErrorFalseReturnsResult()
     {
-        var result = await git.RunAsync(Path.GetTempPath(), ["rev-parse", "--verify", "nope"], CancellationToken.None, throwOnError: false);
+        GitResult result = await git.RunAsync(Path.GetTempPath(), ["rev-parse", "--verify", "nope"], CancellationToken.None, throwOnError: false);
 
         Assert.False(result.Succeeded);
         Assert.NotEmpty(result.StandardError);
@@ -30,14 +30,14 @@ public sealed class GitRunnerTests
     [Fact]
     public async Task EnvironmentConfigIsVisibleToGit()
     {
-        var env = new Dictionary<string, string>
+        Dictionary<string, string> env = new Dictionary<string, string>
         {
             ["GIT_CONFIG_COUNT"] = "1",
             ["GIT_CONFIG_KEY_0"] = "lumen.probe",
             ["GIT_CONFIG_VALUE_0"] = "hello",
         };
 
-        var result = await git.RunAsync(Path.GetTempPath(), ["config", "--get", "lumen.probe"], CancellationToken.None, env);
+        GitResult result = await git.RunAsync(Path.GetTempPath(), ["config", "--get", "lumen.probe"], CancellationToken.None, env);
 
         Assert.Equal("hello", result.StandardOutput.Trim());
     }
@@ -45,7 +45,7 @@ public sealed class GitRunnerTests
     [Fact]
     public async Task StandardInputReachesGit()
     {
-        var result = await git.RunAsync(Path.GetTempPath(), ["hash-object", "--stdin"], CancellationToken.None, standardInput: "hello\n");
+        GitResult result = await git.RunAsync(Path.GetTempPath(), ["hash-object", "--stdin"], CancellationToken.None, standardInput: "hello\n");
 
         Assert.Equal("ce013625030ba8dba906f756967f9e9ca394464a", result.StandardOutput.Trim());
     }
@@ -54,7 +54,7 @@ public sealed class GitRunnerTests
     public async Task GitLfsIsToldNotToDownloadAnything()
     {
         // An alias that starts with "!" runs in git's shell, with the environment git itself was given.
-        var result = await git.RunAsync(Path.GetTempPath(), ["-c", "alias.lfs-setting=!echo $GIT_LFS_SKIP_SMUDGE", "lfs-setting"], CancellationToken.None);
+        GitResult result = await git.RunAsync(Path.GetTempPath(), ["-c", "alias.lfs-setting=!echo $GIT_LFS_SKIP_SMUDGE", "lfs-setting"], CancellationToken.None);
 
         Assert.Equal("1", result.StandardOutput.Trim());
     }
@@ -62,9 +62,9 @@ public sealed class GitRunnerTests
     [Fact]
     public async Task LargeOutputDoesNotDeadlock()
     {
-        using var remote = await TestRemote.CreateAsync();
+        using TestRemote remote = await TestRemote.CreateAsync();
 
-        var result = await git.RunAsync(
+        GitResult result = await git.RunAsync(
             remote.RepoPath,
             ["log", "-p", "--all", "--stat", "-U100000"],
             CancellationToken.None,
@@ -76,8 +76,8 @@ public sealed class GitRunnerTests
     [Fact]
     public async Task CancellationKillsProcess()
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
-        var stopwatch = Stopwatch.StartNew();
+        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        Stopwatch stopwatch = Stopwatch.StartNew();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             git.RunAsync(Path.GetTempPath(), ["-c", "alias.wait=!sleep 30", "wait"], cts.Token));

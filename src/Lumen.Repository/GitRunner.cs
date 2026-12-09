@@ -31,10 +31,10 @@ internal sealed class GitRunner
         bool throwOnError = true,
         string? standardInput = null)
     {
-        var args = new List<string> { "-c", "core.quotepath=false" };
+        List<string> args = new List<string> { "-c", "core.quotepath=false" };
         args.AddRange(arguments);
 
-        var startInfo = new ProcessStartInfo(executable)
+        ProcessStartInfo startInfo = new ProcessStartInfo(executable)
         {
             WorkingDirectory = workingDirectory,
             UseShellExecute = false,
@@ -45,7 +45,7 @@ internal sealed class GitRunner
             StandardOutputEncoding = Utf8,
             StandardErrorEncoding = Utf8,
         };
-        foreach (var arg in args)
+        foreach (string arg in args)
         {
             startInfo.ArgumentList.Add(arg);
         }
@@ -58,21 +58,21 @@ internal sealed class GitRunner
         startInfo.Environment["GIT_LFS_SKIP_SMUDGE"] = "1";
         if (environment is not null)
         {
-            foreach (var (key, value) in environment)
+            foreach ((string key, string value) in environment)
             {
                 startInfo.Environment[key] = value;
             }
         }
 
-        using var timeoutSource = new CancellationTokenSource(timeout ?? DefaultTimeout);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
-        using var process = new Process { StartInfo = startInfo };
+        using CancellationTokenSource timeoutSource = new CancellationTokenSource(timeout ?? DefaultTimeout);
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
+        using Process process = new Process { StartInfo = startInfo };
 
         process.Start();
-        var stdin = WriteInputAsync(process, standardInput);
+        Task stdin = WriteInputAsync(process, standardInput);
 
-        var stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-        var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        Task<string> stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
 
         try
         {
@@ -87,7 +87,7 @@ internal sealed class GitRunner
         }
 
         await stdin.ConfigureAwait(false);
-        var result = new GitResult(
+        GitResult result = new GitResult(
             process.ExitCode,
             await stdout.ConfigureAwait(false),
             await stderr.ConfigureAwait(false));

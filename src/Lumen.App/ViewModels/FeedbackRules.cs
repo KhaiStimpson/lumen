@@ -80,7 +80,7 @@ public static class FeedbackRules
             return FeedbackState.WaitingOnReviewer;
         }
 
-        var last = thread.Comments.LastOrDefault(c => !c.IsPending);
+        ThreadComment? last = thread.Comments.LastOrDefault(c => !c.IsPending);
         return last is not null && SameLogin(last.Author, author) ? FeedbackState.WaitingOnReviewer : FeedbackState.WaitingOnAuthor;
     }
 
@@ -144,10 +144,10 @@ public sealed record FeedbackFilter(IReadOnlyList<string> Words, IReadOnlyList<s
     public static FeedbackFilter Parse(string? text)
     {
         List<string> words = [], reviewers = [], labels = [], files = [];
-        foreach (var part in (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (string part in (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var colon = part.IndexOf(':', StringComparison.Ordinal);
-            var (key, value) = colon > 0 ? (part[..colon].ToLowerInvariant(), part[(colon + 1)..]) : ("", part);
+            int colon = part.IndexOf(':', StringComparison.Ordinal);
+            (string key, string value) = colon > 0 ? (part[..colon].ToLowerInvariant(), part[(colon + 1)..]) : ("", part);
             switch (key)
             {
                 case "reviewer" or "author" or "by" when value.Length > 0:
@@ -175,9 +175,9 @@ public sealed record FeedbackFilter(IReadOnlyList<string> Words, IReadOnlyList<s
     /// </summary>
     public bool Matches(ReviewThread thread)
     {
-        var first = thread.Comments.FirstOrDefault();
-        var reviewer = first?.Author ?? "";
-        var label = Squash(first is null ? "" : FeedbackRules.LabelOf(first.Body, reviewer));
+        ThreadComment? first = thread.Comments.FirstOrDefault();
+        string reviewer = first?.Author ?? "";
+        string label = Squash(first is null ? "" : FeedbackRules.LabelOf(first.Body, reviewer));
         if (Reviewers.Count > 0 && !Reviewers.Any(r => reviewer.Contains(r, StringComparison.OrdinalIgnoreCase)))
         {
             return false;

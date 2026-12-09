@@ -11,9 +11,9 @@ public sealed class TriageSources(IReadOnlyDictionary<string, string> baseTexts,
 
     public static readonly TriageSources None = new(new Dictionary<string, string>(), new Dictionary<string, string>());
 
-    public string? Base(string path) => baseTexts.TryGetValue(path, out var text) ? text : null;
+    public string? Base(string path) => baseTexts.TryGetValue(path, out string? text) ? text : null;
 
-    public string? Head(string path) => headTexts.TryGetValue(path, out var text) ? text : null;
+    public string? Head(string path) => headTexts.TryGetValue(path, out string? text) ? text : null;
 
     public IEnumerable<string> Paths => headTexts.Keys.Union(baseTexts.Keys, StringComparer.Ordinal);
 
@@ -21,18 +21,18 @@ public sealed class TriageSources(IReadOnlyDictionary<string, string> baseTexts,
     public static async Task<TriageSources> LoadAsync(PullRequestSnapshot snapshot, IPullRequestCheckout checkout, CancellationToken cancellationToken)
     {
         // Migrations are mechanical files, but their dangerous operations are pulled out, so they are read too.
-        var files = snapshot.Files.Where(f => !f.IsBinary && (!f.Mechanical.IsMechanical || f.Mechanical.Reason == "Database migration")).ToList();
-        var baseFiles = files.Where(f => f.Kind != FileChangeKind.Added).ToList();
-        var headFiles = files.Where(f => f.Kind != FileChangeKind.Deleted).ToList();
+        List<ChangedFile> files = snapshot.Files.Where(f => !f.IsBinary && (!f.Mechanical.IsMechanical || f.Mechanical.Reason == "Database migration")).ToList();
+        List<ChangedFile> baseFiles = files.Where(f => f.Kind != FileChangeKind.Added).ToList();
+        List<ChangedFile> headFiles = files.Where(f => f.Kind != FileChangeKind.Deleted).ToList();
         try
         {
-            var baseRead = await checkout.ReadBaseFilesAsync([.. baseFiles.Select(f => f.OldPath ?? f.Path)], cancellationToken).ConfigureAwait(false);
-            var headRead = await checkout.ReadHeadFilesAsync([.. headFiles.Select(f => f.Path)], cancellationToken).ConfigureAwait(false);
-            var baseTexts = baseFiles
-                .Where(f => baseRead.TryGetValue(f.OldPath ?? f.Path, out var t) && t.Length <= MaxFileChars)
+            IReadOnlyDictionary<string, string> baseRead = await checkout.ReadBaseFilesAsync([.. baseFiles.Select(f => f.OldPath ?? f.Path)], cancellationToken).ConfigureAwait(false);
+            IReadOnlyDictionary<string, string> headRead = await checkout.ReadHeadFilesAsync([.. headFiles.Select(f => f.Path)], cancellationToken).ConfigureAwait(false);
+            Dictionary<string, string> baseTexts = baseFiles
+                .Where(f => baseRead.TryGetValue(f.OldPath ?? f.Path, out string? t) && t.Length <= MaxFileChars)
                 .ToDictionary(f => f.Path, f => baseRead[f.OldPath ?? f.Path], StringComparer.Ordinal);
-            var headTexts = headFiles
-                .Where(f => headRead.TryGetValue(f.Path, out var t) && t.Length <= MaxFileChars)
+            Dictionary<string, string> headTexts = headFiles
+                .Where(f => headRead.TryGetValue(f.Path, out string? t) && t.Length <= MaxFileChars)
                 .ToDictionary(f => f.Path, f => headRead[f.Path], StringComparer.Ordinal);
             return new TriageSources(baseTexts, headTexts);
         }
@@ -50,17 +50,17 @@ public static class HunkApplier
     /// <summary>The base text with only <paramref name="hunk"/> applied; null when the hunk's context does not match the base.</summary>
     public static string? ApplyToBase(string baseText, DiffHunk hunk)
     {
-        var lines = SplitKeepingEndings(baseText);
-        var defaultEnding = lines.Select(l => l.Ending).FirstOrDefault(e => e.Length > 0) ?? "\n";
-        var index = hunk.OldCount == 0 ? hunk.OldStart : hunk.OldStart - 1;
+        List<(string Content, string Ending)> lines = SplitKeepingEndings(baseText);
+        string defaultEnding = lines.Select(l => l.Ending).FirstOrDefault(e => e.Length > 0) ?? "\n";
+        int index = hunk.OldCount == 0 ? hunk.OldStart : hunk.OldStart - 1;
         if (index < 0 || index > lines.Count)
         {
             return null;
         }
 
-        var replacement = new List<(string Content, string Ending)>();
-        var consumed = 0;
-        foreach (var line in hunk.Lines)
+        List<(string Content, string Ending)> replacement = new List<(string Content, string Ending)>();
+        int consumed = 0;
+        foreach (DiffLine line in hunk.Lines)
         {
             if (line.Kind == DiffLineKind.Added)
             {
@@ -68,7 +68,7 @@ public static class HunkApplier
                 continue;
             }
 
-            var at = index + consumed;
+            int at = index + consumed;
             if (at >= lines.Count || !string.Equals(lines[at].Content.TrimEnd('\r'), line.Text.TrimEnd('\r'), StringComparison.Ordinal))
             {
                 return null;
@@ -82,21 +82,21 @@ public static class HunkApplier
         }
 
         // An added line that lands at the very end of a file without a final newline must not glue onto what follows.
-        var sb = new StringBuilder(baseText.Length + 256);
-        foreach (var (content, ending) in lines.Take(index))
+        StringBuilder sb = new StringBuilder(baseText.Length + 256);
+        foreach ((string content, string ending) in lines.Take(index))
         {
             sb.Append(content).Append(ending);
         }
 
-        var tail = lines.Skip(index + consumed).ToList();
-        for (var i = 0; i < replacement.Count; i++)
+        List<(string Content, string Ending)> tail = lines.Skip(index + consumed).ToList();
+        for (int i = 0; i < replacement.Count; i++)
         {
-            var (content, ending) = replacement[i];
+            (string content, string ending) = replacement[i];
             sb.Append(content);
             sb.Append(ending.Length == 0 && (i < replacement.Count - 1 || tail.Count > 0) ? defaultEnding : ending);
         }
 
-        foreach (var (content, ending) in tail)
+        foreach ((string content, string ending) in tail)
         {
             sb.Append(content).Append(ending);
         }
@@ -106,13 +106,13 @@ public static class HunkApplier
 
     private static List<(string Content, string Ending)> SplitKeepingEndings(string text)
     {
-        var lines = new List<(string, string)>();
-        var start = 0;
-        for (var i = 0; i < text.Length; i++)
+        List<(string, string)> lines = new List<(string, string)>();
+        int start = 0;
+        for (int i = 0; i < text.Length; i++)
         {
             if (text[i] == '\n')
             {
-                var hasCr = i > start && text[i - 1] == '\r';
+                bool hasCr = i > start && text[i - 1] == '\r';
                 lines.Add((text[start..(hasCr ? i - 1 : i)], hasCr ? "\r\n" : "\n"));
                 start = i + 1;
             }

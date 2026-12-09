@@ -11,7 +11,7 @@ public sealed class DiffsJsonlReplayTests
     [Fact]
     public void DiffsJsonlReplayParsesTheRecordedPullRequest()
     {
-        var files = DiffsJsonl.Load(DiffsPath);
+        IReadOnlyList<ChangedFile> files = DiffsJsonl.Load(DiffsPath);
 
         Assert.Equal(69, files.Count);
         Assert.Contains(files, f => f.Path.EndsWith("LegacyCsvImporter.cs", StringComparison.Ordinal) && f.Additions == 104 && f.Deletions == 30);

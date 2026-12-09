@@ -43,8 +43,8 @@ public sealed partial class FileEntryViewModel(ChangedFileSummary file) : Observ
                 return "";
             }
 
-            var oldName = System.IO.Path.GetFileName(Model.OldPath);
-            var oldDirectory = System.IO.Path.GetDirectoryName(Model.OldPath)?.Replace('\\', '/') ?? "";
+            string oldName = System.IO.Path.GetFileName(Model.OldPath);
+            string oldDirectory = System.IO.Path.GetDirectoryName(Model.OldPath)?.Replace('\\', '/') ?? "";
             if (oldDirectory == Directory)
             {
                 return $"was {oldName}";
@@ -127,15 +127,15 @@ public sealed record PathChange(string Head, string OldMiddle, string NewMiddle,
 {
     public static PathChange Between(string oldPath, string newPath)
     {
-        var a = oldPath.Split('/');
-        var b = newPath.Split('/');
-        var head = 0;
+        string[] a = oldPath.Split('/');
+        string[] b = newPath.Split('/');
+        int head = 0;
         while (head < Math.Min(a.Length, b.Length) - 1 && a[head] == b[head])
         {
             head++;
         }
 
-        var tail = 0;
+        int tail = 0;
         while (tail < Math.Min(a.Length, b.Length) - head && a[^(tail + 1)] == b[^(tail + 1)])
         {
             tail++;
@@ -143,7 +143,7 @@ public sealed record PathChange(string Head, string OldMiddle, string NewMiddle,
 
         static string Join(IEnumerable<string> parts, bool trailing)
         {
-            var joined = string.Join('/', parts);
+            string joined = string.Join('/', parts);
             return trailing && joined.Length > 0 ? joined + "/" : joined;
         }
 
@@ -185,15 +185,15 @@ public sealed partial class FileTreeNode : ObservableObject
 
     public static IReadOnlyList<FileTreeNode> Build(IEnumerable<FileEntryViewModel> files)
     {
-        var root = new FileTreeNode("", "", null);
-        foreach (var file in files.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase))
+        FileTreeNode root = new FileTreeNode("", "", null);
+        foreach (FileEntryViewModel file in files.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase))
         {
-            var node = root;
-            var parts = file.Path.Split('/');
-            for (var i = 0; i < parts.Length - 1; i++)
+            FileTreeNode node = root;
+            string[] parts = file.Path.Split('/');
+            for (int i = 0; i < parts.Length - 1; i++)
             {
-                var folderPath = string.Join('/', parts[..(i + 1)]);
-                var next = node.Children.FirstOrDefault(c => c.IsFolder && c.Path == folderPath);
+                string folderPath = string.Join('/', parts[..(i + 1)]);
+                FileTreeNode? next = node.Children.FirstOrDefault(c => c.IsFolder && c.Path == folderPath);
                 if (next is null)
                 {
                     next = new FileTreeNode(parts[i], folderPath, null);
@@ -206,7 +206,7 @@ public sealed partial class FileTreeNode : ObservableObject
             node.Children.Add(new FileTreeNode(parts[^1], file.Path, file));
         }
 
-        foreach (var child in root.Children)
+        foreach (FileTreeNode child in root.Children)
         {
             Compact(child);
         }
@@ -223,16 +223,16 @@ public sealed partial class FileTreeNode : ObservableObject
     {
         while (node.IsFolder && node.Children.Count == 1 && node.Children[0].IsFolder)
         {
-            var only = node.Children[0];
+            FileTreeNode only = node.Children[0];
             node.Name = $"{node.Name}/{only.Name}";
             node.Children.Clear();
-            foreach (var grandChild in only.Children)
+            foreach (FileTreeNode grandChild in only.Children)
             {
                 node.Children.Add(grandChild);
             }
         }
 
-        foreach (var child in node.Children)
+        foreach (FileTreeNode child in node.Children)
         {
             Compact(child);
         }
@@ -240,9 +240,9 @@ public sealed partial class FileTreeNode : ObservableObject
 
     private static void Sort(FileTreeNode node)
     {
-        var sorted = node.Children.OrderBy(c => c.IsFolder ? 0 : 1).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        List<FileTreeNode> sorted = node.Children.OrderBy(c => c.IsFolder ? 0 : 1).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
         node.Children.Clear();
-        foreach (var child in sorted)
+        foreach (FileTreeNode child in sorted)
         {
             node.Children.Add(child);
             Sort(child);

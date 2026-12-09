@@ -24,7 +24,7 @@ public sealed class EngineSlicingReportTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        var checkout = WorkerScenario.CreateCheckout(Path.Combine(_dataDir, "checkout"));
+        IPullRequestCheckout checkout = WorkerScenario.CreateCheckout(Path.Combine(_dataDir, "checkout"));
         _workspace = new FakeWorkspace(checkout);
         _engine = EngineHost.Build(
             new EngineOptions { PipeName = _pipe, DataDirectory = _dataDir },
@@ -69,15 +69,15 @@ public sealed class EngineSlicingReportTests : IAsyncLifetime
     {
         await WatchAsync(new WatchPullRequestRequest { PullRequest = Pr });
 
-        var reply = await Client.GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = Pr });
+        SlicingReportReply reply = await Client.GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = Pr });
 
         Assert.True(reply.Passed, $"{reply.LeakField}: {reply.LeakToken} {reply.LeakProblem}");
         Assert.Matches(@"^slicing-report-\d{8}-\d{4}\.json$", reply.SuggestedFileName);
-        var json = JsonNode.Parse(reply.Text)!;
+        JsonNode json = JsonNode.Parse(reply.Text)!;
         Assert.Equal("PullRequest", (string?)json["target"]);
         Assert.NotEmpty(json["slices"]!.AsArray());
         Assert.Contains(json["slices"]!.AsArray(), s => (string?)s!["seed"] == "HostedService");
-        foreach (var name in new[] { "acme", "billing", "Invoice", "Retry", "Worker", "QueueClaim", "Workers", "reviewer", "feature/retry" })
+        foreach (string name in new[] { "acme", "billing", "Invoice", "Retry", "Worker", "QueueClaim", "Workers", "reviewer", "feature/retry" })
         {
             Assert.DoesNotContain(name, reply.Text, StringComparison.OrdinalIgnoreCase);
         }
@@ -86,37 +86,37 @@ public sealed class EngineSlicingReportTests : IAsyncLifetime
     [Fact]
     public async Task ALocalBranchsReportPassesTheCheckAndSurvivesTheCache()
     {
-        var local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch };
-        var events = await WatchAsync(new WatchPullRequestRequest { Local = local });
-        var pr = events.First(e => e.Snapshot is not null).Snapshot.PullRequest;
+        LocalBranchRef local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch };
+        List<PullRequestEvent> events = await WatchAsync(new WatchPullRequestRequest { Local = local });
+        PullRequestRef pr = events.First(e => e.Snapshot is not null).Snapshot.PullRequest;
 
-        var first = await Client.GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = pr });
+        SlicingReportReply first = await Client.GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = pr });
 
         Assert.True(first.Passed, $"{first.LeakField}: {first.LeakToken} {first.LeakProblem}");
-        var json = JsonNode.Parse(first.Text)!;
+        JsonNode json = JsonNode.Parse(first.Text)!;
         Assert.Equal("LocalBranch", (string?)json["target"]);
         Assert.False((bool)json["timings"]!["fromCache"]!);
         Assert.True((int)json["conventions"]!["scripts"]!["viewsWithSectionScripts"]! > 0);
-        foreach (var name in new[] { "Shop", "Contoso", "Invoices", "Customers", "ai-change", Path.GetFileName(_repo.Value.Root) })
+        foreach (string name in new[] { "Shop", "Contoso", "Invoices", "Customers", "ai-change", Path.GetFileName(_repo.Value.Root) })
         {
             Assert.DoesNotContain(name, first.Text, StringComparison.OrdinalIgnoreCase);
         }
 
         // Re-analysed: the slices come from the cache, with the same slices and reviewed-mark units as the first run, and
         // the index and graph are rebuilt for the report.
-        var reopened = await WatchAsync(new WatchPullRequestRequest { Local = local, Refresh = true });
+        List<PullRequestEvent> reopened = await WatchAsync(new WatchPullRequestRequest { Local = local, Refresh = true });
         static SlicesReady Slices(List<PullRequestEvent> events)
         {
-            var ready = events.Single(e => e.SlicesReady is not null).SlicesReady.Clone();
+            SlicesReady ready = events.Single(e => e.SlicesReady is not null).SlicesReady.Clone();
             ready.DurationMs = 0;
             return ready;
         }
 
         Assert.Equal(Slices(events), Slices(reopened));
-        var second = await Client.GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = pr });
+        SlicingReportReply second = await Client.GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = pr });
 
         Assert.True(second.Passed, $"{second.LeakField}: {second.LeakToken}");
-        var again = JsonNode.Parse(second.Text)!;
+        JsonNode again = JsonNode.Parse(second.Text)!;
         Assert.True((bool)again["timings"]!["fromCache"]!);
         Assert.Equal(json["diagnostics"]!["byGroup"]!.ToJsonString(), again["diagnostics"]!["byGroup"]!.ToJsonString());
     }
@@ -124,17 +124,17 @@ public sealed class EngineSlicingReportTests : IAsyncLifetime
     [Fact]
     public async Task ThePreparedPullRequestIsFetchedAheadOnceAndAnOpenOneIsNot()
     {
-        var prepared = new PreparePullRequestRequest { PullRequest = Pr };
+        PreparePullRequestRequest prepared = new PreparePullRequestRequest { PullRequest = Pr };
         await Client.PreparePullRequestAsync(prepared);
         await Client.PreparePullRequestAsync(prepared);
-        var deadline = DateTime.UtcNow.AddSeconds(10);
+        DateTime deadline = DateTime.UtcNow.AddSeconds(10);
         while (_workspace!.Prefetched.IsEmpty && DateTime.UtcNow < deadline)
         {
             await Task.Delay(20);
         }
 
         await Task.Delay(200);
-        var (key, baseSha, headSha) = Assert.Single(_workspace.Prefetched);
+        (PullRequestKey key, string baseSha, string headSha) = Assert.Single(_workspace.Prefetched);
         Assert.Equal(("acme/billing", 42, WorkerScenario.BaseSha, WorkerScenario.HeadSha), (key.Repository.FullName, key.Number, baseSha, headSha));
 
         // Open: the review is already loaded, so preparing it again fetches nothing more.
@@ -147,16 +147,16 @@ public sealed class EngineSlicingReportTests : IAsyncLifetime
     [Fact]
     public async Task AReviewThatIsNotOpenHasNoReport()
     {
-        var error = await Assert.ThrowsAsync<RpcException>(async () => await Client.GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = Pr }));
+        RpcException error = await Assert.ThrowsAsync<RpcException>(async () => await Client.GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = Pr }));
         Assert.Equal(StatusCode.NotFound, error.StatusCode);
     }
 
     private async Task<List<PullRequestEvent>> WatchAsync(WatchPullRequestRequest request)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        using var call = Client.WatchPullRequest(request, cancellationToken: cts.Token);
-        var events = new List<PullRequestEvent>();
-        await foreach (var evt in call.ResponseStream.ReadAllAsync(cts.Token))
+        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using AsyncServerStreamingCall<PullRequestEvent> call = Client.WatchPullRequest(request, cancellationToken: cts.Token);
+        List<PullRequestEvent> events = new List<PullRequestEvent>();
+        await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             events.Add(evt);
             if (evt.Complete is not null || evt.Failed is not null)

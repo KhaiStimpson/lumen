@@ -46,35 +46,35 @@ public sealed record TargetFramework(FrameworkFamily Family, Version Version, st
             return Unknown;
         }
 
-        var moniker = text.Trim().ToLowerInvariant();
-        var platform = "";
-        var dash = moniker.IndexOf('-', StringComparison.Ordinal);
+        string moniker = text.Trim().ToLowerInvariant();
+        string platform = "";
+        int dash = moniker.IndexOf('-', StringComparison.Ordinal);
         if (dash > 0)
         {
             platform = moniker[(dash + 1)..];
             moniker = moniker[..dash];
 
             // "net8.0-windows10.0.19041" → "windows".
-            var digit = platform.AsSpan().IndexOfAnyInRange('0', '9');
+            int digit = platform.AsSpan().IndexOfAnyInRange('0', '9');
             if (digit > 0)
             {
                 platform = platform[..digit];
             }
         }
 
-        if (moniker.StartsWith('v') && TryVersion(moniker[1..], out var legacy))
+        if (moniker.StartsWith('v') && TryVersion(moniker[1..], out Version? legacy))
         {
             return new TargetFramework(FrameworkFamily.NetFramework, legacy);
         }
 
         if (moniker.StartsWith("netstandard", StringComparison.Ordinal))
         {
-            return TryVersion(moniker["netstandard".Length..], out var v) ? new TargetFramework(FrameworkFamily.NetStandard, v) : Unknown;
+            return TryVersion(moniker["netstandard".Length..], out Version? v) ? new TargetFramework(FrameworkFamily.NetStandard, v) : Unknown;
         }
 
         if (moniker.StartsWith("netcoreapp", StringComparison.Ordinal))
         {
-            return TryVersion(moniker["netcoreapp".Length..], out var v) ? new TargetFramework(FrameworkFamily.NetCore, v) : Unknown;
+            return TryVersion(moniker["netcoreapp".Length..], out Version? v) ? new TargetFramework(FrameworkFamily.NetCore, v) : Unknown;
         }
 
         if (!moniker.StartsWith("net", StringComparison.Ordinal) || moniker.Length < 4 || !char.IsDigit(moniker[3]))
@@ -82,11 +82,11 @@ public sealed record TargetFramework(FrameworkFamily Family, Version Version, st
             return Unknown;
         }
 
-        var rest = moniker[3..];
+        string rest = moniker[3..];
         if (rest.Contains('.', StringComparison.Ordinal))
         {
             // "net5.0" and later are .NET; "net4.7.2" is the dotted form of .NET Framework.
-            if (!TryVersion(rest, out var dotted))
+            if (!TryVersion(rest, out Version? dotted))
             {
                 return Unknown;
             }
@@ -100,9 +100,9 @@ public sealed record TargetFramework(FrameworkFamily Family, Version Version, st
             return Unknown;
         }
 
-        var major = rest[0] - '0';
-        var minor = rest.Length > 1 ? rest[1] - '0' : 0;
-        var build = rest.Length > 2 ? int.Parse(rest[2..], CultureInfo.InvariantCulture) : 0;
+        int major = rest[0] - '0';
+        int minor = rest.Length > 1 ? rest[1] - '0' : 0;
+        int build = rest.Length > 2 ? int.Parse(rest[2..], CultureInfo.InvariantCulture) : 0;
         return major >= 5
             ? new TargetFramework(FrameworkFamily.NetCore, new Version(major, minor), platform)
             : new TargetFramework(FrameworkFamily.NetFramework, build > 0 ? new Version(major, minor, build) : new Version(major, minor));
@@ -110,7 +110,7 @@ public sealed record TargetFramework(FrameworkFamily Family, Version Version, st
 
     private static bool TryVersion(string text, out Version version)
     {
-        if (Version.TryParse(text.Contains('.', StringComparison.Ordinal) ? text : text + ".0", out var parsed))
+        if (Version.TryParse(text.Contains('.', StringComparison.Ordinal) ? text : text + ".0", out Version? parsed))
         {
             version = parsed;
             return true;
@@ -175,7 +175,7 @@ public sealed record TargetFramework(FrameworkFamily Family, Version Version, st
                 {
                     yield return "NET";
                     yield return $"NET{Version.Major}_{Version.Minor}";
-                    for (var major = 5; major <= Version.Major; major++)
+                    for (int major = 5; major <= Version.Major; major++)
                     {
                         yield return $"NET{major}_0_OR_GREATER";
                     }
@@ -185,7 +185,7 @@ public sealed record TargetFramework(FrameworkFamily Family, Version Version, st
                     yield return $"NETCOREAPP{Version.Major}_{Version.Minor}";
                 }
 
-                foreach (var core in new[] { "1_0", "1_1", "2_0", "2_1", "2_2", "3_0", "3_1" })
+                foreach (string core in new[] { "1_0", "1_1", "2_0", "2_1", "2_2", "3_0", "3_1" })
                 {
                     if (Version.Major >= 5 || new Version(core.Replace('_', '.')) <= Version)
                     {
@@ -202,7 +202,7 @@ public sealed record TargetFramework(FrameworkFamily Family, Version Version, st
             case FrameworkFamily.NetStandard:
                 yield return "NETSTANDARD";
                 yield return $"NETSTANDARD{Version.Major}_{Version.Minor}";
-                foreach (var standard in new[] { "1_0", "1_1", "1_2", "1_3", "1_4", "1_5", "1_6", "2_0", "2_1" })
+                foreach (string standard in new[] { "1_0", "1_1", "1_2", "1_3", "1_4", "1_5", "1_6", "2_0", "2_1" })
                 {
                     if (new Version(standard.Replace('_', '.')) <= Version)
                     {
@@ -213,9 +213,9 @@ public sealed record TargetFramework(FrameworkFamily Family, Version Version, st
                 break;
             case FrameworkFamily.NetFramework:
                 yield return "NETFRAMEWORK";
-                var own = Moniker.ToUpperInvariant();
+                string own = Moniker.ToUpperInvariant();
                 yield return own;
-                foreach (var framework in new[] { "20", "35", "40", "45", "451", "452", "46", "461", "462", "47", "471", "472", "48", "481" })
+                foreach (string framework in new[] { "20", "35", "40", "45", "451", "452", "46", "461", "462", "47", "471", "472", "48", "481" })
                 {
                     if (Parse("net" + framework).Version <= Version)
                     {

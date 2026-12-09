@@ -26,18 +26,18 @@ public sealed class SliceFrontEndTests
 
     private static SliceResult Slice(params string[] modified)
     {
-        var graph = LinkResolver.Build(RepositoryIndex.Build(Repository.Select(f => new KeyValuePair<string, string>(f.Path, f.Text))));
+        LinkGraph graph = LinkResolver.Build(RepositoryIndex.Build(Repository.Select(f => new KeyValuePair<string, string>(f.Path, f.Text))));
         return Slicer.Slice(graph, [.. modified.Select(p => new ChangedFileFacts(p, FileChangeKind.Modified, new HashSet<int> { 1 }, 5, false, 5))]);
     }
 
     [Fact]
     public void APagesModulesAndSassSourcesJoinItsSlice()
     {
-        var result = Slice(
+        SliceResult result = Slice(
             "Pages/Orders/Edit.cshtml", "wwwroot/js/pages/orders-edit.js", "wwwroot/js/features/order-lines.js",
             "Styles/orders-edit.scss", "Styles/abstracts/_variables.scss");
 
-        var edit = Assert.Single(result.Slices, s => s.SeedPath == "Pages/Orders/Edit.cshtml");
+        Slice edit = Assert.Single(result.Slices, s => s.SeedPath == "Pages/Orders/Edit.cshtml");
         Assert.Equal(
             ["Pages/Orders/Edit.cshtml", "Styles/abstracts/_variables.scss", "Styles/orders-edit.scss", "wwwroot/js/features/order-lines.js", "wwwroot/js/pages/orders-edit.js"],
             edit.Files.Select(f => f.Path).Order(StringComparer.Ordinal));
@@ -50,14 +50,14 @@ public sealed class SliceFrontEndTests
     [Fact]
     public void SiteWideStylesAndTheModulesALayoutImportsStayOutOfPageSlices()
     {
-        var result = Slice("Pages/Orders/Edit.cshtml", "Styles/site.scss", "wwwroot/css/site.css", "wwwroot/js/features/flash.js");
+        SliceResult result = Slice("Pages/Orders/Edit.cshtml", "Styles/site.scss", "wwwroot/css/site.css", "wwwroot/js/features/flash.js");
 
-        var edit = Assert.Single(result.Slices, s => s.SeedPath == "Pages/Orders/Edit.cshtml");
+        Slice edit = Assert.Single(result.Slices, s => s.SeedPath == "Pages/Orders/Edit.cshtml");
         Assert.Equal(["Pages/Orders/Edit.cshtml"], edit.Files.Select(f => f.Path));
 
         // The unchanged layout loads site.css and imports flash.js through layout.js, and site.css is built from
         // site.scss: all three reach every page, so they are read together as site-wide, each saying how it gets there.
-        var site = Assert.Single(result.Slices, s => s.Kind == SliceKind.Supporting);
+        Slice site = Assert.Single(result.Slices, s => s.Kind == SliceKind.Supporting);
         Assert.Equal("Site-wide and startup", site.Title);
         Assert.Equal(["Styles/site.scss", "wwwroot/css/site.css", "wwwroot/js/features/flash.js"], site.Files.Select(f => f.Path).Order(StringComparer.Ordinal));
         Assert.All(site.Files, f => Assert.EndsWith(": site-wide", f.Why, StringComparison.Ordinal));

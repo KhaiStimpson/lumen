@@ -44,7 +44,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);
-        var repo = key.Repository;
+        RepositoryRef repo = key.Repository;
         ValidateName(repo.Owner, nameof(key));
         ValidateName(repo.Name, nameof(key));
         ValidateSha(baseSha, nameof(baseSha));
@@ -52,8 +52,8 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         baseSha = baseSha.ToLowerInvariant();
         headSha = headSha.ToLowerInvariant();
 
-        var (gitDir, mergeBase) = await FetchAsync(key, baseSha, headSha, progress, cancellationToken).ConfigureAwait(false);
-        var contents = contentLocks.GetOrAdd(repo.FullName, _ => new SemaphoreSlim(1, 1));
+        (string gitDir, string mergeBase) = await FetchAsync(key, baseSha, headSha, progress, cancellationToken).ConfigureAwait(false);
+        SemaphoreSlim contents = contentLocks.GetOrAdd(repo.FullName, _ => new SemaphoreSlim(1, 1));
         return new GitPullRequestCheckout(git, gitDir, baseSha, headSha, mergeBase, GetEnvironmentAsync, contents);
     }
 
@@ -63,10 +63,10 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
     /// </summary>
     public async Task PrefetchAsync(PullRequestKey key, string baseSha, string headSha, CancellationToken cancellationToken)
     {
-        var (gitDir, mergeBase) = await FetchAsync(key, baseSha, headSha, progress: null, cancellationToken).ConfigureAwait(false);
+        (string gitDir, string mergeBase) = await FetchAsync(key, baseSha, headSha, progress: null, cancellationToken).ConfigureAwait(false);
 
         // A blobless clone fetches the changed files' contents the first time they are diffed, in one batch.
-        var env = await GetEnvironmentAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string>? env = await GetEnvironmentAsync(cancellationToken).ConfigureAwait(false);
         await git.RunAsync(gitDir, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--stat", mergeBase, headSha.ToLowerInvariant(), "--"], cancellationToken, env, throwOnError: false)
             .ConfigureAwait(false);
     }
@@ -80,7 +80,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);
-        var repo = key.Repository;
+        RepositoryRef repo = key.Repository;
         ValidateName(repo.Owner, nameof(key));
         ValidateName(repo.Name, nameof(key));
         ValidateSha(baseSha, nameof(baseSha));
@@ -88,14 +88,14 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         baseSha = baseSha.ToLowerInvariant();
         headSha = headSha.ToLowerInvariant();
 
-        var gate = locks.GetOrAdd(repo.FullName, _ => new SemaphoreSlim(1, 1));
+        SemaphoreSlim gate = locks.GetOrAdd(repo.FullName, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var gitDir = Path.Combine(options.CacheRoot, "repos", repo.Owner, repo.Name + ".git");
+            string gitDir = Path.Combine(options.CacheRoot, "repos", repo.Owner, repo.Name + ".git");
             await EnsureCloneAsync(repo, gitDir, progress, cancellationToken).ConfigureAwait(false);
             await EnsureCommitsAsync(repo, gitDir, key.Number, baseSha, headSha, progress, cancellationToken).ConfigureAwait(false);
-            var mergeBase = (await git.RunAsync(gitDir, ["merge-base", baseSha, headSha], cancellationToken).ConfigureAwait(false))
+            string mergeBase = (await git.RunAsync(gitDir, ["merge-base", baseSha, headSha], cancellationToken).ConfigureAwait(false))
                 .StandardOutput.Trim();
             return (gitDir, mergeBase);
         }
@@ -112,7 +112,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
     /// </summary>
     public async Task<WorktreeCleanupResult> RemoveLeftoverWorktreesAsync(CancellationToken cancellationToken)
     {
-        var worktreesRoot = Path.Combine(options.CacheRoot, "worktrees");
+        string worktreesRoot = Path.Combine(options.CacheRoot, "worktrees");
         if (!Directory.Exists(worktreesRoot))
         {
             return new WorktreeCleanupResult(0, 0, 0);
@@ -120,14 +120,14 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
 
         int removed = 0, failed = 0;
         long bytes = 0;
-        foreach (var group in Directory.EnumerateDirectories(worktreesRoot))
+        foreach (string group in Directory.EnumerateDirectories(worktreesRoot))
         {
-            foreach (var worktree in Directory.EnumerateFileSystemEntries(group))
+            foreach (string worktree in Directory.EnumerateFileSystemEntries(group))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    var size = MeasureDirectory(worktree);
+                    long size = MeasureDirectory(worktree);
                     if (Directory.Exists(worktree))
                     {
                         DeleteDirectory(worktree);
@@ -149,7 +149,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         }
 
         // The clones' own records of those working trees.
-        foreach (var gitDir in ListRepositories())
+        foreach (string gitDir in ListRepositories())
         {
             if (Directory.Exists(Path.Combine(gitDir, "worktrees")))
             {
@@ -175,7 +175,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
     /// <summary>Every bare clone under the cache root.</summary>
     private List<string> ListRepositories()
     {
-        var reposRoot = Path.Combine(options.CacheRoot, "repos");
+        string reposRoot = Path.Combine(options.CacheRoot, "repos");
         return Directory.Exists(reposRoot)
             ? [.. Directory.EnumerateDirectories(reposRoot).SelectMany(owner => Directory.EnumerateDirectories(owner, "*.git"))]
             : [];
@@ -186,7 +186,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
     {
         try
         {
-            var inside = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
+            EnumerationOptions inside = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
             return Directory.Exists(path) ? new DirectoryInfo(path).EnumerateFiles("*", inside).Sum(f => f.Length) : 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -199,7 +199,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
     {
         if (Directory.Exists(gitDir))
         {
-            var check = await git.RunAsync(gitDir, ["rev-parse", "--is-bare-repository"], ct, throwOnError: false).ConfigureAwait(false);
+            GitResult check = await git.RunAsync(gitDir, ["rev-parse", "--is-bare-repository"], ct, throwOnError: false).ConfigureAwait(false);
             if (check.Succeeded && check.StandardOutput.Trim() == "true")
             {
                 return;
@@ -209,15 +209,15 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         }
 
         progress?.Report($"Cloning {repo.FullName}…");
-        var parent = Path.GetDirectoryName(gitDir)!;
+        string parent = Path.GetDirectoryName(gitDir)!;
         Directory.CreateDirectory(parent);
-        var staging = gitDir + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
-        var url = options.RemoteUrl(repo);
-        var env = await GetEnvironmentAsync(ct).ConfigureAwait(false);
+        string staging = gitDir + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
+        string url = options.RemoteUrl(repo);
+        IReadOnlyDictionary<string, string>? env = await GetEnvironmentAsync(ct).ConfigureAwait(false);
 
         try
         {
-            var clone = await git.RunAsync(
+            GitResult clone = await git.RunAsync(
                 parent,
                 ["clone", "--bare", "--filter=blob:none", "--", url, staging],
                 ct,
@@ -264,14 +264,14 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         }
 
         progress?.Report("Fetching pull request…");
-        var env = await GetEnvironmentAsync(ct).ConfigureAwait(false);
-        var prefix = $"refs/lumen/pr/{number}";
+        IReadOnlyDictionary<string, string>? env = await GetEnvironmentAsync(ct).ConfigureAwait(false);
+        string prefix = $"refs/lumen/pr/{number}";
 
         // The partial-clone filter is inherited from remote.origin.partialclonefilter; passing
         // --filter explicitly fails when the clone fell back to a full (unfiltered) clone. A base the clone lacks (its
         // branch moved on) comes in the same fetch: one round trip instead of two. A server that won't hand out a commit
         // by SHA fails the pair, and the steps below fetch them one at a time as before.
-        var pullHead = $"+refs/pull/{number}/head:{prefix}/head";
+        string pullHead = $"+refs/pull/{number}/head:{prefix}/head";
         if (await HasCommitAsync(gitDir, baseSha, ct).ConfigureAwait(false)
             || !await TryFetchAsync(gitDir, [pullHead, $"+{baseSha}:{prefix}/base"], env, ct).ConfigureAwait(false))
         {
@@ -289,7 +289,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
             await TryFetchAsync(gitDir, "+refs/heads/*:refs/remotes/origin/*", env, ct).ConfigureAwait(false);
         }
 
-        foreach (var sha in new[] { headSha, baseSha })
+        foreach (string sha in new[] { headSha, baseSha })
         {
             if (!await HasCommitAsync(gitDir, sha, ct).ConfigureAwait(false))
             {
@@ -303,7 +303,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
 
     private async Task<bool> TryFetchAsync(string gitDir, IReadOnlyList<string> refspecs, IReadOnlyDictionary<string, string>? env, CancellationToken ct)
     {
-        var result = await git.RunAsync(
+        GitResult result = await git.RunAsync(
             gitDir,
             ["fetch", "--no-tags", "--no-write-fetch-head", "origin", .. refspecs],
             ct,
@@ -317,7 +317,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
     {
         // Without this a partial clone silently lazy-fetches the missing commit (and later its
         // ancestors, one round trip each) from the promisor remote.
-        var result = await git.RunAsync(gitDir, ["cat-file", "-e", sha + "^{commit}"], ct, NoLazyFetch, throwOnError: false)
+        GitResult result = await git.RunAsync(gitDir, ["cat-file", "-e", sha + "^{commit}"], ct, NoLazyFetch, throwOnError: false)
             .ConfigureAwait(false);
         return result.Succeeded;
     }
@@ -329,13 +329,13 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
             return null;
         }
 
-        var token = await options.TokenProvider(ct).ConfigureAwait(false);
+        string? token = await options.TokenProvider(ct).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(token))
         {
             return null;
         }
 
-        var credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes("x-access-token:" + token.Trim()));
+        string credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes("x-access-token:" + token.Trim()));
         return new Dictionary<string, string>
         {
             ["GIT_CONFIG_COUNT"] = "1",
@@ -350,7 +350,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
     /// </summary>
     internal static void DeleteDirectory(string path)
     {
-        var directory = new DirectoryInfo(path);
+        DirectoryInfo directory = new DirectoryInfo(path);
         if (directory.Exists)
         {
             DeleteTree(directory);
@@ -361,7 +361,7 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
     {
         if (!directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
         {
-            foreach (var entry in directory.EnumerateFileSystemInfos())
+            foreach (FileSystemInfo entry in directory.EnumerateFileSystemInfos())
             {
                 if (entry is DirectoryInfo child)
                 {

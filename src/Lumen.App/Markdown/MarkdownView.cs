@@ -30,9 +30,9 @@ public static partial class MarkdownParser
 {
     public static IReadOnlyList<MarkdownBlock> Parse(string? markdown)
     {
-        var blocks = new List<MarkdownBlock>();
-        var lines = WithoutHtml(markdown ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var paragraph = new StringBuilder();
+        List<MarkdownBlock> blocks = new List<MarkdownBlock>();
+        string[] lines = WithoutHtml(markdown ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        StringBuilder paragraph = new StringBuilder();
 
         void FlushParagraph()
         {
@@ -43,17 +43,17 @@ public static partial class MarkdownParser
             }
         }
 
-        for (var i = 0; i < lines.Length; i++)
+        for (int i = 0; i < lines.Length; i++)
         {
-            var line = lines[i];
-            var trimmed = line.TrimStart();
+            string line = lines[i];
+            string trimmed = line.TrimStart();
 
             if (trimmed.StartsWith("```", StringComparison.Ordinal) || trimmed.StartsWith("~~~", StringComparison.Ordinal))
             {
                 FlushParagraph();
-                var fence = trimmed[..3];
-                var language = trimmed[3..].Trim();
-                var code = new List<string>();
+                string fence = trimmed[..3];
+                string language = trimmed[3..].Trim();
+                List<string> code = new List<string>();
                 for (i++; i < lines.Length && !lines[i].TrimStart().StartsWith(fence, StringComparison.Ordinal); i++)
                 {
                     code.Add(lines[i]);
@@ -86,7 +86,7 @@ public static partial class MarkdownParser
             if (trimmed.StartsWith('>'))
             {
                 FlushParagraph();
-                var quote = new List<string>();
+                List<string> quote = new List<string>();
                 for (; i < lines.Length && lines[i].TrimStart().StartsWith('>'); i++)
                 {
                     quote.Add(lines[i].TrimStart()[1..].TrimStart());
@@ -100,14 +100,14 @@ public static partial class MarkdownParser
             if (ListItem().Match(line) is { Success: true } first)
             {
                 FlushParagraph();
-                var ordered = char.IsDigit(first.Groups[2].Value[0]);
-                var items = new List<string>();
-                var checks = new List<bool?>();
+                bool ordered = char.IsDigit(first.Groups[2].Value[0]);
+                List<string> items = new List<string>();
+                List<bool?> checks = new List<bool?>();
                 for (; i < lines.Length; i++)
                 {
                     if (ListItem().Match(lines[i]) is { Success: true } item && char.IsDigit(item.Groups[2].Value[0]) == ordered)
                     {
-                        var text = item.Groups[3].Value;
+                        string text = item.Groups[3].Value;
                         bool? check = null;
                         if (TaskBox().Match(text) is { Success: true } box)
                         {
@@ -143,7 +143,7 @@ public static partial class MarkdownParser
     /// <summary>Splits inline Markdown into styled runs: <c>**bold**</c>, <c>*italic*</c>, <c>`code`</c>, links.</summary>
     public static IEnumerable<(string Text, bool Bold, bool Italic, bool Code, string? Link)> Inlines(string text)
     {
-        var position = 0;
+        int position = 0;
         foreach (Match match in InlinePattern().Matches(text))
         {
             if (match.Index > position)
@@ -197,10 +197,10 @@ public static partial class MarkdownParser
         }
 
         // Split keeps the captured fenced blocks at the odd indexes.
-        var parts = FencedCode().Split(markdown);
-        for (var i = 0; i < parts.Length; i += 2)
+        string[] parts = FencedCode().Split(markdown);
+        for (int i = 0; i < parts.Length; i += 2)
         {
-            var text = HtmlComment().Replace(parts[i], "");
+            string text = HtmlComment().Replace(parts[i], "");
             text = HtmlMedia().Replace(text, "");
             text = HtmlLink().Replace(text, m => $"[{m.Groups["text"].Value.Trim()}]({m.Groups["url"].Value})");
             text = HtmlBreak().Replace(text, "\n");
@@ -290,8 +290,8 @@ public sealed class MarkdownView : UserControl
 
     private StackPanel Render()
     {
-        var panel = new StackPanel { Spacing = 8 };
-        foreach (var block in MarkdownParser.Parse(Markdown))
+        StackPanel panel = new StackPanel { Spacing = 8 };
+        foreach (MarkdownBlock block in MarkdownParser.Parse(Markdown))
         {
             panel.Children.Add(block switch
             {
@@ -316,8 +316,8 @@ public sealed class MarkdownView : UserControl
 
     private SelectableTextBlock Text(string text, string classes, FontWeight? weight)
     {
-        var block = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, LineHeight = 19 };
-        foreach (var cls in classes.Split(' '))
+        SelectableTextBlock block = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, LineHeight = 19 };
+        foreach (string cls in classes.Split(' '))
         {
             block.Classes.Add(cls);
         }
@@ -333,10 +333,10 @@ public sealed class MarkdownView : UserControl
 
     private InlineCollection Inlines(string text)
     {
-        var inlines = new InlineCollection();
-        foreach (var (content, bold, italic, code, link) in MarkdownParser.Inlines(text))
+        InlineCollection inlines = new InlineCollection();
+        foreach ((string? content, bool bold, bool italic, bool code, string? link) in MarkdownParser.Inlines(text))
         {
-            var run = new Run(content);
+            Run run = new Run(content);
             if (bold)
             {
                 run.FontWeight = FontWeight.SemiBold;
@@ -368,18 +368,18 @@ public sealed class MarkdownView : UserControl
 
     private StackPanel List(ListBlock list)
     {
-        var panel = new StackPanel { Spacing = 3 };
-        for (var i = 0; i < list.Items.Count; i++)
+        StackPanel panel = new StackPanel { Spacing = 3 };
+        for (int i = 0; i < list.Items.Count; i++)
         {
-            var marker = list.Checked[i] switch
+            string marker = list.Checked[i] switch
             {
                 true => "☑",
                 false => "☐",
                 _ => list.Ordered ? $"{i + 1}." : "•",
             };
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("20,*") };
+            Grid row = new Grid { ColumnDefinitions = new ColumnDefinitions("20,*") };
             row.Children.Add(new TextBlock { Text = marker, FontSize = 12.5, Classes = { "secondary" } });
-            var item = Text(list.Items[i], "body", null);
+            SelectableTextBlock item = Text(list.Items[i], "body", null);
             Grid.SetColumn(item, 1);
             row.Children.Add(item);
             panel.Children.Add(row);
@@ -390,7 +390,7 @@ public sealed class MarkdownView : UserControl
 
     private Border Code(string code, string language)
     {
-        var snippet = new CodeSnippet { Code = code, Path = LanguagePath(language) ?? Path ?? "", StartLine = 1, ShowLineNumbers = false };
+        CodeSnippet snippet = new CodeSnippet { Code = code, Path = LanguagePath(language) ?? Path ?? "", StartLine = 1, ShowLineNumbers = false };
         return new Border
         {
             CornerRadius = new CornerRadius(6),
@@ -403,7 +403,7 @@ public sealed class MarkdownView : UserControl
     /// <summary>A suggested change reads as a small diff: the lines it replaces, then the suggestion.</summary>
     private Border Suggestion(string code)
     {
-        var panel = new StackPanel();
+        StackPanel panel = new StackPanel();
         panel.Children.Add(new TextBlock
         {
             Text = "Suggested change",
@@ -415,9 +415,9 @@ public sealed class MarkdownView : UserControl
 
         void Lines(string text, string background, string sign)
         {
-            foreach (var line in text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n'))
+            foreach (string line in text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n'))
             {
-                var row = new Border
+                Border row = new Border
                 {
                     Padding = new Thickness(10, 0),
                     [!Border.BackgroundProperty] = this.GetResourceObservable(background).ToBinding(),

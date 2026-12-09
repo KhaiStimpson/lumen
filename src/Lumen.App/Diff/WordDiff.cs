@@ -25,19 +25,19 @@ public static class WordDiff
             return null;
         }
 
-        var a = Tokenize(removed);
-        var b = Tokenize(added);
+        List<Token> a = Tokenize(removed);
+        List<Token> b = Tokenize(added);
         if (a.Count == 0 || b.Count == 0 || a.Count > MaxTokens || b.Count > MaxTokens)
         {
             return null;
         }
 
-        var (keepA, keepB) = Common(a, b, removed, added);
-        var onlyWhitespace = Changed(a, keepA).All(t => t.IsWhitespace) && Changed(b, keepB).All(t => t.IsWhitespace);
+        (bool[] keepA, bool[] keepB) = Common(a, b, removed, added);
+        bool onlyWhitespace = Changed(a, keepA).All(t => t.IsWhitespace) && Changed(b, keepB).All(t => t.IsWhitespace);
 
         // Whitespace runs that differ beside real changes are noise; on their own they are the change.
-        var markedA = Segments(a, keepA, includeWhitespace: onlyWhitespace);
-        var markedB = Segments(b, keepB, includeWhitespace: onlyWhitespace);
+        List<LineSpan> markedA = Segments(a, keepA, includeWhitespace: onlyWhitespace);
+        List<LineSpan> markedB = Segments(b, keepB, includeWhitespace: onlyWhitespace);
         if (markedA.Count == 0 && markedB.Count == 0)
         {
             return null;
@@ -55,12 +55,12 @@ public static class WordDiff
 
     internal static List<Token> Tokenize(string text)
     {
-        var tokens = new List<Token>();
-        var i = 0;
+        List<Token> tokens = new List<Token>();
+        int i = 0;
         while (i < text.Length)
         {
-            var start = i;
-            var c = text[i];
+            int start = i;
+            char c = text[i];
             if (char.IsWhiteSpace(c))
             {
                 while (i < text.Length && char.IsWhiteSpace(text[i]))
@@ -111,19 +111,19 @@ public static class WordDiff
             : !a[i].IsWhitespace && !b[j].IsWhitespace && textA.AsSpan(a[i].Start, a[i].Length).SequenceEqual(textB.AsSpan(b[j].Start, b[j].Length));
 
         // Classic LCS table from the end, so the walk below reads forwards.
-        var n = a.Count;
-        var m = b.Count;
-        var table = new int[n + 1, m + 1];
-        for (var i = n - 1; i >= 0; i--)
+        int n = a.Count;
+        int m = b.Count;
+        int[,] table = new int[n + 1, m + 1];
+        for (int i = n - 1; i >= 0; i--)
         {
-            for (var j = m - 1; j >= 0; j--)
+            for (int j = m - 1; j >= 0; j--)
             {
                 table[i, j] = Same(i, j) ? table[i + 1, j + 1] + 1 : Math.Max(table[i + 1, j], table[i, j + 1]);
             }
         }
 
-        var keepA = new bool[n];
-        var keepB = new bool[m];
+        bool[] keepA = new bool[n];
+        bool[] keepB = new bool[m];
         int x = 0, y = 0;
         while (x < n && y < m)
         {
@@ -150,13 +150,13 @@ public static class WordDiff
     /// <summary>Adjacent changed tokens merge into one segment; a whitespace run between two changes joins them.</summary>
     private static List<LineSpan> Segments(List<Token> tokens, bool[] keep, bool includeWhitespace)
     {
-        var segments = new List<LineSpan>();
+        List<LineSpan> segments = new List<LineSpan>();
         int start = -1, end = -1;
-        for (var i = 0; i < tokens.Count; i++)
+        for (int i = 0; i < tokens.Count; i++)
         {
-            var token = tokens[i];
-            var changed = !keep[i] && (includeWhitespace || !token.IsWhitespace);
-            var bridge = !changed && token.IsWhitespace && start >= 0 && i + 1 < tokens.Count && !keep[i + 1] && !tokens[i + 1].IsWhitespace;
+            Token token = tokens[i];
+            bool changed = !keep[i] && (includeWhitespace || !token.IsWhitespace);
+            bool bridge = !changed && token.IsWhitespace && start >= 0 && i + 1 < tokens.Count && !keep[i + 1] && !tokens[i + 1].IsWhitespace;
             if (changed || bridge)
             {
                 if (start < 0)
@@ -184,7 +184,7 @@ public static class WordDiff
     private static double UnchangedShare(List<Token> tokens, bool[] keep)
     {
         int total = 0, kept = 0;
-        for (var i = 0; i < tokens.Count; i++)
+        for (int i = 0; i < tokens.Count; i++)
         {
             if (tokens[i].IsWhitespace)
             {

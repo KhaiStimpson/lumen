@@ -44,8 +44,8 @@ public sealed class ReferenceLocator
     /// </summary>
     public FrameworkAssemblies Framework(TargetFramework framework, IEnumerable<string> frameworkNames)
     {
-        var names = frameworkNames.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
-        var key = framework.Moniker + "|" + string.Join(';', names);
+        List<string> names = frameworkNames.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+        string key = framework.Moniker + "|" + string.Join(';', names);
         return _cache.GetOrAdd(key, _ => Locate(framework, names));
     }
 
@@ -68,18 +68,18 @@ public sealed class ReferenceLocator
                     return desktop;
                 }
 
-                var fallback = NetCore(Newest() ?? new TargetFramework(FrameworkFamily.NetCore, new Version(10, 0)), []);
+                FrameworkAssemblies fallback = NetCore(Newest() ?? new TargetFramework(FrameworkFamily.NetCore, new Version(10, 0)), []);
                 return fallback with { Note = $"the .NET Framework {framework.Version} reference assemblies aren't installed, so .NET reference assemblies stand in" };
         }
 
-        var newest = NetCore(Newest() ?? new TargetFramework(FrameworkFamily.NetCore, new Version(10, 0)), frameworkNames);
+        FrameworkAssemblies newest = NetCore(Newest() ?? new TargetFramework(FrameworkFamily.NetCore, new Version(10, 0)), frameworkNames);
         return newest with { Note = framework.IsKnown ? $"no reference assemblies for {framework} were found, so the newest .NET stands in" : "the target framework couldn't be read, so the newest .NET stands in" };
     }
 
     /// <summary>The newest .NET whose Microsoft.NETCore.App reference pack is installed.</summary>
     public TargetFramework? Newest()
     {
-        var pack = Path.Combine(DotnetRoot, "packs", "Microsoft.NETCore.App.Ref");
+        string pack = Path.Combine(DotnetRoot, "packs", "Microsoft.NETCore.App.Ref");
         if (!Directory.Exists(pack))
         {
             return null;
@@ -95,11 +95,11 @@ public sealed class ReferenceLocator
 
     private FrameworkAssemblies NetCore(TargetFramework framework, List<string> frameworkNames)
     {
-        var paths = new List<string>();
+        List<string> paths = new List<string>();
         string? note = null;
-        foreach (var name in frameworkNames.Prepend("Microsoft.NETCore.App").Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (string name in frameworkNames.Prepend("Microsoft.NETCore.App").Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var (folder, used) = PackFolder(name + ".Ref", framework);
+            (string? folder, TargetFramework? used) = PackFolder(name + ".Ref", framework);
             if (folder is null)
             {
                 note ??= $"the {name} reference pack isn't installed";
@@ -126,14 +126,14 @@ public sealed class ReferenceLocator
             return (null, null);
         }
 
-        var root = Path.Combine(DotnetRoot, "packs", pack);
+        string root = Path.Combine(DotnetRoot, "packs", pack);
         if (!Directory.Exists(root))
         {
             return (null, null);
         }
 
-        var candidates = Directory.GetDirectories(root)
-            .Select(v => (VersionFolder: v, PackVersion: Version.TryParse(Path.GetFileName(v).Split('-')[0], out var pv) ? pv : new Version(0, 0)))
+        List<(string Folder, TargetFramework Framework, Version PackVersion)> candidates = Directory.GetDirectories(root)
+            .Select(v => (VersionFolder: v, PackVersion: Version.TryParse(Path.GetFileName(v).Split('-')[0], out Version? pv) ? pv : new Version(0, 0)))
             .SelectMany(v => Directory.Exists(Path.Combine(v.VersionFolder, "ref"))
                 ? Directory.GetDirectories(Path.Combine(v.VersionFolder, "ref")).Select(d => (Folder: d, Framework: TargetFramework.Parse(Path.GetFileName(d)), v.PackVersion))
                 : [])
@@ -144,14 +144,14 @@ public sealed class ReferenceLocator
             return (null, null);
         }
 
-        var exact = candidates.Where(c => c.Framework.Version == framework.Version).OrderByDescending(c => c.PackVersion).FirstOrDefault();
+        (string Folder, TargetFramework Framework, Version PackVersion) exact = candidates.Where(c => c.Framework.Version == framework.Version).OrderByDescending(c => c.PackVersion).FirstOrDefault();
         if (exact.Folder is not null)
         {
             return (exact.Folder, exact.Framework);
         }
 
-        var newer = candidates.Where(c => c.Framework.Version > framework.Version).OrderBy(c => c.Framework.Version).ThenByDescending(c => c.PackVersion).FirstOrDefault();
-        var chosen = newer.Folder is not null ? newer : candidates.OrderByDescending(c => c.Framework.Version).ThenByDescending(c => c.PackVersion).First();
+        (string Folder, TargetFramework Framework, Version PackVersion) newer = candidates.Where(c => c.Framework.Version > framework.Version).OrderBy(c => c.Framework.Version).ThenByDescending(c => c.PackVersion).FirstOrDefault();
+        (string Folder, TargetFramework Framework, Version PackVersion) chosen = newer.Folder is not null ? newer : candidates.OrderByDescending(c => c.Framework.Version).ThenByDescending(c => c.PackVersion).First();
         return (chosen.Folder, chosen.Framework);
     }
 
@@ -159,7 +159,7 @@ public sealed class ReferenceLocator
     {
         if (framework.Version >= new Version(2, 1))
         {
-            var (folder, _) = PackFolder("NETStandard.Library.Ref", framework);
+            (string? folder, TargetFramework? _) = PackFolder("NETStandard.Library.Ref", framework);
             if (folder is not null)
             {
                 return new FrameworkAssemblies(Directory.GetFiles(folder, "*.dll"), null);
@@ -167,10 +167,10 @@ public sealed class ReferenceLocator
         }
 
         // netstandard2.0 and earlier: the NETStandard.Library package's build/netstandard2.0/ref folder.
-        var package = Path.Combine(NuGetRoot, "netstandard.library");
+        string package = Path.Combine(NuGetRoot, "netstandard.library");
         if (Directory.Exists(package))
         {
-            var refFolder = Directory.GetDirectories(package)
+            string? refFolder = Directory.GetDirectories(package)
                 .Select(v => Path.Combine(v, "build", "netstandard2.0", "ref"))
                 .Where(Directory.Exists)
                 .OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase)
@@ -181,16 +181,16 @@ public sealed class ReferenceLocator
             }
         }
 
-        var (standard21, _) = PackFolder("NETStandard.Library.Ref", new TargetFramework(FrameworkFamily.NetStandard, new Version(2, 1)));
+        (string? standard21, TargetFramework? _) = PackFolder("NETStandard.Library.Ref", new TargetFramework(FrameworkFamily.NetStandard, new Version(2, 1)));
         return standard21 is null ? null : new FrameworkAssemblies(Directory.GetFiles(standard21, "*.dll"), $".NET Standard 2.1 stands in for {framework}");
     }
 
     private FrameworkAssemblies? NetFramework(TargetFramework framework)
     {
-        foreach (var folder in NetFrameworkFolders(framework))
+        foreach (string folder in NetFrameworkFolders(framework))
         {
-            var facades = Path.Combine(folder, "Facades");
-            var paths = Directory.GetFiles(folder, "*.dll").Concat(Directory.Exists(facades) ? Directory.GetFiles(facades, "*.dll") : []).ToList();
+            string facades = Path.Combine(folder, "Facades");
+            List<string> paths = Directory.GetFiles(folder, "*.dll").Concat(Directory.Exists(facades) ? Directory.GetFiles(facades, "*.dll") : []).ToList();
             if (paths.Count > 0)
             {
                 return new FrameworkAssemblies(Dedupe(paths), null);
@@ -203,19 +203,19 @@ public sealed class ReferenceLocator
     /// <summary>The folder holding .NET Framework reference assemblies for a version, from Program Files or the NuGet cache.</summary>
     public IEnumerable<string> NetFrameworkFolders(TargetFramework framework)
     {
-        var version = framework.Version.Build > 0 ? framework.Version.ToString(3) : framework.Version.ToString(2);
-        var installed = Path.Combine(NetFrameworkRoot, "v" + version);
+        string version = framework.Version.Build > 0 ? framework.Version.ToString(3) : framework.Version.ToString(2);
+        string installed = Path.Combine(NetFrameworkRoot, "v" + version);
         if (Directory.Exists(installed))
         {
             yield return installed;
         }
 
-        var package = Path.Combine(NuGetRoot, "microsoft.netframework.referenceassemblies." + framework.Moniker);
+        string package = Path.Combine(NuGetRoot, "microsoft.netframework.referenceassemblies." + framework.Moniker);
         if (Directory.Exists(package))
         {
-            foreach (var v in Directory.GetDirectories(package).OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase))
+            foreach (string v in Directory.GetDirectories(package).OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase))
             {
-                var folder = Path.Combine(v, "build", ".NETFramework", "v" + version);
+                string folder = Path.Combine(v, "build", ".NETFramework", "v" + version);
                 if (Directory.Exists(folder))
                 {
                     yield return folder;
@@ -235,8 +235,8 @@ public sealed class ReferenceLocator
         }
 
         // The running runtime lives in <root>/shared/Microsoft.NETCore.App/<version>/.
-        var runtime = RuntimeEnvironment.GetRuntimeDirectory().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var candidate = Path.GetFullPath(Path.Combine(runtime, "..", "..", ".."));
+        string runtime = RuntimeEnvironment.GetRuntimeDirectory().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string candidate = Path.GetFullPath(Path.Combine(runtime, "..", "..", ".."));
         if (Directory.Exists(Path.Combine(candidate, "packs")))
         {
             return candidate;

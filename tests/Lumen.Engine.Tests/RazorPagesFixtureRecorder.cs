@@ -1,8 +1,10 @@
 using Google.Protobuf;
 using Grpc.Core;
+using Grpc.Net.Client;
 using Lumen.Contracts;
 using Lumen.Domain;
 using Lumen.TestSupport;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -26,20 +28,20 @@ public sealed class RazorPagesFixtureRecorder
     [Fact]
     public async Task RecordRazorPagesFixtures()
     {
-        var fixtures = Environment.GetEnvironmentVariable("LUMEN_RECORD_RAZOR");
+        string? fixtures = Environment.GetEnvironmentVariable("LUMEN_RECORD_RAZOR");
         if (string.IsNullOrEmpty(fixtures))
         {
             return;
         }
 
-        using var created = FixtureRepository.Create();
-        var parent = Path.Combine(Path.GetTempPath(), $"lumen-rec-{Guid.NewGuid():N}");
+        using FixtureRepository created = FixtureRepository.Create();
+        string parent = Path.Combine(Path.GetTempPath(), $"lumen-rec-{Guid.NewGuid():N}");
         Directory.CreateDirectory(parent);
-        var clone = Path.Combine(parent, "contoso-shop");
+        string clone = Path.Combine(parent, "contoso-shop");
         Directory.Move(created.Root, clone);
         try
         {
-            Assert.True(PullRequestKey.TryParse("contoso/shop#42", out var key));
+            Assert.True(PullRequestKey.TryParse("contoso/shop#42", out PullRequestKey? key));
             await LocalFixtureRecorder.RecordAsync(Path.Combine(fixtures, "razor-pages-app-pr"), clone, created.HeadSha, key,
                 "Invoices export, customer notes, bulk order edit and the dashboard", FixtureRepository.HeadBranch);
             await RecordLocalAsync(fixtures, clone);
@@ -47,7 +49,7 @@ public sealed class RazorPagesFixtureRecorder
         finally
         {
             Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-            foreach (var file in Directory.EnumerateFiles(parent, "*", SearchOption.AllDirectories))
+            foreach (string file in Directory.EnumerateFiles(parent, "*", SearchOption.AllDirectories))
             {
                 File.SetAttributes(file, FileAttributes.Normal);
             }
@@ -58,9 +60,9 @@ public sealed class RazorPagesFixtureRecorder
 
     private static async Task RecordLocalAsync(string fixtures, string clone)
     {
-        var data = Path.Combine(Path.GetTempPath(), $"lumen-rec-data-{Guid.NewGuid():N}");
-        var pipe = $"lumen-record-{Guid.NewGuid():N}";
-        await using var engine = EngineHost.Build(
+        string data = Path.Combine(Path.GetTempPath(), $"lumen-rec-data-{Guid.NewGuid():N}");
+        string pipe = $"lumen-record-{Guid.NewGuid():N}";
+        await using WebApplication engine = EngineHost.Build(
             new EngineOptions { PipeName = pipe, DataDirectory = data },
             services =>
             {
@@ -70,15 +72,15 @@ public sealed class RazorPagesFixtureRecorder
                 services.AddSingleton<Lumen.Storage.ISecretStore>(new Lumen.Storage.UnavailableSecretStore());
             });
         await engine.StartAsync();
-        using var channel = EngineEndpoint.CreateChannel(pipe);
-        var client = new ReviewEngine.ReviewEngineClient(channel);
-        var branch = new LocalBranchRef { ClonePath = clone, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch };
+        using GrpcChannel channel = EngineEndpoint.CreateChannel(pipe);
+        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
+        LocalBranchRef branch = new LocalBranchRef { ClonePath = clone, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch };
 
         // First look: mark the Orders / Edit slice reviewed.
-        var first = await WatchAsync(client, branch, refresh: false);
-        var pr = first.First(e => e.Snapshot is not null).Snapshot.PullRequest;
-        var slices = first.Single(e => e.SlicesReady is not null).SlicesReady;
-        var edit = slices.Slices.Single(s => s.SeedPath == "src/Shop.Web/Pages/Orders/Edit.cshtml");
+        List<PullRequestEvent> first = await WatchAsync(client, branch, refresh: false);
+        PullRequestRef pr = first.First(e => e.Snapshot is not null).Snapshot.PullRequest;
+        SlicesReady slices = first.Single(e => e.SlicesReady is not null).SlicesReady;
+        Contracts.Slice edit = slices.Slices.Single(s => s.SeedPath == "src/Shop.Web/Pages/Orders/Edit.cshtml");
         await client.SetMarkedAsync(new SetMarkedRequest { PullRequest = pr, Marked = true, Units = { slices.Units.Where(u => edit.Files.Any(f => f.Path == u.Path)).Select(u => u.Unit) } });
 
         // The agent's follow-up: puts back the null guard and drops IgnoreQueryFilters (two flags fixed), and touches
@@ -95,37 +97,37 @@ public sealed class RazorPagesFixtureRecorder
         await LocalFixtureRecorder.Git(clone, "add", "-A");
         await LocalFixtureRecorder.Git(clone, "commit", "-q", "-m", "Address review: restore the order guard, drop IgnoreQueryFilters");
 
-        var second = await WatchAsync(client, branch, refresh: true);
-        var snapshot = second.First(e => e.Snapshot is not null).Snapshot;
-        var diffs = new List<FileDiff>();
-        foreach (var file in snapshot.Files.Where(f => !f.IsMechanical))
+        List<PullRequestEvent> second = await WatchAsync(client, branch, refresh: true);
+        Contracts.PullRequestSnapshot snapshot = second.First(e => e.Snapshot is not null).Snapshot;
+        List<FileDiff> diffs = new List<FileDiff>();
+        foreach (ChangedFileSummary file in snapshot.Files.Where(f => !f.IsMechanical))
         {
             diffs.Add(await client.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = pr, Path = file.Path }));
         }
 
-        var since = await client.GetSinceLastLookAsync(new GetSinceLastLookRequest { PullRequest = pr });
-        var listed = await client.ListLocalBranchesAsync(new ListLocalBranchesRequest());
+        SinceLastLook since = await client.GetSinceLastLookAsync(new GetSinceLastLookRequest { PullRequest = pr });
+        LocalBranches listed = await client.ListLocalBranchesAsync(new ListLocalBranchesRequest());
 
-        var formatter = new JsonFormatter(JsonFormatter.Settings.Default.WithIndentation());
-        var line = new JsonFormatter(JsonFormatter.Settings.Default);
+        JsonFormatter formatter = new JsonFormatter(JsonFormatter.Settings.Default.WithIndentation());
+        JsonFormatter line = new JsonFormatter(JsonFormatter.Settings.Default);
         // The engine normalises the path (forward slashes, a lower-case drive), so match without case.
         string Neutral(string json) => json
             .Replace(clone.Replace("\\", "\\\\", StringComparison.Ordinal), NeutralClone, StringComparison.OrdinalIgnoreCase)
             .Replace(clone.Replace('\\', '/'), NeutralClone, StringComparison.OrdinalIgnoreCase)
             .Replace(clone, NeutralClone, StringComparison.OrdinalIgnoreCase);
 
-        var output = Path.Combine(fixtures, "razor-pages-app-local");
+        string output = Path.Combine(fixtures, "razor-pages-app-local");
         Directory.CreateDirectory(output);
         await File.WriteAllLinesAsync(Path.Combine(output, "events.jsonl"), second.Select(e => Neutral(line.Format(e))));
         await File.WriteAllLinesAsync(Path.Combine(output, "diffs.jsonl"), diffs.Select(d => Neutral(line.Format(d))));
         await File.WriteAllTextAsync(Path.Combine(output, "since.json"), Neutral(formatter.Format(since)) + "\n");
 
         // The inbox's local-branches list: this branch first, recorded; the other entry stays an unopened example.
-        var inboxPath = Path.Combine(fixtures, "inbox", "local-branches.json");
-        var inbox = JsonParser.Default.Parse<LocalBranches>(await File.ReadAllTextAsync(inboxPath));
-        var recorded = listed.Items.Single();
+        string inboxPath = Path.Combine(fixtures, "inbox", "local-branches.json");
+        LocalBranches inbox = JsonParser.Default.Parse<LocalBranches>(await File.ReadAllTextAsync(inboxPath));
+        LocalBranchItem recorded = listed.Items.Single();
         recorded.LastOpenedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(new DateTimeOffset(2026, 11, 27, 8, 40, 0, TimeSpan.Zero));
-        var others = inbox.Items.Where(i => !i.Ref.ClonePath.EndsWith("contoso-shop", StringComparison.Ordinal)).ToList();
+        List<LocalBranchItem> others = inbox.Items.Where(i => !i.Ref.ClonePath.EndsWith("contoso-shop", StringComparison.Ordinal)).ToList();
         inbox.Items.Clear();
         inbox.Items.Add(recorded);
         inbox.Items.AddRange(others);
@@ -144,19 +146,19 @@ public sealed class RazorPagesFixtureRecorder
 
     private static void Edit(string clone, string path, Func<string, string> change)
     {
-        var full = Path.Combine(clone, path.Replace('/', Path.DirectorySeparatorChar));
-        var before = File.ReadAllText(full);
-        var after = change(before);
+        string full = Path.Combine(clone, path.Replace('/', Path.DirectorySeparatorChar));
+        string before = File.ReadAllText(full);
+        string after = change(before);
         Assert.NotEqual(before, after);
         File.WriteAllText(full, after);
     }
 
     private static async Task<List<PullRequestEvent>> WatchAsync(ReviewEngine.ReviewEngineClient client, LocalBranchRef branch, bool refresh)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        using var call = client.WatchPullRequest(new WatchPullRequestRequest { Local = branch, Refresh = refresh }, cancellationToken: cts.Token);
-        var events = new List<PullRequestEvent>();
-        await foreach (var evt in call.ResponseStream.ReadAllAsync(cts.Token))
+        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        using AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(new WatchPullRequestRequest { Local = branch, Refresh = refresh }, cancellationToken: cts.Token);
+        List<PullRequestEvent> events = new List<PullRequestEvent>();
+        await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             events.Add(evt);
             if (evt.Complete is not null || evt.Failed is not null)

@@ -17,11 +17,11 @@ public sealed class SymbolChange
     /// <summary>The head side of a change: every file still present at head, with its added lines.</summary>
     public static SymbolChange From(IEnumerable<ChangedFile> files)
     {
-        var lines = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
-        foreach (var file in files.Where(f => f.Kind != FileChangeKind.Deleted))
+        Dictionary<string, HashSet<int>> lines = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
+        foreach (ChangedFile file in files.Where(f => f.Kind != FileChangeKind.Deleted))
         {
-            var added = new HashSet<int>();
-            foreach (var line in file.Hunks.SelectMany(h => h.Lines))
+            HashSet<int> added = new HashSet<int>();
+            foreach (DiffLine line in file.Hunks.SelectMany(h => h.Lines))
             {
                 if (line is { Kind: DiffLineKind.Added, NewNumber: { } number })
                 {
@@ -41,11 +41,11 @@ public sealed class SymbolChange
     /// </summary>
     public static SymbolChange BaseOf(IEnumerable<ChangedFile> files)
     {
-        var lines = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
-        foreach (var file in files.Where(f => f.Kind != FileChangeKind.Added))
+        Dictionary<string, HashSet<int>> lines = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
+        foreach (ChangedFile file in files.Where(f => f.Kind != FileChangeKind.Added))
         {
-            var removed = new HashSet<int>();
-            foreach (var line in file.Hunks.SelectMany(h => h.Lines))
+            HashSet<int> removed = new HashSet<int>();
+            foreach (DiffLine line in file.Hunks.SelectMany(h => h.Lines))
             {
                 if (line is { Kind: DiffLineKind.Removed, OldNumber: { } number })
                 {
@@ -68,7 +68,7 @@ public sealed class SymbolChange
     public bool InChange(string path) => _headLines.ContainsKey(path);
 
     /// <summary>True when the 1-based head line was added or changed by the review.</summary>
-    public bool IsChangedLine(string path, int line) => _headLines.TryGetValue(path, out var lines) && lines.Contains(line);
+    public bool IsChangedLine(string path, int line) => _headLines.TryGetValue(path, out HashSet<int>? lines) && lines.Contains(line);
 
-    public IReadOnlySet<int> ChangedLines(string path) => _headLines.TryGetValue(path, out var lines) ? lines : new HashSet<int>();
+    public IReadOnlySet<int> ChangedLines(string path) => _headLines.TryGetValue(path, out HashSet<int>? lines) ? lines : new HashSet<int>();
 }

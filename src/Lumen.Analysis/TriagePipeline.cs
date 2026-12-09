@@ -24,12 +24,12 @@ public sealed class TriageWorkspace
 
     public T GetOrAdd<T>(string key, Func<T> create)
     {
-        if (cache.TryGetValue(key, out var existing))
+        if (cache.TryGetValue(key, out object? existing))
         {
             return (T)existing!;
         }
 
-        var value = create();
+        T value = create();
         cache[key] = value;
         return value;
     }
@@ -80,21 +80,21 @@ public sealed class TriagePipeline(IReadOnlyList<IHunkClassifier> classifiers)
     public TriageResult Run(PullRequestSnapshot snapshot, TriageSources? sources = null)
     {
         sources ??= TriageSources.None;
-        var workspace = new TriageWorkspace();
-        var hunks = new List<HunkTriage>();
-        var groupKeys = new List<string>();
-        var groupInfo = new Dictionary<string, (ChangeClass Class, string Title, List<HunkTriage> Members)>(StringComparer.Ordinal);
+        TriageWorkspace workspace = new TriageWorkspace();
+        List<HunkTriage> hunks = new List<HunkTriage>();
+        List<string> groupKeys = new List<string>();
+        Dictionary<string, (ChangeClass Class, string Title, List<HunkTriage> Members)> groupInfo = new Dictionary<string, (ChangeClass Class, string Title, List<HunkTriage> Members)>(StringComparer.Ordinal);
 
-        foreach (var file in snapshot.Files)
+        foreach (ChangedFile file in snapshot.Files)
         {
-            foreach (var hunk in file.Hunks)
+            foreach (DiffHunk hunk in file.Hunks)
             {
                 if (SpanOf(hunk.Lines) is null)
                 {
                     continue;
                 }
 
-                var verdict = ClassifyHunk(new HunkContext(snapshot, file, hunk)
+                HunkVerdict verdict = ClassifyHunk(new HunkContext(snapshot, file, hunk)
                 {
                     BaseText = sources.Base(file.Path),
                     HeadText = sources.Head(file.Path),
@@ -102,18 +102,18 @@ public sealed class TriagePipeline(IReadOnlyList<IHunkClassifier> classifiers)
                     Workspace = workspace,
                 }) ?? Fallback(file);
 
-                var parts = verdict.Parts.Count > 0
+                IReadOnlyList<HunkPart> parts = verdict.Parts.Count > 0
                     ? verdict.Parts
                     : [new HunkPart(verdict.Class, verdict.Fold, verdict.Reasons, verdict.Group, hunk.Lines)];
-                foreach (var part in parts)
+                foreach (HunkPart part in parts)
                 {
                     if (SpanOf(part.Lines) is not { } partSpan)
                     {
                         continue;
                     }
 
-                    var groupId = part.Group is { } claim ? GroupId(claim.Key, groupKeys) : null;
-                    var triage = new HunkTriage
+                    string? groupId = part.Group is { } claim ? GroupId(claim.Key, groupKeys) : null;
+                    HunkTriage triage = new HunkTriage
                     {
                         Path = file.Path,
                         OldStart = partSpan.OldStart,
@@ -130,7 +130,7 @@ public sealed class TriagePipeline(IReadOnlyList<IHunkClassifier> classifiers)
 
                     if (groupId is not null)
                     {
-                        if (!groupInfo.TryGetValue(groupId, out var info))
+                        if (!groupInfo.TryGetValue(groupId, out (ChangeClass Class, string Title, List<HunkTriage> Members) info))
                         {
                             info = (part.Class, part.Group!.Title, []);
                             groupInfo[groupId] = info;
@@ -142,7 +142,7 @@ public sealed class TriagePipeline(IReadOnlyList<IHunkClassifier> classifiers)
             }
         }
 
-        var groups = groupKeys
+        List<TriageGroup> groups = groupKeys
             .Select(key => IdFor(key))
             .Select(id => new TriageGroup { Id = id, Class = groupInfo[id].Class, Title = groupInfo[id].Title, Members = groupInfo[id].Members })
             .ToList();
@@ -152,7 +152,7 @@ public sealed class TriagePipeline(IReadOnlyList<IHunkClassifier> classifiers)
 
     private HunkVerdict? ClassifyHunk(HunkContext context)
     {
-        foreach (var classifier in classifiers)
+        foreach (IHunkClassifier classifier in classifiers)
         {
             try
             {
@@ -196,7 +196,7 @@ public sealed class TriagePipeline(IReadOnlyList<IHunkClassifier> classifiers)
     private static (int? OldStart, int? OldEnd, int? NewStart, int? NewEnd)? SpanOf(IEnumerable<DiffLine> lines)
     {
         int? oldStart = null, oldEnd = null, newStart = null, newEnd = null;
-        foreach (var line in lines)
+        foreach (DiffLine line in lines)
         {
             if (line.Kind == DiffLineKind.Removed && line.OldNumber is { } o)
             {

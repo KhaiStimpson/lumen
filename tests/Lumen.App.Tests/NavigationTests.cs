@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using AvaloniaEdit.Rendering;
 using Lumen.App.Diff;
+using Lumen.App.Diff.Outline;
 using Lumen.App.Diff.Symbols;
 using Lumen.App.ViewModels;
 using Lumen.App.Views;
@@ -19,11 +20,11 @@ public sealed class NavigationTests
     /// <summary>The foreground the editor paints a file column with (after every line transformer).</summary>
     private static Color? ForegroundAt(DiffEditor editor, FilePosition position)
     {
-        var at = editor.ToDocumentPosition(position)!.Value;
-        var view = editor.TextView;
+        DocumentPosition at = editor.ToDocumentPosition(position)!.Value;
+        TextView view = editor.TextView;
         view.EnsureVisualLines();
-        var line = view.GetOrConstructVisualLine(view.Document!.GetLineByNumber(at.Line));
-        var visualColumn = line.GetVisualColumn(at.Column);
+        VisualLine line = view.GetOrConstructVisualLine(view.Document!.GetLineByNumber(at.Line));
+        int visualColumn = line.GetVisualColumn(at.Column);
         return line.Elements.First(e => visualColumn >= e.VisualColumn && visualColumn < e.VisualColumn + e.VisualLength).TextRunProperties.ForegroundBrush is ISolidColorBrush brush ? brush.Color : null;
     }
 
@@ -32,9 +33,9 @@ public sealed class NavigationTests
     [AvaloniaFact]
     public async Task SymbolsLoadForTheShownFileAndSemanticColoursReplaceTextMate()
     {
-        await using var session = await NavigationSession.OpenAsync();
-        var pr = session.PullRequest;
-        var editor = session.Editor;
+        await using NavigationSession session = await NavigationSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
+        DiffEditor editor = session.Editor;
 
         Assert.Equal(NavigationSession.ExportService, pr.CurrentSymbols.Path);
         Assert.True(pr.CurrentSymbols.IsReady(LineSide.Right));
@@ -62,7 +63,7 @@ public sealed class NavigationTests
     [AvaloniaFact]
     public async Task EachRowIsColouredFromItsOwnSideAndRowsWithoutAnswersKeepTextMate()
     {
-        var document = DiffDocument.Build(
+        DiffDocument document = DiffDocument.Build(
             EditorHost.Diff(
                 "src/Orders.cs",
                 (DiffLineKind.Context, 1, 1, "class Order {"),
@@ -70,16 +71,16 @@ public sealed class NavigationTests
                 (DiffLineKind.Added, 0, 2, "    Order Clone;"),
                 (DiffLineKind.Context, 3, 3, "}")),
             Array.Empty<CardAnchor>());
-        using var host = await EditorHost.OpenAsync(document);
-        var editor = host.Editor;
-        var head = new FileSymbols { Status = SymbolStatus.Ready, Path = "src/Orders.cs" };
+        using EditorHost host = await EditorHost.OpenAsync(document);
+        DiffEditor editor = host.Editor;
+        FileSymbols head = new FileSymbols { Status = SymbolStatus.Ready, Path = "src/Orders.cs" };
         head.Classifications.Add(new ClassifiedSpan { Line = 1, Column = 0, Length = 5, Classification = "keyword" });
         head.Classifications.Add(new ClassifiedSpan { Line = 1, Column = 6, Length = 5, Classification = "class name" });
         head.Classifications.Add(new ClassifiedSpan { Line = 2, Column = 4, Length = 5, Classification = "class name" });
         head.Classifications.Add(new ClassifiedSpan { Line = 2, Column = 10, Length = 5, Classification = "field name" });
-        var notYet = new FileSymbols { Status = SymbolStatus.SideNotAvailable, Path = "src/Orders.cs" };
-        var typeOnRemoved = new FilePosition(LineSide.Left, 2, 4);
-        var textMateBefore = ForegroundAt(editor, typeOnRemoved);
+        FileSymbols notYet = new FileSymbols { Status = SymbolStatus.SideNotAvailable, Path = "src/Orders.cs" };
+        FilePosition typeOnRemoved = new FilePosition(LineSide.Left, 2, 4);
+        Color? textMateBefore = ForegroundAt(editor, typeOnRemoved);
 
         editor.Symbols = new CodeSymbols("src/Orders.cs", head, notYet);
         await Fixture.PumpAsync();
@@ -92,7 +93,7 @@ public sealed class NavigationTests
         Assert.NotEqual(Token(editor, SyntaxToken.Type), ForegroundAt(editor, typeOnRemoved));
 
         // When the base side arrives, its rows are coloured from it.
-        var @base = new FileSymbols { Status = SymbolStatus.Ready, Path = "src/Orders.cs", Side = CodeSide.Base };
+        FileSymbols @base = new FileSymbols { Status = SymbolStatus.Ready, Path = "src/Orders.cs", Side = CodeSide.Base };
         @base.Classifications.Add(new ClassifiedSpan { Line = 2, Column = 4, Length = 5, Classification = "struct name" });
         editor.Symbols = new CodeSymbols("src/Orders.cs", head, @base);
         await Fixture.PumpAsync();
@@ -102,13 +103,13 @@ public sealed class NavigationTests
     [AvaloniaFact]
     public async Task CtrlShowsTheLinkAndCtrlClickOpensADefinitionChangedInThisChange()
     {
-        await using var session = await NavigationSession.OpenAsync();
-        var pr = session.PullRequest;
-        var point = await session.PointOnAsync("GetInvoicesForPeriodAsync");
+        await using NavigationSession session = await NavigationSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
+        Point point = await session.PointOnAsync("GetInvoicesForPeriodAsync");
 
         session.Window.MouseMove(point, RawInputModifiers.Control);
         await Fixture.PumpAsync();
-        var link = session.Editor.LinkSpan;
+        (int DocumentLine, int Column, int Length)? link = session.Editor.LinkSpan;
         Assert.NotNull(link);
         Assert.Equal("GetInvoicesForPeriodAsync".Length, link.Value.Length);
         Assert.Equal(Token(session.Editor, "Accent"), ForegroundAt(session.Editor, session.Find("GetInvoicesForPeriodAsync")));
@@ -137,15 +138,15 @@ public sealed class NavigationTests
     [AvaloniaFact]
     public async Task F12OutsideTheChangeOpensASourceViewAndAltLeftReturnsToTheExactPlace()
     {
-        await using var session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
+        PullRequestViewModel pr = session.PullRequest;
         pr.ShowFullFile = true;
         await Fixture.PumpAsync(20);
         await session.CaretOnAsync("Invoice", nth: 3);
         await session.Editor.RevealDocumentLineAtTopAsync(30, null);
         await Fixture.PumpAsync(5);
-        var caretBefore = session.Editor.CaretPosition;
-        var scrollBefore = session.Editor.VerticalOffset;
+        DocumentPosition caretBefore = session.Editor.CaretPosition;
+        double scrollBefore = session.Editor.VerticalOffset;
 
         await session.PressAsync(PhysicalKey.F12);
         await Fixture.WaitUntilAsync(() => pr.IsSourceView);
@@ -178,7 +179,7 @@ public sealed class NavigationTests
         // Forward goes back into the source view; the mouse's back button comes back again.
         await session.PressAsync(PhysicalKey.ArrowRight, RawInputModifiers.Alt);
         await Fixture.WaitUntilAsync(() => pr.IsSourceView);
-        var centre = session.Editor.TranslatePoint(new Point(200, 100), session.Window)!.Value;
+        Point centre = session.Editor.TranslatePoint(new Point(200, 100), session.Window)!.Value;
         session.Window.MouseDown(centre, MouseButton.XButton1);
         session.Window.MouseUp(centre, MouseButton.XButton1);
         await Fixture.WaitUntilAsync(() => !pr.IsSourceView);
@@ -188,9 +189,9 @@ public sealed class NavigationTests
     [AvaloniaFact]
     public async Task AFrameworkSymbolSaysWhereItLivesAndSeveralDefinitionsOpenAPicker()
     {
-        await using var session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
-        var pr = session.PullRequest;
-        var navigable = pr.CurrentSymbols.NavigableAt(session.Find("CancellationToken"));
+        await using NavigationSession session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
+        PullRequestViewModel pr = session.PullRequest;
+        NavigableSpan? navigable = pr.CurrentSymbols.NavigableAt(session.Find("CancellationToken"));
         Assert.Equal(NavigationKind.Metadata, navigable?.Kind);
 
         await session.CaretOnAsync("CancellationToken");
@@ -213,7 +214,7 @@ public sealed class NavigationTests
         session.Capture("95-definition-picker.png");
 
         await session.PressAsync(PhysicalKey.ArrowDown);
-        var chosen = pr.DefinitionPicker!.Selected!;
+        CodeListItem chosen = pr.DefinitionPicker!.Selected!;
         await session.PressAsync(PhysicalKey.Enter);
         await Fixture.WaitUntilAsync(() => pr.Source?.Path.EndsWith(chosen.Title[..chosen.Title.IndexOf(':', StringComparison.Ordinal)], StringComparison.Ordinal) == true);
         Assert.Null(pr.DefinitionPicker);
@@ -222,22 +223,22 @@ public sealed class NavigationTests
     [AvaloniaFact]
     public async Task AltF12PeeksInACardUnderTheLineAndEnterOpensIt()
     {
-        await using var session = await NavigationSession.OpenAsync();
-        var pr = session.PullRequest;
-        var at = await session.CaretOnAsync("GetInvoicesForPeriodAsync");
+        await using NavigationSession session = await NavigationSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
+        FilePosition at = await session.CaretOnAsync("GetInvoicesForPeriodAsync");
 
         await session.PressAsync(PhysicalKey.F12, RawInputModifiers.Alt);
         await Fixture.WaitUntilAsync(() => pr.Peek is not null);
         await Fixture.PumpAsync(20);
-        var peek = pr.Peek!;
+        PeekViewModel peek = pr.Peek!;
         Assert.Equal(NavigationSession.InvoiceService, peek.Target.Path);
         Assert.True(peek.IsChanged);
         Assert.Equal("Changed in this change", peek.ChangeLabel);
 
         // The card sits right under the line it was asked from, hosted like the review cards.
-        var cardLine = pr.CurrentDiff!.CardLine(PeekViewModel.CardId)!.Value;
+        int cardLine = pr.CurrentDiff!.CardLine(PeekViewModel.CardId)!.Value;
         Assert.Equal(at.Line, pr.CurrentDiff.RowAt(cardLine - 1)!.NewNumber);
-        var card = Assert.IsType<PeekCardView>(session.Editor.CardFor(PeekViewModel.CardId));
+        PeekCardView card = Assert.IsType<PeekCardView>(session.Editor.CardFor(PeekViewModel.CardId));
         Assert.Equal(NavigationSession.InvoiceService, card.Editor.Diff!.Path);
         Assert.True(card.Editor.Symbols.IsReady(LineSide.Right));
         Assert.Equal(28, card.Editor.CaretFilePosition!.Value.Line);
@@ -270,23 +271,23 @@ public sealed class NavigationTests
     [AvaloniaFact]
     public async Task HoverShowsSignatureDocsAndChangeAndGoesAwayOnEscAndLeave()
     {
-        await using var session = await NavigationSession.OpenAsync();
-        var pr = session.PullRequest;
-        var point = await session.PointOnAsync("GetInvoicesForPeriodAsync");
+        await using NavigationSession session = await NavigationSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
+        Point point = await session.PointOnAsync("GetInvoicesForPeriodAsync");
 
         // Resting the pointer on a name.
         session.Window.MouseMove(point);
         await Task.Delay(DiffEditor.HoverDelay + TimeSpan.FromMilliseconds(200));
         await Fixture.WaitUntilAsync(() => pr.Hover is not null);
         await Fixture.PumpAsync(5);
-        var hover = pr.Hover!;
+        HoverCardViewModel hover = pr.Hover!;
         Assert.Contains("GetInvoicesForPeriodAsync", hover.SignatureText, StringComparison.Ordinal);
         Assert.Equal("method", hover.KindLabel);
         Assert.Contains("Shop.Web.Services.InvoiceService", hover.Location, StringComparison.Ordinal);
         Assert.True(hover.IsInChange);
         Assert.StartsWith("Declared in this change, on a changed line", hover.Change, StringComparison.Ordinal);
         Assert.Contains(hover.Signature, r => r.Text.Contains("GetInvoicesForPeriodAsync", StringComparison.Ordinal) && r.Token == SyntaxToken.Method);
-        var card = Avalonia.Controls.ControlExtensions.FindControl<HoverCardView>(session.View, "HoverHost")!;
+        HoverCardView card = Avalonia.Controls.ControlExtensions.FindControl<HoverCardView>(session.View, "HoverHost")!;
         Assert.True(card.IsEffectivelyVisible);
         Assert.False(card.IsHitTestVisible || card.FindControl<Avalonia.Controls.Border>("HoverCard")!.IsHitTestVisible);
         session.Capture("97-hover.png");
@@ -315,8 +316,8 @@ public sealed class NavigationTests
     [AvaloniaFact]
     public async Task TheCodeMenuOffersNavigationAndTakesTheNextPartsCommands()
     {
-        await using var session = await NavigationSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
         SymbolAtRequest? asked = null;
         pr.CodeMenuExtensions.Add(new CodeMenuExtension("Find all references", "Shift+F12", request =>
         {
@@ -324,11 +325,11 @@ public sealed class NavigationTests
             return Task.CompletedTask;
         }));
 
-        var point = await session.PointOnAsync("GetInvoicesForPeriodAsync");
+        Point point = await session.PointOnAsync("GetInvoicesForPeriodAsync");
         session.Window.MouseDown(point, MouseButton.Right);
         session.Window.MouseUp(point, MouseButton.Right);
         await Fixture.PumpAsync();
-        var menu = pr.CodeMenu!;
+        CodeListViewModel menu = pr.CodeMenu!;
         Assert.Equal(
             ["Go to definition", "Peek definition", "Quick info", "Copy", "Go to line…", "Find all references", "Go to implementation", "Find callers", "Go to base", "Find all references"],
             menu.Items.Select(i => i.Title));
@@ -364,18 +365,18 @@ public sealed class NavigationTests
     [AvaloniaFact]
     public async Task TheEnginesOutlineDrivesCollapseAndTheStickyHeader()
     {
-        await using var session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
+        PullRequestViewModel pr = session.PullRequest;
         pr.ShowFullFile = true;
         await Fixture.WaitUntilAsync(() => session.Editor.Structure.Ranges.Count > 0);
-        var structure = session.Editor.Structure;
-        var scopes = structure.EnclosingScopes(35);
+        CodeStructure structure = session.Editor.Structure;
+        IReadOnlyList<StructureRange> scopes = structure.EnclosingScopes(35);
         Assert.Equal("class InvoiceService", scopes[0].Name);
         Assert.Equal("GetInvoicesForPeriodAsync(DateOnly, DateOnly, bool, CancellationToken)", scopes[^1].Name);
         Assert.Equal(28, scopes[^1].StartLine);
 
         // Exactly the outline's spans, not the brace reader's guesses.
-        var outline = pr.CurrentSymbols.Head!.Outline.Single(o => o.Name == "GetInvoicesForPeriodAsync");
+        OutlineItem outline = pr.CurrentSymbols.Head!.Outline.Single(o => o.Name == "GetInvoicesForPeriodAsync");
         Assert.Equal(outline.EndLine, scopes[^1].EndLine);
         Assert.True(session.Editor.CollapseToDefinitions());
     }
@@ -383,9 +384,9 @@ public sealed class NavigationTests
     [AvaloniaFact]
     public async Task TheStatusLineSaysHowSymbolsAreLoadingAndKeepsTheReviewStatus()
     {
-        await using var session = await NavigationSession.OpenAsync(file: null);
-        var pr = session.PullRequest;
-        var status = pr.Status;
+        await using NavigationSession session = await NavigationSession.OpenAsync(file: null);
+        PullRequestViewModel pr = session.PullRequest;
+        string status = pr.Status;
 
         await pr.ApplyAsync(new PullRequestEvent { Progress = new AnalysisProgress { Stage = PullRequestViewModel.SymbolsStage, Message = "Loading symbols: reading 67 C# files and 2 project files…" } });
         Assert.Equal(status, pr.Status);
@@ -406,7 +407,7 @@ public sealed class NavigationTests
     [Fact]
     public void HistoryKeepsBackAndForwardLikeABrowser()
     {
-        var history = new NavigationHistory();
+        NavigationHistory history = new NavigationHistory();
         NavigationPlace At(string path, int line) => new(path, false, LineSide.Right, line, 0, line * 10, false, line);
         history.Record(At("a/One.cs", 10));
         history.Record(At("a/One.cs", 10));
@@ -414,7 +415,7 @@ public sealed class NavigationTests
         Assert.Equal(2, history.Back.Count);
         Assert.Equal("Two.cs line 20", history.BackTarget!.Label);
 
-        var back = history.GoBack(At("c/Three.cs", 30));
+        NavigationPlace? back = history.GoBack(At("c/Three.cs", 30));
         Assert.Equal("b/Two.cs", back!.Path);
         Assert.Equal("c/Three.cs", history.ForwardTarget!.Path);
 
@@ -427,7 +428,7 @@ public sealed class NavigationTests
     [Fact]
     public void CaptureModeKeepsItsSettingsOutOfTheUsersFile()
     {
-        var path = App.CaptureSettingsPath();
+        string path = App.CaptureSettingsPath();
         Assert.StartsWith(Path.GetTempPath(), path, StringComparison.OrdinalIgnoreCase);
         Assert.NotEqual(Services.AppSettings.DefaultPath, path);
         Assert.NotEqual(App.CaptureSettingsPath(), path);
@@ -436,10 +437,10 @@ public sealed class NavigationTests
     [Fact]
     public void CaptureRunsRemoveTheirSettingsFolderAndEarlierLeftovers()
     {
-        var mine = App.CaptureSettingsPath();
-        var leftover = App.CaptureSettingsPath();
-        var recent = App.CaptureSettingsPath();
-        foreach (var path in new[] { mine, leftover, recent })
+        string mine = App.CaptureSettingsPath();
+        string leftover = App.CaptureSettingsPath();
+        string recent = App.CaptureSettingsPath();
+        foreach (string path in new[] { mine, leftover, recent })
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, "{}");
@@ -462,7 +463,7 @@ public sealed class NavigationTests
     [Fact]
     public void TheSignatureIsColouredByItsWords()
     {
-        var runs = SignatureColours.Runs("Task<List<Invoice>> InvoiceService.GetInvoicesForPeriodAsync(DateOnly from, bool unpaidOnly = false)", CodeSymbolKind.Method);
+        IReadOnlyList<SignatureRun> runs = SignatureColours.Runs("Task<List<Invoice>> InvoiceService.GetInvoicesForPeriodAsync(DateOnly from, bool unpaidOnly = false)", CodeSymbolKind.Method);
         string TokenOf(string word) => runs.First(r => r.Text.Contains(word, StringComparison.Ordinal)).Token;
         Assert.Equal(SyntaxToken.Method, TokenOf("GetInvoicesForPeriodAsync"));
         Assert.Equal(SyntaxToken.Type, TokenOf("DateOnly"));

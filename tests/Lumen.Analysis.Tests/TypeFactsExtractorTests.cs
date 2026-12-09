@@ -50,14 +50,14 @@ public sealed class TypeFactsExtractorTests
 
     private static void AssertTrait(TypeFacts facts, string key, int line)
     {
-        Assert.True(facts.Traits.TryGetValue(key, out var occurrence), $"Expected trait {key}; had {string.Join(", ", facts.Traits.Keys)}");
+        Assert.True(facts.Traits.TryGetValue(key, out TraitOccurrence? occurrence), $"Expected trait {key}; had {string.Join(", ", facts.Traits.Keys)}");
         Assert.Equal(line, occurrence.Line);
     }
 
     [Fact]
     public void ExtractsIdentityAndLocation()
     {
-        var facts = Single(Worker, "src/Acme/Workers/EmailWorker.cs");
+        TypeFacts facts = Single(Worker, "src/Acme/Workers/EmailWorker.cs");
 
         Assert.Equal("EmailWorker", facts.Name);
         Assert.Equal("Acme.Workers.EmailWorker", facts.FullName);
@@ -74,7 +74,7 @@ public sealed class TypeFactsExtractorTests
     [Fact]
     public void ExtractsConstructorDependenciesWithNormalisedGenerics()
     {
-        var facts = Single(Worker);
+        TypeFacts facts = Single(Worker);
 
         AssertTrait(facts, "Dependency:QueueClaimService", LineOf(Worker, "QueueClaimService claims,"));
         AssertTrait(facts, "Dependency:ILogger<>", LineOf(Worker, "ILogger<EmailWorker> logger)"));
@@ -84,7 +84,7 @@ public sealed class TypeFactsExtractorTests
     [Fact]
     public void ExtractsBaseTypesAndAttributes()
     {
-        var facts = Single(Worker);
+        TypeFacts facts = Single(Worker);
 
         AssertTrait(facts, "BaseType:BackgroundService", LineOf(Worker, "public sealed class EmailWorker"));
         AssertTrait(facts, "BaseType:IDisposable", LineOf(Worker, "public sealed class EmailWorker"));
@@ -97,7 +97,7 @@ public sealed class TypeFactsExtractorTests
     [Fact]
     public void ExtractsThrowsAndCallsThroughFieldsAndStaticTypes()
     {
-        var facts = Single(Worker);
+        TypeFacts facts = Single(Worker);
 
         AssertTrait(facts, "Throws:InvalidOperationException", LineOf(Worker, "throw new InvalidOperationException"));
         AssertTrait(facts, "Calls:QueueClaimService.ClaimNextAsync", LineOf(Worker, "_claims.ClaimNextAsync"));
@@ -123,8 +123,8 @@ public sealed class TypeFactsExtractorTests
             }
             """;
 
-        var facts = Single(text);
-        var line = LineOf(text, "public sealed class MailgunClient(");
+        TypeFacts facts = Single(text);
+        int line = LineOf(text, "public sealed class MailgunClient(");
 
         Assert.Equal(line, facts.ConstructorLine);
         AssertTrait(facts, "Dependency:HttpClient", line);
@@ -189,7 +189,7 @@ public sealed class TypeFactsExtractorTests
             }
             """;
 
-        var types = TypeFactsExtractor.Extract("src/Acme/Errors.cs", text, isTest: false).ToDictionary(t => t.Name);
+        Dictionary<string, TypeFacts> types = TypeFactsExtractor.Extract("src/Acme/Errors.cs", text, isTest: false).ToDictionary(t => t.Name);
 
         Assert.DoesNotContain(types["Rethrows"].Traits.Keys, k => k.StartsWith("SwallowsExceptions", StringComparison.Ordinal));
         Assert.DoesNotContain(types["Wraps"].Traits.Keys, k => k.StartsWith("SwallowsExceptions", StringComparison.Ordinal));
@@ -230,7 +230,7 @@ public sealed class TypeFactsExtractorTests
             }
             """;
 
-        var keys = Single(text).Traits.Keys.Where(k => k.StartsWith("Dependency:", StringComparison.Ordinal)).Order(StringComparer.Ordinal);
+        IOrderedEnumerable<string> keys = Single(text).Traits.Keys.Where(k => k.StartsWith("Dependency:", StringComparison.Ordinal)).Order(StringComparer.Ordinal);
 
         Assert.Equal(["Dependency:AppDbContext", "Dependency:Clock", "Dependency:Widget[]", "Dependency:string"], keys);
     }
@@ -273,8 +273,8 @@ public sealed class TypeFactsExtractorTests
             public struct Point { }
             """;
 
-        var tree = TypeFactsExtractor.Parse("src/Acme/Mixed.cs", text);
-        var facts = Assert.Single(TypeFactsExtractor.Extract(tree, "src/Acme/Mixed.cs", isTest: true));
+        Microsoft.CodeAnalysis.SyntaxTree tree = TypeFactsExtractor.Parse("src/Acme/Mixed.cs", text);
+        TypeFacts facts = Assert.Single(TypeFactsExtractor.Extract(tree, "src/Acme/Mixed.cs", isTest: true));
 
         Assert.Equal("Outer", facts.Name);
         Assert.True(facts.IsAbstract);

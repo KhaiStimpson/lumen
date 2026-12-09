@@ -1,3 +1,4 @@
+using Lumen.Domain;
 using Lumen.Roslyn.Slicing;
 
 namespace Lumen.Analysis.Tests.Slicing;
@@ -21,13 +22,13 @@ public sealed class RazorLinkTests
     [Fact]
     public void APageUsesTheLayoutItsViewStartSetsAndRunsThatViewStart()
     {
-        var graph = Graph(
+        LinkGraph graph = Graph(
             ("Web/Pages/_ViewStart.cshtml", "@{\n    Layout = \"_Layout\";\n}\n"),
             ("Web/Pages/_ViewImports.cshtml", "@namespace Shop.Pages\n@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers\n"),
             ("Web/Pages/Shared/_Layout.cshtml", Layout),
             ("Web/Pages/Orders/Edit.cshtml", "@page\n<h1>Edit</h1>\n"));
 
-        var layout = Single(graph, "Web/Pages/Orders/Edit.cshtml", "Web/Pages/Shared/_Layout.cshtml");
+        Link layout = Single(graph, "Web/Pages/Orders/Edit.cshtml", "Web/Pages/Shared/_Layout.cshtml");
         Assert.Equal((EdgeKind.Layout, "`Edit.cshtml` uses layout `_Layout` (set in `../_ViewStart.cshtml`)"), (layout.Kind, layout.Reason));
         Assert.False(layout.MakesMembership);
         Assert.Equal("`Edit.cshtml` runs `../_ViewStart.cshtml`", Single(graph, "Web/Pages/Orders/Edit.cshtml", "Web/Pages/_ViewStart.cshtml").Reason);
@@ -38,7 +39,7 @@ public sealed class RazorLinkTests
     [Fact]
     public void ALayoutIsFoundByRenderBodyWhateverItsNameAndAPageCanChooseItsOwn()
     {
-        var graph = Graph(
+        LinkGraph graph = Graph(
             ("Pages/_ViewStart.cshtml", "@{ Layout = \"_Layout\"; }"),
             ("Pages/Shared/_Layout.cshtml", Layout),
             ("Pages/Shared/_AuthLayout.cshtml", "<main>@RenderBody()</main>"),
@@ -46,7 +47,7 @@ public sealed class RazorLinkTests
 
         Assert.True(graph.Index.Razor["Pages/Shared/_AuthLayout.cshtml"].IsLayout);
         Assert.False(graph.Index.Razor["Pages/Shared/_AuthLayout.cshtml"].IsPartial);
-        var own = Single(graph, "Pages/Account/Login.cshtml", "Pages/Shared/_AuthLayout.cshtml");
+        Link own = Single(graph, "Pages/Account/Login.cshtml", "Pages/Shared/_AuthLayout.cshtml");
         Assert.Equal(("`Login.cshtml` uses layout `_AuthLayout`", 3), (own.Reason, own.Line));
 
         // The view start's layout is overridden, not added.
@@ -56,7 +57,7 @@ public sealed class RazorLinkTests
     [Fact]
     public void LayoutNullOptsOutAndPartialsTakeNoLayout()
     {
-        var graph = Graph(
+        LinkGraph graph = Graph(
             ("Pages/_ViewStart.cshtml", "@{ Layout = \"_Layout\"; }"),
             ("Pages/_ViewImports.cshtml", "@namespace Shop.Pages"),
             ("Pages/Shared/_Layout.cshtml", Layout),
@@ -65,7 +66,7 @@ public sealed class RazorLinkTests
             ("Pages/Shared/Components/Cart/Default.cshtml", "<div></div>"));
 
         Assert.DoesNotContain(graph.From("Pages/Print.cshtml"), l => l.To == "Pages/Shared/_Layout.cshtml");
-        foreach (var view in new[] { "Pages/Shared/_Row.cshtml", "Pages/Shared/Components/Cart/Default.cshtml" })
+        foreach (string view in new[] { "Pages/Shared/_Row.cshtml", "Pages/Shared/Components/Cart/Default.cshtml" })
         {
             Assert.DoesNotContain(graph.From(view), l => l.To is "Pages/Shared/_Layout.cshtml" or "Pages/_ViewStart.cshtml");
 
@@ -80,7 +81,7 @@ public sealed class RazorLinkTests
     [Fact]
     public void TheNearestViewStartAndTheNearestLayoutWin()
     {
-        var graph = Graph(
+        LinkGraph graph = Graph(
             ("Pages/_ViewStart.cshtml", "@{ Layout = \"_Layout\"; }"),
             ("Pages/Shared/_Layout.cshtml", Layout),
             ("Areas/Admin/Pages/_ViewStart.cshtml", "@{ Layout = \"_Layout\"; }"),
@@ -90,9 +91,9 @@ public sealed class RazorLinkTests
             ("Pages/Orders/_OrdersLayout.cshtml", Layout),
             ("Pages/Orders/Edit.cshtml", "@page\n"));
 
-        var admin = graph.From("Areas/Admin/Pages/Users/Index.cshtml").Where(l => l.Kind == EdgeKind.Layout && l.Reason.Contains("uses layout", StringComparison.Ordinal)).ToList();
+        List<Link> admin = graph.From("Areas/Admin/Pages/Users/Index.cshtml").Where(l => l.Kind == EdgeKind.Layout && l.Reason.Contains("uses layout", StringComparison.Ordinal)).ToList();
         Assert.Equal("Areas/Admin/Pages/Shared/_Layout.cshtml", Assert.Single(admin).To);
-        var orders = graph.From("Pages/Orders/Edit.cshtml").Where(l => l.Kind == EdgeKind.Layout && l.Reason.Contains("uses layout", StringComparison.Ordinal)).ToList();
+        List<Link> orders = graph.From("Pages/Orders/Edit.cshtml").Where(l => l.Kind == EdgeKind.Layout && l.Reason.Contains("uses layout", StringComparison.Ordinal)).ToList();
         Assert.Equal("Pages/Orders/_OrdersLayout.cshtml", Assert.Single(orders).To);
 
         // Both view starts run, outermost first.
@@ -103,7 +104,7 @@ public sealed class RazorLinkTests
     [Fact]
     public void AnMvcViewUsesItsLayoutButALayoutNameOffTheSearchPathDoesNotGuess()
     {
-        var graph = Graph(
+        LinkGraph graph = Graph(
             ("Web/Views/_ViewStart.cshtml", "@{ Layout = \"_Layout\"; }"),
             ("Web/Views/Shared/_Layout.cshtml", Layout),
             ("Web/Views/Home/Index.cshtml", "<h1>Home</h1>"),
@@ -126,7 +127,7 @@ public sealed class RazorLinkTests
     [Fact]
     public void APartialTypedWithAPartialPageModelOrAListOfRowsLinksToTheType()
     {
-        var graph = Graph(
+        LinkGraph graph = Graph(
             ("Web/Pages/_ViewImports.cshtml", Imports),
             ("Web/Pages/Contacts/Detail.cshtml", "@page\n@model Crm.Web.Pages.Contacts.DetailModel\n"),
             ("Web/Pages/Contacts/Detail.cshtml.cs", "namespace Crm.Web.Pages.Contacts; public partial class DetailModel : PageModel { }"),
@@ -148,7 +149,7 @@ public sealed class RazorLinkTests
     [Fact]
     public void APageIsPairedWithEveryFileOfItsPartialPageModelAndAPartialTypedWithItLinksToTheOwnCodeBehind()
     {
-        var graph = Graph(
+        LinkGraph graph = Graph(
             ("Web/Pages/_ViewImports.cshtml", Imports),
             ("Web/Pages/Contacts/Detail.cshtml", "@page\n@model Crm.Web.Pages.Contacts.DetailModel\n<partial name=\"_Sidebar\" />\n"),
             ("Web/Pages/Contacts/Detail.Compose.cshtml.cs", "namespace Crm.Web.Pages.Contacts; public partial class DetailModel { public void OnPostSendAsync() { } }"),
@@ -157,7 +158,7 @@ public sealed class RazorLinkTests
             ("Web/Pages/Bulk/Detail.cshtml.cs", "namespace Crm.Web.Pages.Bulk; public class DetailModel : PageModel { }"),
             ("Web/Pages/Contacts/_Sidebar.cshtml", "@model Crm.Web.Pages.Contacts.DetailModel\n<aside></aside>"));
 
-        var part = Single(graph, "Web/Pages/Contacts/Detail.cshtml", "Web/Pages/Contacts/Detail.Compose.cshtml.cs");
+        Link part = Single(graph, "Web/Pages/Contacts/Detail.cshtml", "Web/Pages/Contacts/Detail.Compose.cshtml.cs");
         Assert.Equal((EdgeKind.PageModel, "page `Contacts/Detail` has more of its PageModel `DetailModel` in `Detail.Compose.cshtml.cs`"), (part.Kind, part.Reason));
         Assert.Equal(EdgeKind.PageModel, Single(graph, "Web/Pages/Contacts/Detail.Compose.cshtml.cs", "Web/Pages/Contacts/Detail.cshtml").Kind);
         Assert.DoesNotContain(graph.From("Web/Pages/Bulk/Detail.cshtml"), l => l.To.Contains("Contacts", StringComparison.Ordinal));
@@ -170,7 +171,7 @@ public sealed class RazorLinkTests
     [Fact]
     public void TypesTheViewsCodeNamesLinkWhenTheyResolve()
     {
-        var graph = Graph(
+        LinkGraph graph = Graph(
             ("Web/Pages/_ViewImports.cshtml", Imports),
             ("Web/Services/Icons.cs", "namespace Crm.Web.Services; public static class Icons { }"),
             ("Web/Services/MergeFields.cs", "namespace Crm.Web.Services; public static class MergeFields { }"),
@@ -184,7 +185,7 @@ public sealed class RazorLinkTests
                 @foreach (var field in MergeFields.KnownFields) { <option>@field</option> }
                 """));
 
-        var uses = graph.From("Web/Pages/Contacts/Detail.cshtml").Where(l => l.Kind == EdgeKind.References).ToDictionary(l => l.To, l => (l.Reason, l.Line));
+        Dictionary<string, (string Reason, int Line)> uses = graph.From("Web/Pages/Contacts/Detail.cshtml").Where(l => l.Kind == EdgeKind.References).ToDictionary(l => l.To, l => (l.Reason, l.Line));
         Assert.Equal(("`Detail.cshtml` uses `TimelineFilter`", 2), uses["Web/Services/TimelineFilter.cs"]);
         Assert.Equal(("`Detail.cshtml` uses `Icons`", 3), uses["Web/Services/Icons.cs"]);
         Assert.Equal(("`Detail.cshtml` uses `TriageBarModel`", 4), uses["Web/Pages/Contacts/TriageBarModel.cs"]);
@@ -195,7 +196,7 @@ public sealed class RazorLinkTests
     [Fact]
     public void ProseEmailsCommentsEscapesAndMembersNeverNameATypeAndAnAmbiguousNameLinksNowhere()
     {
-        var graph = Graph(
+        LinkGraph graph = Graph(
             ("Web/Pages/_ViewImports.cshtml", Imports),
             ("Web/Services/Icons.cs", "namespace Crm.Web.Services; public static class Icons { }"),
             ("Web/Services/Contact.cs", "namespace Crm.Web.Services; public class Contact { }"),
@@ -216,7 +217,7 @@ public sealed class RazorLinkTests
     [Fact]
     public void CodeNamesAreReadFromBlocksExpressionsAndHeadersOnly()
     {
-        var names = MarkupReaders.ReadRazor("Pages/X.cshtml", """
+        List<(string Value, int Line)> names = MarkupReaders.ReadRazor("Pages/X.cshtml", """
             @page
             @model IndexModel
             @functions {
@@ -249,26 +250,26 @@ public sealed class RazorLinkTests
     [Fact]
     public void AFormPostingToAnotherPageNeverLinksToTheSameNamedHandlerOfItsOwnPage()
     {
-        var graph = Graph(Contacts);
+        LinkGraph graph = Graph(Contacts);
 
         // Index has its own OnPostArchiveAsync, but this form posts to Detail's.
         Assert.DoesNotContain(graph.From("Pages/Index.cshtml"), l => l.To == "Pages/Index.cshtml.cs::IndexModel.OnPostArchiveAsync");
         Assert.DoesNotContain(graph.From("Pages/Index.cshtml"), l => l.Kind == EdgeKind.Ajax);
 
-        var targets = MarkupReaders.ReadRazor("Pages/Shared/_Timeline.cshtml", Contacts[5].Item2).HandlerTargets;
+        IReadOnlyList<HandlerRef> targets = MarkupReaders.ReadRazor("Pages/Shared/_Timeline.cshtml", Contacts[5].Item2).HandlerTargets;
         Assert.Equal([new HandlerRef("Extract", "/Contacts/Detail", 3), new HandlerRef("Pin", "@Model.HandlerPage", 5)], targets);
     }
 
     [Fact]
     public void APartialsFormLinksFromTheHandlerItPostsToSoThePartialJoinsThatPage()
     {
-        var graph = Graph(Contacts);
+        LinkGraph graph = Graph(Contacts);
 
-        var literal = Single(graph, "Pages/Contacts/Detail.cshtml.cs::DetailModel.OnPostExtractAsync", "Pages/Shared/_Timeline.cshtml");
+        Link literal = Single(graph, "Pages/Contacts/Detail.cshtml.cs::DetailModel.OnPostExtractAsync", "Pages/Shared/_Timeline.cshtml");
         Assert.Equal((EdgeKind.Ajax, "`OnPostExtractAsync` handles the post from `_Timeline.cshtml`", 3), (literal.Kind, literal.Reason, literal.Line));
 
         // No page named: the page rendering it. _Actions is rendered only by Detail.
-        var host = Single(graph, "Pages/Contacts/Detail.cshtml.cs::DetailModel.OnPostPinAsync", "Pages/Contacts/_Actions.cshtml");
+        Link host = Single(graph, "Pages/Contacts/Detail.cshtml.cs::DetailModel.OnPostPinAsync", "Pages/Contacts/_Actions.cshtml");
         Assert.Equal("`OnPostPinAsync` handles a form in `_Actions.cshtml`, which `Contacts/Detail` renders", host.Reason);
         Assert.DoesNotContain(graph.To("Pages/Contacts/_Actions.cshtml"), l => l.From.StartsWith("Pages/Index.cshtml.cs", StringComparison.Ordinal));
 
@@ -279,9 +280,9 @@ public sealed class RazorLinkTests
     [Fact]
     public void APageChosenAtRunTimeGivesPossibleLinksToTheHostsWithThatHandler()
     {
-        var graph = Graph(Contacts);
+        LinkGraph graph = Graph(Contacts);
 
-        var possible = graph.From("Pages/Shared/_Timeline.cshtml").Where(l => l.Kind == EdgeKind.Possible).Select(l => l.To).Order(StringComparer.Ordinal).ToList();
+        List<string> possible = graph.From("Pages/Shared/_Timeline.cshtml").Where(l => l.Kind == EdgeKind.Possible).Select(l => l.To).Order(StringComparer.Ordinal).ToList();
         Assert.Equal(["Pages/Contacts/Detail.cshtml.cs::DetailModel.OnPostPinAsync", "Pages/Index.cshtml.cs::IndexModel.OnPostPinAsync"], possible);
         Assert.DoesNotContain(graph.All, l => l.Kind == EdgeKind.Ajax && l.To == "Pages/Shared/_Timeline.cshtml" && l.From.Contains("Pin", StringComparison.Ordinal));
     }
@@ -289,17 +290,17 @@ public sealed class RazorLinkTests
     [Fact]
     public void AChangedPartialJoinsTheSliceOfThePageWhoseHandlerItPostsToAndOnlyThat()
     {
-        var graph = Graph(Contacts);
+        LinkGraph graph = Graph(Contacts);
         ChangedFileFacts Changed(string path) => new(path, Lumen.Domain.FileChangeKind.Modified, new HashSet<int> { 1 }, 5, false, 5);
 
-        var result = Slicer.Slice(graph, [Changed("Pages/Contacts/Detail.cshtml.cs"), Changed("Pages/Index.cshtml"), Changed("Pages/Shared/_Timeline.cshtml")]);
+        SliceResult result = Slicer.Slice(graph, [Changed("Pages/Contacts/Detail.cshtml.cs"), Changed("Pages/Index.cshtml"), Changed("Pages/Shared/_Timeline.cshtml")]);
 
-        var detail = Assert.Single(result.Slices, s => s.SeedPath == "Pages/Contacts/Detail.cshtml");
-        var index = Assert.Single(result.Slices, s => s.SeedPath == "Pages/Index.cshtml");
+        Slice detail = Assert.Single(result.Slices, s => s.SeedPath == "Pages/Contacts/Detail.cshtml");
+        Slice index = Assert.Single(result.Slices, s => s.SeedPath == "Pages/Index.cshtml");
 
         // Index renders the partial and Detail's handler receives its form: it is read once, shared by the two, and
         // none of Detail's code is pulled into Index.
-        var partial = Assert.Single(result.Slices, s => s.Files.Any(f => f.Path == "Pages/Shared/_Timeline.cshtml"));
+        Slice partial = Assert.Single(result.Slices, s => s.Files.Any(f => f.Path == "Pages/Shared/_Timeline.cshtml"));
         Assert.Equal(Lumen.Domain.SliceKind.Shared, partial.Kind);
         Assert.Contains(partial.Id, detail.Uses);
         Assert.Contains(partial.Id, index.Uses);
@@ -311,7 +312,7 @@ public sealed class RazorLinkTests
     [Fact]
     public void APartialResolvesAlongTheSearchPathNotToASiblingFolder()
     {
-        var graph = Graph(
+        LinkGraph graph = Graph(
             ("Pages/Orders/Edit.cshtml", "@page\n<partial name=\"_Row\" />\n<partial name=\"~/Pages/Customers/_Card.cshtml\" />\n<partial name=\"../Customers/_Card.cshtml\" />\n<partial name=\"Lines/_Total\" />\n"),
 
             // Closer by path, but not where Razor looks from Pages/Orders.
@@ -320,7 +321,7 @@ public sealed class RazorLinkTests
             ("Pages/Customers/_Card.cshtml", "<div></div>"),
             ("Pages/Orders/Lines/_Total.cshtml", "<td></td>"));
 
-        var partials = graph.From("Pages/Orders/Edit.cshtml").Where(l => l.Kind == EdgeKind.Partial).ToList();
+        List<Link> partials = graph.From("Pages/Orders/Edit.cshtml").Where(l => l.Kind == EdgeKind.Partial).ToList();
         Assert.Contains(partials, l => l.To == "Pages/Shared/_Row.cshtml" && l.Line == 2);
         Assert.DoesNotContain(partials, l => l.To == "Pages/Orders/Lines/_Row.cshtml");
         Assert.Equal(2, partials.Count(l => l.To == "Pages/Customers/_Card.cshtml"));
@@ -330,7 +331,7 @@ public sealed class RazorLinkTests
     [Fact]
     public void APartialNameTwoProjectsShareResolvesInTheViewsOwnProjectOrNotAtAll()
     {
-        var graph = Graph(
+        LinkGraph graph = Graph(
             ("Shop/Pages/Index.cshtml", "@page\n<partial name=\"_Banner\" />\n"),
             ("Shop/Pages/Shared/_Banner.cshtml", "<div></div>"),
             ("Admin/Pages/Shared/_Banner.cshtml", "<div></div>"),
@@ -355,7 +356,7 @@ public sealed class RazorLinkTests
         Assert.Null(MarkupReaders.ReadRazor("Pages/Y.cshtml", "@page\n@{ ViewBag.Layout = \"x\"; Model.Layout = \"y\"; }\n").Layout);
         Assert.False(MarkupReaders.ReadRazor("Pages/Z.cshtml", "@page\n@{ ViewBag.Layout = null; }\n").NoLayout);
 
-        var inline = MarkupReaders.ReadRazor("Pages/W.cshtml", "@page\n@{ ViewData[\"Title\"] = \"W\"; Layout = \"_Wide\"; }\n");
+        RazorFile inline = MarkupReaders.ReadRazor("Pages/W.cshtml", "@page\n@{ ViewData[\"Title\"] = \"W\"; Layout = \"_Wide\"; }\n");
         Assert.Equal(("_Wide", 2), (inline.Layout, inline.LayoutLine));
     }
 
@@ -364,7 +365,7 @@ public sealed class RazorLinkTests
     [Fact]
     public void ATagHelperTargetingAnAttributeLinksFromEveryViewUsingItOnTheRightElement()
     {
-        var graph = Graph(
+        LinkGraph graph = Graph(
             ("TagHelpers/DatePickerTagHelper.cs", "namespace Shop.TagHelpers; [HtmlTargetElement(\"input\", Attributes = \"date-picker\")] public class DatePickerTagHelper : TagHelper { void P() { var s = \"<script src=\\\"/js/taghelpers/date-picker.js\\\"></script>\"; } }"),
             ("TagHelpers/ConfirmTagHelper.cs", "namespace Shop.TagHelpers; [HtmlTargetElement(Attributes = \"[data-confirm], confirm-text\")] public class ConfirmTagHelper : TagHelper { }"),
             ("wwwroot/js/taghelpers/date-picker.js", "$(function () { });"),
@@ -373,7 +374,7 @@ public sealed class RazorLinkTests
             // date-picker on a div is not the input helper's; text inside a value is not an attribute.
             ("Pages/Orders/Index.cshtml", "@page\n<div date-picker></div>\n<p title=\"confirm-text date-picker\">x</p>\n"));
 
-        var picker = Single(graph, "Pages/Orders/Edit.cshtml", "TagHelpers/DatePickerTagHelper.cs");
+        Link picker = Single(graph, "Pages/Orders/Edit.cshtml", "TagHelpers/DatePickerTagHelper.cs");
         Assert.Equal((EdgeKind.TagHelper, "`Edit.cshtml` uses tag helper `DatePickerTagHelper` (`date-picker` on `<input>`)", 4), (picker.Kind, picker.Reason, picker.Line));
         Assert.Equal(5, Single(graph, "Pages/Orders/Edit.cshtml", "TagHelpers/ConfirmTagHelper.cs").Line);
         Assert.DoesNotContain(graph.From("Pages/Orders/Index.cshtml"), l => l.Kind == EdgeKind.TagHelper);
@@ -385,7 +386,7 @@ public sealed class RazorLinkTests
     [Fact]
     public void StartTagsGiveTheirAttributesEvenWithRazorValues()
     {
-        var pairs = MarkupReaders.ReadRazor("Pages/X.cshtml", "<a href=\"@Url.Page(\"/X\")\" class='c' data-id=@item.Id hidden>x</a>\n<input\n  type=\"text\"\n  date-picker />").ElementAttributes.Select(r => (r.Value, r.Line)).ToList();
+        List<(string Value, int Line)> pairs = MarkupReaders.ReadRazor("Pages/X.cshtml", "<a href=\"@Url.Page(\"/X\")\" class='c' data-id=@item.Id hidden>x</a>\n<input\n  type=\"text\"\n  date-picker />").ElementAttributes.Select(r => (r.Value, r.Line)).ToList();
 
         Assert.Contains(("a data-id", 1), pairs);
         Assert.Contains(("a hidden", 1), pairs);
@@ -414,7 +415,7 @@ public sealed class RazorLinkTests
     [Fact]
     public void AWebFormsPagesCodeBehindIsTheOneBesideItNeverAnotherFoldersSameNamedFile()
     {
-        var graph = Graph(WebForms);
+        LinkGraph graph = Graph(WebForms);
 
         Assert.Equal(EdgeKind.PageModel, Single(graph, "Web/Admin/Default.aspx", "Web/Admin/Default.aspx.cs").Kind);
         Assert.DoesNotContain(graph.From("Web/Admin/Default.aspx"), l => l.To == "Web/Default.aspx.cs");
@@ -425,9 +426,9 @@ public sealed class RazorLinkTests
     [Fact]
     public void AWebFormsPageUsesItsMasterPageAndResolvesControlsAndScriptsByPath()
     {
-        var graph = Graph(WebForms);
+        LinkGraph graph = Graph(WebForms);
 
-        var master = Single(graph, "Web/Default.aspx", "Web/Site.Master");
+        Link master = Single(graph, "Web/Default.aspx", "Web/Site.Master");
         Assert.Equal((EdgeKind.Layout, "`Default.aspx` uses master page `Site.Master`", 1), (master.Kind, master.Reason, master.Line));
         Assert.Equal(EdgeKind.Layout, Single(graph, "Web/Admin/Default.aspx", "Web/Site.Master").Kind);
 

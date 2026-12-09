@@ -12,25 +12,25 @@ public sealed class LivePendingReviewTests
     [Fact]
     public async Task StartAddReadAndDeleteAPendingReview()
     {
-        if (!PullRequestKey.TryParse(Environment.GetEnvironmentVariable("LUMEN_LIVE_PENDING_PR"), out var key))
+        if (!PullRequestKey.TryParse(Environment.GetEnvironmentVariable("LUMEN_LIVE_PENDING_PR"), out PullRequestKey? key))
         {
             return;
         }
 
-        using var http = new HttpClient();
-        using var tokens = new GhCliTokenSource();
-        var client = new GitHubRestClient(http, tokens);
-        var info = await client.GetPullRequestAsync(key, CancellationToken.None);
-        var before = await client.GetReviewThreadsAsync(key, CancellationToken.None);
+        using HttpClient http = new HttpClient();
+        using GhCliTokenSource tokens = new GhCliTokenSource();
+        GitHubRestClient client = new GitHubRestClient(http, tokens);
+        PullRequestInfo info = await client.GetPullRequestAsync(key, CancellationToken.None);
+        ReviewThreadsResult before = await client.GetReviewThreadsAsync(key, CancellationToken.None);
         Assert.Null(before.PendingReview);
 
-        var reviewId = await client.StartPendingReviewAsync(key, info.HeadSha, CancellationToken.None);
+        string reviewId = await client.StartPendingReviewAsync(key, info.HeadSha, CancellationToken.None);
         try
         {
-            var during = await client.GetReviewThreadsAsync(key, CancellationToken.None);
+            ReviewThreadsResult during = await client.GetReviewThreadsAsync(key, CancellationToken.None);
             Assert.Equal(reviewId, during.PendingReview?.Id);
 
-            var details = await client.GetPullRequestDetailsAsync(key, CancellationToken.None);
+            PullRequestDetails details = await client.GetPullRequestDetailsAsync(key, CancellationToken.None);
             Assert.Equal(info.HeadSha, details.HeadSha);
         }
         finally
@@ -38,7 +38,7 @@ public sealed class LivePendingReviewTests
             await client.DeletePendingReviewAsync(reviewId, CancellationToken.None);
         }
 
-        var after = await client.GetReviewThreadsAsync(key, CancellationToken.None);
+        ReviewThreadsResult after = await client.GetReviewThreadsAsync(key, CancellationToken.None);
         Assert.Null(after.PendingReview);
     }
 }

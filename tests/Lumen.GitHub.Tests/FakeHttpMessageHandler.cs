@@ -16,7 +16,7 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
     {
         _responses.Enqueue(() =>
         {
-            var response = new HttpResponseMessage(status)
+            HttpResponseMessage response = new HttpResponseMessage(status)
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json"),
             };
@@ -38,8 +38,8 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var headers = request.Headers.ToDictionary(h => h.Key, h => string.Join(", ", h.Value), StringComparer.OrdinalIgnoreCase);
-        var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+        Dictionary<string, string> headers = request.Headers.ToDictionary(h => h.Key, h => string.Join(", ", h.Value), StringComparer.OrdinalIgnoreCase);
+        string? body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         if (request.Content?.Headers.ContentType is { } contentType)
         {
             headers["Content-Type"] = contentType.ToString();

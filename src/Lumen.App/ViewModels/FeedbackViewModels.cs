@@ -20,9 +20,9 @@ public sealed partial class FeedbackItemViewModel : ObservableObject
         IsReplyQueued = replyQueued;
         IsResolveQueued = resolveQueued;
         _now = now;
-        var first = thread.Model.Comments.FirstOrDefault();
+        ThreadComment? first = thread.Model.Comments.FirstOrDefault();
         Reviewer = first?.Author ?? "";
-        var (label, remainder) = ReviewLabels.Read(first?.Body);
+        (ReviewLabel label, string remainder) = ReviewLabels.Read(first?.Body);
         Label = label;
         LabelText = FeedbackRules.LabelOf(first?.Body ?? "", Reviewer);
         Text = MarkdownText.Plain(remainder);
@@ -89,8 +89,8 @@ public sealed partial class FeedbackItemViewModel : ObservableObject
     {
         get
         {
-            var parts = Path.Split('/');
-            var tail = parts.Length > 1 ? $"{parts[^2]}/{parts[^1]}" : Path;
+            string[] parts = Path.Split('/');
+            string tail = parts.Length > 1 ? $"{parts[^2]}/{parts[^1]}" : Path;
             return string.Create(CultureInfo.InvariantCulture, $"{tail}:{Line}");
         }
     }
@@ -128,8 +128,8 @@ public sealed partial class FeedbackItemViewModel : ObservableObject
         {
             if (State == FeedbackState.WaitingOnReviewer && Model.Comments.LastOrDefault(c => FeedbackRules.SameLogin(c.Author, PullRequestAuthor)) is { } reply)
             {
-                var who = FeedbackRules.SameLogin(reply.Author, Viewer) ? "You" : reply.Author;
-                var said = MarkdownText.Plain(reply.Body).Split('\n')[0].Trim();
+                string who = FeedbackRules.SameLogin(reply.Author, Viewer) ? "You" : reply.Author;
+                string said = MarkdownText.Plain(reply.Body).Split('\n')[0].Trim();
                 return $"{who}{(reply.IsPending ? " (queued)" : "")}: “{said}”";
             }
 
@@ -151,7 +151,7 @@ public sealed partial class FeedbackItemViewModel : ObservableObject
     {
         get
         {
-            var notes = new List<string>();
+            List<string> notes = new List<string>();
             if (IsResolved)
             {
                 notes.Add(IsOutdated ? "resolved · outdated" : "resolved");
@@ -218,7 +218,7 @@ public sealed partial class FeedbackItemViewModel : ObservableObject
                 return [];
             }
 
-            var indent = Change.Lines.Where(l => l.Text.Trim().Length > 0).Select(l => l.Text.Length - l.Text.TrimStart(' ', '\t').Length).DefaultIfEmpty(0).Min();
+            int indent = Change.Lines.Where(l => l.Text.Trim().Length > 0).Select(l => l.Text.Length - l.Text.TrimStart(' ', '\t').Length).DefaultIfEmpty(0).Min();
             return [.. Change.Lines.Select(l => new MiniDiffLineViewModel(l, indent))];
         }
     }
@@ -235,7 +235,7 @@ public sealed partial class FeedbackItemViewModel : ObservableObject
                 return "";
             }
 
-            var headline = Change.CommitHeadline.Length > 0 ? $" “{Change.CommitHeadline}”" : "";
+            string headline = Change.CommitHeadline.Length > 0 ? $" “{Change.CommitHeadline}”" : "";
             return ViewerIsAuthor
                 ? $"You changed this line in {ChangeSha}{headline}. It's a hint: whether it satisfies {Reviewer} is up to them."
                 : $"{PullRequestAuthor} changed this line in {ChangeSha}{headline}{(AuthorReplied ? "" : ", but hasn't replied")}. Whether it answers the comment is up to {Reviewer}.";

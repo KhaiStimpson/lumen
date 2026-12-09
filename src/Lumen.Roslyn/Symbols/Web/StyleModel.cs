@@ -39,25 +39,25 @@ internal sealed partial class StyleModel
 
     public static StyleModel Analyze(string text, bool sass, bool less)
     {
-        var model = new StyleModel();
-        var clean = Blank(text, sass || less, model);
-        var stack = new List<(int Start, int OutlineIndex)>();
-        var statement = 0;
-        for (var i = 0; i < clean.Length; i++)
+        StyleModel model = new StyleModel();
+        string clean = Blank(text, sass || less, model);
+        List<(int Start, int OutlineIndex)> stack = new List<(int Start, int OutlineIndex)>();
+        int statement = 0;
+        for (int i = 0; i < clean.Length; i++)
         {
-            var c = clean[i];
+            char c = clean[i];
             if (c == '#' && i + 1 < clean.Length && clean[i + 1] == '{')
             {
                 // Sass interpolation: skip to its brace.
-                var close = clean.IndexOf('}', i + 2);
+                int close = clean.IndexOf('}', i + 2);
                 i = close < 0 ? clean.Length : close;
                 continue;
             }
 
             if (c == '{')
             {
-                var prelude = clean[statement..i];
-                var outline = Prelude(model, text, prelude, statement, stack.Count, sass, less);
+                string prelude = clean[statement..i];
+                int outline = Prelude(model, text, prelude, statement, stack.Count, sass, less);
                 stack.Add((i, outline));
                 statement = i + 1;
             }
@@ -65,7 +65,7 @@ internal sealed partial class StyleModel
             {
                 if (stack.Count > 0)
                 {
-                    var (start, outline) = stack[^1];
+                    (int start, int outline) = stack[^1];
                     stack.RemoveAt(stack.Count - 1);
                     model.Folds.Add((start, i + 1, CodeFoldKind.Block, "{…}", 2));
                     if (outline >= 0)
@@ -108,23 +108,23 @@ internal sealed partial class StyleModel
     /// <summary>A rule's prelude before <c>{</c>: a selector or an at-rule. Returns its outline index, or -1.</summary>
     private static int Prelude(StyleModel model, string text, string prelude, int offset, int depth, bool sass, bool less)
     {
-        var trimmedStart = 0;
+        int trimmedStart = 0;
         while (trimmedStart < prelude.Length && char.IsWhiteSpace(prelude[trimmedStart]))
         {
             trimmedStart++;
         }
 
-        var body = prelude[trimmedStart..].TrimEnd();
+        string body = prelude[trimmedStart..].TrimEnd();
         if (body.Length == 0)
         {
             return -1;
         }
 
-        var at = offset + trimmedStart;
+        int at = offset + trimmedStart;
         if (body.StartsWith('@'))
         {
-            var word = AtWord().Match(body);
-            var keyword = word.Success ? word.Groups["w"].Value : "";
+            Match word = AtWord().Match(body);
+            string keyword = word.Success ? word.Groups["w"].Value : "";
             if (keyword is "mixin" or "function" && NameAfter().Match(body, word.Length) is { Success: true } name)
             {
                 model.Names.Add(new StyleName(at + name.Groups["n"].Index, name.Groups["n"].Length, name.Groups["n"].Value, keyword == "mixin" ? StyleNameKind.Mixin : StyleNameKind.Function, IsDefinition: true));
@@ -156,8 +156,8 @@ internal sealed partial class StyleModel
         // A selector list: every .class and #id in it, outside attribute selectors and strings.
         foreach (Match m in SelectorToken().Matches(body))
         {
-            var isClass = m.Groups["k"].Value == ".";
-            var name = m.Groups["n"].Value;
+            bool isClass = m.Groups["k"].Value == ".";
+            string name = m.Groups["n"].Value;
             if (!isClass && name.Length is 3 or 4 or 6 or 8 && name.All(char.IsAsciiHexDigit))
             {
                 continue;
@@ -181,14 +181,14 @@ internal sealed partial class StyleModel
     /// <summary>A statement before <c>;</c>: a variable definition, an import, an include.</summary>
     private static void Statement(StyleModel model, string statement, int offset, bool sass, bool less)
     {
-        var lead = 0;
+        int lead = 0;
         while (lead < statement.Length && char.IsWhiteSpace(statement[lead]))
         {
             lead++;
         }
 
-        var body = statement[lead..];
-        var at = offset + lead;
+        string body = statement[lead..];
+        int at = offset + lead;
         if (sass && SassDefinition().Match(body) is { Success: true } sassVar)
         {
             model.Names.Add(new StyleName(at + sassVar.Groups["n"].Index, sassVar.Groups["n"].Length, sassVar.Groups["n"].Value, StyleNameKind.Variable, IsDefinition: true));
@@ -201,7 +201,7 @@ internal sealed partial class StyleModel
             return;
         }
 
-        var word = AtWord().Match(body);
+        Match word = AtWord().Match(body);
         if (!word.Success)
         {
             return;
@@ -212,8 +212,8 @@ internal sealed partial class StyleModel
             case "use" or "forward" or "import":
                 foreach (Match target in ImportTarget().Matches(body, word.Length))
                 {
-                    var group = target.Groups["q"].Success ? target.Groups["q"] : target.Groups["u"];
-                    var value = group.Value;
+                    Group group = target.Groups["q"].Success ? target.Groups["q"] : target.Groups["u"];
+                    string value = group.Value;
                     if (value.Length > 0 && !value.Contains("://", StringComparison.Ordinal) && !value.StartsWith("//", StringComparison.Ordinal) && !value.StartsWith("sass:", StringComparison.Ordinal))
                     {
                         model.Imports.Add(new StyleImportRef(at + group.Index, group.Length, value));
@@ -233,8 +233,8 @@ internal sealed partial class StyleModel
 
     private static bool InsideBrackets(string text, int index)
     {
-        var depth = 0;
-        for (var i = 0; i < index; i++)
+        int depth = 0;
+        for (int i = 0; i < index; i++)
         {
             depth += text[i] == '[' ? 1 : text[i] == ']' ? -1 : 0;
         }
@@ -244,48 +244,48 @@ internal sealed partial class StyleModel
 
     private static int FirstLineLength(string text)
     {
-        var eol = text.IndexOfAny(['\r', '\n', ',']);
+        int eol = text.IndexOfAny(['\r', '\n', ',']);
         return eol < 0 ? text.Length : Math.Max(1, eol);
     }
 
     private static string Collapse(string text)
     {
-        var collapsed = Whitespace().Replace(text, " ").Trim();
+        string collapsed = Whitespace().Replace(text, " ").Trim();
         return collapsed.Length > 80 ? collapsed[..80] + "…" : collapsed;
     }
 
     /// <summary>Comments and strings blanked with spaces (line breaks kept), so offsets hold; block comments become folds.</summary>
     private static string Blank(string text, bool lineComments, StyleModel model)
     {
-        var result = new StringBuilder(text);
-        for (var i = 0; i < text.Length; i++)
+        StringBuilder result = new StringBuilder(text);
+        for (int i = 0; i < text.Length; i++)
         {
-            var c = text[i];
+            char c = text[i];
             if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
             {
-                var close = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
-                var end = close < 0 ? text.Length : close + 2;
+                int close = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                int end = close < 0 ? text.Length : close + 2;
                 model.Folds.Add((i, end, CodeFoldKind.Comment, "/* … */", 2));
                 Clear(result, text, i, end);
                 i = end - 1;
             }
             else if (lineComments && c == '/' && i + 1 < text.Length && text[i + 1] == '/' && (i == 0 || text[i - 1] != ':'))
             {
-                var eol = text.IndexOf('\n', i);
-                var end = eol < 0 ? text.Length : eol;
+                int eol = text.IndexOf('\n', i);
+                int end = eol < 0 ? text.Length : eol;
                 Clear(result, text, i, end);
                 i = end - 1;
             }
             else if (c is '"' or '\'')
             {
-                var close = i + 1;
+                int close = i + 1;
                 while (close < text.Length && text[close] != c && text[close] != '\n')
                 {
                     close += text[close] == '\\' ? 2 : 1;
                 }
 
                 // Keep the quotes, blank the content: imports read it from the original text by offset.
-                for (var k = i + 1; k < Math.Min(close, text.Length); k++)
+                for (int k = i + 1; k < Math.Min(close, text.Length); k++)
                 {
                     result[k] = text[k] == '\n' ? '\n' : 'x';
                 }
@@ -297,7 +297,7 @@ internal sealed partial class StyleModel
         // Imports need their strings: put them back on @use / @import / @forward lines.
         foreach (Match m in ImportLine().Matches(text))
         {
-            for (var k = m.Index; k < m.Index + m.Length; k++)
+            for (int k = m.Index; k < m.Index + m.Length; k++)
             {
                 result[k] = text[k];
             }
@@ -308,7 +308,7 @@ internal sealed partial class StyleModel
 
     private static void Clear(StringBuilder result, string text, int start, int end)
     {
-        for (var k = start; k < end; k++)
+        for (int k = start; k < end; k++)
         {
             result[k] = text[k] is '\n' or '\r' ? text[k] : ' ';
         }

@@ -132,14 +132,14 @@ public sealed partial class PullRequestViewModel
             _lensPath = path;
         }
 
-        var shown = headText is not null
+        HashSet<int>? shown = headText is not null
             ? null
             : diff.Hunks.SelectMany(h => h.Lines).Where(l => l.Kind != DiffLineKind.Removed && l.NewNumber > 0).Select(l => l.NewNumber).ToHashSet();
-        var lines = headText?.Split('\n');
-        var anchors = new List<CardAnchor>();
-        foreach (var member in head.Outline.Where(m => HasLens(path, m)))
+        string[]? lines = headText?.Split('\n');
+        List<CardAnchor> anchors = new List<CardAnchor>();
+        foreach (OutlineItem member in head.Outline.Where(m => HasLens(path, m)))
         {
-            var line = shown is null || shown.Contains(member.Line)
+            int line = shown is null || shown.Contains(member.Line)
                 ? member.Line
                 : shown.Where(l => l > member.Line && l <= member.EndLine).DefaultIfEmpty(0).Min();
             if (line <= 0)
@@ -147,17 +147,17 @@ public sealed partial class PullRequestViewModel
                 continue;
             }
 
-            var text = lines is not null && member.Line <= lines.Length ? lines[member.Line - 1]
+            string text = lines is not null && member.Line <= lines.Length ? lines[member.Line - 1]
                 : diff.Hunks.SelectMany(h => h.Lines).FirstOrDefault(l => l.NewNumber == line && l.Kind != DiffLineKind.Removed)?.Text ?? "";
-            var lens = new MemberLensViewModel(path, member, displaced: line != member.Line, Indent(text), OpenLensAsync);
-            if (_lenses.TryGetValue(lens.Id, out var existing) && existing.IsDisplaced == lens.IsDisplaced)
+            MemberLensViewModel lens = new MemberLensViewModel(path, member, displaced: line != member.Line, Indent(text), OpenLensAsync);
+            if (_lenses.TryGetValue(lens.Id, out MemberLensViewModel? existing) && existing.IsDisplaced == lens.IsDisplaced)
             {
                 lens = existing;
             }
             else
             {
                 _lenses[lens.Id] = lens;
-                if (_lensCache.TryGetValue(path, out var cached))
+                if (_lensCache.TryGetValue(path, out MemberLenses? cached))
                 {
                     lens.Apply(Match(cached, member));
                 }
@@ -180,8 +180,8 @@ public sealed partial class PullRequestViewModel
 
     private static int Indent(string text)
     {
-        var columns = 0;
-        foreach (var c in text)
+        int columns = 0;
+        foreach (char c in text)
         {
             if (c == '\t')
             {
@@ -224,7 +224,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>Asks the engine for the counts once per file (cached), after the file is shown.</summary>
     private async Task LoadLensesAsync(string path)
     {
-        if (_lensCache.TryGetValue(path, out var cached))
+        if (_lensCache.TryGetValue(path, out MemberLenses? cached))
         {
             ApplyLenses(path, cached);
             return;
@@ -232,7 +232,7 @@ public sealed partial class PullRequestViewModel
 
         _lensLoad?.Cancel();
         _lensLoad = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        var token = _lensLoad.Token;
+        CancellationToken token = _lensLoad.Token;
         MemberLenses reply;
         try
         {
@@ -268,7 +268,7 @@ public sealed partial class PullRequestViewModel
 
     private void ApplyLenses(string path, MemberLenses reply)
     {
-        foreach (var lens in _lenses.Values.Where(l => l.Path == path))
+        foreach (MemberLensViewModel lens in _lenses.Values.Where(l => l.Path == path))
         {
             if (reply.Status == SymbolStatus.Ready)
             {
@@ -289,7 +289,7 @@ public sealed partial class PullRequestViewModel
     [RelayCommand]
     public Task OpenLensAtCaretAsync()
     {
-        var lens = CurrentMember is { } member
+        MemberLensViewModel? lens = CurrentMember is { } member
             ? _lenses.Values.Where(l => l.Member.Line <= member.Line && l.Member.EndLine >= member.Line).OrderByDescending(l => l.Member.Depth).FirstOrDefault()
             : null;
         if (lens is null)

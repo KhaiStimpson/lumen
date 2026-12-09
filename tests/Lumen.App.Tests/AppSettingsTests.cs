@@ -9,11 +9,11 @@ public sealed class AppSettingsTests
     [InlineData("{\"RecentPullRequests\":[null,\" \",\"acme/billing#42\",\"acme/billing#42\"]}")]
     public void MalformedRecentListsDoNotPreventOpeningTheApplication(string json)
     {
-        var path = Path.Combine(Path.GetTempPath(), $"lumen-app-settings-{Guid.NewGuid():N}.json");
+        string path = Path.Combine(Path.GetTempPath(), $"lumen-app-settings-{Guid.NewGuid():N}.json");
         try
         {
             File.WriteAllText(path, json);
-            var settings = AppSettings.Load(path);
+            AppSettings settings = AppSettings.Load(path);
             Assert.NotNull(settings.RecentPullRequests);
             Assert.All(settings.RecentPullRequests, entry => Assert.False(string.IsNullOrWhiteSpace(entry)));
             Assert.Equal(settings.RecentPullRequests.Count, settings.RecentPullRequests.Distinct().Count());

@@ -24,7 +24,7 @@ public sealed class FixtureRepository : IDisposable
     {
         get
         {
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
             while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "tests", "fixtures", "razor-pages-app")))
             {
                 dir = dir.Parent;
@@ -40,7 +40,7 @@ public sealed class FixtureRepository : IDisposable
     private static readonly Lazy<FixtureRepository> Template = new(
         () =>
         {
-            var template = Build(NewRoot());
+            FixtureRepository template = Build(NewRoot());
             AppDomain.CurrentDomain.ProcessExit += (_, _) => template.Dispose();
             return template;
         },
@@ -48,8 +48,8 @@ public sealed class FixtureRepository : IDisposable
 
     public static FixtureRepository Create(bool checkoutHead = true)
     {
-        var template = Template.Value;
-        var repo = new FixtureRepository(NewRoot()) { BaseSha = template.BaseSha, HeadSha = template.HeadSha };
+        FixtureRepository template = Template.Value;
+        FixtureRepository repo = new FixtureRepository(NewRoot()) { BaseSha = template.BaseSha, HeadSha = template.HeadSha };
         CopyTree(template.Root, repo.Root);
         if (!checkoutHead)
         {
@@ -61,14 +61,14 @@ public sealed class FixtureRepository : IDisposable
 
     private static string NewRoot()
     {
-        var root = Path.Combine(Path.GetTempPath(), "lumen-fixture-repos", Guid.NewGuid().ToString("N")[..12]);
+        string root = Path.Combine(Path.GetTempPath(), "lumen-fixture-repos", Guid.NewGuid().ToString("N")[..12]);
         Directory.CreateDirectory(root);
         return root;
     }
 
     private static FixtureRepository Build(string root)
     {
-        var repo = new FixtureRepository(root);
+        FixtureRepository repo = new FixtureRepository(root);
         repo.Git("init", "-q", "-b", "main");
         repo.Git("config", "core.autocrlf", "false");
         repo.Git("config", "user.name", "Fixture");
@@ -88,7 +88,7 @@ public sealed class FixtureRepository : IDisposable
 
     public string Git(params string[] args)
     {
-        var start = new ProcessStartInfo("git")
+        ProcessStartInfo start = new ProcessStartInfo("git")
         {
             WorkingDirectory = Root,
             RedirectStandardOutput = true,
@@ -96,22 +96,22 @@ public sealed class FixtureRepository : IDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        var options = args.TakeWhile(a => a.StartsWith("--", StringComparison.Ordinal)).ToList();
-        foreach (var option in options)
+        List<string> options = args.TakeWhile(a => a.StartsWith("--", StringComparison.Ordinal)).ToList();
+        foreach (string option in options)
         {
             start.ArgumentList.Add(option);
         }
 
         start.ArgumentList.Add("-c");
         start.ArgumentList.Add("core.autocrlf=false");
-        foreach (var arg in args.Skip(options.Count))
+        foreach (string arg in args.Skip(options.Count))
         {
             start.ArgumentList.Add(arg);
         }
 
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
+        using Process process = Process.Start(start)!;
+        Task<string> output = process.StandardOutput.ReadToEndAsync();
+        Task<string> error = process.StandardError.ReadToEndAsync();
         process.WaitForExit();
         if (process.ExitCode != 0)
         {
@@ -125,7 +125,7 @@ public sealed class FixtureRepository : IDisposable
 
     public void Write(string relative, string text)
     {
-        var path = PathOf(relative);
+        string path = PathOf(relative);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, text);
     }
@@ -134,7 +134,7 @@ public sealed class FixtureRepository : IDisposable
     {
         try
         {
-            foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
+            foreach (string file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
             {
                 File.SetAttributes(file, FileAttributes.Normal);
             }
@@ -151,14 +151,14 @@ public sealed class FixtureRepository : IDisposable
 
     private static void CopyTree(string from, string to)
     {
-        foreach (var dir in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
+        foreach (string dir in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
         {
             Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, dir)));
         }
 
-        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        foreach (string file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
         {
-            var target = Path.Combine(to, Path.GetRelativePath(from, file));
+            string target = Path.Combine(to, Path.GetRelativePath(from, file));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target, overwrite: true);
         }
@@ -166,12 +166,12 @@ public sealed class FixtureRepository : IDisposable
 
     private static void ClearTree(string root)
     {
-        foreach (var dir in Directory.EnumerateDirectories(root).Where(d => Path.GetFileName(d) != ".git"))
+        foreach (string dir in Directory.EnumerateDirectories(root).Where(d => Path.GetFileName(d) != ".git"))
         {
             Directory.Delete(dir, recursive: true);
         }
 
-        foreach (var file in Directory.EnumerateFiles(root))
+        foreach (string file in Directory.EnumerateFiles(root))
         {
             File.Delete(file);
         }

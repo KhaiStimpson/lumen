@@ -3,6 +3,7 @@ using Lumen.Domain;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Lumen.Roslyn.Triage;
 
@@ -22,15 +23,15 @@ public sealed class RippleClassifier : IHunkClassifier
             return null;
         }
 
-        var index = SignatureIndex.For(context);
+        SignatureIndex index = SignatureIndex.For(context);
         return DeclarationChange(proof, index) ?? RenamedCallSites(context, proof, index) ?? ParameterCallSites(proof, index);
     }
 
     /// <summary>The hunk that changes a signature: still a behaviour change, but it says what changed and how far it reaches.</summary>
     private static HunkVerdict? DeclarationChange(CSharpHunkProof proof, SignatureIndex index)
     {
-        var reasons = new List<string>();
-        foreach (var change in index.ParameterChanges.Values)
+        List<string> reasons = new List<string>();
+        foreach (ParameterChange change in index.ParameterChanges.Values)
         {
             if (DeclarationsOf(proof.Before.Root, change.Name).Select(ParameterText).FirstOrDefault() is { } before &&
                 DeclarationsOf(proof.After.Root, change.Name).Select(ParameterText).FirstOrDefault() is { } after &&
@@ -40,9 +41,9 @@ public sealed class RippleClassifier : IHunkClassifier
             }
         }
 
-        foreach (var (from, to) in DifferingIdentifiers(proof).Where(d => d.IsDeclaration).Select(d => (d.From, d.To)))
+        foreach ((string from, string to) in DifferingIdentifiers(proof).Where(d => d.IsDeclaration).Select(d => (d.From, d.To)))
         {
-            if (index.MemberRenames.TryGetValue(from, out var renamedTo) && renamedTo == to)
+            if (index.MemberRenames.TryGetValue(from, out string? renamedTo) && renamedTo == to)
             {
                 reasons.Add($"renames `{from}`→`{to}`, which callers and serialised names can see");
             }
@@ -60,17 +61,17 @@ public sealed class RippleClassifier : IHunkClassifier
             return null;
         }
 
-        foreach (var (from, to) in map)
+        foreach ((string from, string to) in map)
         {
-            if (!index.MemberRenames.TryGetValue(from, out var renamedTo) || renamedTo != to ||
+            if (!index.MemberRenames.TryGetValue(from, out string? renamedTo) || renamedTo != to ||
                 index.StillUsed(from) || index.UsedInBase(context.File.Path, to))
             {
                 return null;
             }
         }
 
-        var names = string.Join(", ", map.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"`{p.Key}`→`{p.Value}`"));
-        var key = "ripple:rename:" + string.Join("|", map.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}>{p.Value}"));
+        string names = string.Join(", ", map.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"`{p.Key}`→`{p.Value}`"));
+        string key = "ripple:rename:" + string.Join("|", map.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}>{p.Value}"));
         return new(ChangeClass.Ripple, FoldKind.Open, [$"only follows the rename {names}"], new GroupClaim(key, $"Call sites follow the rename {names}"));
     }
 
@@ -81,10 +82,10 @@ public sealed class RippleClassifier : IHunkClassifier
             return null;
         }
 
-        foreach (var change in index.ParameterChanges.Values)
+        foreach (ParameterChange change in index.ParameterChanges.Values)
         {
-            var before = CallsOf(proof.Before.Root, change);
-            var after = CallsOf(proof.After.Root, change);
+            List<SyntaxNode> before = CallsOf(proof.Before.Root, change);
+            List<SyntaxNode> after = CallsOf(proof.After.Root, change);
             // Everything outside the calls' argument lists must be untouched (the declaration hunk was claimed above).
             if (before.Count == 0 || before.Count != after.Count ||
                 !CodeFingerprint.SameTokens(Outside(proof.Before, before), Outside(proof.After, after)))
@@ -92,7 +93,7 @@ public sealed class RippleClassifier : IHunkClassifier
                 continue;
             }
 
-            var pairs = before.Zip(after).Select(p => (Before: Arguments(p.First), After: Arguments(p.Second))).ToList();
+            List<(List<string> Before, List<string> After)> pairs = before.Zip(after).Select(p => (Before: Arguments(p.First), After: Arguments(p.Second))).ToList();
             if (pairs.All(p => p.Before.SequenceEqual(p.After)) || !pairs.All(p => p.Before.SequenceEqual(p.After) || change.Applies(p.Before, p.After)))
             {
                 continue;
@@ -110,15 +111,15 @@ public sealed class RippleClassifier : IHunkClassifier
 
     private static List<(string From, string To, bool IsDeclaration)> DifferingIdentifiers(CSharpHunkProof proof)
     {
-        var result = new List<(string, string, bool)>();
+        List<(string, string, bool)> result = new List<(string, string, bool)>();
         if (proof.Before.Tokens.Count != proof.After.Tokens.Count)
         {
             return result;
         }
 
-        for (var i = 0; i < proof.Before.Tokens.Count; i++)
+        for (int i = 0; i < proof.Before.Tokens.Count; i++)
         {
-            var (a, b) = (proof.Before.Tokens[i], proof.After.Tokens[i]);
+            (SyntaxToken a, SyntaxToken b) = (proof.Before.Tokens[i], proof.After.Tokens[i]);
             if (!CodeFingerprint.SameToken(a, b) && a.IsKind(SyntaxKind.IdentifierToken) && b.IsKind(SyntaxKind.IdentifierToken))
             {
                 result.Add((a.ValueText, b.ValueText, SignatureIndex.IsDeclarationIdentifier(a)));
@@ -171,7 +172,7 @@ public sealed class RippleClassifier : IHunkClassifier
     /// <summary>Every token not inside the argument list of one of <paramref name="calls"/>.</summary>
     private static List<SyntaxToken> Outside(CodeFingerprint fingerprint, List<SyntaxNode> calls)
     {
-        var spans = calls.Select(ArgumentListOf).OfType<ArgumentListSyntax>().Select(a => a.Span).ToList();
+        List<TextSpan> spans = calls.Select(ArgumentListOf).OfType<ArgumentListSyntax>().Select(a => a.Span).ToList();
         return fingerprint.Tokens.Where(t => !spans.Any(s => s.Contains(t.Span))).ToList();
     }
 }
@@ -206,7 +207,7 @@ internal sealed record ParameterChange(string Name, bool IsConstructor, Paramete
                     (i == Index || before[i].StartsWith(Parameter + " :", StringComparison.Ordinal)) &&
                     before.Where((_, j) => j != i).SequenceEqual(after));
             case ParameterChangeKind.Renamed when before.Count == after.Count:
-                var diffs = before.Zip(after).Where(p => p.First != p.Second).ToList();
+                List<(string First, string Second)> diffs = before.Zip(after).Where(p => p.First != p.Second).ToList();
                 return diffs.Count == 1 &&
                        diffs[0].First.StartsWith(Parameter + " :", StringComparison.Ordinal) &&
                        diffs[0].Second == NewName + diffs[0].First[Parameter.Length..];
@@ -224,16 +225,16 @@ internal sealed class SignatureIndex
 
     private SignatureIndex(HunkContext context)
     {
-        var declaredNames = new Dictionary<string, int>(StringComparer.Ordinal);
-        var bases = new Dictionary<string, CodeFingerprint>(StringComparer.Ordinal);
-        var heads = new Dictionary<string, CodeFingerprint>(StringComparer.Ordinal);
-        foreach (var path in context.Sources.Paths.Where(CSharpHunkProof.IsCSharp))
+        Dictionary<string, int> declaredNames = new Dictionary<string, int>(StringComparer.Ordinal);
+        Dictionary<string, CodeFingerprint> bases = new Dictionary<string, CodeFingerprint>(StringComparer.Ordinal);
+        Dictionary<string, CodeFingerprint> heads = new Dictionary<string, CodeFingerprint>(StringComparer.Ordinal);
+        foreach (string path in context.Sources.Paths.Where(CSharpHunkProof.IsCSharp))
         {
             if (context.Sources.Base(path) is { } b && context.Workspace.GetOrAdd("fingerprint:base:" + path, () => CodeFingerprint.Of(b)) is { } before)
             {
                 bases[path] = before;
                 baseIdentifiers[path] = before.Tokens.Where(t => t.IsKind(SyntaxKind.IdentifierToken)).Select(t => t.ValueText).ToHashSet(StringComparer.Ordinal);
-                foreach (var m in before.Root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>())
+                foreach (BaseMethodDeclarationSyntax m in before.Root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>())
                 {
                     if (NameOf(m) is { } n)
                     {
@@ -250,17 +251,17 @@ internal sealed class SignatureIndex
         }
 
         // Parameter changes: a method or constructor declared once, in a file present on both sides.
-        foreach (var (path, before) in bases)
+        foreach ((string path, CodeFingerprint before) in bases)
         {
-            if (!heads.TryGetValue(path, out var after))
+            if (!heads.TryGetValue(path, out CodeFingerprint? after))
             {
                 continue;
             }
 
-            foreach (var name in before.Root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>().Select(NameOf).OfType<string>().Distinct())
+            foreach (string name in before.Root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>().Select(NameOf).OfType<string>().Distinct())
             {
-                var b = RippleClassifier.DeclarationsOf(before.Root, name).ToList();
-                var a = RippleClassifier.DeclarationsOf(after.Root, name).ToList();
+                List<BaseMethodDeclarationSyntax> b = RippleClassifier.DeclarationsOf(before.Root, name).ToList();
+                List<BaseMethodDeclarationSyntax> a = RippleClassifier.DeclarationsOf(after.Root, name).ToList();
                 if (declaredNames.GetValueOrDefault(name) == 1 && b.Count == 1 && a.Count == 1 && Compare(name, b[0], a[0]) is { } change)
                 {
                     ParameterChanges[name] = change;
@@ -269,19 +270,19 @@ internal sealed class SignatureIndex
         }
 
         // Leaky member renames, harvested from hunks whose token streams differ only by identifiers.
-        foreach (var file in context.Snapshot.Files.Where(f => CSharpHunkProof.IsCSharp(f.Path) && bases.ContainsKey(f.Path)))
+        foreach (ChangedFile file in context.Snapshot.Files.Where(f => CSharpHunkProof.IsCSharp(f.Path) && bases.ContainsKey(f.Path)))
         {
-            foreach (var hunk in file.Hunks)
+            foreach (DiffHunk hunk in file.Hunks)
             {
-                var proof = CSharpHunkProof.For(context with { File = file, Hunk = hunk, BaseText = context.Sources.Base(file.Path), HeadText = context.Sources.Head(file.Path) });
+                CSharpHunkProof? proof = CSharpHunkProof.For(context with { File = file, Hunk = hunk, BaseText = context.Sources.Base(file.Path), HeadText = context.Sources.Head(file.Path) });
                 if (proof is null || proof.Before.Tokens.Count != proof.After.Tokens.Count)
                 {
                     continue;
                 }
 
-                for (var i = 0; i < proof.Before.Tokens.Count; i++)
+                for (int i = 0; i < proof.Before.Tokens.Count; i++)
                 {
-                    var (x, y) = (proof.Before.Tokens[i], proof.After.Tokens[i]);
+                    (SyntaxToken x, SyntaxToken y) = (proof.Before.Tokens[i], proof.After.Tokens[i]);
                     if (x.IsKind(SyntaxKind.IdentifierToken) && y.IsKind(SyntaxKind.IdentifierToken) && x.ValueText != y.ValueText &&
                         IsMemberDeclarationIdentifier(x))
                     {
@@ -300,7 +301,7 @@ internal sealed class SignatureIndex
 
     public bool StillUsed(string name) => headIdentifiers.Values.Any(ids => ids.Contains(name));
 
-    public bool UsedInBase(string path, string name) => baseIdentifiers.TryGetValue(path, out var ids) && ids.Contains(name);
+    public bool UsedInBase(string path, string name) => baseIdentifiers.TryGetValue(path, out HashSet<string>? ids) && ids.Contains(name);
 
     public static bool IsDeclarationIdentifier(SyntaxToken token) => token.Parent switch
     {
@@ -337,19 +338,19 @@ internal sealed class SignatureIndex
 
     private static ParameterChange? Compare(string name, BaseMethodDeclarationSyntax before, BaseMethodDeclarationSyntax after)
     {
-        var b = before.ParameterList.Parameters;
-        var a = after.ParameterList.Parameters;
+        SeparatedSyntaxList<ParameterSyntax> b = before.ParameterList.Parameters;
+        SeparatedSyntaxList<ParameterSyntax> a = after.ParameterList.Parameters;
         if (b.Concat(a).Any(p => p.Modifiers.Any(SyntaxKind.ThisKeyword) || p.Modifiers.Any(SyntaxKind.ParamsKeyword)))
         {
             return null;
         }
 
-        var bt = b.Select(p => CodeFingerprint.Normalise(p.ToString())).ToList();
-        var at = a.Select(p => CodeFingerprint.Normalise(p.ToString())).ToList();
-        var ctor = before is ConstructorDeclarationSyntax;
+        List<string> bt = b.Select(p => CodeFingerprint.Normalise(p.ToString())).ToList();
+        List<string> at = a.Select(p => CodeFingerprint.Normalise(p.ToString())).ToList();
+        bool ctor = before is ConstructorDeclarationSyntax;
         if (at.Count == bt.Count + 1)
         {
-            for (var i = 0; i < at.Count; i++)
+            for (int i = 0; i < at.Count; i++)
             {
                 if (at.Where((_, j) => j != i).SequenceEqual(bt))
                 {
@@ -359,7 +360,7 @@ internal sealed class SignatureIndex
         }
         else if (bt.Count == at.Count + 1)
         {
-            for (var i = 0; i < bt.Count; i++)
+            for (int i = 0; i < bt.Count; i++)
             {
                 if (bt.Where((_, j) => j != i).SequenceEqual(at))
                 {
@@ -369,11 +370,11 @@ internal sealed class SignatureIndex
         }
         else if (bt.Count == at.Count)
         {
-            var diffs = Enumerable.Range(0, bt.Count).Where(i => bt[i] != at[i]).ToList();
+            List<int> diffs = Enumerable.Range(0, bt.Count).Where(i => bt[i] != at[i]).ToList();
             if (diffs.Count == 1 && b[diffs[0]].Type?.ToString() == a[diffs[0]].Type?.ToString() &&
                 b[diffs[0]].Identifier.ValueText != a[diffs[0]].Identifier.ValueText)
             {
-                var i = diffs[0];
+                int i = diffs[0];
                 return new(name, ctor, ParameterChangeKind.Renamed, i, b[i].Identifier.ValueText, a[i].Identifier.ValueText);
             }
         }

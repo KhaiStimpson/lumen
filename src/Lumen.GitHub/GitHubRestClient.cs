@@ -35,7 +35,7 @@ public sealed partial class GitHubRestClient : IGitHubClient
 
     public async Task<string> GetViewerLoginAsync(CancellationToken cancellationToken)
     {
-        var user = await GetAsync(new Uri("user", UriKind.Relative), GitHubJsonContext.Default.UserDto, cancellationToken)
+        UserDto user = await GetAsync(new Uri("user", UriKind.Relative), GitHubJsonContext.Default.UserDto, cancellationToken)
             .ConfigureAwait(false);
         return user.Login;
     }
@@ -44,10 +44,10 @@ public sealed partial class GitHubRestClient : IGitHubClient
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        var pr = await GetAsync(PullRequestUri(key, string.Empty), GitHubJsonContext.Default.PullRequestDto, cancellationToken)
+        PullRequestDto pr = await GetAsync(PullRequestUri(key, string.Empty), GitHubJsonContext.Default.PullRequestDto, cancellationToken)
             .ConfigureAwait(false);
 
-        var metadata = new PullRequestMetadata(
+        PullRequestMetadata metadata = new PullRequestMetadata(
             pr.Title,
             pr.User?.Login ?? DeletedUser,
             pr.Merged == true ? "merged" : pr.State,
@@ -65,7 +65,7 @@ public sealed partial class GitHubRestClient : IGitHubClient
     {
         ArgumentNullException.ThrowIfNull(comment);
 
-        var payload = new NewReviewCommentDto(
+        NewReviewCommentDto payload = new NewReviewCommentDto(
             comment.Body,
             comment.CommitSha,
             comment.Path,
@@ -73,7 +73,7 @@ public sealed partial class GitHubRestClient : IGitHubClient
             SideName(comment.Side),
             comment.StartLine,
             comment.StartLine is null ? null : SideName(comment.StartSide ?? comment.Side));
-        using var request = new HttpRequestMessage(HttpMethod.Post, PullRequestUri(comment.Key, "/comments"))
+        using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, PullRequestUri(comment.Key, "/comments"))
         {
             Content = new StringContent(
                 JsonSerializer.Serialize(payload, GitHubJsonContext.Default.NewReviewCommentDto),
@@ -91,8 +91,8 @@ public sealed partial class GitHubRestClient : IGitHubClient
             throw new PendingReviewExistsException(ex.GitHubMessage ?? ex.Message, ex);
         }
 
-        using var _ = response;
-        var posted = await ReadAsync(response, GitHubJsonContext.Default.PostedCommentDto, cancellationToken)
+        using HttpResponseMessage _ = response;
+        PostedCommentDto posted = await ReadAsync(response, GitHubJsonContext.Default.PostedCommentDto, cancellationToken)
             .ConfigureAwait(false);
 
         return new PostedComment(posted.Id, posted.HtmlUrl);
@@ -102,12 +102,12 @@ public sealed partial class GitHubRestClient : IGitHubClient
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        var viewed = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> viewed = new HashSet<string>(StringComparer.Ordinal);
         string? after = null;
         do
         {
-            var pullRequest = await GetPullRequestNodeAsync(key, PullRequestFilesQuery, after, cancellationToken).ConfigureAwait(false);
-            var files = pullRequest.Files ?? throw new GitHubApiException("GitHub returned no files for the pull request.");
+            PullRequestNode pullRequest = await GetPullRequestNodeAsync(key, PullRequestFilesQuery, after, cancellationToken).ConfigureAwait(false);
+            FileConnection files = pullRequest.Files ?? throw new GitHubApiException("GitHub returned no files for the pull request.");
             viewed.UnionWith(files.Nodes.Where(f => f.ViewerViewedState == "VIEWED").Select(f => f.Path));
             after = files.PageInfo.HasNextPage ? files.PageInfo.EndCursor : null;
         }
@@ -121,8 +121,8 @@ public sealed partial class GitHubRestClient : IGitHubClient
         ArgumentNullException.ThrowIfNull(key);
         ArgumentException.ThrowIfNullOrEmpty(path);
 
-        var pullRequest = await GetPullRequestNodeAsync(key, PullRequestIdQuery, null, cancellationToken).ConfigureAwait(false);
-        var mutation = viewed ? MarkFileAsViewedMutation : UnmarkFileAsViewedMutation;
+        PullRequestNode pullRequest = await GetPullRequestNodeAsync(key, PullRequestIdQuery, null, cancellationToken).ConfigureAwait(false);
+        string mutation = viewed ? MarkFileAsViewedMutation : UnmarkFileAsViewedMutation;
         await GraphQlAsync(
             new GraphQlRequest<FileViewedVariables>(mutation, new FileViewedVariables(pullRequest.Id, path)),
             GitHubGraphQlJsonContext.Default.GraphQlRequestFileViewedVariables,
@@ -164,7 +164,7 @@ public sealed partial class GitHubRestClient : IGitHubClient
 
     private async Task<PullRequestNode> GetPullRequestNodeAsync(PullRequestKey key, string query, string? after, CancellationToken cancellationToken)
     {
-        var data = await GraphQlAsync(
+        RepositoryData data = await GraphQlAsync(
             new GraphQlRequest<PullRequestFilesVariables>(
                 query,
                 new PullRequestFilesVariables(key.Repository.Owner, key.Repository.Name, key.Number, after)),
@@ -182,15 +182,15 @@ public sealed partial class GitHubRestClient : IGitHubClient
         JsonTypeInfo<GraphQlResponse<TData>> responseType,
         CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("graphql", UriKind.Relative))
+        using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, new Uri("graphql", UriKind.Relative))
         {
             Content = new StringContent(JsonSerializer.Serialize(body, requestType), Encoding.UTF8, "application/json"),
         };
-        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
-        var result = await ReadAsync(response, responseType, cancellationToken).ConfigureAwait(false);
+        using HttpResponseMessage response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        GraphQlResponse<TData> result = await ReadAsync(response, responseType, cancellationToken).ConfigureAwait(false);
         if (result.Errors is { Count: > 0 } errors)
         {
-            var message = string.Join("; ", errors.Select(e => e.Message));
+            string message = string.Join("; ", errors.Select(e => e.Message));
             throw new GitHubApiException(response.StatusCode, $"GitHub GraphQL request failed: {message}", message);
         }
 
@@ -206,21 +206,21 @@ public sealed partial class GitHubRestClient : IGitHubClient
 
     private async Task<T> GetAsync<T>(Uri uri, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, uri);
+        using HttpResponseMessage response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         return await ReadAsync(response, typeInfo, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var token = await _tokenSource.GetTokenAsync(cancellationToken).ConfigureAwait(false);
+        string token = await _tokenSource.GetTokenAsync(cancellationToken).ConfigureAwait(false);
 
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.Add(AcceptHeader);
         request.Headers.UserAgent.Add(UserAgentHeader);
         request.Headers.Add("X-GitHub-Api-Version", ApiVersion);
 
-        var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+        HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
         TrackRateLimit(response);
         if (response.IsSuccessStatusCode)
@@ -241,7 +241,7 @@ public sealed partial class GitHubRestClient : IGitHubClient
 
     private static async Task<T> ReadAsync<T>(HttpResponseMessage response, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken)
     {
-        var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         await using (stream.ConfigureAwait(false))
         {
             return await JsonSerializer.DeserializeAsync(stream, typeInfo, cancellationToken).ConfigureAwait(false)
@@ -257,7 +257,7 @@ public sealed partial class GitHubRestClient : IGitHubClient
         string? gitHubMessage = null;
         try
         {
-            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             if (body.Length > 0)
             {
                 gitHubMessage = JsonSerializer.Deserialize(body, GitHubJsonContext.Default.ErrorDto)?.Message;
@@ -268,7 +268,7 @@ public sealed partial class GitHubRestClient : IGitHubClient
             // Non-JSON error body (e.g. a proxy page); the status code is enough.
         }
 
-        var summary = string.Create(
+        string summary = string.Create(
             CultureInfo.InvariantCulture,
             $"GitHub API {request.Method} {request.RequestUri} failed with {(int)response.StatusCode} ({response.ReasonPhrase})");
         if (!string.IsNullOrWhiteSpace(gitHubMessage))
@@ -286,24 +286,24 @@ public sealed partial class GitHubRestClient : IGitHubClient
 
     private static Uri? FindNextLink(HttpResponseMessage response)
     {
-        if (!response.Headers.TryGetValues("Link", out var values))
+        if (!response.Headers.TryGetValues("Link", out IEnumerable<string>? values))
         {
             return null;
         }
 
-        foreach (var link in values.SelectMany(v => v.Split(',')))
+        foreach (string link in values.SelectMany(v => v.Split(',')))
         {
-            var parts = link.Split(';');
-            var target = parts[0].Trim();
+            string[] parts = link.Split(';');
+            string target = parts[0].Trim();
             if (target.Length < 2 || target[0] != '<' || target[^1] != '>')
             {
                 continue;
             }
 
-            var isNext = parts.Skip(1).Any(p =>
+            bool isNext = parts.Skip(1).Any(p =>
                 p.Replace(" ", string.Empty, StringComparison.Ordinal)
                     .Equals("rel=\"next\"", StringComparison.OrdinalIgnoreCase));
-            if (isNext && Uri.TryCreate(target[1..^1], UriKind.Absolute, out var uri))
+            if (isNext && Uri.TryCreate(target[1..^1], UriKind.Absolute, out Uri? uri))
             {
                 return uri;
             }

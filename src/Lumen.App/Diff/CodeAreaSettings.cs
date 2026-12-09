@@ -67,7 +67,7 @@ public sealed partial class CodeAreaSettings : ObservableObject
 
     partial void OnZoomChanged(int value)
     {
-        var clamped = Math.Clamp(value, MinZoom, MaxZoom);
+        int clamped = Math.Clamp(value, MinZoom, MaxZoom);
         if (clamped != value)
         {
             Zoom = clamped;
@@ -79,7 +79,7 @@ public sealed partial class CodeAreaSettings : ObservableObject
 
     partial void OnTabSizeChanged(int value)
     {
-        var clamped = Math.Clamp(value, 1, 16);
+        int clamped = Math.Clamp(value, 1, 16);
         if (clamped != value)
         {
             TabSize = clamped;

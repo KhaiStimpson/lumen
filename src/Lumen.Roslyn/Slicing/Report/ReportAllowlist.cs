@@ -69,8 +69,8 @@ public static partial class ReportAllowlist
     /// </summary>
     public static string ExtensionOf(string path)
     {
-        var name = path[(path.LastIndexOf('/') + 1)..].ToLowerInvariant();
-        foreach (var compound in Extensions.Where(e => e.Count(c => c == '.') > 1).OrderByDescending(e => e.Length))
+        string name = path[(path.LastIndexOf('/') + 1)..].ToLowerInvariant();
+        foreach (string compound in Extensions.Where(e => e.Count(c => c == '.') > 1).OrderByDescending(e => e.Length))
         {
             if (name.EndsWith(compound, StringComparison.Ordinal) && name.Length > compound.Length)
             {
@@ -78,13 +78,13 @@ public static partial class ReportAllowlist
             }
         }
 
-        var dot = name.LastIndexOf('.');
+        int dot = name.LastIndexOf('.');
         if (dot <= 0)
         {
             return dot == 0 && Extensions.Contains(name) ? name : "none";
         }
 
-        var extension = name[dot..];
+        string extension = name[dot..];
         return Extensions.Contains(extension) ? extension : "other";
     }
 
@@ -93,8 +93,8 @@ public static partial class ReportAllowlist
 
     private static HashSet<string> BuildTokens()
     {
-        var tokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in FolderNames.Concat(FileNames).Concat(FrameworkNames).Concat(Extensions))
+        HashSet<string> tokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string name in FolderNames.Concat(FileNames).Concat(FrameworkNames).Concat(Extensions))
         {
             tokens.UnionWith(TokensOf(name));
         }

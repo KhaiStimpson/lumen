@@ -25,7 +25,7 @@ public sealed class SqliteReviewStoreTests : IDisposable
     [Fact]
     public async Task CreatesDirectoryAndDatabaseOnFirstUse()
     {
-        await using var store = new SqliteReviewStore(DatabasePath);
+        await using SqliteReviewStore store = new SqliteReviewStore(DatabasePath);
 
         Assert.Null(await store.GetCacheAsync("missing", Ct));
         Assert.True(File.Exists(DatabasePath));
@@ -34,12 +34,12 @@ public sealed class SqliteReviewStoreTests : IDisposable
     [Fact]
     public async Task MigrationIsIdempotentAcrossReopens()
     {
-        await using (var first = new SqliteReviewStore(DatabasePath))
+        await using (SqliteReviewStore first = new SqliteReviewStore(DatabasePath))
         {
             await first.SetCacheAsync("k", "v", Ct);
         }
 
-        await using var second = new SqliteReviewStore(DatabasePath);
+        await using SqliteReviewStore second = new SqliteReviewStore(DatabasePath);
         Assert.Equal("v", await second.GetCacheAsync("k", Ct));
         Assert.Equal(SchemaVersions(), [1L, 2L, 3L, 4L, 5L]);
     }
@@ -47,7 +47,7 @@ public sealed class SqliteReviewStoreTests : IDisposable
     [Fact]
     public async Task CacheSetOverwriteAndMissing()
     {
-        await using var store = new SqliteReviewStore(DatabasePath);
+        await using SqliteReviewStore store = new SqliteReviewStore(DatabasePath);
 
         await store.SetCacheAsync("a", "1", Ct);
         await store.SetCacheAsync("a", "2", Ct);
@@ -59,20 +59,20 @@ public sealed class SqliteReviewStoreTests : IDisposable
     [Fact]
     public async Task ConcurrentWritesFromManyTasksAreAllPersisted()
     {
-        await using var store = new SqliteReviewStore(DatabasePath);
+        await using SqliteReviewStore store = new SqliteReviewStore(DatabasePath);
         const int writers = 8;
         const int perWriter = 25;
 
         await Task.WhenAll(Enumerable.Range(0, writers).Select(w => Task.Run(async () =>
         {
-            for (var i = 0; i < perWriter; i++)
+            for (int i = 0; i < perWriter; i++)
             {
                 await store.SetCacheAsync($"w{w}", i.ToString(System.Globalization.CultureInfo.InvariantCulture), Ct);
                 await store.SetMarkAsync(Pr1, new ReviewMark($"w{w}-{i}", "fp", DateTimeOffset.UnixEpoch), Ct);
             }
         }, Ct)));
 
-        for (var w = 0; w < writers; w++)
+        for (int w = 0; w < writers; w++)
         {
             Assert.Equal((perWriter - 1).ToString(System.Globalization.CultureInfo.InvariantCulture), await store.GetCacheAsync($"w{w}", Ct));
         }
@@ -83,14 +83,14 @@ public sealed class SqliteReviewStoreTests : IDisposable
     [Fact]
     public async Task ConcurrentFirstUseMigratesOnce()
     {
-        var stores = Enumerable.Range(0, 4).Select(_ => new SqliteReviewStore(DatabasePath)).ToList();
+        List<SqliteReviewStore> stores = Enumerable.Range(0, 4).Select(_ => new SqliteReviewStore(DatabasePath)).ToList();
         try
         {
             await Task.WhenAll(stores.Select(s => Task.Run(() => s.SetCacheAsync("k", "v", Ct), Ct)));
         }
         finally
         {
-            foreach (var store in stores)
+            foreach (SqliteReviewStore store in stores)
             {
                 await store.DisposeAsync();
             }
@@ -107,10 +107,10 @@ public sealed class SqliteReviewStoreTests : IDisposable
     public async Task ADatabaseFromBeforeTheOverhaulKeepsItsVisitsAndLosesTheAiTables()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(DatabasePath)!);
-        using (var connection = new SqliteConnection($"Data Source={DatabasePath}"))
+        using (SqliteConnection connection = new SqliteConnection($"Data Source={DatabasePath}"))
         {
             await connection.OpenAsync(Ct);
-            using var command = connection.CreateCommand();
+            using SqliteCommand command = connection.CreateCommand();
             command.CommandText = """
                 CREATE TABLE SchemaVersion (Version INTEGER NOT NULL);
                 INSERT INTO SchemaVersion VALUES (1), (2), (3), (4);
@@ -129,11 +129,11 @@ public sealed class SqliteReviewStoreTests : IDisposable
         }
 
         SqliteConnection.ClearAllPools();
-        await using var store = new SqliteReviewStore(DatabasePath);
+        await using SqliteReviewStore store = new SqliteReviewStore(DatabasePath);
 
         Assert.Equal("head-1", (await store.GetVisitAsync(Pr1, Ct))?.LastOpenedHead);
         Assert.Equal("kept", await store.GetCacheAsync("k", Ct));
-        var tables = Tables();
+        HashSet<string> tables = Tables();
         Assert.DoesNotContain("AttentionEvaluations", tables);
         Assert.DoesNotContain("Investigations", tables);
         Assert.DoesNotContain("Walkthroughs", tables);
@@ -146,12 +146,12 @@ public sealed class SqliteReviewStoreTests : IDisposable
     private List<long> SchemaVersions()
     {
         SqliteConnection.ClearAllPools();
-        using var connection = new SqliteConnection($"Data Source={DatabasePath}");
+        using SqliteConnection connection = new SqliteConnection($"Data Source={DatabasePath}");
         connection.Open();
-        using var command = connection.CreateCommand();
+        using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT Version FROM SchemaVersion ORDER BY Version;";
-        using var reader = command.ExecuteReader();
-        var versions = new List<long>();
+        using SqliteDataReader reader = command.ExecuteReader();
+        List<long> versions = new List<long>();
         while (reader.Read())
         {
             versions.Add(reader.GetInt64(0));
@@ -162,12 +162,12 @@ public sealed class SqliteReviewStoreTests : IDisposable
 
     private HashSet<string> Tables()
     {
-        using var connection = new SqliteConnection($"Data Source={DatabasePath}");
+        using SqliteConnection connection = new SqliteConnection($"Data Source={DatabasePath}");
         connection.Open();
-        using var command = connection.CreateCommand();
+        using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table';";
-        using var reader = command.ExecuteReader();
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        using SqliteDataReader reader = command.ExecuteReader();
+        HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
         while (reader.Read())
         {
             names.Add(reader.GetString(0));

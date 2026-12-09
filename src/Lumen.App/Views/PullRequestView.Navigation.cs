@@ -19,7 +19,7 @@ public sealed partial class PullRequestView
 
     private void InitialiseNavigation()
     {
-        foreach (var editor in new[] { Editor, SplitEditor.Left, SplitEditor.Right })
+        foreach (DiffEditor editor in new[] { Editor, SplitEditor.Left, SplitEditor.Right })
         {
             editor.Scrolled += (_, _) => _viewModel?.HideHover();
         }
@@ -58,7 +58,7 @@ public sealed partial class PullRequestView
     /// <summary>The caret's symbol (or, when asked, the pointer's last one) on the editor that has the caret.</summary>
     private SymbolPointer? CodePosition(bool preferPointer)
     {
-        var editor = CaretEditor;
+        DiffEditor editor = CaretEditor;
         if (preferPointer && editor.LastPointerPosition is { } pointer && editor.SymbolAt(pointer, inclusiveEnd: false) is { } underPointer)
         {
             _anchorEditor = editor;
@@ -82,10 +82,10 @@ public sealed partial class PullRequestView
             return null;
         }
 
-        var editor = _viewModel.ShowsSplit ? CaretEditor : Editor;
-        var caretShown = editor.IsCaretOnScreen;
-        var documentLine = caretShown ? editor.CaretPosition.Line : editor.TopDocumentLine;
-        var position = editor.ToFilePosition(new DocumentPosition(documentLine, caretShown ? editor.CaretPosition.Column : 0))
+        DiffEditor editor = _viewModel.ShowsSplit ? CaretEditor : Editor;
+        bool caretShown = editor.IsCaretOnScreen;
+        int documentLine = caretShown ? editor.CaretPosition.Line : editor.TopDocumentLine;
+        FilePosition? position = editor.ToFilePosition(new DocumentPosition(documentLine, caretShown ? editor.CaretPosition.Column : 0))
             ?? FirstFilePosition(editor, documentLine);
         return new NavigationPlace(
             path,
@@ -100,7 +100,7 @@ public sealed partial class PullRequestView
 
     private static FilePosition? FirstFilePosition(DiffEditor editor, int fromDocumentLine)
     {
-        for (var line = fromDocumentLine; line <= (editor.Diff?.Rows.Count ?? 0); line++)
+        for (int line = fromDocumentLine; line <= (editor.Diff?.Rows.Count ?? 0); line++)
         {
             if (editor.ToFilePosition(new DocumentPosition(line, 0)) is { } position)
             {
@@ -137,8 +137,8 @@ public sealed partial class PullRequestView
         }
 
         _anchorEditor = editor;
-        var at = request.Position is { } position ? editor.SymbolAt(position, inclusiveEnd: false) : null;
-        var anchor = new SymbolPointer(request.Path, request.Position ?? default, null, new Rect(request.At, new Size(1, 1)));
+        SymbolPointer? at = request.Position is { } position ? editor.SymbolAt(position, inclusiveEnd: false) : null;
+        SymbolPointer anchor = new SymbolPointer(request.Path, request.Position ?? default, null, new Rect(request.At, new Size(1, 1)));
         _viewModel.OpenCodeMenu(at, anchor);
     }
 
@@ -150,9 +150,9 @@ public sealed partial class PullRequestView
             return;
         }
 
-        var at = CodePosition(preferPointer: false);
-        var editor = _anchorEditor ?? CaretEditor;
-        var anchor = at ?? new SymbolPointer(_viewModel.ShownPath ?? "", default, null, editor.TokenRect(editor.CaretPosition.Line, editor.CaretPosition.Column, 1));
+        SymbolPointer? at = CodePosition(preferPointer: false);
+        DiffEditor editor = _anchorEditor ?? CaretEditor;
+        SymbolPointer anchor = at ?? new SymbolPointer(_viewModel.ShownPath ?? "", default, null, editor.TokenRect(editor.CaretPosition.Line, editor.CaretPosition.Column, 1));
         _anchorEditor = editor;
         _viewModel.OpenCodeMenu(at, anchor);
     }
@@ -189,7 +189,7 @@ public sealed partial class PullRequestView
             return;
         }
 
-        var editor = _viewModel.ShowsSplit ? SplitEditor.Right : Editor;
+        DiffEditor editor = _viewModel.ShowsSplit ? SplitEditor.Right : Editor;
         if (!_viewModel.ShowsSplit)
         {
             Editor.TextEditor.TextArea.Focus();
@@ -230,10 +230,10 @@ public sealed partial class PullRequestView
             }
 
             host.Measure(new Size(Math.Max(0, overlay.Bounds.Width - 16), double.PositiveInfinity));
-            var size = host.DesiredSize;
-            var below = topLeft.Y + at.Anchor.Height + 4;
-            var y = below + size.Height <= overlay.Bounds.Height || topLeft.Y - size.Height - 4 < 0 ? below : topLeft.Y - size.Height - 4;
-            var x = Math.Clamp(topLeft.X - 8, 8, Math.Max(8, overlay.Bounds.Width - size.Width - 8));
+            Size size = host.DesiredSize;
+            double below = topLeft.Y + at.Anchor.Height + 4;
+            double y = below + size.Height <= overlay.Bounds.Height || topLeft.Y - size.Height - 4 < 0 ? below : topLeft.Y - size.Height - 4;
+            double x = Math.Clamp(topLeft.X - 8, 8, Math.Max(8, overlay.Bounds.Width - size.Width - 8));
             Canvas.SetLeft(host, x);
             Canvas.SetTop(host, Math.Max(0, y));
         }

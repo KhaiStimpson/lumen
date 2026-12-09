@@ -124,7 +124,7 @@ public sealed partial class PullRequestViewModel
         IssueCommentError = null;
         try
         {
-            var item = await _source.PostIssueCommentAsync(Ref, IssueCommentDraft.Trim(), _lifetime.Token).ConfigureAwait(true);
+            TimelineItem item = await _source.PostIssueCommentAsync(Ref, IssueCommentDraft.Trim(), _lifetime.Token).ConfigureAwait(true);
             if (Timeline.All(t => t.Model.Id != item.Id))
             {
                 Timeline.Add(new TimelineItemViewModel(item, Now));
@@ -149,7 +149,7 @@ public sealed partial class PullRequestViewModel
     private void ApplyTimeline(IEnumerable<TimelineItem> items)
     {
         Timeline.Clear();
-        foreach (var item in items)
+        foreach (TimelineItem item in items)
         {
             Timeline.Add(new TimelineItemViewModel(item, Now));
         }
@@ -178,21 +178,21 @@ public sealed partial class PullRequestViewModel
     /// <summary>Limits the Files tab to one commit, or with <paramref name="extend"/> to the range from the last pick.</summary>
     public async Task SelectCommitAsync(CommitViewModel commit, bool extend)
     {
-        var first = extend && _rangeAnchor is { } anchor ? Math.Min(anchor, commit.Index) : commit.Index;
-        var last = extend && _rangeAnchor is { } a ? Math.Max(a, commit.Index) : commit.Index;
+        int first = extend && _rangeAnchor is { } anchor ? Math.Min(anchor, commit.Index) : commit.Index;
+        int last = extend && _rangeAnchor is { } a ? Math.Max(a, commit.Index) : commit.Index;
         if (!extend)
         {
             _rangeAnchor = commit.Index;
         }
 
-        foreach (var c in Commits)
+        foreach (CommitViewModel c in Commits)
         {
             c.IsSelected = c.Index >= first && c.Index <= last;
         }
 
-        var from = first == 0 ? _mergeBaseSha : Commits[first - 1].Model.Sha;
-        var to = Commits[last].Model.Sha;
-        var label = first == last
+        string from = first == 0 ? _mergeBaseSha : Commits[first - 1].Model.Sha;
+        string to = Commits[last].Model.Sha;
+        string label = first == last
             ? $"Commit {Commits[first].ShortSha} · {Commits[first].Headline}"
             : string.Create(CultureInfo.InvariantCulture, $"{last - first + 1} commits · {Commits[first].ShortSha}…{Commits[last].ShortSha}");
         ShowSinceLastReview = false;
@@ -257,7 +257,7 @@ public sealed partial class PullRequestViewModel
     {
         try
         {
-            var range = await _source.GetDiffRangeAsync(
+            DiffRange range = await _source.GetDiffRangeAsync(
                 new GetDiffRangeRequest
                 {
                     PullRequest = Ref,
@@ -267,9 +267,9 @@ public sealed partial class PullRequestViewModel
                 _lifetime.Token).ConfigureAwait(true);
 
             ScopeFiles.Clear();
-            foreach (var file in range.Files)
+            foreach (ChangedFileSummary file in range.Files)
             {
-                var entry = new FileEntryViewModel(file) { IsViewed = Files.FirstOrDefault(f => f.Path == file.Path)?.IsViewed ?? false };
+                FileEntryViewModel entry = new FileEntryViewModel(file) { IsViewed = Files.FirstOrDefault(f => f.Path == file.Path)?.IsViewed ?? false };
                 ScopeFiles.Add(entry);
             }
 
@@ -285,7 +285,7 @@ public sealed partial class PullRequestViewModel
             }
 
             RebuildTree();
-            var first = ScopeFiles.FirstOrDefault(f => !f.IsMechanical) ?? ScopeFiles.FirstOrDefault();
+            FileEntryViewModel? first = ScopeFiles.FirstOrDefault(f => !f.IsMechanical) ?? ScopeFiles.FirstOrDefault();
             if (first is not null)
             {
                 await SelectFileAsync(first).ConfigureAwait(true);
@@ -326,14 +326,14 @@ public sealed partial class PullRequestViewModel
             _applyingScope = false;
         }
 
-        foreach (var commit in Commits)
+        foreach (CommitViewModel commit in Commits)
         {
             commit.IsSelected = false;
         }
 
         ScopeFiles.Clear();
         RebuildTree();
-        var file = SelectedFile is { } current ? Files.FirstOrDefault(f => f.Path == current.Path) : null;
+        FileEntryViewModel? file = SelectedFile is { } current ? Files.FirstOrDefault(f => f.Path == current.Path) : null;
         file ??= Tree.SelectMany(n => n.Descendants().Prepend(n)).FirstOrDefault(n => n.File is not null)?.File;
         if (file is not null)
         {
@@ -363,7 +363,7 @@ public sealed partial class PullRequestViewModel
     private void ApplyChecks(IEnumerable<CheckRun> checks)
     {
         Checks.Clear();
-        foreach (var check in checks.OrderBy(c => c.State switch { CheckState.Failure => 0, CheckState.Pending => 1, _ => 2 }).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (CheckRun check in checks.OrderBy(c => c.State switch { CheckState.Failure => 0, CheckState.Pending => 1, _ => 2 }).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
         {
             Checks.Add(new CheckViewModel(check));
         }
@@ -417,19 +417,19 @@ public sealed partial class PullRequestViewModel
     {
         Details = details;
         Labels.Clear();
-        foreach (var label in details.Labels)
+        foreach (Label label in details.Labels)
         {
             Labels.Add(new LabelViewModel(label));
         }
 
         Reviewers.Clear();
-        foreach (var reviewer in details.Reviewers)
+        foreach (Reviewer reviewer in details.Reviewers)
         {
             Reviewers.Add(new ReviewerViewModel(reviewer));
         }
 
         Commits.Clear();
-        for (var i = 0; i < details.Commits.Count; i++)
+        for (int i = 0; i < details.Commits.Count; i++)
         {
             Commits.Add(new CommitViewModel(details.Commits[i], i, Now));
         }

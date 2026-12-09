@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Lumen.Domain;
 using Lumen.Roslyn.Flags;
 using Lumen.Roslyn.Slicing;
@@ -39,10 +40,10 @@ internal sealed class FixtureChange
 
     private static FixtureChange Build()
     {
-        using var repo = FixtureRepository.Create();
-        var diff = repo.Git("diff", "--no-color", "--no-ext-diff", "-M", "-U3", repo.BaseSha, repo.HeadSha, "--");
-        var files = ChangedFiles.FromUnifiedDiff(diff);
-        var snapshot = new PullRequestSnapshot(
+        using FixtureRepository repo = FixtureRepository.Create();
+        string diff = repo.Git("diff", "--no-color", "--no-ext-diff", "-M", "-U3", repo.BaseSha, repo.HeadSha, "--");
+        IReadOnlyList<ChangedFile> files = ChangedFiles.FromUnifiedDiff(diff);
+        PullRequestSnapshot snapshot = new PullRequestSnapshot(
             new PullRequestKey(new RepositoryRef("contoso", "shop"), 1),
             repo.BaseSha,
             repo.HeadSha,
@@ -51,18 +52,18 @@ internal sealed class FixtureChange
             files,
             []);
 
-        var baseDir = Path.Combine(FixtureRepository.FixtureDirectory, "base");
-        var headDir = Path.Combine(FixtureRepository.FixtureDirectory, "head");
+        string baseDir = Path.Combine(FixtureRepository.FixtureDirectory, "base");
+        string headDir = Path.Combine(FixtureRepository.FixtureDirectory, "head");
         string? Read(string root, string path) => File.Exists(Path.Combine(root, path)) ? File.ReadAllText(Path.Combine(root, path)) : null;
-        var baseTexts = files.Where(f => Read(baseDir, f.OldPath ?? f.Path) is not null).ToDictionary(f => f.Path, f => Read(baseDir, f.OldPath ?? f.Path)!, StringComparer.Ordinal);
-        var headTexts = files.Where(f => Read(headDir, f.Path) is not null).ToDictionary(f => f.Path, f => Read(headDir, f.Path)!, StringComparer.Ordinal);
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        Dictionary<string, string> baseTexts = files.Where(f => Read(baseDir, f.OldPath ?? f.Path) is not null).ToDictionary(f => f.Path, f => Read(baseDir, f.OldPath ?? f.Path)!, StringComparer.Ordinal);
+        Dictionary<string, string> headTexts = files.Where(f => Read(headDir, f.Path) is not null).ToDictionary(f => f.Path, f => Read(headDir, f.Path)!, StringComparer.Ordinal);
+        Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
         // As the engine's TriageRunner does it: red flags from the same sources, and no fold hides one.
-        var sources = new TriageSources(baseTexts, headTexts);
-        var triage = RedFlags.OpenFlaggedFolds(RoslynTriage.CreatePipeline().Run(snapshot, sources), RedFlags.Detect(snapshot, sources, new ReviewSettings()));
-        var triageTime = stopwatch.Elapsed;
+        TriageSources sources = new TriageSources(baseTexts, headTexts);
+        TriageResult triage = RedFlags.OpenFlaggedFolds(RoslynTriage.CreatePipeline().Run(snapshot, sources), RedFlags.Detect(snapshot, sources, new ReviewSettings()));
+        TimeSpan triageTime = stopwatch.Elapsed;
 
-        var graph = LinkResolver.Build(FixtureSources.Index("head"));
+        LinkGraph graph = LinkResolver.Build(FixtureSources.Index("head"));
         return new FixtureChange(snapshot, triage, graph, Slicer.Facts(snapshot, triage), triageTime);
     }
 }

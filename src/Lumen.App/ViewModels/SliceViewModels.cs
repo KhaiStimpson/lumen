@@ -28,8 +28,8 @@ public sealed class SliceEdgeViewModel(SliceEdge edge)
 
     private static string FileName(string node)
     {
-        var path = node.Split("::", 2)[0];
-        var name = path[(path.LastIndexOf('/') + 1)..];
+        string path = node.Split("::", 2)[0];
+        string name = path[(path.LastIndexOf('/') + 1)..];
         return node.Contains("::", StringComparison.Ordinal) ? $"{name} · {node.Split("::", 2)[1]}" : name;
     }
 }
@@ -347,7 +347,7 @@ public sealed partial class MarkReviewedViewModel : ObservableObject
     {
         get
         {
-            var parts = new List<string>();
+            List<string> parts = new List<string>();
             if (OpenFlags > 0)
             {
                 parts.Add(OpenFlags == 1 ? "1 flag" : string.Create(CultureInfo.InvariantCulture, $"{OpenFlags} flags"));
@@ -391,7 +391,7 @@ internal static class CollectionExtensions
     public static void ReplaceWith<T>(this ObservableCollection<T> target, IEnumerable<T> items)
     {
         target.Clear();
-        foreach (var item in items)
+        foreach (T item in items)
         {
             target.Add(item);
         }

@@ -162,12 +162,12 @@ public sealed class InboxInspectorViewModel
     public InboxInspectorViewModel(InboxRow row, InboxQuery query, QueryContext context, Func<InspectorSliceViewModel, Task> openAtSlice)
     {
         Row = row;
-        var p = row.Progress;
-        var widest = p.Slices.Count == 0 ? 0 : p.Slices.Max(s => s.OpenLines);
+        ReviewProgress p = row.Progress;
+        int widest = p.Slices.Count == 0 ? 0 : p.Slices.Max(s => s.OpenLines);
         Slices = [.. p.Slices.Select((s, i) => new InspectorSliceViewModel(s, i + 1, widest, openAtSlice))];
         Flags = [.. p.Flags.Select(f => new InspectorFlagViewModel(f))];
-        var why = query.Explain(row, context);
-        var unknown = query.UnknownTerms(row, context).ToList();
+        string why = query.Explain(row, context);
+        List<QueryTerm> unknown = query.UnknownTerms(row, context).ToList();
         Matched = unknown.Count > 0
             ? $"Can't tell yet: {string.Join(", ", unknown)} needs an analysis."
             : why.Length > 0 ? $"Matched: {why}." : "";

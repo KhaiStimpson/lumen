@@ -26,16 +26,16 @@ public sealed partial class FixtureReviewSource
 
     private void LoadFeedback(string directory, JsonParser parser)
     {
-        var changes = Path.Combine(directory, "thread-changes.json");
+        string changes = Path.Combine(directory, "thread-changes.json");
         if (File.Exists(changes))
         {
             _recordedChanges = parser.Parse<ThreadChanges>(File.ReadAllText(changes));
         }
 
-        var ranges = Path.Combine(directory, "range-diffs.jsonl");
+        string ranges = Path.Combine(directory, "range-diffs.jsonl");
         if (File.Exists(ranges))
         {
-            foreach (var diff in File.ReadAllLines(ranges).Where(l => l.Length > 0).Select(parser.Parse<FileDiff>))
+            foreach (FileDiff diff in File.ReadAllLines(ranges).Where(l => l.Length > 0).Select(parser.Parse<FileDiff>))
             {
                 _rangeDiffs[diff.Path] = diff;
             }
@@ -45,10 +45,10 @@ public sealed partial class FixtureReviewSource
     public Task<ThreadChanges> GetThreadChangesAsync(PullRequestRef pullRequest, CancellationToken cancellationToken)
     {
         ThreadChangeRequests++;
-        var reply = new ThreadChanges { HeadSha = _details.HeadSha };
+        ThreadChanges reply = new ThreadChanges { HeadSha = _details.HeadSha };
         lock (_threads)
         {
-            foreach (var thread in _threads)
+            foreach (ReviewThread thread in _threads)
             {
                 reply.Changes.Add(_recordedChanges?.Changes.FirstOrDefault(c => c.ThreadId == thread.Id)?.Clone() ?? WorkOut(thread));
             }
@@ -63,18 +63,18 @@ public sealed partial class FixtureReviewSource
     /// </summary>
     private ThreadChange WorkOut(ReviewThread thread)
     {
-        var order = _details.Commits.Select(c => c.Sha).ToList();
-        var from = order.IndexOf(thread.OriginalCommitSha);
-        var later = from < 0 ? [] : order.Skip(from + 1).Where(sha => _commitFiles.GetValueOrDefault(sha)?.Contains(thread.Path) == true).ToList();
-        var change = new ThreadChange { ThreadId = thread.Id, Changed = later.Count > 0 };
+        List<string> order = _details.Commits.Select(c => c.Sha).ToList();
+        int from = order.IndexOf(thread.OriginalCommitSha);
+        List<string> later = from < 0 ? [] : order.Skip(from + 1).Where(sha => _commitFiles.GetValueOrDefault(sha)?.Contains(thread.Path) == true).ToList();
+        ThreadChange change = new ThreadChange { ThreadId = thread.Id, Changed = later.Count > 0 };
         if (later.Count > 0)
         {
             change.CommitSha = later[0];
             change.CommitHeadline = _details.Commits.First(c => c.Sha == later[0]).Headline;
         }
 
-        var line = thread.Line > 0 ? thread.Line : thread.OriginalLine;
-        if (_diffs.TryGetValue(thread.Path, out var diff))
+        int line = thread.Line > 0 ? thread.Line : thread.OriginalLine;
+        if (_diffs.TryGetValue(thread.Path, out FileDiff? diff))
         {
             change.Lines.AddRange(diff.Hunks.SelectMany(h => h.Lines)
                 .Where(l => l.Kind != DiffLineKind.Removed && Math.Abs(l.NewNumber - line) <= 1)
@@ -100,7 +100,7 @@ public sealed partial class FixtureReviewSource
     /// <summary>Like GitHub: a re-requested reviewer shows as requested again; their earlier review stays on the timeline.</summary>
     private void MarkRequested(IEnumerable<string> logins)
     {
-        foreach (var login in logins)
+        foreach (string login in logins)
         {
             if (_details.Reviewers.FirstOrDefault(r => string.Equals(r.Login, login, StringComparison.OrdinalIgnoreCase)) is { } reviewer)
             {

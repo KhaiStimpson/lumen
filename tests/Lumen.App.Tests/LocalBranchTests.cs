@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
@@ -14,12 +15,12 @@ public sealed class LocalBranchTests
     [Fact]
     public void TheGoToBoxTakesACloneFolderWithAnOptionalBranchAndBase()
     {
-        var dir = Directory.CreateTempSubdirectory("lumen-local-").FullName;
+        string dir = Directory.CreateTempSubdirectory("lumen-local-").FullName;
         try
         {
-            var tree = MainWindowViewModel.TryParseLocal(dir)!;
-            var branch = MainWindowViewModel.TryParseLocal($"{dir}@feature/x")!;
-            var ranged = MainWindowViewModel.TryParseLocal($"\"{dir}@feature/x..develop\"")!;
+            LocalBranchRef tree = MainWindowViewModel.TryParseLocal(dir)!;
+            LocalBranchRef branch = MainWindowViewModel.TryParseLocal($"{dir}@feature/x")!;
+            LocalBranchRef ranged = MainWindowViewModel.TryParseLocal($"\"{dir}@feature/x..develop\"")!;
 
             Assert.Equal((dir, true, "", ""), (tree.ClonePath, tree.WorkingTree, tree.HeadRef, tree.BaseRef));
             Assert.Equal((false, "feature/x", ""), (branch.WorkingTree, branch.HeadRef, branch.BaseRef));
@@ -37,15 +38,15 @@ public sealed class LocalBranchTests
     [AvaloniaFact]
     public async Task TheInboxListsLocalBranchesAndOpensOneReadOnly()
     {
-        var source = new GrpcLikeReviewSource(Fixture.CreateSource());
-        var settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
-        var vm = new MainWindowViewModel(source, new AppSettings(), settingsPath);
-        var window = new MainWindow { DataContext = vm };
+        GrpcLikeReviewSource source = new GrpcLikeReviewSource(Fixture.CreateSource());
+        string settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
+        MainWindowViewModel vm = new MainWindowViewModel(source, new AppSettings(), settingsPath);
+        MainWindow window = new MainWindow { DataContext = vm };
         window.Show();
         try
         {
             await Fixture.WaitUntilAsync(() => !vm.Home.IsLoading && vm.Home.HasLocalBranches);
-            var local = vm.Home.LocalBranches;
+            ObservableCollection<LocalBranchItemViewModel> local = vm.Home.LocalBranches;
             Assert.Equal(2, local.Count);
             Assert.Equal("feature/ai-change", local[0].Title);
             Assert.Equal("C:/work/contoso-shop · against main", local[0].Detail);
@@ -56,7 +57,7 @@ public sealed class LocalBranchTests
 
             await vm.Home.OpenLocalItemCommand.ExecuteAsync(local[1]);
 
-            var request = Assert.Single(source.WatchRequests);
+            WatchPullRequestRequest request = Assert.Single(source.WatchRequests);
             Assert.Equal(("C:/Dev/work/billing", "claude/refactor-pricing-rules", "develop", false),
                 (request.Local.ClonePath, request.Local.HeadRef, request.Local.BaseRef, request.Local.WorkingTree));
             Assert.True(vm.PullRequest!.IsLocal);
@@ -71,9 +72,9 @@ public sealed class LocalBranchTests
     [AvaloniaFact]
     public async Task TheRecordedLocalReviewShowsSlicesFlagsAndWhatChangedSinceTheLastLook()
     {
-        var source = new FixtureReviewSource(Path.Combine(AppContext.BaseDirectory, "fixtures", "razor-pages-app-local"));
-        var local = new LocalBranchRef { ClonePath = "C:/work/contoso-shop", BaseRef = "main", HeadRef = "feature/ai-change" };
-        var pr = new PullRequestViewModel(source, new WatchPullRequestRequest { Local = local });
+        FixtureReviewSource source = new FixtureReviewSource(Path.Combine(AppContext.BaseDirectory, "fixtures", "razor-pages-app-local"));
+        LocalBranchRef local = new LocalBranchRef { ClonePath = "C:/work/contoso-shop", BaseRef = "main", HeadRef = "feature/ai-change" };
+        PullRequestViewModel pr = new PullRequestViewModel(source, new WatchPullRequestRequest { Local = local });
         pr.Start();
         try
         {
@@ -89,7 +90,7 @@ public sealed class LocalBranchTests
             Assert.Equal(17, pr.Flags.Count);
 
             // Orders / Edit was marked before the follow-up push touched it.
-            var edit = pr.SliceGroups.SelectMany(g => g.Slices).Single(s => s.Title == "Orders / Edit");
+            SliceViewModel edit = pr.SliceGroups.SelectMany(g => g.Slices).Single(s => s.Title == "Orders / Edit");
             await Fixture.WaitUntilAsync(() => edit.ChangedSinceMark);
             Assert.Equal("Changed after review", edit.StateLabel);
 
@@ -109,13 +110,13 @@ public sealed class LocalBranchTests
     [AvaloniaFact]
     public async Task ALocalSnapshotHidesPostingAndUsesTheEnginesRef()
     {
-        var source = Fixture.CreateSource();
-        var local = new LocalBranchRef { ClonePath = "C:/Dev/work/contoso-shop", BaseRef = "main", WorkingTree = true };
-        var pr = new PullRequestViewModel(source, new WatchPullRequestRequest { Local = local });
+        FixtureReviewSource source = Fixture.CreateSource();
+        LocalBranchRef local = new LocalBranchRef { ClonePath = "C:/Dev/work/contoso-shop", BaseRef = "main", WorkingTree = true };
+        PullRequestViewModel pr = new PullRequestViewModel(source, new WatchPullRequestRequest { Local = local });
         try
         {
             Assert.Equal("working tree vs main", pr.Title);
-            var synthetic = new PullRequestRef { Owner = "local", Name = "contoso-shop-1a2b3c4d", Number = 0 };
+            PullRequestRef synthetic = new PullRequestRef { Owner = "local", Name = "contoso-shop-1a2b3c4d", Number = 0 };
             await pr.ApplyAsync(new PullRequestEvent
             {
                 Snapshot = new PullRequestSnapshot
@@ -149,14 +150,14 @@ public sealed class LocalBranchTests
     [Fact]
     public void InboxRowsShowChangedAloneUntilAnalysedAndMarkAMovedHead()
     {
-        var now = DateTimeOffset.UtcNow;
+        DateTimeOffset now = DateTimeOffset.UtcNow;
         InboxItemViewModel Row(ReviewProgress? progress) =>
             new(new InboxItem { PullRequest = Fixture.PullRequest, Additions = 4000, Deletions = 212, Progress = progress }, now);
 
-        var fresh = Row(null);
-        var analysed = Row(new ReviewProgress { Analysed = true, ChangedLines = 4212, ToReadLines = 1180, SlicesTotal = 8, SlicesReviewed = 3 });
-        var moved = Row(new ReviewProgress { Analysed = true, ChangedLines = 4212, ToReadLines = 1180, OutOfDate = true });
-        var done = Row(new ReviewProgress { Analysed = true, ChangedLines = 36, ToReadLines = 22, SlicesTotal = 1, SlicesReviewed = 1 });
+        InboxItemViewModel fresh = Row(null);
+        InboxItemViewModel analysed = Row(new ReviewProgress { Analysed = true, ChangedLines = 4212, ToReadLines = 1180, SlicesTotal = 8, SlicesReviewed = 3 });
+        InboxItemViewModel moved = Row(new ReviewProgress { Analysed = true, ChangedLines = 4212, ToReadLines = 1180, OutOfDate = true });
+        InboxItemViewModel done = Row(new ReviewProgress { Analysed = true, ChangedLines = 36, ToReadLines = 22, SlicesTotal = 1, SlicesReviewed = 1 });
 
         Assert.Equal(("4,212 changed", false, ""), (fresh.ShrinkLabel, fresh.IsOutOfDate, fresh.SlicesLabel));
         Assert.Equal(("4,212 changed → 1,180 to read", false, "3 of 8 slices reviewed"), (analysed.ShrinkLabel, analysed.IsOutOfDate, analysed.SlicesLabel));

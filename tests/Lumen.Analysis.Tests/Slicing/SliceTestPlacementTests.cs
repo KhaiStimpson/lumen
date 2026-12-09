@@ -18,35 +18,35 @@ public sealed class SliceTestPlacementTests
 
     private static SliceResult Slice(params string[] changed)
     {
-        var graph = LinkResolver.Build(RepositoryIndex.Build(Repository.Select(f => new KeyValuePair<string, string>(f.Path, f.Text))));
-        var facts = changed.Select(p => new ChangedFileFacts(p, FileChangeKind.Added, new HashSet<int> { 1 }, 5, false, 5)).ToList();
+        LinkGraph graph = LinkResolver.Build(RepositoryIndex.Build(Repository.Select(f => new KeyValuePair<string, string>(f.Path, f.Text))));
+        List<ChangedFileFacts> facts = changed.Select(p => new ChangedFileFacts(p, FileChangeKind.Added, new HashSet<int> { 1 }, 5, false, 5)).ToList();
         return Slicer.Slice(graph, facts);
     }
 
     [Fact]
     public void ATestOfCodeNoPageReachesSitsBesideThatCodeNotInASliceOfItsOwn()
     {
-        var result = Slice(
+        SliceResult result = Slice(
             "Pages/Contact/Index.cshtml", "Pages/Contact/Index.cshtml.cs", "Services/ContactService.cs",
             "Translators/AppHeaderTranslator.cs", "tests/Crm.Tests/ContactServiceTests.cs", "tests/Crm.Tests/AppHeaderTranslatorTests.cs");
 
         Assert.DoesNotContain(result.Slices, s => s.Title.StartsWith("Tests / ", StringComparison.Ordinal));
 
-        var page = Assert.Single(result.Slices, s => s.Kind == SliceKind.Feature);
+        Slice page = Assert.Single(result.Slices, s => s.Kind == SliceKind.Feature);
         Assert.Contains(page.Files, f => f.Path == "tests/Crm.Tests/ContactServiceTests.cs");
 
-        var translator = Assert.Single(result.Slices, s => s.Files.Any(f => f.Path == "Translators/AppHeaderTranslator.cs"));
-        var test = Assert.Single(translator.Files, f => f.Path == "tests/Crm.Tests/AppHeaderTranslatorTests.cs");
+        Slice translator = Assert.Single(result.Slices, s => s.Files.Any(f => f.Path == "Translators/AppHeaderTranslator.cs"));
+        SliceFile test = Assert.Single(translator.Files, f => f.Path == "tests/Crm.Tests/AppHeaderTranslatorTests.cs");
         Assert.Contains("tests `AppHeaderTranslator`", test.Why, StringComparison.Ordinal);
     }
 
     [Fact]
     public void AChangeWithNoEntryPointKeepsTheTestBesideItsCodeAndListsNoFileTwice()
     {
-        var result = Slice("Translators/AppHeaderTranslator.cs", "tests/Crm.Tests/AppHeaderTranslatorTests.cs");
+        SliceResult result = Slice("Translators/AppHeaderTranslator.cs", "tests/Crm.Tests/AppHeaderTranslatorTests.cs");
 
         // No slice per test class any more: the translator, and its test beside it.
-        var slice = Assert.Single(result.Slices);
+        Slice slice = Assert.Single(result.Slices);
         Assert.Equal(SliceKind.UnlinkedUnused, slice.Kind);
         Assert.Equal(["Translators/AppHeaderTranslator.cs", "tests/Crm.Tests/AppHeaderTranslatorTests.cs"], slice.Files.Select(f => f.Path));
         Assert.DoesNotContain(result.Slices, s => s.Seed == SeedKind.TestOnly);

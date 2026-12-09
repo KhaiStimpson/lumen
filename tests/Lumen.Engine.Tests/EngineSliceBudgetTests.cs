@@ -56,13 +56,13 @@ public sealed class EngineSliceBudgetTests : IAsyncLifetime
     [Fact]
     public async Task OverBudgetFallsBackToTheFileListAndTheFlagsStillArrive()
     {
-        var client = new ReviewEngine.ReviewEngineClient(_channel!);
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        using var call = client.WatchPullRequest(
+        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(_channel!);
+        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(
             new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } },
             cancellationToken: cts.Token);
-        var events = new List<PullRequestEvent>();
-        await foreach (var evt in call.ResponseStream.ReadAllAsync(cts.Token))
+        List<PullRequestEvent> events = new List<PullRequestEvent>();
+        await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             events.Add(evt);
             if (evt.Complete is not null || evt.Failed is not null)
@@ -71,7 +71,7 @@ public sealed class EngineSliceBudgetTests : IAsyncLifetime
             }
         }
 
-        var ready = Assert.Single(events, e => e.SlicesReady is not null).SlicesReady;
+        SlicesReady ready = Assert.Single(events, e => e.SlicesReady is not null).SlicesReady;
         Assert.True(ready.FellBack);
         Assert.Equal("Slicing took longer than 0 s (it stopped while reading the repository), so the change is shown as a file list.", ready.FallbackReason);
         Assert.Single(events, e => e.TriageReady is not null);

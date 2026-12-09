@@ -18,19 +18,19 @@ public class TriageEvaluationTests
 
     private static (TriageLabelSet Labels, TriageResult Triage) Load()
     {
-        var labels = TriageLabelSet.Load(Path.Combine(FixtureDir, "labels.json"));
-        var files = ChangedFiles.FromUnifiedDiff(File.ReadAllText(Path.Combine(FixtureDir, "diff.patch")));
-        var triage = new TriagePipeline([new ClaimsFormatting()]).Run(TestDiffs.Snapshot(files));
+        TriageLabelSet labels = TriageLabelSet.Load(Path.Combine(FixtureDir, "labels.json"));
+        IReadOnlyList<ChangedFile> files = ChangedFiles.FromUnifiedDiff(File.ReadAllText(Path.Combine(FixtureDir, "diff.patch")));
+        TriageResult triage = new TriagePipeline([new ClaimsFormatting()]).Run(TestDiffs.Snapshot(files));
         return (labels, triage);
     }
 
     [Fact]
     public void LabelsLoadFromTheFixtureFormat()
     {
-        var labels = TriageLabelSet.Load(Path.Combine(FixtureDir, "labels.json")).Labels;
+        IReadOnlyList<TriageLabel> labels = TriageLabelSet.Load(Path.Combine(FixtureDir, "labels.json")).Labels;
 
         Assert.Equal(5, labels.Count);
-        var guard = labels[0];
+        TriageLabel guard = labels[0];
         Assert.Equal(("src/Order.cs", "old", 13, LabelTier.Critical, "removed null guard"), (guard.Path, guard.Side, guard.StartLine, guard.Tier, guard.Note));
         Assert.True(labels.Single(l => l.Path == "src/Fresh.cs").Draft);
         Assert.False(guard.Draft);
@@ -40,9 +40,9 @@ public class TriageEvaluationTests
     [Fact]
     public void LabelSetRoundTripsThroughJson()
     {
-        var set = TriageLabelSet.Load(Path.Combine(FixtureDir, "labels.json"));
+        TriageLabelSet set = TriageLabelSet.Load(Path.Combine(FixtureDir, "labels.json"));
 
-        var back = TriageLabelSet.Parse(set.ToJson());
+        TriageLabelSet back = TriageLabelSet.Parse(set.ToJson());
 
         Assert.Equal(set.Labels, back.Labels);
     }
@@ -50,9 +50,9 @@ public class TriageEvaluationTests
     [Fact]
     public void ReportsCriticalRecall()
     {
-        var (labels, triage) = Load();
+        (TriageLabelSet labels, TriageResult triage) = Load();
 
-        var report = TriageEvaluation.Evaluate(labels, triage);
+        TriageEvaluationReport report = TriageEvaluation.Evaluate(labels, triage);
 
         Assert.Equal(3, report.CriticalLabels);
         Assert.Equal(1, report.CriticalRecalled);
@@ -63,11 +63,11 @@ public class TriageEvaluationTests
     [Fact]
     public void FlagsRealChangesCalledMechanical()
     {
-        var (labels, triage) = Load();
+        (TriageLabelSet labels, TriageResult triage) = Load();
 
-        var report = TriageEvaluation.Evaluate(labels, triage);
+        TriageEvaluationReport report = TriageEvaluation.Evaluate(labels, triage);
 
-        var fp = Assert.Single(report.MechanicalFalsePositives);
+        MechanicalFalsePositive fp = Assert.Single(report.MechanicalFalsePositives);
         Assert.Equal("src/Sneaky.cs", fp.Label.Path);
         Assert.Equal(ChangeClass.Formatting, fp.Hunk.Class);
     }
@@ -75,9 +75,9 @@ public class TriageEvaluationTests
     [Fact]
     public void CorrectlySkippedFormattingIsNotAFalsePositive()
     {
-        var (labels, triage) = Load();
+        (TriageLabelSet labels, TriageResult triage) = Load();
 
-        var report = TriageEvaluation.Evaluate(labels, triage);
+        TriageEvaluationReport report = TriageEvaluation.Evaluate(labels, triage);
 
         Assert.DoesNotContain(report.MechanicalFalsePositives, f => f.Label.Path == "src/Fmt.cs");
     }
@@ -85,9 +85,9 @@ public class TriageEvaluationTests
     [Fact]
     public void ReportsLabelsThatMatchNoHunk()
     {
-        var (labels, triage) = Load();
+        (TriageLabelSet labels, TriageResult triage) = Load();
 
-        var report = TriageEvaluation.Evaluate(labels, triage);
+        TriageEvaluationReport report = TriageEvaluation.Evaluate(labels, triage);
 
         Assert.Equal("src/Gone.cs", Assert.Single(report.UnmatchedLabels).Path);
     }
@@ -95,9 +95,9 @@ public class TriageEvaluationTests
     [Fact]
     public void CountsChangedLinesPerFoldAndClass()
     {
-        var (labels, triage) = Load();
+        (TriageLabelSet labels, TriageResult triage) = Load();
 
-        var report = TriageEvaluation.Evaluate(labels, triage);
+        TriageEvaluationReport report = TriageEvaluation.Evaluate(labels, triage);
 
         Assert.Equal(4, report.LinesPerFold[FoldKind.Open]);
         Assert.Equal(4, report.LinesPerFold[FoldKind.Mechanical]);
@@ -110,9 +110,9 @@ public class TriageEvaluationTests
     [Fact]
     public void DescribeNamesTheFindingsInWords()
     {
-        var (labels, triage) = Load();
+        (TriageLabelSet labels, TriageResult triage) = Load();
 
-        var text = TriageEvaluation.Evaluate(labels, triage).Describe();
+        string text = TriageEvaluation.Evaluate(labels, triage).Describe();
 
         Assert.Contains("Critical recall: 1/3", text, StringComparison.Ordinal);
         Assert.Contains("Mechanical false positives: 1", text, StringComparison.Ordinal);
@@ -123,7 +123,7 @@ public class TriageEvaluationTests
     [Fact]
     public void NoCriticalLabelsMeansFullRecall()
     {
-        var report = TriageEvaluation.Evaluate(new TriageLabelSet([]), TriageResult.Empty);
+        TriageEvaluationReport report = TriageEvaluation.Evaluate(new TriageLabelSet([]), TriageResult.Empty);
 
         Assert.Equal(1.0, report.CriticalRecall);
         Assert.Empty(report.MechanicalFalsePositives);

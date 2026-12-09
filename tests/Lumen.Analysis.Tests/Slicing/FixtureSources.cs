@@ -8,10 +8,10 @@ internal static class FixtureSources
 {
     public static IEnumerable<KeyValuePair<string, string>> Read(string tree)
     {
-        var root = Path.Combine(FixtureRepository.FixtureDirectory, tree);
-        foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        string root = Path.Combine(FixtureRepository.FixtureDirectory, tree);
+        foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
         {
-            var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
             yield return new(relative, RepositoryIndex.IsIndexed(relative) ? File.ReadAllText(file) : "");
         }
     }

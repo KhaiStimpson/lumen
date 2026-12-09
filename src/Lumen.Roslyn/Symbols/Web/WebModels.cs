@@ -71,8 +71,8 @@ internal sealed class WebFile(string path, WebFileKind kind, string text)
 
     public void AddFold(int startOffset, int endOffset, CodeFoldKind kind, string label, int minimumLines = 2)
     {
-        var start = Lines.Position(startOffset).Line;
-        var end = Lines.Position(Math.Max(startOffset, endOffset - 1)).Line;
+        int start = Lines.Position(startOffset).Line;
+        int end = Lines.Position(Math.Max(startOffset, endOffset - 1)).Line;
         if (end - start + 1 >= minimumLines && end > start)
         {
             Folds.Add(new FoldRun(start, end, kind, label));
@@ -89,7 +89,7 @@ internal sealed class TextLines
     public TextLines(string text)
     {
         _text = text;
-        for (var i = 0; i < text.Length; i++)
+        for (int i = 0; i < text.Length; i++)
         {
             if (text[i] == '\n')
             {
@@ -103,7 +103,7 @@ internal sealed class TextLines
     public (int Line, int Column) Position(int offset)
     {
         offset = Math.Clamp(offset, 0, _text.Length);
-        var index = _starts.BinarySearch(offset);
+        int index = _starts.BinarySearch(offset);
         if (index < 0)
         {
             index = ~index - 1;
@@ -120,15 +120,15 @@ internal sealed class TextLines
             return -1;
         }
 
-        var start = _starts[line - 1];
-        var end = LineEnd(line);
+        int start = _starts[line - 1];
+        int end = LineEnd(line);
         return start + Math.Clamp(column, 0, end - start);
     }
 
     /// <summary>The offset where a line's text ends (before its line break).</summary>
     public int LineEnd(int line)
     {
-        var end = line < _starts.Count ? _starts[line] - 1 : _text.Length;
+        int end = line < _starts.Count ? _starts[line] - 1 : _text.Length;
         if (end > _starts[line - 1] && end - 1 < _text.Length && end > 0 && _text[end - 1] == '\r')
         {
             end--;

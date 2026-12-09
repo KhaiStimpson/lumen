@@ -1,6 +1,8 @@
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Lumen.App.Diff;
+using Lumen.App.Services;
 using Lumen.App.ViewModels;
 using Lumen.Contracts;
 
@@ -12,17 +14,17 @@ public sealed class SliceTests
     /// <summary>A small slicing of the contoso/shop#42 recording: one page slice, Shared and Unlinked.</summary>
     internal static SlicesReady Slices(PullRequestViewModel pr)
     {
-        var files = pr.Files.Where(f => !f.IsMechanical && f.Model.Additions + f.Model.Deletions > 0).Select(f => f.Path).ToList();
-        var ready = new SlicesReady { DurationMs = 12 };
-        var page = new Slice { Id = "s-page", Title = "Orders / Edit", Kind = SliceKind.Feature, SeedPath = files[0] };
+        List<string> files = pr.Files.Where(f => !f.IsMechanical && f.Model.Additions + f.Model.Deletions > 0).Select(f => f.Path).ToList();
+        SlicesReady ready = new SlicesReady { DurationMs = 12 };
+        Slice page = new Slice { Id = "s-page", Title = "Orders / Edit", Kind = SliceKind.Feature, SeedPath = files[0] };
         page.Files.Add(new SliceFile { Path = files[2], Order = 0, Why = "`EditModel` uses `OrderSummaryDto`" });
         page.Files.Add(new SliceFile { Path = files[1], Order = 2, Why = "`EditModel` injects `IOrderService` → `OrderService`" });
         page.Files.Add(new SliceFile { Path = files[0], Order = 3, Why = "page `Orders/Edit`" });
-        var other = new Slice { Id = "s-other", Title = "Orders / Index", Kind = SliceKind.Feature, SeedPath = files[3] };
+        Slice other = new Slice { Id = "s-other", Title = "Orders / Index", Kind = SliceKind.Feature, SeedPath = files[3] };
         other.Files.Add(new SliceFile { Path = files[3], Order = 3, Why = "page `Orders/Index`" });
-        var shared = new Slice { Id = "s-shared", Title = "Shared", Kind = SliceKind.Shared };
+        Slice shared = new Slice { Id = "s-shared", Title = "Shared", Kind = SliceKind.Shared };
         shared.Files.Add(new SliceFile { Path = files[4], Order = 2, Why = "used by 3 slices" });
-        var unlinked = new Slice { Id = "s-unlinked", Title = "Unlinked · nothing uses it", Kind = SliceKind.UnlinkedUnused };
+        Slice unlinked = new Slice { Id = "s-unlinked", Title = "Unlinked · nothing uses it", Kind = SliceKind.UnlinkedUnused };
         unlinked.Files.Add(new SliceFile { Path = files[5], Order = 2, Why = "nothing uses it" });
         ready.Slices.AddRange([page, other, shared, unlinked]);
         ready.Edges.Add(new SliceEdge { From = files[0], To = files[1], Reason = "`EditModel` injects `IOrderService` → `OrderService`" });
@@ -33,21 +35,21 @@ public sealed class SliceTests
     [AvaloniaFact]
     public async Task SharedGroupsCodeGroupsAndSupportingFilesEachHaveTheirHeadingAndSayWhatTheyAre()
     {
-        var source = Fixture.CreateSource();
-        var pr = await Fixture.LoadAsync(source);
+        FixtureReviewSource source = Fixture.CreateSource();
+        PullRequestViewModel pr = await Fixture.LoadAsync(source);
         try
         {
             // What slicer/4 sends: a shared group named after its top file, a group no page reaches, a supporting group.
-            var ready = Slices(pr);
-            var files = pr.Files.Where(f => !f.IsMechanical && f.Model.Additions + f.Model.Deletions > 0).Select(f => f.Path).ToList();
-            var shared = ready.Slices.Single(s => s.Id == "s-shared");
+            SlicesReady ready = Slices(pr);
+            List<string> files = pr.Files.Where(f => !f.IsMechanical && f.Model.Additions + f.Model.Deletions > 0).Select(f => f.Path).ToList();
+            Slice shared = ready.Slices.Single(s => s.Id == "s-shared");
             shared.Title = "OrderQueue and 1 more";
             shared.Caption = "used by Orders / Edit and Orders / Index";
             ready.Slices.Single(s => s.Id == "s-page").Uses.Add("s-shared");
-            var unlinked = ready.Slices.Single(s => s.Id == "s-unlinked");
-            var group = new Slice { Id = "s-group", Title = "ImportWorker and 2 more", Kind = SliceKind.Group, Caption = "reached from page `Orders/Import`, unchanged" };
+            Slice unlinked = ready.Slices.Single(s => s.Id == "s-unlinked");
+            Slice group = new Slice { Id = "s-group", Title = "ImportWorker and 2 more", Kind = SliceKind.Group, Caption = "reached from page `Orders/Import`, unchanged" };
             group.Files.Add(new SliceFile { Path = files[5], Order = 2, Why = "reached from page `Orders/Import`, unchanged" });
-            var docs = new Slice { Id = "s-docs", Title = "Docs", Kind = SliceKind.Supporting, Caption = "documentation" };
+            Slice docs = new Slice { Id = "s-docs", Title = "Docs", Kind = SliceKind.Supporting, Caption = "documentation" };
             docs.Files.Add(new SliceFile { Path = files[6], Order = 7, Why = "documentation" });
             ready.Slices.Remove(unlinked);
             ready.Slices.AddRange([group, docs]);
@@ -63,13 +65,13 @@ public sealed class SliceTests
             Assert.Equal("", pr.Slices.Single(s => s.Id == "s-other").UsesSuffix);
 
             // Each says what it is in the slicer's own words.
-            var sharedSlice = pr.Slices.Single(s => s.IsShared);
+            SliceViewModel sharedSlice = pr.Slices.Single(s => s.IsShared);
             Assert.Equal("used by Orders / Edit and Orders / Index", sharedSlice.Caption);
             Assert.True(sharedSlice.ShowsCaption);
-            var groupSlice = pr.Slices.Single(s => s.IsGroup);
+            SliceViewModel groupSlice = pr.Slices.Single(s => s.IsGroup);
             Assert.Equal("reached from page `Orders/Import`, unchanged", groupSlice.Caption);
             Assert.False(groupSlice.IsUnlinked);
-            var docsSlice = pr.Slices.Single(s => s.IsSupporting);
+            SliceViewModel docsSlice = pr.Slices.Single(s => s.IsSupporting);
             Assert.Equal("documentation", docsSlice.Caption);
 
             // Next slice follows the headings: pages, shared code, the group, supporting files.
@@ -84,8 +86,8 @@ public sealed class SliceTests
 
     private static async Task<(PullRequestViewModel Pr, Services.FixtureReviewSource Source)> LoadSlicedAsync()
     {
-        var source = Fixture.CreateSource();
-        var pr = await Fixture.LoadAsync(source);
+        FixtureReviewSource source = Fixture.CreateSource();
+        PullRequestViewModel pr = await Fixture.LoadAsync(source);
         source.Publish(new PullRequestEvent { SlicesReady = Slices(pr) });
         await Fixture.WaitUntilAsync(() => pr.HasSlices && pr.SelectedFile is not null);
         return (pr, source);
@@ -94,7 +96,7 @@ public sealed class SliceTests
     [AvaloniaFact]
     public async Task SlicesBecomeTheLeftPaneWithTheFirstPageOpenInReadingOrder()
     {
-        var (pr, _) = await LoadSlicedAsync();
+        (PullRequestViewModel pr, FixtureReviewSource _) = await LoadSlicedAsync();
         try
         {
             Assert.True(pr.HasSlices);
@@ -122,10 +124,10 @@ public sealed class SliceTests
     [AvaloniaFact]
     public async Task NextFileFollowsTheReadingOrderAndCarriesOnIntoTheNextSlice()
     {
-        var (pr, _) = await LoadSlicedAsync();
+        (PullRequestViewModel pr, FixtureReviewSource _) = await LoadSlicedAsync();
         try
         {
-            var order = pr.CurrentSlice!.Files.Select(f => f.Path).ToList();
+            List<string> order = pr.CurrentSlice!.Files.Select(f => f.Path).ToList();
             await pr.NextFileAsync();
             Assert.Equal(order[1], pr.SelectedFile!.Path);
             Assert.Equal("2 of 3", pr.FilePositionLabel);
@@ -152,13 +154,13 @@ public sealed class SliceTests
     [AvaloniaFact]
     public async Task MarkReviewedMarksEveryUnitAndAPushThatChangesOneClearsOnlyItsSlice()
     {
-        var (pr, source) = await LoadSlicedAsync();
+        (PullRequestViewModel pr, FixtureReviewSource source) = await LoadSlicedAsync();
         try
         {
-            var slice = pr.CurrentSlice!;
+            SliceViewModel slice = pr.CurrentSlice!;
             await pr.MarkSliceReviewedAsync();
 
-            var request = Assert.Single(source.MarkRequests);
+            SetMarkedRequest request = Assert.Single(source.MarkRequests);
             Assert.True(request.Marked);
             Assert.Equal(slice.Files.Select(f => f.Path).Order(), request.Units.Order());
             Assert.True(slice.IsReviewed);
@@ -167,7 +169,7 @@ public sealed class SliceTests
             Assert.Contains("1 of 4 slices reviewed", pr.SliceProgressLabel, StringComparison.Ordinal);
 
             // A push changes one of its files: that file's fingerprint no longer matches, so the slice says so.
-            var marks = new MarksUpdated();
+            MarksUpdated marks = new MarksUpdated();
             marks.Marks.AddRange(request.Units.Select((u, i) => new ReviewMark { Unit = u, Fingerprint = i == 0 ? "stale" : "fp-" + u.Length }));
             await pr.ApplyAsync(new PullRequestEvent { MarksUpdated = marks });
 
@@ -185,11 +187,11 @@ public sealed class SliceTests
     [AvaloniaFact]
     public async Task MarkReviewedSaysWhatIsStillOpenAndNeedsASecondPress()
     {
-        var (pr, source) = await LoadSlicedAsync();
+        (PullRequestViewModel pr, FixtureReviewSource source) = await LoadSlicedAsync();
         try
         {
-            var path = pr.CurrentSlice!.Files[1].Path;
-            var flags = new FlagsReady();
+            string path = pr.CurrentSlice!.Files[1].Path;
+            FlagsReady flags = new FlagsReady();
             flags.Flags.Add(new RedFlag { Id = "f1", Kind = FlagKind.GuardRemoved, Path = path, Side = DiffSide.Right, Line = 1, Message = "A null check was removed." });
             await pr.ApplyAsync(new PullRequestEvent { FlagsReady = flags });
 
@@ -212,12 +214,12 @@ public sealed class SliceTests
     [AvaloniaFact]
     public async Task FlagsSitUnderTheirLineAndGStepsThroughThemInReadingOrder()
     {
-        var (pr, _) = await LoadSlicedAsync();
+        (PullRequestViewModel pr, FixtureReviewSource _) = await LoadSlicedAsync();
         try
         {
-            var first = pr.CurrentSlice!.Files[0].Path;
-            var line = pr.CurrentDiff!.Rows.First(r => r.Kind == DiffRowKind.Added).NewNumber;
-            var flags = new FlagsReady();
+            string first = pr.CurrentSlice!.Files[0].Path;
+            int line = pr.CurrentDiff!.Rows.First(r => r.Kind == DiffRowKind.Added).NewNumber;
+            FlagsReady flags = new FlagsReady();
             flags.Flags.Add(new RedFlag { Id = "f-raw", Kind = FlagKind.RawOutput, Path = first, Side = DiffSide.Right, Line = line, Message = "`@Html.Raw` writes `Model.Notes` without encoding." });
             flags.Flags.Add(new RedFlag { Id = "f-sql", Kind = FlagKind.RawSql, Path = pr.CurrentSlice.Files[1].Path, Side = DiffSide.Right, Line = 3, Message = "`FromSqlRaw` with an interpolated string." });
             await pr.ApplyAsync(new PullRequestEvent { FlagsReady = flags });
@@ -244,13 +246,13 @@ public sealed class SliceTests
     [AvaloniaFact]
     public async Task MechanicalOnlyListsItsGroupsNotItsFiles()
     {
-        var pr = await Fixture.LoadAsync(Fixture.CreateRefactorSource());
+        PullRequestViewModel pr = await Fixture.LoadAsync(Fixture.CreateRefactorSource());
         try
         {
-            var group = pr.Triage!.Groups.First(g => pr.Triage.Hunks.Any(h => h.GroupId == g.Id && h.Fold == FoldKind.Mechanical));
-            var members = pr.Triage.Hunks.Where(h => h.GroupId == group.Id && h.Fold == FoldKind.Mechanical).Select(h => h.Path).Distinct().ToList();
-            var ready = new SlicesReady();
-            var slice = new Slice { Id = "m", Title = "Mechanical only", Kind = SliceKind.MechanicalOnly };
+            TriageGroup group = pr.Triage!.Groups.First(g => pr.Triage.Hunks.Any(h => h.GroupId == g.Id && h.Fold == FoldKind.Mechanical));
+            List<string> members = pr.Triage.Hunks.Where(h => h.GroupId == group.Id && h.Fold == FoldKind.Mechanical).Select(h => h.Path).Distinct().ToList();
+            SlicesReady ready = new SlicesReady();
+            Slice slice = new Slice { Id = "m", Title = "Mechanical only", Kind = SliceKind.MechanicalOnly };
             slice.Files.AddRange(members.Select((p, i) => new SliceFile { Path = p, Order = i, Why = "every change is proven mechanical" }));
             ready.Slices.Add(slice);
             await pr.ApplyAsync(new PullRequestEvent { SlicesReady = ready });
@@ -269,17 +271,17 @@ public sealed class SliceTests
     public async Task AFlagCardMarkedNewRendersWithoutWritingItsLabelBack()
     {
         // Run.Text binds two-way by default; with a StringFormat it once wrote "  · New" back into the label, forever.
-        var pr = await Fixture.LoadAsync(Fixture.CreateSource());
-        var window = new Avalonia.Controls.Window();
+        PullRequestViewModel pr = await Fixture.LoadAsync(Fixture.CreateSource());
+        Window window = new Avalonia.Controls.Window();
         try
         {
-            var flag = new FlagViewModel(new RedFlag { Id = "f1", Kind = FlagKind.RawOutput, Path = "a.cs", Line = 1, Message = "`@Html.Raw(` writes without encoding." }) { ChangeLabel = "New" };
+            FlagViewModel flag = new FlagViewModel(new RedFlag { Id = "f1", Kind = FlagKind.RawOutput, Path = "a.cs", Line = 1, Message = "`@Html.Raw(` writes without encoding." }) { ChangeLabel = "New" };
             window.Content = new Views.FlagCardView { DataContext = new FlagCardContext(pr, flag) };
             window.Show();
             window.UpdateLayout();
 
             Assert.Equal("New", flag.ChangeLabel);
-            var text = window.GetVisualDescendants().OfType<Avalonia.Controls.TextBlock>().First().Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text);
+            IEnumerable<string?> text = window.GetVisualDescendants().OfType<Avalonia.Controls.TextBlock>().First().Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text);
             Assert.Equal("Flag  Raw output  · New", string.Concat(text));
         }
         finally
@@ -292,7 +294,7 @@ public sealed class SliceTests
     [AvaloniaFact]
     public async Task WhenSlicingFallsBackTheFileListStaysAndSaysWhy()
     {
-        var pr = await Fixture.LoadAsync(Fixture.CreateSource());
+        PullRequestViewModel pr = await Fixture.LoadAsync(Fixture.CreateSource());
         try
         {
             await pr.ApplyAsync(new PullRequestEvent { SlicesReady = new SlicesReady { FellBack = true, FallbackReason = "No changed page, controller or endpoint: showing the file list." } });
@@ -310,17 +312,17 @@ public sealed class SliceTests
     [AvaloniaFact]
     public async Task MarkReviewedCountsBoilerplateFoldsNobodyOpenedUntilTheyAreOpened()
     {
-        var source = Fixture.CreateRefactorSource();
-        var pr = await Fixture.LoadAsync(source);
+        FixtureReviewSource source = Fixture.CreateRefactorSource();
+        PullRequestViewModel pr = await Fixture.LoadAsync(source);
         try
         {
             // Make one folded hunk a boilerplate fold: summarised, not proven, so somebody should open it.
-            var triage = pr.Triage!.Clone();
-            var hunk = triage.Hunks.First(DiffFolds.Folds);
+            TriageReady triage = pr.Triage!.Clone();
+            HunkTriage hunk = triage.Hunks.First(DiffFolds.Folds);
             hunk.Fold = FoldKind.Boilerplate;
             await pr.ApplyAsync(new PullRequestEvent { TriageReady = triage });
-            var ready = new SlicesReady();
-            var slice = new Slice { Id = "s", Title = "Audit", Kind = SliceKind.Feature, SeedPath = hunk.Path };
+            SlicesReady ready = new SlicesReady();
+            Slice slice = new Slice { Id = "s", Title = "Audit", Kind = SliceKind.Feature, SeedPath = hunk.Path };
             slice.Files.Add(new SliceFile { Path = hunk.Path, Order = 1, Why = "entry point" });
             ready.Slices.Add(slice);
             ready.Units.Add(new UnitFingerprint { Unit = hunk.Path, Path = hunk.Path, Fingerprint = "fp", OpenLines = 3 });
@@ -348,12 +350,12 @@ public sealed class SliceTests
     [AvaloniaFact]
     public async Task OpenAllFoldsInTheSliceOpensEveryFoldInItsFiles()
     {
-        var pr = await Fixture.LoadAsync(Fixture.CreateRefactorSource());
+        PullRequestViewModel pr = await Fixture.LoadAsync(Fixture.CreateRefactorSource());
         try
         {
-            var folded = pr.Triage!.Hunks.Where(DiffFolds.Folds).GroupBy(h => h.Path).First();
-            var ready = new SlicesReady();
-            var slice = new Slice { Id = "s", Title = "Audit", Kind = SliceKind.Feature, SeedPath = folded.Key };
+            IGrouping<string, HunkTriage> folded = pr.Triage!.Hunks.Where(DiffFolds.Folds).GroupBy(h => h.Path).First();
+            SlicesReady ready = new SlicesReady();
+            Slice slice = new Slice { Id = "s", Title = "Audit", Kind = SliceKind.Feature, SeedPath = folded.Key };
             slice.Files.Add(new SliceFile { Path = folded.Key, Order = 1, Why = "entry point" });
             ready.Slices.Add(slice);
             await pr.ApplyAsync(new PullRequestEvent { SlicesReady = ready });
@@ -373,9 +375,9 @@ public sealed class SliceTests
     [AvaloniaFact]
     public async Task WhileSlicingRunsTheFileListSaysSoAndCountsUpUntilTheSlicesArrive()
     {
-        var source = Fixture.CreateSource();
-        var pr = await Fixture.LoadAsync(source);
-        var window = new Avalonia.Controls.Window { Content = new Views.PullRequestView { DataContext = pr }, Width = 1280, Height = 800 };
+        FixtureReviewSource source = Fixture.CreateSource();
+        PullRequestViewModel pr = await Fixture.LoadAsync(source);
+        Window window = new Avalonia.Controls.Window { Content = new Views.PullRequestView { DataContext = pr }, Width = 1280, Height = 800 };
         window.Show();
         try
         {
@@ -386,7 +388,7 @@ public sealed class SliceTests
             Assert.Equal("Building feature slices: linking files…", pr.SlicingStatus);
             // Just started: the clock may already have ticked once on a busy machine.
             Assert.Matches("^0:0[01]$", pr.SlicingElapsedLabel);
-            var banner = window.GetVisualDescendants().OfType<Avalonia.Controls.Border>().Single(b => b.Name == "SlicingBanner");
+            Border banner = window.GetVisualDescendants().OfType<Avalonia.Controls.Border>().Single(b => b.Name == "SlicingBanner");
             Assert.True(banner.IsEffectivelyVisible);
 
             // Another kind of progress leaves it alone; the next step updates the text, not the clock.

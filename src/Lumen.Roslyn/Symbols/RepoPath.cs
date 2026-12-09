@@ -13,7 +13,7 @@ internal static class RepoPath
 
     public static string DirectoryOf(string path)
     {
-        var slash = path.LastIndexOf('/');
+        int slash = path.LastIndexOf('/');
         return slash < 0 ? "" : path[..slash];
     }
 
@@ -21,7 +21,7 @@ internal static class RepoPath
     public static string? Combine(string directory, string relative)
     {
         relative = relative.Trim().Replace('\\', '/');
-        var marker = relative.LastIndexOf(RootMarker);
+        int marker = relative.LastIndexOf(RootMarker);
         if (marker >= 0)
         {
             directory = "";
@@ -38,8 +38,8 @@ internal static class RepoPath
             return null;
         }
 
-        var parts = new List<string>(directory.Length == 0 ? [] : directory.Split('/'));
-        foreach (var segment in relative.Split('/'))
+        List<string> parts = new List<string>(directory.Length == 0 ? [] : directory.Split('/'));
+        foreach (string segment in relative.Split('/'))
         {
             switch (segment)
             {
@@ -73,15 +73,15 @@ internal static class RepoPath
     /// <summary>An MSBuild glob ("**/*.cs", "Generated\**", "Foo.cs") as a regex over repository-relative paths.</summary>
     public static Regex Glob(string directory, string pattern)
     {
-        var full = Combine(directory, pattern) ?? pattern;
-        var regex = new StringBuilder("^");
-        for (var i = 0; i < full.Length; i++)
+        string full = Combine(directory, pattern) ?? pattern;
+        StringBuilder regex = new StringBuilder("^");
+        for (int i = 0; i < full.Length; i++)
         {
-            var c = full[i];
+            char c = full[i];
             if (c == '*' && i + 1 < full.Length && full[i + 1] == '*')
             {
                 // "**/" matches any number of folders, including none.
-                var slash = i + 2 < full.Length && full[i + 2] == '/';
+                bool slash = i + 2 < full.Length && full[i + 2] == '/';
                 regex.Append(slash ? "(?:.*/)?" : ".*");
                 i += slash ? 2 : 1;
             }

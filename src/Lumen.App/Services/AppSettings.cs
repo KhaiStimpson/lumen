@@ -58,7 +58,7 @@ public sealed class AppSettings
     {
         try
         {
-            var settings = File.Exists(path) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path)) ?? new() : new();
+            AppSettings settings = File.Exists(path) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path)) ?? new() : new();
             settings.RecentPullRequests = [.. (settings.RecentPullRequests ?? [])
                 .Where(reference => !string.IsNullOrWhiteSpace(reference))
                 .Select(reference => reference.Trim())

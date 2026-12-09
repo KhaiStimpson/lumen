@@ -34,25 +34,25 @@ public static class ThreadChangeFinder
             return new ThreadChange(thread.Id, false, null, null, [], false);
         }
 
-        var start = thread.OriginalStartLine is { } first and > 0 && first <= end ? first : end;
-        var path = thread.Path;
+        int start = thread.OriginalStartLine is { } first and > 0 && first <= end ? first : end;
+        string path = thread.Path;
 
         if (!await checkout.EnsureCommitAsync(original, ct).ConfigureAwait(false))
         {
             // Force-pushed away: compare what GitHub kept of the lines (the end of the thread's diff hunk) with the head.
-            var written = WrittenLines(thread.DiffHunk, end - start + 1);
-            var head = await checkout.ReadFileAtAsync(headSha, path, ct).ConfigureAwait(false);
-            var gone = head is null ? written is not null : written is not null && !ContainsBlock(SplitLines(head), written);
+            IReadOnlyList<string>? written = WrittenLines(thread.DiffHunk, end - start + 1);
+            string? head = await checkout.ReadFileAtAsync(headSha, path, ct).ConfigureAwait(false);
+            bool gone = head is null ? written is not null : written is not null && !ContainsBlock(SplitLines(head), written);
             return new ThreadChange(thread.Id, gone, null, null, [], true);
         }
 
-        var originalText = await checkout.ReadFileAtAsync(original, path, ct).ConfigureAwait(false);
+        string? originalText = await checkout.ReadFileAtAsync(original, path, ct).ConfigureAwait(false);
         if (string.Equals(original, headSha, StringComparison.OrdinalIgnoreCase))
         {
             return new ThreadChange(thread.Id, false, null, null, originalText is null ? [] : Excerpt(SplitLines(originalText), [], start, end), false);
         }
 
-        var direct = FileChangeIn(await checkout.GetRangeDiffAsync(original, headSha, false, [path], ct).ConfigureAwait(false), path)
+        FileChange direct = FileChangeIn(await checkout.GetRangeDiffAsync(original, headSha, false, [path], ct).ConfigureAwait(false), path)
             ?? new FileChange([], false);
         IReadOnlyList<DiffLine> lines = originalText is null ? [] : Excerpt(SplitLines(originalText), direct.Hunks, start, end);
 
@@ -62,12 +62,12 @@ public static class ThreadChangeFinder
             return new ThreadChange(thread.Id, direct.Gone || MapRange(direct.Hunks, start, end) is null, null, null, lines, true);
         }
 
-        var commits = await checkout.ListCommitsAsync(original, headSha, ct).ConfigureAwait(false);
-        var previous = original;
-        var range = (Start: start, End: end);
-        foreach (var commit in commits)
+        IReadOnlyList<CommitHeadline> commits = await checkout.ListCommitsAsync(original, headSha, ct).ConfigureAwait(false);
+        string previous = original;
+        (int Start, int End) range = (Start: start, End: end);
+        foreach (CommitHeadline commit in commits)
         {
-            var change = FileChangeIn(await checkout.GetRangeDiffAsync(previous, commit.Sha, false, [path], ct).ConfigureAwait(false), path);
+            FileChange? change = FileChangeIn(await checkout.GetRangeDiffAsync(previous, commit.Sha, false, [path], ct).ConfigureAwait(false), path);
             if (change is not null)
             {
                 if (change.Gone || MapRange(change.Hunks, range.Start, range.End) is not { } mapped)
@@ -82,7 +82,7 @@ public static class ThreadChangeFinder
         }
 
         // Changed and changed back, or the commits couldn't be listed: judge by the diff to the head.
-        var net = direct.Gone || MapRange(direct.Hunks, start, end) is null;
+        bool net = direct.Gone || MapRange(direct.Hunks, start, end) is null;
         return new ThreadChange(thread.Id, net && commits.Count == 0, null, null, lines, false);
     }
 
@@ -91,7 +91,7 @@ public static class ThreadChangeFinder
 
     internal static FileChange? FileChangeIn(string diff, string path)
     {
-        var file = UnifiedDiffParser.Parse(diff).FirstOrDefault(f => f.Path == path || f.OldPath == path);
+        UnifiedDiffParser.ParsedFile? file = UnifiedDiffParser.Parse(diff).FirstOrDefault(f => f.Path == path || f.OldPath == path);
         return file is null ? null : new FileChange(file.Hunks, file.Kind == FileChangeKind.Deleted || file.Path != path);
     }
 
@@ -101,10 +101,10 @@ public static class ThreadChangeFinder
     /// </summary>
     internal static (int Start, int End)? MapRange(IReadOnlyList<DiffHunk> hunks, int start, int end)
     {
-        foreach (var hunk in hunks)
+        foreach (DiffHunk hunk in hunks)
         {
-            var lastOld = hunk.OldCount == 0 ? hunk.OldStart : hunk.OldStart - 1;
-            foreach (var line in hunk.Lines)
+            int lastOld = hunk.OldCount == 0 ? hunk.OldStart : hunk.OldStart - 1;
+            foreach (DiffLine line in hunk.Lines)
             {
                 switch (line.Kind)
                 {
@@ -125,10 +125,10 @@ public static class ThreadChangeFinder
     /// <summary>The new number of an old line the diff keeps.</summary>
     private static int MapLine(IReadOnlyList<DiffHunk> hunks, int old)
     {
-        var offset = 0;
-        foreach (var hunk in hunks)
+        int offset = 0;
+        foreach (DiffHunk hunk in hunks)
         {
-            var oldStart = hunk.OldCount == 0 ? hunk.OldStart + 1 : hunk.OldStart;
+            int oldStart = hunk.OldCount == 0 ? hunk.OldStart + 1 : hunk.OldStart;
             if (old < oldStart)
             {
                 break;
@@ -139,7 +139,7 @@ public static class ThreadChangeFinder
                 return hunk.Lines.FirstOrDefault(l => l.Kind == DiffLineKind.Context && l.OldNumber == old)?.NewNumber ?? old + offset;
             }
 
-            var newStart = hunk.NewCount == 0 ? hunk.NewStart + 1 : hunk.NewStart;
+            int newStart = hunk.NewCount == 0 ? hunk.NewStart + 1 : hunk.NewStart;
             offset = newStart + hunk.NewCount - (oldStart + hunk.OldCount);
         }
 
@@ -152,17 +152,17 @@ public static class ThreadChangeFinder
     /// </summary>
     internal static IReadOnlyList<DiffLine> Excerpt(IReadOnlyList<string> original, IReadOnlyList<DiffHunk> hunks, int start, int end)
     {
-        var from = Math.Max(1, start - ContextLines);
-        var to = Math.Min(original.Count, end + ContextLines);
+        int from = Math.Max(1, start - ContextLines);
+        int to = Math.Min(original.Count, end + ContextLines);
         if (to < from)
         {
             return [];
         }
 
-        var excerpt = new List<DiffLine>();
-        var added = 0;
-        var next = 1;
-        var offset = 0;
+        List<DiffLine> excerpt = new List<DiffLine>();
+        int added = 0;
+        int next = 1;
+        int offset = 0;
 
         void Gap(int upTo)
         {
@@ -175,17 +175,17 @@ public static class ThreadChangeFinder
             }
         }
 
-        foreach (var hunk in hunks)
+        foreach (DiffHunk hunk in hunks)
         {
-            var oldStart = hunk.OldCount == 0 ? hunk.OldStart + 1 : hunk.OldStart;
+            int oldStart = hunk.OldCount == 0 ? hunk.OldStart + 1 : hunk.OldStart;
             Gap(oldStart);
-            var lastOld = oldStart - 1;
-            foreach (var line in hunk.Lines)
+            int lastOld = oldStart - 1;
+            foreach (DiffLine line in hunk.Lines)
             {
                 if (line.Kind == DiffLineKind.Added)
                 {
-                    var touchesThread = lastOld >= start - 1 && lastOld <= end;
-                    var insideWindow = lastOld >= from && lastOld < to;
+                    bool touchesThread = lastOld >= start - 1 && lastOld <= end;
+                    bool insideWindow = lastOld >= from && lastOld < to;
                     if ((touchesThread || insideWindow) && added++ < MaxAddedLines)
                     {
                         excerpt.Add(line);
@@ -202,7 +202,7 @@ public static class ThreadChangeFinder
             }
 
             next = oldStart + hunk.OldCount;
-            var newStart = hunk.NewCount == 0 ? hunk.NewStart + 1 : hunk.NewStart;
+            int newStart = hunk.NewCount == 0 ? hunk.NewStart + 1 : hunk.NewStart;
             offset = newStart + hunk.NewCount - next;
         }
 
@@ -218,7 +218,7 @@ public static class ThreadChangeFinder
             return null;
         }
 
-        var lines = SplitLines(diffHunk)
+        List<string> lines = SplitLines(diffHunk)
             .Where(l => !l.StartsWith("@@", StringComparison.Ordinal) && l.Length > 0 && l[0] is ' ' or '+')
             .Select(l => l[1..])
             .ToList();
@@ -227,10 +227,10 @@ public static class ThreadChangeFinder
 
     private static bool ContainsBlock(List<string> text, IReadOnlyList<string> block)
     {
-        for (var i = 0; i + block.Count <= text.Count; i++)
+        for (int i = 0; i + block.Count <= text.Count; i++)
         {
-            var match = true;
-            for (var j = 0; j < block.Count && match; j++)
+            bool match = true;
+            for (int j = 0; j < block.Count && match; j++)
             {
                 match = string.Equals(text[i + j].TrimEnd(), block[j].TrimEnd(), StringComparison.Ordinal);
             }
@@ -246,7 +246,7 @@ public static class ThreadChangeFinder
 
     private static List<string> SplitLines(string text)
     {
-        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').ToList();
+        List<string> lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').ToList();
         if (lines.Count > 0 && lines[^1].Length == 0)
         {
             lines.RemoveAt(lines.Count - 1);

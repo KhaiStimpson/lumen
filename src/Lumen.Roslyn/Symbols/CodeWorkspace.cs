@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
@@ -28,14 +29,14 @@ public sealed record CodeFiles(
     public static CodeFiles FromDirectory(string root)
     {
         root = Path.GetFullPath(root);
-        var paths = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+        List<string> paths = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
             .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/'))
             .Where(f => !f.StartsWith(".git/", StringComparison.Ordinal))
             .ToList();
         return new CodeFiles(root, paths, async (wanted, ct) =>
         {
-            var texts = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var path in wanted)
+            Dictionary<string, string> texts = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string path in wanted)
             {
                 ct.ThrowIfCancellationRequested();
                 try
@@ -176,7 +177,7 @@ public sealed class CodeWorkspace : IDisposable
     /// <summary>Which Razor a project's views are written against, from the assemblies it references; null when neither.</summary>
     internal Web.RazorFlavor? FlavorOf(ProjectId id) => _flavors.GetOrAdd(id, project =>
     {
-        var names = Solution.GetProject(project)?.MetadataReferences.OfType<PortableExecutableReference>()
+        HashSet<string> names = Solution.GetProject(project)?.MetadataReferences.OfType<PortableExecutableReference>()
             .Select(r => Path.GetFileName(r.FilePath ?? "")).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
         return names.Contains("Microsoft.AspNetCore.Mvc.Razor.dll") ? Web.RazorFlavor.AspNetCore
             : names.Contains("System.Web.Mvc.dll") ? Web.RazorFlavor.Mvc5
@@ -193,10 +194,10 @@ public sealed class CodeWorkspace : IDisposable
 
         lock (_gate)
         {
-            var solution = _workspace.CurrentSolution;
-            foreach (var (project, path, text) in documents)
+            Solution solution = _workspace.CurrentSolution;
+            foreach ((ProjectId project, string path, string text) in documents)
             {
-                var id = DocumentId.CreateNewId(project, path);
+                DocumentId id = DocumentId.CreateNewId(project, path);
                 solution = solution.AddDocument(DocumentInfo.Create(
                     id,
                     Path.GetFileName(path),
@@ -208,7 +209,7 @@ public sealed class CodeWorkspace : IDisposable
 
             if (!_workspace.TryApplyChanges(solution))
             {
-                foreach (var (_, path, _) in documents)
+                foreach ((ProjectId _, string path, string _) in documents)
                 {
                     _generated.Remove(path);
                 }
@@ -221,7 +222,7 @@ public sealed class CodeWorkspace : IDisposable
     {
         lock (_gate)
         {
-            return _generated.TryGetValue(path, out var id) ? Solution.GetDocument(id) : null;
+            return _generated.TryGetValue(path, out DocumentId? id) ? Solution.GetDocument(id) : null;
         }
     }
 
@@ -242,10 +243,10 @@ public sealed class CodeWorkspace : IDisposable
 
     /// <summary>The document a path is read in: its own project's (the deepest project folder holding it) when it is in several.</summary>
     public Document? DocumentFor(string path) =>
-        _documents.TryGetValue(RepoPath.Normalize(path), out var ids) ? Solution.GetDocument(ids[0]) : null;
+        _documents.TryGetValue(RepoPath.Normalize(path), out List<DocumentId>? ids) ? Solution.GetDocument(ids[0]) : null;
 
     public IReadOnlyList<Document> DocumentsFor(string path) =>
-        _documents.TryGetValue(RepoPath.Normalize(path), out var ids) ? [.. ids.Select(Solution.GetDocument).OfType<Document>()] : [];
+        _documents.TryGetValue(RepoPath.Normalize(path), out List<DocumentId>? ids) ? [.. ids.Select(Solution.GetDocument).OfType<Document>()] : [];
 
     public WorkspaceProject? ProjectOf(ProjectId id) => Projects.FirstOrDefault(p => p.Id == id);
 
@@ -254,36 +255,36 @@ public sealed class CodeWorkspace : IDisposable
     public static async Task<CodeWorkspace> BuildAsync(CodeFiles files, CodeWorkspaceOptions? options = null, IProgress<CodeWorkspaceProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         options ??= new CodeWorkspaceOptions();
-        var total = Stopwatch.StartNew();
-        var all = files.Paths.Select(RepoPath.Normalize).Distinct(StringComparer.Ordinal).ToList();
-        var allSet = new HashSet<string>(all, StringComparer.OrdinalIgnoreCase);
-        var projectPaths = all.Where(p => p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) && !RepoPath.IsIgnored(p)).Order(StringComparer.Ordinal).ToList();
-        var buildFiles = all.Where(p => !RepoPath.IsIgnored(p) && (p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".props", StringComparison.OrdinalIgnoreCase)
+        Stopwatch total = Stopwatch.StartNew();
+        List<string> all = files.Paths.Select(RepoPath.Normalize).Distinct(StringComparer.Ordinal).ToList();
+        HashSet<string> allSet = new HashSet<string>(all, StringComparer.OrdinalIgnoreCase);
+        List<string> projectPaths = all.Where(p => p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) && !RepoPath.IsIgnored(p)).Order(StringComparer.Ordinal).ToList();
+        List<string> buildFiles = all.Where(p => !RepoPath.IsIgnored(p) && (p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".props", StringComparison.OrdinalIgnoreCase)
             || p.EndsWith(".targets", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".projitems", StringComparison.OrdinalIgnoreCase)
             || Path.GetFileName(p).Equals("packages.config", StringComparison.OrdinalIgnoreCase))).ToList();
-        var csharp = all.Where(p => p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !RepoPath.IsIgnored(p)).ToList();
+        List<string> csharp = all.Where(p => p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !RepoPath.IsIgnored(p)).ToList();
 
         progress?.Report(new CodeWorkspaceProgress("reading", csharp.Count, projectPaths.Count, 0, 0));
-        var read = Stopwatch.StartNew();
-        var webPaths = all.Where(p => Web.WebCode.KindOf(p) is Web.WebFileKind.Razor or Web.WebFileKind.WebForms or Web.WebFileKind.Script or Web.WebFileKind.Style
+        Stopwatch read = Stopwatch.StartNew();
+        List<string> webPaths = all.Where(p => Web.WebCode.KindOf(p) is Web.WebFileKind.Razor or Web.WebFileKind.WebForms or Web.WebFileKind.Script or Web.WebFileKind.Style
             || Path.GetFileName(p).ToLowerInvariant() is "bundleconfig.json" or "compilerconfig.json").Where(p => Slicing.RepositoryIndex.IsIndexed(p)).ToList();
-        var buildTexts = await files.ReadAsync(buildFiles, cancellationToken).ConfigureAwait(false);
-        var sources = await files.ReadAsync(csharp, cancellationToken).ConfigureAwait(false);
-        var webTexts = await files.ReadAsync(webPaths, cancellationToken).ConfigureAwait(false);
-        var readTime = read.Elapsed;
+        IReadOnlyDictionary<string, string> buildTexts = await files.ReadAsync(buildFiles, cancellationToken).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string> sources = await files.ReadAsync(csharp, cancellationToken).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string> webTexts = await files.ReadAsync(webPaths, cancellationToken).ConfigureAwait(false);
+        TimeSpan readTime = read.Elapsed;
         cancellationToken.ThrowIfCancellationRequested();
 
-        var buildByPath = new Dictionary<string, string>(buildTexts.Select(kv => KeyValuePair.Create(RepoPath.Normalize(kv.Key), kv.Value)), StringComparer.OrdinalIgnoreCase);
-        var skippedLarge = sources.Count(kv => kv.Value.Length > options.MaxFileChars);
-        var sourcePaths = sources.Where(kv => kv.Value.Length <= options.MaxFileChars).Select(kv => RepoPath.Normalize(kv.Key)).Order(StringComparer.Ordinal).ToList();
-        var sourceText = sources.ToDictionary(kv => RepoPath.Normalize(kv.Key), kv => kv.Value, StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> buildByPath = new Dictionary<string, string>(buildTexts.Select(kv => KeyValuePair.Create(RepoPath.Normalize(kv.Key), kv.Value)), StringComparer.OrdinalIgnoreCase);
+        int skippedLarge = sources.Count(kv => kv.Value.Length > options.MaxFileChars);
+        List<string> sourcePaths = sources.Where(kv => kv.Value.Length <= options.MaxFileChars).Select(kv => RepoPath.Normalize(kv.Key)).Order(StringComparer.Ordinal).ToList();
+        Dictionary<string, string> sourceText = sources.ToDictionary(kv => RepoPath.Normalize(kv.Key), kv => kv.Value, StringComparer.OrdinalIgnoreCase);
 
         // Project files, as XML.
-        var parsed = new List<ProjectFile>();
-        var skipped = new List<SkippedProject>();
-        foreach (var path in projectPaths)
+        List<ProjectFile> parsed = new List<ProjectFile>();
+        List<SkippedProject> skipped = new List<SkippedProject>();
+        foreach (string path in projectPaths)
         {
-            var project = ProjectFileReader.Read(path, p => buildByPath.GetValueOrDefault(p), allSet.Contains);
+            ProjectFile project = ProjectFileReader.Read(path, p => buildByPath.GetValueOrDefault(p), allSet.Contains);
             if (project.Problem is { } problem)
             {
                 skipped.Add(new SkippedProject(path, problem));
@@ -295,12 +296,12 @@ public sealed class CodeWorkspace : IDisposable
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var committed = await CommittedAssembliesAsync(files, parsed, allSet, cancellationToken).ConfigureAwait(false);
-        var builder = new Builder(options, files.RootPath, parsed, sourcePaths, buildByPath, committed);
-        var (solution, documents, projects) = builder.Build(sourceText, progress, cancellationToken);
-        var workspace = new AdhocWorkspace();
+        Dictionary<string, MetadataReference> committed = await CommittedAssembliesAsync(files, parsed, allSet, cancellationToken).ConfigureAwait(false);
+        Builder builder = new Builder(options, files.RootPath, parsed, sourcePaths, buildByPath, committed);
+        (SolutionInfo solution, Dictionary<string, List<DocumentId>> documents, List<WorkspaceProject> projects) = builder.Build(sourceText, progress, cancellationToken);
+        AdhocWorkspace workspace = new AdhocWorkspace();
         workspace.AddSolution(solution);
-        var stats = new WorkspaceStats(
+        WorkspaceStats stats = new WorkspaceStats(
             documents.Count,
             skippedLarge,
             projects.Count,
@@ -323,17 +324,17 @@ public sealed class CodeWorkspace : IDisposable
     /// </summary>
     private static async Task<Dictionary<string, MetadataReference>> CommittedAssembliesAsync(CodeFiles files, List<ProjectFile> projects, HashSet<string> all, CancellationToken ct)
     {
-        var references = new Dictionary<string, MetadataReference>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, MetadataReference> references = new Dictionary<string, MetadataReference>(StringComparer.OrdinalIgnoreCase);
         if (files.ReadBytesAsync is not { } read)
         {
             return references;
         }
 
         // The path as the repository spells it, by the hint path as the project spells it.
-        var assemblies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var hint in projects.Where(p => p.Sdk == ProjectSdk.Legacy).SelectMany(p => p.References).Select(r => r.HintPath).OfType<string>())
+        Dictionary<string, string> assemblies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string hint in projects.Where(p => p.Sdk == ProjectSdk.Legacy).SelectMany(p => p.References).Select(r => r.HintPath).OfType<string>())
         {
-            if (all.TryGetValue(hint, out var path))
+            if (all.TryGetValue(hint, out string? path))
             {
                 assemblies[hint] = path;
             }
@@ -344,13 +345,13 @@ public sealed class CodeWorkspace : IDisposable
             return references;
         }
 
-        var documentation = assemblies.Values.Select(a => all.TryGetValue(Path.ChangeExtension(a, ".xml"), out var xml) ? xml : null).OfType<string>();
-        var bytes = await read([.. assemblies.Values.Concat(documentation).Distinct(StringComparer.Ordinal)], ct).ConfigureAwait(false);
-        foreach (var (hint, path) in assemblies)
+        IEnumerable<string> documentation = assemblies.Values.Select(a => all.TryGetValue(Path.ChangeExtension(a, ".xml"), out string? xml) ? xml : null).OfType<string>();
+        IReadOnlyDictionary<string, byte[]> bytes = await read([.. assemblies.Values.Concat(documentation).Distinct(StringComparer.Ordinal)], ct).ConfigureAwait(false);
+        foreach ((string hint, string path) in assemblies)
         {
-            if (bytes.TryGetValue(path, out var image) && image.Length > 0)
+            if (bytes.TryGetValue(path, out byte[]? image) && image.Length > 0)
             {
-                var xml = all.TryGetValue(Path.ChangeExtension(path, ".xml"), out var beside) && bytes.TryGetValue(beside, out var text) ? text : null;
+                byte[]? xml = all.TryGetValue(Path.ChangeExtension(path, ".xml"), out string? beside) && bytes.TryGetValue(beside, out byte[]? text) ? text : null;
                 references[hint] = MetadataReference.CreateFromImage(image, documentation: xml is null ? null : XmlDocumentationProvider.CreateFromBytes(xml), filePath: path);
             }
         }
@@ -360,7 +361,7 @@ public sealed class CodeWorkspace : IDisposable
 
     internal static MetadataReference Reference(string path) => MetadataCache.GetOrAdd(path, p =>
     {
-        var xml = Path.ChangeExtension(p, ".xml");
+        string xml = Path.ChangeExtension(p, ".xml");
         return MetadataReference.CreateFromFile(p, documentation: File.Exists(xml) ? XmlDocumentationProvider.CreateFromFile(xml) : null);
     });
 
@@ -376,15 +377,15 @@ public sealed class CodeWorkspace : IDisposable
             IProgress<CodeWorkspaceProgress>? progress,
             CancellationToken ct)
         {
-            var owners = Owners();
-            var infos = new List<ProjectInfo>();
-            var documents = new Dictionary<string, List<DocumentId>>(StringComparer.OrdinalIgnoreCase);
-            var results = new List<WorkspaceProject>();
+            Dictionary<string, List<string>> owners = Owners();
+            List<ProjectInfo> infos = new List<ProjectInfo>();
+            Dictionary<string, List<DocumentId>> documents = new Dictionary<string, List<DocumentId>>(StringComparer.OrdinalIgnoreCase);
+            List<WorkspaceProject> results = new List<WorkspaceProject>();
             int found = 0, missing = 0;
-            foreach (var project in projects)
+            foreach (ProjectFile project in projects)
             {
                 ct.ThrowIfCancellationRequested();
-                var (info, result) = ProjectInfoFor(project, owners.Where(o => o.Value.Contains(project.Path)).Select(o => o.Key), texts, documents);
+                (ProjectInfo info, WorkspaceProject result) = ProjectInfoFor(project, owners.Where(o => o.Value.Contains(project.Path)).Select(o => o.Key), texts, documents);
                 infos.Add(info);
                 results.Add(result);
                 found += result.PackagesFound.Count;
@@ -394,10 +395,10 @@ public sealed class CodeWorkspace : IDisposable
 
             // Files under no project folder go to the fallback project; a file a project's folder holds but the project
             // leaves out (Compile Remove, an old-style project's unlisted file) isn't compiled, as with MSBuild.
-            var orphans = sources.Where(s => !owners.ContainsKey(s) && !projects.Any(p => RepoPath.IsUnder(s, p.Directory))).ToList();
+            List<string> orphans = sources.Where(s => !owners.ContainsKey(s) && !projects.Any(p => RepoPath.IsUnder(s, p.Directory))).ToList();
             if (orphans.Count > 0)
             {
-                var (info, result) = FallbackProject(orphans, texts, documents);
+                (ProjectInfo info, WorkspaceProject result) = FallbackProject(orphans, texts, documents);
                 infos.Add(info);
                 results.Add(result);
             }
@@ -408,10 +409,10 @@ public sealed class CodeWorkspace : IDisposable
         /// <summary>Which projects compile each source file; the first is the file's own project (the deepest folder).</summary>
         private Dictionary<string, List<string>> Owners()
         {
-            var owners = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, List<string>> owners = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             void Add(string source, string project)
             {
-                if (!owners.TryGetValue(source, out var list))
+                if (!owners.TryGetValue(source, out List<string>? list))
                 {
                     owners[source] = list = [];
                 }
@@ -422,17 +423,17 @@ public sealed class CodeWorkspace : IDisposable
                 }
             }
 
-            var byDepth = projects.OrderByDescending(p => p.Directory.Length).ToList();
-            foreach (var project in projects)
+            List<ProjectFile> byDepth = projects.OrderByDescending(p => p.Directory.Length).ToList();
+            foreach (ProjectFile project in projects)
             {
-                var removes = project.CompileRemoves.Select(r => RepoPath.Glob("", r)).ToList();
+                List<Regex> removes = project.CompileRemoves.Select(r => RepoPath.Glob("", r)).ToList();
                 bool Removed(string path) => removes.Any(r => r.IsMatch(path));
                 if (project.DefaultCompileItems)
                 {
-                    foreach (var source in sources.Where(s => RepoPath.IsUnder(s, project.Directory)))
+                    foreach (string source in sources.Where(s => RepoPath.IsUnder(s, project.Directory)))
                     {
                         // A file in a nested project's folder belongs to that project, not this one.
-                        var deepest = byDepth.First(p => p.Directory.Length == 0 || RepoPath.IsUnder(source, p.Directory));
+                        ProjectFile deepest = byDepth.First(p => p.Directory.Length == 0 || RepoPath.IsUnder(source, p.Directory));
                         if (deepest.Path.Equals(project.Path, StringComparison.OrdinalIgnoreCase) && !Removed(source))
                         {
                             Add(source, project.Path);
@@ -440,13 +441,13 @@ public sealed class CodeWorkspace : IDisposable
                     }
                 }
 
-                foreach (var include in project.CompileIncludes)
+                foreach (string include in project.CompileIncludes)
                 {
                     if (!include.Contains('*', StringComparison.Ordinal) && !include.Contains('?', StringComparison.Ordinal))
                     {
                         if (sources.BinarySearch(include, StringComparer.Ordinal) >= 0 || sources.Contains(include, StringComparer.OrdinalIgnoreCase))
                         {
-                            var match = sources.First(s => s.Equals(include, StringComparison.OrdinalIgnoreCase));
+                            string match = sources.First(s => s.Equals(include, StringComparison.OrdinalIgnoreCase));
                             if (!Removed(match))
                             {
                                 Add(match, project.Path);
@@ -456,8 +457,8 @@ public sealed class CodeWorkspace : IDisposable
                         continue;
                     }
 
-                    var glob = RepoPath.Glob("", include);
-                    foreach (var source in sources.Where(s => glob.IsMatch(s) && !Removed(s)))
+                    Regex glob = RepoPath.Glob("", include);
+                    foreach (string source in sources.Where(s => glob.IsMatch(s) && !Removed(s)))
                     {
                         Add(source, project.Path);
                     }
@@ -465,12 +466,12 @@ public sealed class CodeWorkspace : IDisposable
             }
 
             // Order each file's projects so its own (deepest folder) comes first.
-            foreach (var (source, list) in owners)
+            foreach ((string source, List<string> list) in owners)
             {
                 list.Sort((a, b) =>
                 {
-                    var aOwn = RepoPath.IsUnder(source, _byPath[a].Directory) ? _byPath[a].Directory.Length : -1;
-                    var bOwn = RepoPath.IsUnder(source, _byPath[b].Directory) ? _byPath[b].Directory.Length : -1;
+                    int aOwn = RepoPath.IsUnder(source, _byPath[a].Directory) ? _byPath[a].Directory.Length : -1;
+                    int bOwn = RepoPath.IsUnder(source, _byPath[b].Directory) ? _byPath[b].Directory.Length : -1;
                     return bOwn.CompareTo(aOwn);
                 });
             }
@@ -481,19 +482,19 @@ public sealed class CodeWorkspace : IDisposable
         /// <summary>Projects referenced directly or through other projects (MSBuild's default), never the project itself.</summary>
         private List<ProjectFile> Closure(ProjectFile project)
         {
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { project.Path };
-            var result = new List<ProjectFile>();
-            var stack = new Stack<string>(project.ProjectReferences.Reverse());
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { project.Path };
+            List<ProjectFile> result = new List<ProjectFile>();
+            Stack<string> stack = new Stack<string>(project.ProjectReferences.Reverse());
             while (stack.Count > 0)
             {
-                var path = stack.Pop();
-                if (!seen.Add(path) || !_byPath.TryGetValue(path, out var referenced))
+                string path = stack.Pop();
+                if (!seen.Add(path) || !_byPath.TryGetValue(path, out ProjectFile? referenced))
                 {
                     continue;
                 }
 
                 result.Add(referenced);
-                foreach (var next in referenced.ProjectReferences.Reverse())
+                foreach (string next in referenced.ProjectReferences.Reverse())
                 {
                     stack.Push(next);
                 }
@@ -514,7 +515,7 @@ public sealed class CodeWorkspace : IDisposable
                 yield return "Microsoft.WindowsDesktop.App";
             }
 
-            foreach (var name in project.FrameworkReferences)
+            foreach (string name in project.FrameworkReferences)
             {
                 yield return name;
             }
@@ -526,46 +527,46 @@ public sealed class CodeWorkspace : IDisposable
             Dictionary<string, string> texts,
             Dictionary<string, List<DocumentId>> documents)
         {
-            var id = _ids[project.Path];
-            var closure = Closure(project);
-            var notes = new List<string>();
-            var framework = project.Framework;
+            ProjectId id = _ids[project.Path];
+            List<ProjectFile> closure = Closure(project);
+            List<string> notes = new List<string>();
+            TargetFramework framework = project.Framework;
 
             // Framework references flow through project references, as packages do.
-            var frameworkNames = FrameworkNames(project).Concat(closure.SelectMany(FrameworkNames)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var frameworkAssemblies = options.References.Framework(framework, frameworkNames);
+            List<string> frameworkNames = FrameworkNames(project).Concat(closure.SelectMany(FrameworkNames)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            FrameworkAssemblies frameworkAssemblies = options.References.Framework(framework, frameworkNames);
             if (frameworkAssemblies.Note is { } note)
             {
                 notes.Add(note);
             }
 
-            var packageRequests = project.Packages.Concat(closure.SelectMany(p => p.Packages)).DistinctBy(p => p.Id, StringComparer.OrdinalIgnoreCase).ToList();
+            List<PackageRequest> packageRequests = project.Packages.Concat(closure.SelectMany(p => p.Packages)).DistinctBy(p => p.Id, StringComparer.OrdinalIgnoreCase).ToList();
             List<string> legacyAssemblies = [], legacyMissing = [];
             List<MetadataReference> legacyCommitted = [];
             if (project.Sdk == ProjectSdk.Legacy)
             {
                 (legacyAssemblies, legacyCommitted, legacyMissing) = LegacyReferences(project, frameworkAssemblies, ref packageRequests);
             }
-            var effectiveFramework = framework.IsKnown ? framework : options.References.Newest() ?? framework;
-            var packages = _nuget.Resolve(packageRequests, effectiveFramework, frameworkAssemblies.Names);
+            TargetFramework effectiveFramework = framework.IsKnown ? framework : options.References.Newest() ?? framework;
+            PackageResolution packages = _nuget.Resolve(packageRequests, effectiveFramework, frameworkAssemblies.Names);
 
-            var metadata = frameworkAssemblies.Paths.Concat(packages.Assemblies).Concat(legacyAssemblies)
+            List<MetadataReference> metadata = frameworkAssemblies.Paths.Concat(packages.Assemblies).Concat(legacyAssemblies)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Select(Reference)
                 .Concat(legacyCommitted)
                 .ToList();
 
-            var docs = new List<DocumentInfo>();
-            foreach (var source in ownedSources.Order(StringComparer.Ordinal))
+            List<DocumentInfo> docs = new List<DocumentInfo>();
+            foreach (string source in ownedSources.Order(StringComparer.Ordinal))
             {
-                if (!texts.TryGetValue(source, out var text))
+                if (!texts.TryGetValue(source, out string? text))
                 {
                     continue;
                 }
 
-                var documentId = DocumentId.CreateNewId(id, source);
+                DocumentId documentId = DocumentId.CreateNewId(id, source);
                 docs.Add(DocumentOf(documentId, source, text));
-                if (!documents.TryGetValue(source, out var list))
+                if (!documents.TryGetValue(source, out List<DocumentId>? list))
                 {
                     documents[source] = list = [];
                 }
@@ -575,16 +576,16 @@ public sealed class CodeWorkspace : IDisposable
 
             docs.Add(GlobalUsings(id, project, closure));
 
-            var symbols = framework.PreprocessorSymbols().Concat(project.DefineConstants).Distinct(StringComparer.Ordinal).ToList();
-            var parse = new CSharpParseOptions(LanguageVersion(project.LangVersion), DocumentationMode.Parse, SourceCodeKind.Regular, symbols);
-            var compilation = new CSharpCompilationOptions(
+            List<string> symbols = framework.PreprocessorSymbols().Concat(project.DefineConstants).Distinct(StringComparer.Ordinal).ToList();
+            CSharpParseOptions parse = new CSharpParseOptions(LanguageVersion(project.LangVersion), DocumentationMode.Parse, SourceCodeKind.Regular, symbols);
+            CSharpCompilationOptions compilation = new CSharpCompilationOptions(
                 project.IsExecutable ? OutputKind.ConsoleApplication : OutputKind.DynamicallyLinkedLibrary,
                 nullableContextOptions: NullableOf(project.Nullable),
                 allowUnsafe: true,
                 assemblyIdentityComparer: DesktopAssemblyIdentityComparer.Default);
 
-            var projectReferences = closure.Where(p => _ids.ContainsKey(p.Path)).Select(p => new ProjectReference(_ids[p.Path])).ToList();
-            var info = ProjectInfo.Create(
+            List<ProjectReference> projectReferences = closure.Where(p => _ids.ContainsKey(p.Path)).Select(p => new ProjectReference(_ids[p.Path])).ToList();
+            ProjectInfo info = ProjectInfo.Create(
                 id,
                 VersionStamp.Create(),
                 project.Name,
@@ -597,7 +598,7 @@ public sealed class CodeWorkspace : IDisposable
                 projectReferences: projectReferences,
                 metadataReferences: metadata);
 
-            var result = new WorkspaceProject
+            WorkspaceProject result = new WorkspaceProject
             {
                 Id = id,
                 File = project,
@@ -620,12 +621,12 @@ public sealed class CodeWorkspace : IDisposable
         /// </summary>
         private (List<string> Assemblies, List<MetadataReference> Committed, List<string> Missing) LegacyReferences(ProjectFile project, FrameworkAssemblies framework, ref List<PackageRequest> packages)
         {
-            var found = new List<string>();
-            var inRepository = new List<MetadataReference>();
-            var missing = new List<string>();
-            var byName = framework.Paths.GroupBy(p => Path.GetFileNameWithoutExtension(p), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-            var extra = new List<PackageRequest>();
-            foreach (var reference in project.References)
+            List<string> found = new List<string>();
+            List<MetadataReference> inRepository = new List<MetadataReference>();
+            List<string> missing = new List<string>();
+            Dictionary<string, string> byName = framework.Paths.GroupBy(p => Path.GetFileNameWithoutExtension(p), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            List<PackageRequest> extra = new List<PackageRequest>();
+            foreach (AssemblyReferenceItem reference in project.References)
             {
                 if (byName.ContainsKey(reference.Name))
                 {
@@ -634,23 +635,23 @@ public sealed class CodeWorkspace : IDisposable
 
                 if (reference.HintPath is { } hint)
                 {
-                    var onDisk = rootPath.Length > 0 ? Path.Combine(rootPath, hint.Replace('/', Path.DirectorySeparatorChar)) : "";
+                    string onDisk = rootPath.Length > 0 ? Path.Combine(rootPath, hint.Replace('/', Path.DirectorySeparatorChar)) : "";
                     if (onDisk.Length > 0 && File.Exists(onDisk))
                     {
                         found.Add(onDisk);
                         continue;
                     }
 
-                    if (committed.TryGetValue(hint, out var held))
+                    if (committed.TryGetValue(hint, out MetadataReference? held))
                     {
                         inRepository.Add(held);
                         continue;
                     }
 
-                    var match = Regex.Match(hint, @"(?:^|/)packages/([^/]+?)\.(\d+(?:\.\d+){1,3}(?:-[^/]+)?)/(.+)$", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
+                    Match match = Regex.Match(hint, @"(?:^|/)packages/([^/]+?)\.(\d+(?:\.\d+){1,3}(?:-[^/]+)?)/(.+)$", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
                     if (match.Success && NuGetCache.IsPackageId(match.Groups[1].Value))
                     {
-                        var cached = Path.Combine(options.References.NuGetRoot, match.Groups[1].Value.ToLowerInvariant(), match.Groups[2].Value.ToLowerInvariant(), match.Groups[3].Value.Replace('/', Path.DirectorySeparatorChar));
+                        string cached = Path.Combine(options.References.NuGetRoot, match.Groups[1].Value.ToLowerInvariant(), match.Groups[2].Value.ToLowerInvariant(), match.Groups[3].Value.Replace('/', Path.DirectorySeparatorChar));
                         if (File.Exists(cached))
                         {
                             found.Add(cached);
@@ -665,12 +666,12 @@ public sealed class CodeWorkspace : IDisposable
                 missing.Add(reference.Name);
             }
 
-            var config = RepoPath.Combine(project.Directory, "packages.config");
-            if (config is not null && buildFiles.TryGetValue(config, out var xml))
+            string? config = RepoPath.Combine(project.Directory, "packages.config");
+            if (config is not null && buildFiles.TryGetValue(config, out string? xml))
             {
                 try
                 {
-                    foreach (var package in System.Xml.Linq.XDocument.Parse(xml).Descendants().Where(e => e.Name.LocalName == "package"))
+                    foreach (XElement package in System.Xml.Linq.XDocument.Parse(xml).Descendants().Where(e => e.Name.LocalName == "package"))
                     {
                         if ((string?)package.Attribute("id") is { Length: > 0 } packageId)
                         {
@@ -689,25 +690,25 @@ public sealed class CodeWorkspace : IDisposable
 
         private (ProjectInfo Info, WorkspaceProject Result) FallbackProject(List<string> orphans, Dictionary<string, string> texts, Dictionary<string, List<DocumentId>> documents)
         {
-            var id = ProjectId.CreateNewId();
-            var framework = options.References.Newest() ?? new TargetFramework(FrameworkFamily.NetCore, new Version(10, 0));
-            var file = new ProjectFile { Path = "", AssemblyName = "Fallback", Sdk = ProjectSdk.Web, Framework = framework, Frameworks = [framework], ImplicitUsings = true };
-            var assemblies = options.References.Framework(framework, ["Microsoft.AspNetCore.App"]);
-            var docs = new List<DocumentInfo>();
-            foreach (var source in orphans)
+            ProjectId id = ProjectId.CreateNewId();
+            TargetFramework framework = options.References.Newest() ?? new TargetFramework(FrameworkFamily.NetCore, new Version(10, 0));
+            ProjectFile file = new ProjectFile { Path = "", AssemblyName = "Fallback", Sdk = ProjectSdk.Web, Framework = framework, Frameworks = [framework], ImplicitUsings = true };
+            FrameworkAssemblies assemblies = options.References.Framework(framework, ["Microsoft.AspNetCore.App"]);
+            List<DocumentInfo> docs = new List<DocumentInfo>();
+            foreach (string source in orphans)
             {
-                if (!texts.TryGetValue(source, out var text))
+                if (!texts.TryGetValue(source, out string? text))
                 {
                     continue;
                 }
 
-                var documentId = DocumentId.CreateNewId(id, source);
+                DocumentId documentId = DocumentId.CreateNewId(id, source);
                 docs.Add(DocumentOf(documentId, source, text));
                 documents[source] = [documentId];
             }
 
             docs.Add(GlobalUsings(id, file, []));
-            var info = ProjectInfo.Create(
+            ProjectInfo info = ProjectInfo.Create(
                 id,
                 VersionStamp.Create(),
                 FallbackProjectName,
@@ -739,26 +740,26 @@ public sealed class CodeWorkspace : IDisposable
         /// <summary>What the SDK would generate: implicit usings, &lt;Using&gt; items, InternalsVisibleTo attributes.</summary>
         private static DocumentInfo GlobalUsings(ProjectId id, ProjectFile project, List<ProjectFile> closure)
         {
-            var usings = new List<UsingItem>();
+            List<UsingItem> usings = new List<UsingItem>();
             if (project.ImplicitUsings)
             {
                 usings.AddRange(ImplicitUsings(project).Select(n => new UsingItem(n)));
             }
 
             usings.AddRange(project.Usings);
-            var removed = project.RemovedUsings.ToHashSet(StringComparer.Ordinal);
-            var text = new StringBuilder("// <auto-generated/> Global usings and attributes the SDK would generate.\n");
-            foreach (var item in usings.Where(u => !removed.Contains(u.Name)).Distinct())
+            HashSet<string> removed = project.RemovedUsings.ToHashSet(StringComparer.Ordinal);
+            StringBuilder text = new StringBuilder("// <auto-generated/> Global usings and attributes the SDK would generate.\n");
+            foreach (UsingItem item in usings.Where(u => !removed.Contains(u.Name)).Distinct())
             {
                 text.Append(item.ToGlobalUsing()).Append('\n');
             }
 
-            foreach (var friend in project.InternalsVisibleTo)
+            foreach (string friend in project.InternalsVisibleTo)
             {
                 text.Append("[assembly: global::System.Runtime.CompilerServices.InternalsVisibleTo(\"").Append(friend.Replace("\"", "", StringComparison.Ordinal)).Append("\")]\n");
             }
 
-            var path = (project.Directory.Length == 0 ? "" : project.Directory + "/") + "obj/" + project.Name + ".GlobalUsings.g.cs";
+            string path = (project.Directory.Length == 0 ? "" : project.Directory + "/") + "obj/" + project.Name + ".GlobalUsings.g.cs";
             return DocumentInfo.Create(
                 DocumentId.CreateNewId(id, path),
                 Path.GetFileName(path),
@@ -790,7 +791,7 @@ public sealed class CodeWorkspace : IDisposable
         }
 
         private static LanguageVersion LanguageVersion(string text) =>
-            text.Length > 0 && LanguageVersionFacts.TryParse(text, out var version) ? version : Microsoft.CodeAnalysis.CSharp.LanguageVersion.Preview;
+            text.Length > 0 && LanguageVersionFacts.TryParse(text, out LanguageVersion version) ? version : Microsoft.CodeAnalysis.CSharp.LanguageVersion.Preview;
 
         private static NullableContextOptions NullableOf(string text) => text.ToLowerInvariant() switch
         {

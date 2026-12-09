@@ -82,7 +82,7 @@ public sealed class LinkGraph
     public LinkGraph(RepositoryIndex index, IEnumerable<Link> links)
     {
         Index = index;
-        foreach (var link in links.Distinct())
+        foreach (Link link in links.Distinct())
         {
             Add(_out, link.From, link);
             if (link.To.Length > 0)
@@ -96,13 +96,13 @@ public sealed class LinkGraph
 
     public IEnumerable<Link> All => _out.Values.SelectMany(l => l);
 
-    public IReadOnlyList<Link> From(string node) => _out.TryGetValue(node, out var links) ? links : [];
+    public IReadOnlyList<Link> From(string node) => _out.TryGetValue(node, out List<Link>? links) ? links : [];
 
-    public IReadOnlyList<Link> To(string node) => _in.TryGetValue(node, out var links) ? links : [];
+    public IReadOnlyList<Link> To(string node) => _in.TryGetValue(node, out List<Link>? links) ? links : [];
 
     private static void Add(Dictionary<string, List<Link>> map, string key, Link link)
     {
-        if (!map.TryGetValue(key, out var list))
+        if (!map.TryGetValue(key, out List<Link>? list))
         {
             map[key] = list = [];
         }
@@ -113,7 +113,7 @@ public sealed class LinkGraph
     /// <summary>The file a node belongs to: "a/b.cs::T.M" → "a/b.cs".</summary>
     public static string FileOf(string node)
     {
-        var at = node.IndexOf("::", StringComparison.Ordinal);
+        int at = node.IndexOf("::", StringComparison.Ordinal);
         return at < 0 ? node : node[..at];
     }
 }
@@ -139,9 +139,9 @@ public sealed class RepositoryIndex
         AllPaths = allPaths;
         Styles = styles ?? new Dictionary<string, StyleFile>();
         BuildConfigs = buildConfigs ?? new Dictionary<string, BuildConfigFile>();
-        foreach (var type in csharp.Values.SelectMany(f => f.Types))
+        foreach (TypeInfo type in csharp.Values.SelectMany(f => f.Types))
         {
-            if (!_bySimpleName.TryGetValue(type.SimpleName, out var list))
+            if (!_bySimpleName.TryGetValue(type.SimpleName, out List<TypeInfo>? list))
             {
                 _bySimpleName[type.SimpleName] = list = [];
             }
@@ -172,7 +172,7 @@ public sealed class RepositoryIndex
 
     public IEnumerable<TypeInfo> Types => CSharp.Values.SelectMany(f => f.Types);
 
-    public IReadOnlyList<TypeInfo> Named(string simpleName) => _bySimpleName.TryGetValue(simpleName, out var list) ? list : [];
+    public IReadOnlyList<TypeInfo> Named(string simpleName) => _bySimpleName.TryGetValue(simpleName, out List<TypeInfo>? list) ? list : [];
 
     /// <summary>Files larger than this (about 2 MB) are generated or bundled, not read for links.</summary>
     public const int MaxIndexedChars = 2_000_000;
@@ -183,7 +183,7 @@ public sealed class RepositoryIndex
     /// </summary>
     public static bool IsIndexed(string path)
     {
-        var p = path.Replace('\\', '/');
+        string p = path.Replace('\\', '/');
         if (p.Split('/').Any(s => s is "bin" or "obj" or "node_modules" or ".git" or ".vs") || ("/" + p).Contains("/wwwroot/lib/", StringComparison.OrdinalIgnoreCase)
             || p.EndsWith(".min.js", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".min.css", StringComparison.OrdinalIgnoreCase))
         {
@@ -204,17 +204,17 @@ public sealed class RepositoryIndex
     /// </summary>
     public static RepositoryIndex Build(IEnumerable<KeyValuePair<string, string>> files, ParsedFileCache? cache)
     {
-        var csharp = new Dictionary<string, CSharpFile>(StringComparer.Ordinal);
-        var razor = new Dictionary<string, RazorFile>(StringComparer.Ordinal);
-        var scripts = new Dictionary<string, ScriptFile>(StringComparer.Ordinal);
-        var webForms = new Dictionary<string, WebFormsFile>(StringComparer.Ordinal);
-        var styles = new Dictionary<string, StyleFile>(StringComparer.Ordinal);
-        var buildConfigs = new Dictionary<string, BuildConfigFile>(StringComparer.Ordinal);
-        var all = new HashSet<string>(StringComparer.Ordinal);
-        var toParse = new List<(string Path, string Text)>();
-        foreach (var (rawPath, text) in files)
+        Dictionary<string, CSharpFile> csharp = new Dictionary<string, CSharpFile>(StringComparer.Ordinal);
+        Dictionary<string, RazorFile> razor = new Dictionary<string, RazorFile>(StringComparer.Ordinal);
+        Dictionary<string, ScriptFile> scripts = new Dictionary<string, ScriptFile>(StringComparer.Ordinal);
+        Dictionary<string, WebFormsFile> webForms = new Dictionary<string, WebFormsFile>(StringComparer.Ordinal);
+        Dictionary<string, StyleFile> styles = new Dictionary<string, StyleFile>(StringComparer.Ordinal);
+        Dictionary<string, BuildConfigFile> buildConfigs = new Dictionary<string, BuildConfigFile>(StringComparer.Ordinal);
+        HashSet<string> all = new HashSet<string>(StringComparer.Ordinal);
+        List<(string Path, string Text)> toParse = new List<(string Path, string Text)>();
+        foreach ((string rawPath, string text) in files)
         {
-            var path = rawPath.Replace('\\', '/');
+            string path = rawPath.Replace('\\', '/');
             all.Add(path);
 
             // Known to exist (a script tag can point at it), but not read for links: outside the indexed kinds,
@@ -226,10 +226,10 @@ public sealed class RepositoryIndex
         }
 
         // Parsed in parallel, added in the files' order so the graph (and its link order) doesn't depend on timing.
-        var results = new object?[toParse.Count];
+        object?[] results = new object?[toParse.Count];
         Parallel.For(0, toParse.Count, i =>
         {
-            var (path, text) = toParse[i];
+            (string path, string text) = toParse[i];
             try
             {
                 results[i] = cache is null ? Parse(path, text) : cache.GetOrParse(path, text, Parse);
@@ -240,9 +240,9 @@ public sealed class RepositoryIndex
             }
         });
 
-        for (var i = 0; i < toParse.Count; i++)
+        for (int i = 0; i < toParse.Count; i++)
         {
-            var path = toParse[i].Path;
+            string path = toParse[i].Path;
             switch (results[i])
             {
                 case CSharpFile cs:
@@ -296,17 +296,17 @@ public sealed class ParsedFileCache(int capacity = 50_000)
 
     public object? GetOrParse(string path, string text, Func<string, string, object?> parse)
     {
-        var key = (path, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))));
+        (string path, string) key = (path, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))));
         lock (_gate)
         {
-            if (_parsed.TryGetValue(key, out var hit))
+            if (_parsed.TryGetValue(key, out object? hit))
             {
                 Hits++;
                 return hit;
             }
         }
 
-        var parsed = parse(path, text);
+        object? parsed = parse(path, text);
         lock (_gate)
         {
             Misses++;

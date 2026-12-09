@@ -114,40 +114,40 @@ public static partial class SlicingReportBuilder
 
     public static BuiltReport Build(SlicingReportInput input, Random random)
     {
-        var graph = input.Graph;
-        var index = graph.Index;
-        var result = input.Result;
-        var facts = input.Facts.GroupBy(f => f.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-        var names = new Pseudonyms(facts.Keys, random);
-        int Open(string path) => facts.TryGetValue(path, out var f) ? f.OpenLines : 0;
+        LinkGraph graph = input.Graph;
+        RepositoryIndex index = graph.Index;
+        SliceResult result = input.Result;
+        Dictionary<string, ChangedFileFacts> facts = input.Facts.GroupBy(f => f.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        Pseudonyms names = new Pseudonyms(facts.Keys, random);
+        int Open(string path) => facts.TryGetValue(path, out ChangedFileFacts? f) ? f.OpenLines : 0;
 
         // Slices in a structural order (kind, size), ties broken by the random file stand-ins.
-        var ordered = result.Slices
+        List<(Slice Slice, List<string> Files)> ordered = result.Slices
             .Select(s => (Slice: s, Files: s.Files.Select(f => f.Path).Where(names.IsFile).ToList()))
             .OrderBy(s => (int)s.Slice.Kind)
             .ThenByDescending(s => s.Files.Count)
             .ThenByDescending(s => s.Files.Sum(Open))
             .ThenBy(s => s.Files.Count == 0 ? int.MaxValue : s.Files.Min(p => Number(names.File(p))))
             .ToList();
-        var sliceNames = new Dictionary<Domain.Slice, string>(ReferenceEqualityComparer.Instance);
-        for (var i = 0; i < ordered.Count; i++)
+        Dictionary<Slice, string> sliceNames = new Dictionary<Domain.Slice, string>(ReferenceEqualityComparer.Instance);
+        for (int i = 0; i < ordered.Count; i++)
         {
             sliceNames[ordered[i].Slice] = names.Add($"S{i + 1}");
         }
 
-        var slicesByPath = ordered.SelectMany(s => s.Files.Distinct(StringComparer.Ordinal).Select(p => (Path: p, Name: sliceNames[s.Slice])))
+        ILookup<string, string> slicesByPath = ordered.SelectMany(s => s.Files.Distinct(StringComparer.Ordinal).Select(p => (Path: p, Name: sliceNames[s.Slice])))
             .ToLookup(x => x.Path, x => x.Name, StringComparer.Ordinal);
-        var reasonKinds = new Dictionary<string, EdgeKind>(StringComparer.Ordinal);
-        foreach (var link in graph.All)
+        Dictionary<string, EdgeKind> reasonKinds = new Dictionary<string, EdgeKind>(StringComparer.Ordinal);
+        foreach (Link link in graph.All)
         {
             reasonKinds.TryAdd(link.Reason, link.Kind);
         }
 
-        var sliceIds = result.Slices.ToDictionary(s => s.Id, s => sliceNames[s], StringComparer.Ordinal);
-        var slices = ordered.Select(o => SliceOf(o.Slice, sliceNames[o.Slice], index, facts, names, slicesByPath, reasonKinds, sliceIds)).ToList();
+        Dictionary<string, string> sliceIds = result.Slices.ToDictionary(s => s.Id, s => sliceNames[s], StringComparer.Ordinal);
+        List<ReportSlice> slices = ordered.Select(o => SliceOf(o.Slice, sliceNames[o.Slice], index, facts, names, slicesByPath, reasonKinds, sliceIds)).ToList();
         slices = [.. slices.Select(s => s with { UsedBy = slices.Count(other => other.Uses.Contains(s.Slice)) })];
 
-        var report = new SlicingReport
+        SlicingReport report = new SlicingReport
         {
             Slicer = Slicer.Version,
             Target = input.Target is "PullRequest" ? "PullRequest" : "LocalBranch",
@@ -194,19 +194,19 @@ public static partial class SlicingReportBuilder
         Dictionary<string, string> sliceIds)
     {
         // Sections in the slice's own order; the page's files keep "Page", each handler gets a stand-in.
-        var sectionNames = new Dictionary<string, (string Name, string Kind, bool Named)>(StringComparer.Ordinal);
-        foreach (var section in slice.Sections.Concat(slice.Files.Select(f => f.Section)).Where(s => s.Length > 0))
+        Dictionary<string, (string Name, string Kind, bool Named)> sectionNames = new Dictionary<string, (string Name, string Kind, bool Named)>(StringComparer.Ordinal);
+        foreach (string section in slice.Sections.Concat(slice.Files.Select(f => f.Section)).Where(s => s.Length > 0))
         {
             if (!sectionNames.ContainsKey(section))
             {
-                var (kind, named) = SectionKind(section);
+                (string kind, bool named) = SectionKind(section);
                 sectionNames[section] = (kind is "Page" or "Controller" ? kind : names.Add($"H{sectionNames.Count(s => s.Value.Name is not ("Page" or "Controller")) + 1}"), kind, named);
             }
         }
 
-        var files = slice.Files.Where(f => names.IsFile(f.Path)).Select(f =>
+        List<ReportSliceFile> files = slice.Files.Where(f => names.IsFile(f.Path)).Select(f =>
         {
-            var fact = facts[f.Path];
+            ChangedFileFacts fact = facts[f.Path];
             return new ReportSliceFile
             {
                 File = names.File(f.Path),
@@ -220,7 +220,7 @@ public static partial class SlicingReportBuilder
                 OpenLines = fact.OpenLines,
                 FoldedLines = Math.Max(0, fact.ChangedLines - fact.OpenLines),
                 Via = Via(slice, f, reasonKinds),
-                Section = f.Section.Length > 0 && sectionNames.TryGetValue(f.Section, out var s) ? s.Name : "",
+                Section = f.Section.Length > 0 && sectionNames.TryGetValue(f.Section, out (string Name, string Kind, bool Named) s) ? s.Name : "",
                 ChangedMembers = f.Members.Count,
                 OutsideCallers = f.OutsideCallers,
                 AlsoIn = [.. slicesByPath[f.Path].Where(n => n != name).Distinct(StringComparer.Ordinal).OrderBy(Number)],
@@ -251,15 +251,15 @@ public static partial class SlicingReportBuilder
     /// <summary>Why a file is in its slice, as a kind; the slicer's words (which name things) are never copied.</summary>
     private static string Via(Domain.Slice slice, SliceFile file, Dictionary<string, EdgeKind> reasonKinds)
     {
-        var seed = slice.SeedPath;
+        string seed = slice.SeedPath;
         if (slice.Kind == SliceKind.Feature && seed.Length > 0 && (file.Path == seed || file.Path == seed + ".cs" || seed.StartsWith(file.Path + "#", StringComparison.Ordinal)))
         {
             return slice.Seed == SeedKind.TestOnly ? "TestSeed" : "Seed";
         }
 
         // The slicer wraps a link's reason in a few fixed phrases: the link's kind is what is reported.
-        var why = file.Why;
-        foreach (var suffix in new[] { " (shared code)", "; nothing else uses it", ", which did not change", ": site-wide" })
+        string why = file.Why;
+        foreach (string suffix in new[] { " (shared code)", "; nothing else uses it", ", which did not change", ": site-wide" })
         {
             if (why.EndsWith(suffix, StringComparison.Ordinal))
             {
@@ -267,7 +267,7 @@ public static partial class SlicingReportBuilder
             }
         }
 
-        if (reasonKinds.TryGetValue(why, out var kind))
+        if (reasonKinds.TryGetValue(why, out EdgeKind kind))
         {
             return kind.ToString();
         }
@@ -318,7 +318,7 @@ public static partial class SlicingReportBuilder
             return "";
         }
 
-        foreach (var (key, name) in new[] { ("site", "SiteWide"), ("styles", "Styles"), ("tests", "OtherTests"), ("config", "BuildAndConfig"), ("infra", "Infrastructure"), ("docs", "Docs"), ("other", "OtherFiles") })
+        foreach ((string key, string name) in new[] { ("site", "SiteWide"), ("styles", "Styles"), ("tests", "OtherTests"), ("config", "BuildAndConfig"), ("infra", "Infrastructure"), ("docs", "Docs"), ("other", "OtherFiles") })
         {
             if (slice.Id == Domain.Slice.IdFor(SliceKind.Supporting, key))
             {
@@ -343,7 +343,7 @@ public static partial class SlicingReportBuilder
             return ("Action", true);
         }
 
-        var (verb, name) = LinkResolver.HandlerParts(section);
+        (string verb, string name) = LinkResolver.HandlerParts(section);
         return ("On" + verb, name.Length > 0);
     }
 
@@ -352,7 +352,7 @@ public static partial class SlicingReportBuilder
     /// text becomes a file, slice or value stand-in. Nothing else is kept.
     /// </summary>
     private static SortedDictionary<string, object> Extra(object item, HashSet<string> known, Pseudonyms names, Dictionary<string, string> sliceIds) =>
-        ExtraFields(item, known, text => names.IsFile(text) ? names.File(text) : sliceIds.TryGetValue(text, out var slice) ? slice : names.Value(text));
+        ExtraFields(item, known, text => names.IsFile(text) ? names.File(text) : sliceIds.TryGetValue(text, out string? slice) ? slice : names.Value(text));
 
     /// <summary>
     /// The public fields of <paramref name="item"/> not in <paramref name="known"/>, made safe: numbers, flags and enum
@@ -360,10 +360,10 @@ public static partial class SlicingReportBuilder
     /// </summary>
     public static SortedDictionary<string, object> ExtraFields(object item, IReadOnlySet<string> known, Func<string, string> standIn)
     {
-        var extra = new SortedDictionary<string, object>(StringComparer.Ordinal);
-        foreach (var property in item.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => !known.Contains(p.Name) && p.GetIndexParameters().Length == 0))
+        SortedDictionary<string, object> extra = new SortedDictionary<string, object>(StringComparer.Ordinal);
+        foreach (PropertyInfo property in item.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => !known.Contains(p.Name) && p.GetIndexParameters().Length == 0))
         {
-            var key = Camel(property.Name);
+            string key = Camel(property.Name);
             object? value;
             try
             {
@@ -403,7 +403,7 @@ public static partial class SlicingReportBuilder
 
     private static ReportChange ChangeOf(RepositoryIndex index, IEnumerable<ChangedFileFacts> changes)
     {
-        var list = changes.ToList();
+        List<ChangedFileFacts> list = changes.ToList();
         return new ReportChange
         {
             Files = list.Count,
@@ -432,13 +432,13 @@ public static partial class SlicingReportBuilder
 
     private static ReportConventions ConventionsOf(LinkGraph graph, IReadOnlyDictionary<string, string>? viewTexts)
     {
-        var index = graph.Index;
-        var views = index.Razor.Values.ToList();
-        var types = index.Types.ToList();
+        RepositoryIndex index = graph.Index;
+        List<RazorFile> views = index.Razor.Values.ToList();
+        List<TypeInfo> types = index.Types.ToList();
         static bool IsViewImports(RazorFile v) => Path.GetFileName(v.Path).Equals("_ViewImports.cshtml", StringComparison.OrdinalIgnoreCase);
         static bool IsViewStart(RazorFile v) => Path.GetFileName(v.Path).Equals("_ViewStart.cshtml", StringComparison.OrdinalIgnoreCase);
         static bool IsComponentView(RazorFile v) => v.Path.Contains("/Components/", StringComparison.OrdinalIgnoreCase);
-        var interfaces = types.Where(t => t.IsInterface).ToList();
+        List<TypeInfo> interfaces = types.Where(t => t.IsInterface).ToList();
 
         return new ReportConventions
         {
@@ -472,31 +472,31 @@ public static partial class SlicingReportBuilder
 
     private static ReportScriptLoading ScriptsOf(LinkGraph graph, IReadOnlyDictionary<string, string>? viewTexts)
     {
-        var index = graph.Index;
-        var loads = graph.All.Where(l => l.Kind is EdgeKind.Script or EdgeKind.SiteWide && l.To.Length > 0).ToList();
-        var scriptLoads = loads.Where(l => !l.To.EndsWith(".css", StringComparison.OrdinalIgnoreCase)).ToList();
+        RepositoryIndex index = graph.Index;
+        List<Link> loads = graph.All.Where(l => l.Kind is EdgeKind.Script or EdgeKind.SiteWide && l.To.Length > 0).ToList();
+        List<Link> scriptLoads = loads.Where(l => !l.To.EndsWith(".css", StringComparison.OrdinalIgnoreCase)).ToList();
         int From(Func<string, bool> where) => scriptLoads.Count(l => where(LinkGraph.FileOf(l.From)));
-        bool View(string path, Func<RazorFile, bool> where) => index.Razor.TryGetValue(path, out var v) && where(v);
-        var loaded = scriptLoads.Select(l => l.To).ToHashSet(StringComparer.Ordinal);
-        var vendoredPaths = index.AllPaths.Count(p => p.EndsWith(".js", StringComparison.OrdinalIgnoreCase) && !RepositoryIndex.IsIndexed(p));
+        bool View(string path, Func<RazorFile, bool> where) => index.Razor.TryGetValue(path, out RazorFile? v) && where(v);
+        HashSet<string> loaded = scriptLoads.Select(l => l.To).ToHashSet(StringComparer.Ordinal);
+        int vendoredPaths = index.AllPaths.Count(p => p.EndsWith(".js", StringComparison.OrdinalIgnoreCase) && !RepositoryIndex.IsIndexed(p));
 
-        var sectionViews = -1;
-        var afterSection = -1;
+        int sectionViews = -1;
+        int afterSection = -1;
         if (viewTexts is not null)
         {
             sectionViews = 0;
             afterSection = 0;
-            foreach (var (path, text) in viewTexts)
+            foreach ((string path, string text) in viewTexts)
             {
-                var match = SectionScripts().Match(text);
+                Match match = SectionScripts().Match(text);
                 if (!match.Success)
                 {
                     continue;
                 }
 
                 sectionViews++;
-                var line = text[..match.Index].Count(c => c == '\n') + 1;
-                if (index.Razor.TryGetValue(path, out var view))
+                int line = text[..match.Index].Count(c => c == '\n') + 1;
+                if (index.Razor.TryGetValue(path, out RazorFile? view))
                 {
                     afterSection += view.Scripts.Count(s => s.Line >= line && !s.Value.EndsWith(".css", StringComparison.OrdinalIgnoreCase));
                 }
@@ -532,7 +532,7 @@ public static partial class SlicingReportBuilder
                 return;
             }
 
-            var named = index.Named(parameter.Name);
+            IReadOnlyList<TypeInfo> named = index.Named(parameter.Name);
             if (named.Count == 0)
             {
                 external++;
@@ -547,21 +547,21 @@ public static partial class SlicingReportBuilder
             }
         }
 
-        foreach (var type in types)
+        foreach (TypeInfo type in types)
         {
-            foreach (var parameter in type.Injected)
+            foreach (TypeRef parameter in type.Injected)
             {
                 Count(parameter);
             }
 
-            foreach (var parameter in type.Members.SelectMany(m => m.FromServices))
+            foreach (TypeRef parameter in type.Members.SelectMany(m => m.FromServices))
             {
                 fromServices++;
                 Count(parameter);
             }
         }
 
-        var implementers = types.Where(t => !t.IsInterface).SelectMany(t => t.BaseTypes.Select(b => b.Name).Distinct(StringComparer.Ordinal))
+        Dictionary<string, int> implementers = types.Where(t => !t.IsInterface).SelectMany(t => t.BaseTypes.Select(b => b.Name).Distinct(StringComparer.Ordinal))
             .GroupBy(n => n, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         return new ReportInjection
         {
@@ -577,7 +577,7 @@ public static partial class SlicingReportBuilder
 
     private static ReportLinks LinksOf(LinkGraph graph, Dictionary<string, ChangedFileFacts> facts)
     {
-        var all = graph.All.ToList();
+        List<Link> all = graph.All.ToList();
         return new ReportLinks
         {
             Total = all.Count,
@@ -593,7 +593,7 @@ public static partial class SlicingReportBuilder
 
     private static List<ReportEdge> EdgesOf(LinkGraph graph, SliceResult result, Dictionary<string, ChangedFileFacts> facts, Pseudonyms names)
     {
-        var placed = result.Edges.Select(e => (e.From, e.To, e.Reason)).ToHashSet();
+        HashSet<(string From, string To, string Reason)> placed = result.Edges.Select(e => (e.From, e.To, e.Reason)).ToHashSet();
         return
         [
             .. FileLinks(graph)
@@ -623,40 +623,40 @@ public static partial class SlicingReportBuilder
         Pseudonyms names,
         int oversize)
     {
-        int Open(string path) => facts.TryGetValue(path, out var f) ? f.OpenLines : 0;
-        var placedPaths = slices.SelectMany(s => s.Files).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-        var groups = new SortedDictionary<string, ReportCount>(StringComparer.Ordinal);
-        foreach (var kind in slices.GroupBy(s => s.Kind))
+        int Open(string path) => facts.TryGetValue(path, out ChangedFileFacts? f) ? f.OpenLines : 0;
+        HashSet<string> placedPaths = slices.SelectMany(s => s.Files).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        SortedDictionary<string, ReportCount> groups = new SortedDictionary<string, ReportCount>(StringComparer.Ordinal);
+        foreach (IGrouping<SliceKind, Slice> kind in slices.GroupBy(s => s.Kind))
         {
             groups[kind.Key.ToString()] = Total(kind.SelectMany(s => s.Files).Select(f => f.Path).Distinct(StringComparer.Ordinal).Where(facts.ContainsKey).Select(p => facts[p]));
         }
 
-        var unplaced = facts.Values.Where(f => !placedPaths.Contains(f.Path)).ToList();
+        List<ChangedFileFacts> unplaced = facts.Values.Where(f => !placedPaths.Contains(f.Path)).ToList();
         if (unplaced.Count > 0)
         {
             groups["None"] = Total(unplaced);
         }
 
-        var totalOpen = facts.Values.Sum(f => f.OpenLines);
-        var leftoverKinds = new[] { SliceKind.Shared, SliceKind.Group, SliceKind.UnlinkedUsed, SliceKind.UnlinkedUnused, SliceKind.Supporting };
-        var leftover = slices.Where(s => leftoverKinds.Contains(s.Kind)).SelectMany(s => s.Files).Select(f => f.Path).Where(facts.ContainsKey).ToHashSet(StringComparer.Ordinal);
-        var features = slices.Where(s => s.Kind == SliceKind.Feature).ToList();
-        var inFeature = features.SelectMany(s => s.Files).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-        var unused = slices.Where(s => s.Kind == SliceKind.UnlinkedUnused).SelectMany(s => s.Files).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        int totalOpen = facts.Values.Sum(f => f.OpenLines);
+        SliceKind[] leftoverKinds = new[] { SliceKind.Shared, SliceKind.Group, SliceKind.UnlinkedUsed, SliceKind.UnlinkedUnused, SliceKind.Supporting };
+        HashSet<string> leftover = slices.Where(s => leftoverKinds.Contains(s.Kind)).SelectMany(s => s.Files).Select(f => f.Path).Where(facts.ContainsKey).ToHashSet(StringComparer.Ordinal);
+        List<Slice> features = slices.Where(s => s.Kind == SliceKind.Feature).ToList();
+        HashSet<string> inFeature = features.SelectMany(s => s.Files).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> unused = slices.Where(s => s.Kind == SliceKind.UnlinkedUnused).SelectMany(s => s.Files).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
 
         // Placements: a file in more than one slice is read more than once.
-        var placements = slices.SelectMany(s => s.Files.Select(f => f.Path).Distinct(StringComparer.Ordinal)).GroupBy(p => p, StringComparer.Ordinal).Where(g => g.Count() > 1).ToList();
+        List<IGrouping<string, string>> placements = slices.SelectMany(s => s.Files.Select(f => f.Path).Distinct(StringComparer.Ordinal)).GroupBy(p => p, StringComparer.Ordinal).Where(g => g.Count() > 1).ToList();
 
         // Leftovers that link to each other, or to a file inside a feature slice.
-        var among = new List<string>();
-        var toFeature = new List<string>();
-        var nearFeature = new HashSet<string>(StringComparer.Ordinal);
-        var nearLeftover = new HashSet<string>(StringComparer.Ordinal);
-        var parent = leftover.ToDictionary(p => p, p => p, StringComparer.Ordinal);
+        List<string> among = new List<string>();
+        List<string> toFeature = new List<string>();
+        HashSet<string> nearFeature = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> nearLeftover = new HashSet<string>(StringComparer.Ordinal);
+        Dictionary<string, string> parent = leftover.ToDictionary(p => p, p => p, StringComparer.Ordinal);
         string Find(string x) => parent[x] == x ? x : parent[x] = Find(parent[x]);
-        var unusedKinds = new List<string>();
-        var unusedLinked = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (from, to, link) in FileLinks(graph))
+        List<string> unusedKinds = new List<string>();
+        HashSet<string> unusedLinked = new HashSet<string>(StringComparer.Ordinal);
+        foreach ((string from, string to, Link link) in FileLinks(graph))
         {
             if (leftover.Contains(from) && leftover.Contains(to))
             {
@@ -678,11 +678,11 @@ public static partial class SlicingReportBuilder
             }
         }
 
-        var components = leftover.GroupBy(Find, StringComparer.Ordinal).Select(g => g.ToList()).Where(g => g.Count > 1)
+        List<IReadOnlyList<string>> components = leftover.GroupBy(Find, StringComparer.Ordinal).Select(g => g.ToList()).Where(g => g.Count > 1)
             .Select(g => (IReadOnlyList<string>)[.. g.Select(names.File).OrderBy(Number)])
             .OrderByDescending(g => g.Count).ThenBy(g => Number(g[0])).ToList();
-        var featureReported = reported.Where(s => s.Kind == nameof(SliceKind.Feature)).ToList();
-        var leftoverFacts = leftover.Select(p => facts[p]).ToList();
+        List<ReportSlice> featureReported = reported.Where(s => s.Kind == nameof(SliceKind.Feature)).ToList();
+        List<ChangedFileFacts> leftoverFacts = leftover.Select(p => facts[p]).ToList();
 
         return new ReportDiagnostics
         {
@@ -721,9 +721,9 @@ public static partial class SlicingReportBuilder
     private static List<string> SummaryOf(SlicingReport r)
     {
         string Line(int template, params object[] args) => string.Format(CultureInfo.InvariantCulture, SummaryTemplates[template], args);
-        var d = r.Diagnostics;
-        int Group(string kind) => d.ByGroup.TryGetValue(kind, out var c) ? c.OpenLines : 0;
-        var lines = new List<string>
+        ReportDiagnostics d = r.Diagnostics;
+        int Group(string kind) => d.ByGroup.TryGetValue(kind, out ReportCount? c) ? c.OpenLines : 0;
+        List<string> lines = new List<string>
         {
             Line(0),
             Line(1, r.Change.Files, r.Change.ChangedLines, r.Change.OpenLines, r.Change.FoldedLines),
@@ -742,15 +742,15 @@ public static partial class SlicingReportBuilder
 
         lines.Add(Line(9, r.Change.NotIndexedByExtension.Values.Sum()));
         lines.Add(Line(10, r.Timings.IndexMs, r.Timings.LinksMs, r.Timings.SlicingMs, r.Timings.TotalMs, r.Timings.FromCache ? SummaryTemplates[11] : ""));
-        var c = r.Conventions;
+        ReportConventions c = r.Conventions;
         lines.Add(Line(12, r.Repository.Files, c.Pages, c.Partials, c.ViewComponentClasses + c.ViewComponentViews, c.TagHelperClasses, c.Layouts, c.Areas, c.Scripts.Scripts));
-        var s = r.Symbols;
+        ReportSymbols s = r.Symbols;
         lines.Add(s.Status == "Ready"
             ? Line(13, s.Projects, s.Files, s.All.SourcePercent, s.All.MetadataPercent, s.All.UnresolvedPercent, s.RepositoryNamed.UnresolvedPercent, s.PackagesFound, s.PackagesMissing)
             : Line(14, s.Status));
         if (s.Markup.Status == "Ready")
         {
-            var m = s.Markup;
+            ReportMarkup m = s.Markup;
             lines.Add(Line(15, m.Views, m.ViewsProjected, m.Scripts, m.Stylesheets, m.Links.Sum(l => l.Resolved), m.Links.Sum(l => l.Ambiguous), m.Links.Sum(l => l.Unresolved),
                 m.RazorIdentifiers.SourcePercent, m.RazorIdentifiers.MetadataPercent, m.RazorIdentifiers.UnresolvedPercent));
         }
@@ -784,8 +784,8 @@ public static partial class SlicingReportBuilder
         };
 
         // Stand-ins in a shuffled order, so the numbering says nothing about the projects' names or paths.
-        var numbers = Enumerable.Range(1, survey.Projects.Count + survey.Skipped.Count).OrderBy(_ => random.Next()).ToList();
-        var projects = survey.Projects.Select((p, i) => new ReportSymbolProject
+        List<int> numbers = Enumerable.Range(1, survey.Projects.Count + survey.Skipped.Count).OrderBy(_ => random.Next()).ToList();
+        List<ReportSymbolProject> projects = survey.Projects.Select((p, i) => new ReportSymbolProject
         {
             Project = names.Add($"P{numbers[i]}"),
             Kind = p.Project.IsFallback ? "Fallback" : p.Project.File.Sdk.ToString(),
@@ -805,13 +805,13 @@ public static partial class SlicingReportBuilder
             RepositoryNamed = Resolution(p.RepositoryNamed),
             BindMs = (long)p.BindTime.TotalMilliseconds,
         }).OrderBy(p => Number(p.Project)).ToList();
-        var skipped = survey.Skipped.Select((s, i) => new ReportSkippedProject
+        List<ReportSkippedProject> skipped = survey.Skipped.Select((s, i) => new ReportSkippedProject
         {
             Project = names.Add($"P{numbers[survey.Projects.Count + i]}"),
             Reason = s.Reason.Contains("valid XML", StringComparison.Ordinal) ? "InvalidXml" : s.Reason.Contains("couldn't be read", StringComparison.Ordinal) ? "Unreadable" : "Other",
         }).OrderBy(p => Number(p.Project)).ToList();
 
-        var times = survey.FileBindMilliseconds;
+        IReadOnlyList<double> times = survey.FileBindMilliseconds;
         return new ReportSymbols
         {
             Status = "Ready",
@@ -877,29 +877,29 @@ public static partial class SlicingReportBuilder
 
     private static string? AreaOf(string path)
     {
-        var segments = path.Split('/');
-        var at = Array.IndexOf(segments, "Areas");
+        string[] segments = path.Split('/');
+        int at = Array.IndexOf(segments, "Areas");
         return at >= 0 && at < segments.Length - 2 ? segments[at + 1] : null;
     }
 
     private static string Stem(string path)
     {
-        var name = path[(path.LastIndexOf('/') + 1)..];
-        var extension = ReportAllowlist.ExtensionOf(path);
+        string name = path[(path.LastIndexOf('/') + 1)..];
+        string extension = ReportAllowlist.ExtensionOf(path);
         return extension.StartsWith('.') && name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? name[..^extension.Length] : Path.GetFileNameWithoutExtension(name);
     }
 
     /// <summary>"F12" → 12, for ordering stand-ins by number.</summary>
-    private static int Number(string standIn) => int.TryParse(standIn.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue;
+    private static int Number(string standIn) => int.TryParse(standIn.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : int.MaxValue;
 
     private static string Bucket(int count, int[] starts)
     {
-        for (var i = starts.Length - 1; i >= 0; i--)
+        for (int i = starts.Length - 1; i >= 0; i--)
         {
             if (count >= starts[i])
             {
-                var last = i == starts.Length - 1;
-                var end = last ? 0 : starts[i + 1] - 1;
+                bool last = i == starts.Length - 1;
+                int end = last ? 0 : starts[i + 1] - 1;
                 return last ? $"{starts[i]}+" : end == starts[i] ? $"{starts[i]}" : $"{starts[i]}-{end}";
             }
         }
@@ -909,8 +909,8 @@ public static partial class SlicingReportBuilder
 
     private static SortedDictionary<string, int> Counts(IEnumerable<string> keys)
     {
-        var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        foreach (var key in keys)
+        SortedDictionary<string, int> counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (string key in keys)
         {
             counts[key] = counts.GetValueOrDefault(key) + 1;
         }
@@ -920,7 +920,7 @@ public static partial class SlicingReportBuilder
 
     private static ReportCount Total(IEnumerable<ChangedFileFacts> files)
     {
-        var list = files.ToList();
+        List<ChangedFileFacts> list = files.ToList();
         return new ReportCount { Files = list.Count, ChangedLines = list.Sum(f => f.ChangedLines), OpenLines = list.Sum(f => f.OpenLines) };
     }
 
@@ -931,26 +931,26 @@ public static partial class SlicingReportBuilder
 
     private static HashSet<string> BuildVocabulary()
     {
-        var words = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> words = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void Add(string text) => words.UnionWith(ReportAllowlist.TokensOf(text));
-        foreach (var word in Words.Concat(SummaryTemplates))
+        foreach (string word in Words.Concat(SummaryTemplates))
         {
             Add(word);
         }
 
-        foreach (var type in new[] { typeof(EdgeKind), typeof(SliceKind), typeof(SeedKind), typeof(NodeRole), typeof(FileChangeKind) })
+        foreach (Type type in new[] { typeof(EdgeKind), typeof(SliceKind), typeof(SeedKind), typeof(NodeRole), typeof(FileChangeKind) })
         {
-            foreach (var name in Enum.GetNames(type))
+            foreach (string name in Enum.GetNames(type))
             {
                 Add(name);
             }
         }
 
         // The report's own field names, and the slicer's (an unknown slice or file field is reported by its name).
-        var reportTypes = typeof(SlicingReport).Assembly.GetTypes().Where(t => t.Namespace == typeof(SlicingReport).Namespace && t.Name.StartsWith("Report", StringComparison.Ordinal));
-        foreach (var type in reportTypes.Append(typeof(SlicingReport)).Append(typeof(Domain.Slice)).Append(typeof(SliceFile)))
+        IEnumerable<Type> reportTypes = typeof(SlicingReport).Assembly.GetTypes().Where(t => t.Namespace == typeof(SlicingReport).Namespace && t.Name.StartsWith("Report", StringComparison.Ordinal));
+        foreach (Type type in reportTypes.Append(typeof(SlicingReport)).Append(typeof(Domain.Slice)).Append(typeof(SliceFile)))
         {
-            foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            foreach (PropertyInfo property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
             {
                 Add(property.Name);
             }

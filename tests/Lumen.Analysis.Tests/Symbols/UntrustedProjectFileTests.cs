@@ -2,6 +2,7 @@ using Lumen.Roslyn.Symbols;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Emit;
 
 namespace Lumen.Analysis.Tests.Symbols;
 
@@ -60,18 +61,18 @@ public sealed class UntrustedProjectFileTests : IDisposable
     public async Task APackageNamedByAPathIsNeverLookedUp()
     {
         // A folder laid out like an installed package, somewhere that isn't the NuGet folder.
-        var planted = Path.Combine(Outside, "planted", "1.0.0");
+        string planted = Path.Combine(Outside, "planted", "1.0.0");
         Directory.CreateDirectory(Path.Combine(planted, "lib", "net8.0"));
         await File.WriteAllTextAsync(Path.Combine(planted, ".nupkg.metadata"), "{}");
         await File.WriteAllBytesAsync(Path.Combine(planted, "lib", "net8.0", "Planted.dll"), Compile("Planted", "namespace Planted { public class Thing { } }"));
 
         // The same package where packages belong, to show the lookup itself works.
-        var installed = Path.Combine(NuGet, "installed", "1.0.0");
+        string installed = Path.Combine(NuGet, "installed", "1.0.0");
         Directory.CreateDirectory(Path.Combine(installed, "lib", "net8.0"));
         await File.WriteAllTextAsync(Path.Combine(installed, ".nupkg.metadata"), "{}");
         await File.WriteAllBytesAsync(Path.Combine(installed, "lib", "net8.0", "Installed.dll"), Compile("Installed", "namespace Installed { public class Thing { } }"));
 
-        using var workspace = await BuildAsync(new()
+        using CodeWorkspace workspace = await BuildAsync(new()
         {
             ["src/App/App.csproj"] = $"""
                 <Project Sdk="Microsoft.NET.Sdk">
@@ -86,7 +87,7 @@ public sealed class UntrustedProjectFileTests : IDisposable
             ["src/App/A.cs"] = "class A { }\n",
         });
 
-        var app = workspace.Projects.Single(p => p.File.Name == "App");
+        WorkspaceProject app = workspace.Projects.Single(p => p.File.Name == "App");
         Assert.Equal(["Installed 1.0.0"], app.PackagesFound);
         Assert.Equal(2, app.PackagesMissing.Count);
         Assert.DoesNotContain(References(workspace), path => path.StartsWith(Outside, StringComparison.OrdinalIgnoreCase));
@@ -97,11 +98,11 @@ public sealed class UntrustedProjectFileTests : IDisposable
     public async Task AFrameworkPackNamedByAPathIsNeverLookedUp()
     {
         // A folder laid out like a reference pack ("<name>.Ref/<version>/ref/<framework>"), outside the SDK.
-        var pack = Path.Combine(Outside, "pack");
+        string pack = Path.Combine(Outside, "pack");
         Directory.CreateDirectory(Path.Combine(pack + ".Ref", "8.0.0", "ref", "net8.0"));
         await File.WriteAllBytesAsync(Path.Combine(pack + ".Ref", "8.0.0", "ref", "net8.0", "Planted.dll"), Compile("Planted", "namespace Planted { public class Thing { } }"));
 
-        using var workspace = await BuildAsync(new()
+        using CodeWorkspace workspace = await BuildAsync(new()
         {
             ["src/App/App.csproj"] = $"""
                 <Project Sdk="Microsoft.NET.Sdk">
@@ -119,15 +120,15 @@ public sealed class UntrustedProjectFileTests : IDisposable
     [Fact]
     public async Task AnAssemblyTheRepositoryHoldsIsReadFromItsFiles()
     {
-        var vendor = Compile("Vendor", "namespace Vendor { public class Thing { } }");
-        var files = LegacyProjectUsingVendor();
+        byte[] vendor = Compile("Vendor", "namespace Vendor { public class Thing { } }");
+        Dictionary<string, string> files = LegacyProjectUsingVendor();
 
         // Nothing is on disk: the bytes come from the side's own files, as a pull request's do from git.
-        var asked = new List<string>();
-        using var workspace = await BuildAsync(files, (wanted, _) =>
+        List<string> asked = new List<string>();
+        using CodeWorkspace workspace = await BuildAsync(files, (wanted, _) =>
         {
             asked.AddRange(wanted);
-            var found = new Dictionary<string, byte[]>();
+            Dictionary<string, byte[]> found = new Dictionary<string, byte[]>();
             if (wanted.Contains("lib/Vendor.dll"))
             {
                 found["lib/Vendor.dll"] = vendor;
@@ -144,8 +145,8 @@ public sealed class UntrustedProjectFileTests : IDisposable
     [Fact]
     public async Task AHintPathOutsideTheRepositoryIsNeverRead()
     {
-        var asked = new List<string>();
-        using var workspace = await BuildAsync(LegacyProjectUsingVendor(), (wanted, _) =>
+        List<string> asked = new List<string>();
+        using CodeWorkspace workspace = await BuildAsync(LegacyProjectUsingVendor(), (wanted, _) =>
         {
             asked.AddRange(wanted);
             return Task.FromResult<IReadOnlyDictionary<string, byte[]>>(new Dictionary<string, byte[]>());
@@ -158,7 +159,7 @@ public sealed class UntrustedProjectFileTests : IDisposable
     [Fact]
     public async Task WithoutAWayToReadItAnAssemblyInTheRepositoryIsReportedMissing()
     {
-        using var workspace = await BuildAsync(LegacyProjectUsingVendor());
+        using CodeWorkspace workspace = await BuildAsync(LegacyProjectUsingVendor());
 
         Assert.Contains("Vendor", workspace.Projects.Single(p => p.File.Name == "Old").AssembliesMissing);
     }
@@ -192,7 +193,7 @@ public sealed class UntrustedProjectFileTests : IDisposable
         Dictionary<string, string> texts,
         Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyDictionary<string, byte[]>>>? readBytes = null)
     {
-        var files = new CodeFiles("", [.. texts.Keys], (wanted, _) =>
+        CodeFiles files = new CodeFiles("", [.. texts.Keys], (wanted, _) =>
             Task.FromResult<IReadOnlyDictionary<string, string>>(wanted.Where(texts.ContainsKey).ToDictionary(p => p, p => texts[p].Replace("\r\n", "\n", StringComparison.Ordinal))))
         {
             ReadBytesAsync = readBytes,
@@ -205,10 +206,10 @@ public sealed class UntrustedProjectFileTests : IDisposable
 
     private static async Task<string> FieldTypeAsync(CodeWorkspace workspace, string path)
     {
-        var document = workspace.DocumentFor(path)!;
-        var model = (await document.GetSemanticModelAsync())!;
-        var field = (await document.GetSyntaxRootAsync())!.DescendantNodes().OfType<VariableDeclarationSyntax>().Single();
-        var type = model.GetTypeInfo(field.Type).Type!;
+        Document document = workspace.DocumentFor(path)!;
+        SemanticModel model = (await document.GetSemanticModelAsync())!;
+        VariableDeclarationSyntax field = (await document.GetSyntaxRootAsync())!.DescendantNodes().OfType<VariableDeclarationSyntax>().Single();
+        ITypeSymbol type = model.GetTypeInfo(field.Type).Type!;
         Assert.NotEqual(TypeKind.Error, type.TypeKind);
         return type.ToDisplayString();
     }
@@ -216,13 +217,13 @@ public sealed class UntrustedProjectFileTests : IDisposable
     /// <summary>A small real assembly, compiled here.</summary>
     private static byte[] Compile(string name, string source)
     {
-        var compilation = CSharpCompilation.Create(
+        CSharpCompilation compilation = CSharpCompilation.Create(
             name,
             [CSharpSyntaxTree.ParseText(source)],
             [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        using var stream = new MemoryStream();
-        var result = compilation.Emit(stream);
+        using MemoryStream stream = new MemoryStream();
+        EmitResult result = compilation.Emit(stream);
         Assert.True(result.Success, string.Join("; ", result.Diagnostics));
         return stream.ToArray();
     }

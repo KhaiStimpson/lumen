@@ -27,7 +27,7 @@ public sealed class FeedbackTests
     /// <summary>Opens a fixture and waits for the threads and what git says changed since them.</summary>
     private static async Task<PullRequestViewModel> OpenAsync(FixtureReviewSource source, int number)
     {
-        var pr = new PullRequestViewModel(source, Ref(number));
+        PullRequestViewModel pr = new PullRequestViewModel(source, Ref(number));
         pr.Start();
         await Fixture.WaitUntilAsync(() => !pr.IsAnalysing && pr.HasDetails && pr.FeedbackItems.Count > 0 && pr.FeedbackItems.Any(i => i.Change is not null));
         Assert.Null(pr.Error);
@@ -36,7 +36,7 @@ public sealed class FeedbackTests
 
     private static ReviewThread Thread(params (string Author, bool Pending)[] comments)
     {
-        var thread = new ReviewThread { Id = "T", Path = "a.cs", Line = 3 };
+        ReviewThread thread = new ReviewThread { Id = "T", Path = "a.cs", Line = 3 };
         thread.Comments.AddRange(comments.Select((c, i) => new ThreadComment { Id = $"C{i}", Author = c.Author, Body = "text", IsPending = c.Pending }));
         return thread;
     }
@@ -61,7 +61,7 @@ public sealed class FeedbackTests
     public void SomeoneElsesPendingReplyChangesNothingAndResolvedIsResolved()
     {
         Assert.Equal(FeedbackState.WaitingOnAuthor, FeedbackRules.StateOf(Thread(("priya-n", false), ("alex-r", true)), Author));
-        var resolved = Thread(("priya-n", false));
+        ReviewThread resolved = Thread(("priya-n", false));
         resolved.IsResolved = true;
         Assert.Equal(FeedbackState.Resolved, FeedbackRules.StateOf(resolved, Author));
         Assert.True(FeedbackRules.IsDraftOnly(Thread(("alex-r", true))));
@@ -85,7 +85,7 @@ public sealed class FeedbackTests
     [Fact]
     public void FilterTokensNarrowByReviewerLabelAndFileAndWordsSearchEverything()
     {
-        var thread = new ReviewThread { Id = "T", Path = "src/Ledger.Sync/Export/InvoiceExporter.cs" };
+        ReviewThread thread = new ReviewThread { Id = "T", Path = "src/Ledger.Sync/Export/InvoiceExporter.cs" };
         thread.Comments.Add(new ThreadComment { Author = "priya-n", Body = "**Must fix:** Send an idempotency key." });
         thread.Comments.Add(new ThreadComment { Author = Author, Body = "Fixed in 7c1e9a2." });
 
@@ -99,7 +99,7 @@ public sealed class FeedbackTests
         Assert.False(FeedbackFilter.Parse("file:RetryPolicy").Matches(thread));
         Assert.False(FeedbackFilter.Parse("idempotency cancellation").Matches(thread), "every word must match");
 
-        var parsed = FeedbackFilter.Parse("reviewer:@priya-n label:Question file:Retry words here");
+        FeedbackFilter parsed = FeedbackFilter.Parse("reviewer:@priya-n label:Question file:Retry words here");
         Assert.Equal("priya-n", string.Join("|", parsed.Reviewers));
         Assert.Equal("question", string.Join("|", parsed.Labels));
         Assert.Equal("Retry", string.Join("|", parsed.Files));
@@ -128,11 +128,11 @@ public sealed class FeedbackTests
     [AvaloniaFact]
     public async Task TheAuthorLandsOnFeedbackAndASwitchByHandIsRememberedForThatPullRequest()
     {
-        var settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
-        var settings = new AppSettings();
-        var shell = new MainWindowViewModel(Source(412), settings, settingsPath);
+        string settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
+        AppSettings settings = new AppSettings();
+        MainWindowViewModel shell = new MainWindowViewModel(Source(412), settings, settingsPath);
         await shell.OpenAsync("contoso/ledger-sync#412");
-        var pr = shell.PullRequest!;
+        PullRequestViewModel pr = shell.PullRequest!;
         await Fixture.WaitUntilAsync(() => pr.HasDetails && pr.IsFeedbackMode);
         Assert.True(pr.FeedbackSeen);
         Assert.Contains("contoso/ledger-sync#412", settings.FeedbackSeen);
@@ -142,7 +142,7 @@ public sealed class FeedbackTests
         await pr.ShowReviewModeCommand.ExecuteAsync(null);
         Assert.Equal("Review", settings.PullRequestModes["contoso/ledger-sync#412"]);
         await shell.OpenAsync("contoso/ledger-sync#412");
-        var again = shell.PullRequest!;
+        PullRequestViewModel again = shell.PullRequest!;
         await Fixture.WaitUntilAsync(() => again.HasDetails);
         await Fixture.PumpAsync(10);
         Assert.True(again.IsReviewMode);
@@ -153,9 +153,9 @@ public sealed class FeedbackTests
     [AvaloniaFact]
     public async Task ARequestedReviewerLandsOnReviewEvenWhenOthersReviewed()
     {
-        var shell = new MainWindowViewModel(Source(418), new AppSettings(), Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json"));
+        MainWindowViewModel shell = new MainWindowViewModel(Source(418), new AppSettings(), Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json"));
         await shell.OpenAsync("contoso/ledger-sync#418");
-        var pr = shell.PullRequest!;
+        PullRequestViewModel pr = shell.PullRequest!;
         await Fixture.WaitUntilAsync(() => pr.HasDetails);
         await Fixture.PumpAsync(10);
         Assert.True(pr.IsReviewMode);
@@ -168,31 +168,31 @@ public sealed class FeedbackTests
     [AvaloniaFact]
     public async Task OnTheirOwnPullRequestTheAuthorSeesNeedsYouWaitingOnReviewerAndResolved()
     {
-        var pr = await OpenAsync(Source(412), 412);
+        PullRequestViewModel pr = await OpenAsync(Source(412), 412);
         pr.OpenFeedback(null);
 
         Assert.Equal("Needs you|Waiting on reviewer|Resolved", string.Join("|", pr.FeedbackGroups.Select(g => g.Title)));
-        var needs = pr.FeedbackGroups[0].Items;
+        IReadOnlyList<FeedbackItemViewModel> needs = pr.FeedbackGroups[0].Items;
         Assert.Equal(4, pr.FeedbackCount);
         Assert.True(pr.FeedbackCountNeedsYou);
 
         // Must fix first; the outdated question keeps its state with the tag.
         Assert.Equal("Must fix", needs[0].LabelText);
         Assert.Contains(needs, i => i.IsOutdated && i.State == FeedbackState.WaitingOnAuthor);
-        var addressed = needs.Single(i => i.Model.Id == "PRRT_1");
+        FeedbackItemViewModel addressed = needs.Single(i => i.Model.Id == "PRRT_1");
         Assert.True(addressed.LooksAddressed);
         Assert.Equal("Looks addressed · line changed in 7c1e9a2", addressed.ChangeLabel);
         Assert.Equal("not replied", addressed.NoteLabel);
         Assert.Contains("suggested change", needs.Single(i => i.Model.Id == "PRRT_3").NoteLabel, StringComparison.Ordinal);
 
         // The queued reply (RetryPolicy:17) and the posted answer wait on the reviewer; resolved threads are collapsed.
-        var waiting = pr.FeedbackGroups[1].Items;
+        IReadOnlyList<FeedbackItemViewModel> waiting = pr.FeedbackGroups[1].Items;
         Assert.Contains(waiting, i => i.Model.Id == "PRRT_2" && i.IsReplyQueued);
         Assert.Contains(waiting, i => i.Model.Id == "PRRT_5" && i.Excerpt.StartsWith("You: ", StringComparison.Ordinal));
         Assert.True(pr.FeedbackGroups[2].IsCollapsed);
 
         // The thread card in the diff says the same, in words.
-        var card = pr.Threads.Single(t => t.Id == "PRRT_1");
+        ThreadViewModel card = pr.Threads.Single(t => t.Id == "PRRT_1");
         Assert.Equal(("Needs you", "looks addressed"), (card.FeedbackStateText, card.FeedbackHint));
         await pr.DisposeAsync();
     }
@@ -200,8 +200,8 @@ public sealed class FeedbackTests
     [AvaloniaFact]
     public async Task OnSomeoneElsesPullRequestTheGroupsAreNamedFromTheAuthorsSideAndDraftsAreLeftOut()
     {
-        var source = Source(418, viewer: "lee-m");
-        var pr = await OpenAsync(source, 418);
+        FixtureReviewSource source = Source(418, viewer: "lee-m");
+        PullRequestViewModel pr = await OpenAsync(source, 418);
 
         // lee-m starts a review: a draft thread only they can see isn't anyone's feedback yet.
         await source.AddPendingCommentAsync(new AddPendingCommentRequest { PullRequest = Ref(418), Path = "src/Ledger.Sync/Export/BatchOptions.cs", Line = 5, Body = "Draft" }, default);
@@ -220,12 +220,12 @@ public sealed class FeedbackTests
     [AvaloniaFact]
     public async Task ByReviewerReadsEachReviewWholeAndBotsSitCollapsedWhenSettled()
     {
-        var pr = await OpenAsync(Source(412), 412);
+        PullRequestViewModel pr = await OpenAsync(Source(412), 412);
         pr.OpenFeedback(null);
         pr.FeedbackGrouping = FeedbackGrouping.Reviewer;
 
         Assert.Equal("priya-n|dmitri-k|contoso-lint[bot]", string.Join("|", pr.FeedbackGroups.Select(g => g.Title)));
-        var priya = pr.FeedbackGroups[0];
+        FeedbackGroupViewModel priya = pr.FeedbackGroups[0];
         Assert.True(priya.IsChangesRequested);
         Assert.StartsWith("The retry wrapper is the right shape", priya.Body, StringComparison.Ordinal);
         Assert.Contains("reviewed 3f2a1c0 · 3 commits behind head", priya.Meta, StringComparison.Ordinal);
@@ -245,8 +245,8 @@ public sealed class FeedbackTests
     [AvaloniaFact]
     public async Task QueueReplyAndResolveThenPostingSendsTheResolvesAndTheReRequestWithTheReview()
     {
-        var source = Source(412);
-        var pr = await OpenAsync(source, 412);
+        FixtureReviewSource source = Source(412);
+        PullRequestViewModel pr = await OpenAsync(source, 412);
         pr.OpenFeedback(pr.Threads.Single(t => t.Id == "PRRT_1"));
         Assert.Equal("PRRT_1", pr.SelectedFeedback!.Id);
 
@@ -255,7 +255,7 @@ public sealed class FeedbackTests
         pr.SelectedFeedback.Thread.ReplyDraft += "Each post now carries an idempotency key.";
         await pr.QueueReplyAndResolveCommand.ExecuteAsync(null);
 
-        var queued = source.Pending.Comments.Single(c => c.ThreadId == "PRRT_1");
+        PendingComment queued = source.Pending.Comments.Single(c => c.ThreadId == "PRRT_1");
         Assert.True(queued.IsReply);
         Assert.Equal("Fixed in 7c1e9a2. Each post now carries an idempotency key.", queued.Body);
         Assert.Empty(source.SubmittedReviews);
@@ -272,7 +272,7 @@ public sealed class FeedbackTests
         Assert.Equal("1 Must fix is still open. You can still post, but priya-n will probably come back to it.", pr.SinceMustFixWarning);
         await pr.PostRepliesAndRerequestCommand.ExecuteAsync(null);
 
-        var submitted = Assert.Single(source.SubmittedReviews);
+        SubmitReviewRequest submitted = Assert.Single(source.SubmittedReviews);
         Assert.Equal(ReviewEvent.Comment, submitted.Event);
         Assert.Equal("PRRT_1", string.Join("|", submitted.ResolveThreadIds));
         Assert.Equal("priya-n", string.Join("|", submitted.RequestReviewers));
@@ -285,9 +285,9 @@ public sealed class FeedbackTests
     [AvaloniaFact]
     public async Task AFailureAfterTheReviewPostedIsShown()
     {
-        var source = Source(412);
+        FixtureReviewSource source = Source(412);
         source.FollowUpFailure = "priya-n can't be requested: she isn't a collaborator.";
-        var pr = await OpenAsync(source, 412);
+        PullRequestViewModel pr = await OpenAsync(source, 412);
         Assert.True(await pr.PostRepliesAsync(["priya-n"]));
         Assert.Equal("The review posted, but then: priya-n can't be requested: she isn't a collaborator.", pr.FollowUpError);
         await pr.DisposeAsync();
@@ -296,8 +296,8 @@ public sealed class FeedbackTests
     [AvaloniaFact]
     public async Task SomeoneElsesReplyPostsAtOnceUnlessTheyHaveAReviewInProgress()
     {
-        var source = Source(418, viewer: "lee-m");
-        var pr = await OpenAsync(source, 418);
+        FixtureReviewSource source = Source(418, viewer: "lee-m");
+        PullRequestViewModel pr = await OpenAsync(source, 418);
         Assert.False(pr.HasPendingReview);
         pr.OpenFeedback(pr.Threads.Single(t => t.Id == "PRRT_22"));
         Assert.Equal("Reply", pr.FeedbackPrimaryLabel);
@@ -305,7 +305,7 @@ public sealed class FeedbackTests
 
         pr.SelectedFeedback.Thread.ReplyDraft = "The docs page was updated last month: 250 is right.";
         await pr.SendFeedbackReplyAsync();
-        var posted = source.Threads.Single(t => t.Id == "PRRT_22").Comments.Last();
+        ThreadComment posted = source.Threads.Single(t => t.Id == "PRRT_22").Comments.Last();
         Assert.Equal(("lee-m", false), (posted.Author, posted.IsPending));
         Assert.Empty(source.Pending.Comments);
 
@@ -325,10 +325,10 @@ public sealed class FeedbackTests
     [AvaloniaFact]
     public async Task ShiftFGoesToTheThreadAtTheCaretAndComesBackToTheSameFileAndPlace()
     {
-        var pr = await OpenAsync(Source(412), 412);
-        var retry = pr.Files.Single(f => f.Name == "RetryPolicy.cs");
+        PullRequestViewModel pr = await OpenAsync(Source(412), 412);
+        FileEntryViewModel retry = pr.Files.Single(f => f.Name == "RetryPolicy.cs");
         await pr.SelectFileAsync(retry);
-        var place = new NavigationPlace(retry.Path, false, LineSide.Right, 17, 4, 120, false, 9);
+        NavigationPlace place = new NavigationPlace(retry.Path, false, LineSide.Right, 17, 4, 120, false, 9);
         pr.CurrentPlaceProvider = () => pr.ShownPath == retry.Path ? place : null;
         NavigationPlace? restored = null;
         pr.PlaceRestoreRequested += (_, p) => restored = p;
@@ -350,16 +350,16 @@ public sealed class FeedbackTests
     [AvaloniaFact]
     public async Task FeedbackKeysWorkInTheWindowAndLeaveReviewsKeysAlone()
     {
-        await using var session = await AppSession.OpenAsync(fixtureDirectory: Directory(412));
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync(fixtureDirectory: Directory(412));
+        PullRequestViewModel pr = session.PullRequest;
         await Fixture.WaitUntilAsync(() => pr.FeedbackItems.Any(i => i.Change is not null));
         Assert.True(pr.IsReviewMode);
-        var shown = pr.SelectedFile?.Path;
+        string? shown = pr.SelectedFile?.Path;
 
         await session.PressAsync(PhysicalKey.F, RawInputModifiers.Shift);
         Assert.True(pr.IsFeedbackMode);
         Assert.True(session.Find<Views.FeedbackView>("Feedback").IsEffectivelyVisible);
-        var first = pr.SelectedFeedback;
+        FeedbackItemViewModel? first = pr.SelectedFeedback;
         Assert.Equal(FeedbackState.WaitingOnAuthor, first!.State);
 
         // J / K move through the queue, not the slices; R goes to the reply box; Esc leaves it.
@@ -392,7 +392,7 @@ public sealed class FeedbackTests
     [AvaloniaFact]
     public async Task TheAlreadyReviewedCardShowsForAnotherReviewerUntilTheyOpenFeedback()
     {
-        var pr = await OpenAsync(Source(418, viewer: "lee-m"), 418);
+        PullRequestViewModel pr = await OpenAsync(Source(418, viewer: "lee-m"), 418);
         Assert.True(pr.ShowAlreadyReviewed);
         Assert.Equal("Already reviewed by 2 people", pr.AlreadyReviewedTitle);
         Assert.Equal("priya-n|alex-r", string.Join("|", pr.AlreadyReviewers.Select(r => r.Login)));
@@ -407,7 +407,7 @@ public sealed class FeedbackTests
     [AvaloniaFact]
     public async Task TheAlreadyReviewedCardNeverShowsOnYourOwnPullRequestWhoseReviewTabIsReplies()
     {
-        var pr = await OpenAsync(Source(412), 412);
+        PullRequestViewModel pr = await OpenAsync(Source(412), 412);
         Assert.False(pr.ShowAlreadyReviewed);
         Assert.Equal("Replies", pr.ReviewTabTitle);
         Assert.Single(pr.QueuedReplies);
@@ -420,14 +420,14 @@ public sealed class FeedbackTests
     public async Task TheAlreadyReviewedCardStaysAwayOnceFeedbackWasSeenOrWhenNobodyReviewed()
     {
         // Feedback was opened on this pull request before (the window remembers it).
-        var seen = new PullRequestViewModel(Source(418, viewer: "lee-m"), Ref(418)) { FeedbackSeen = true };
+        PullRequestViewModel seen = new PullRequestViewModel(Source(418, viewer: "lee-m"), Ref(418)) { FeedbackSeen = true };
         seen.Start();
         await Fixture.WaitUntilAsync(() => seen.HasDetails && seen.FeedbackItems.Count > 0);
         Assert.False(seen.ShowAlreadyReviewed);
         await seen.DisposeAsync();
 
         // A pull request nobody has reviewed.
-        var quiet = new PullRequestViewModel(new FixtureReviewSource(Path.Combine(AppContext.BaseDirectory, "fixtures", "razor-pages-app-pr"), viewerLogin: "lee-m"), Fixture.PullRequest);
+        PullRequestViewModel quiet = new PullRequestViewModel(new FixtureReviewSource(Path.Combine(AppContext.BaseDirectory, "fixtures", "razor-pages-app-pr"), viewerLogin: "lee-m"), Fixture.PullRequest);
         quiet.Start();
         await Fixture.WaitUntilAsync(() => !quiet.IsAnalysing && quiet.HasDetails);
         Assert.False(quiet.ShowAlreadyReviewed);

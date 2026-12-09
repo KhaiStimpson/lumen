@@ -22,9 +22,9 @@ public static class InboxText
     {
         block.Inlines ??= [];
         block.Inlines.Clear();
-        foreach (var part in parts ?? [])
+        foreach (TitlePart part in parts ?? [])
         {
-            var run = new Run(part.Text);
+            Run run = new Run(part.Text);
             if (part.IsMatch)
             {
                 run.TextDecorations = TextDecorations.Underline;

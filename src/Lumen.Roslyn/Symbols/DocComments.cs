@@ -23,10 +23,10 @@ public static class DocComments
 {
     public static DocComment For(ISymbol symbol, CancellationToken cancellationToken = default)
     {
-        var current = symbol;
-        for (var depth = 0; depth < 6 && current is not null; depth++)
+        ISymbol? current = symbol;
+        for (int depth = 0; depth < 6 && current is not null; depth++)
         {
-            var xml = current.GetDocumentationCommentXml(expandIncludes: false, cancellationToken: cancellationToken) ?? "";
+            string xml = current.GetDocumentationCommentXml(expandIncludes: false, cancellationToken: cancellationToken) ?? "";
             if (xml.Length > 0 && !xml.Contains("<inheritdoc", StringComparison.Ordinal))
             {
                 return Parse(xml);
@@ -58,13 +58,13 @@ public static class DocComments
                 return type.BaseType is { SpecialType: not SpecialType.System_Object } baseType ? baseType : type.Interfaces.FirstOrDefault();
         }
 
-        var type2 = symbol.ContainingType;
+        INamedTypeSymbol type2 = symbol.ContainingType;
         if (type2 is null)
         {
             return null;
         }
 
-        foreach (var member in type2.AllInterfaces.SelectMany(i => i.GetMembers(symbol.Name)))
+        foreach (ISymbol member in type2.AllInterfaces.SelectMany(i => i.GetMembers(symbol.Name)))
         {
             if (SymbolEqualityComparer.Default.Equals(type2.FindImplementationForInterfaceMember(member), symbol))
             {
@@ -91,7 +91,7 @@ public static class DocComments
         List<KeyValuePair<string, string>> Named(string name) =>
             [.. root.Elements(name).Select(e => KeyValuePair.Create((string?)e.Attribute("name") ?? "", Plain(e))).Where(kv => kv.Key.Length > 0)];
 
-        var returns = Text("returns");
+        string returns = Text("returns");
         if (returns.Length == 0)
         {
             returns = Text("value");
@@ -103,15 +103,15 @@ public static class DocComments
     /// <summary>An element's text with references written as names and whitespace folded; paragraphs and list items keep their breaks.</summary>
     public static string Plain(XElement element)
     {
-        var text = new StringBuilder();
+        StringBuilder text = new StringBuilder();
         Append(element, text);
-        var lines = text.ToString().Split('\n').Select(l => string.Join(' ', l.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).ToList();
+        List<string> lines = text.ToString().Split('\n').Select(l => string.Join(' ', l.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).ToList();
         return string.Join('\n', lines.Where((l, i) => l.Length > 0 || (i > 0 && lines[i - 1].Length > 0))).Trim();
     }
 
     private static void Append(XElement element, StringBuilder text)
     {
-        foreach (var node in element.Nodes())
+        foreach (XNode node in element.Nodes())
         {
             switch (node)
             {
@@ -156,20 +156,20 @@ public static class DocComments
     /// <summary>"T:System.Collections.Generic.List`1" → "List"; "M:Shop.Orders.Save(System.Int32)" → "Save".</summary>
     public static string CrefName(string cref)
     {
-        var name = cref.Length > 2 && cref[1] == ':' ? cref[2..] : cref;
-        var paren = name.IndexOf('(', StringComparison.Ordinal);
+        string name = cref.Length > 2 && cref[1] == ':' ? cref[2..] : cref;
+        int paren = name.IndexOf('(', StringComparison.Ordinal);
         if (paren >= 0)
         {
             name = name[..paren];
         }
 
-        var tick = name.IndexOf('`', StringComparison.Ordinal);
+        int tick = name.IndexOf('`', StringComparison.Ordinal);
         if (tick >= 0)
         {
             name = name[..tick];
         }
 
-        var dot = name.LastIndexOf('.');
+        int dot = name.LastIndexOf('.');
         return dot >= 0 ? name[(dot + 1)..] : name;
     }
 }

@@ -31,9 +31,9 @@ public static class ReviewLabels
     public static (ReviewLabel Label, string Remainder) Read(string? body)
     {
         body ??= "";
-        foreach (var label in All)
+        foreach (ReviewLabel label in All)
         {
-            var prefix = Prefix(label);
+            string prefix = Prefix(label);
             if (body.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
                 return (label, body[prefix.Length..]);
@@ -52,7 +52,7 @@ public static class ReviewLabels
     /// <summary>The comment with <paramref name="label"/> in place of whatever label it had; None takes it off.</summary>
     public static string With(string? body, ReviewLabel label)
     {
-        var rest = Read(body).Remainder;
+        string rest = Read(body).Remainder;
         return label == ReviewLabel.None ? rest : Prefix(label) + rest;
     }
 }
@@ -67,7 +67,7 @@ public static partial class MarkdownText
             return "";
         }
 
-        var text = LinkPattern().Replace(Lumen.App.Markdown.MarkdownParser.WithoutHtml(markdown), "$1");
+        string text = LinkPattern().Replace(Lumen.App.Markdown.MarkdownParser.WithoutHtml(markdown), "$1");
         text = EmphasisPattern().Replace(text, "$2");
         text = text.Replace("`", "", StringComparison.Ordinal);
         return ListPattern().Replace(text, "• ");

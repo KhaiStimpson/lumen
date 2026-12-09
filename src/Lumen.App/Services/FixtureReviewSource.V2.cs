@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
 using Lumen.Contracts;
@@ -35,10 +36,10 @@ public sealed partial class FixtureReviewSource
 
     private void LoadV2(string directory, JsonParser parser, string? viewerLogin)
     {
-        var v2 = Path.Combine(directory, "v2-events.jsonl");
+        string v2 = Path.Combine(directory, "v2-events.jsonl");
         if (File.Exists(v2))
         {
-            foreach (var evt in File.ReadAllLines(v2).Where(l => l.Length > 0).Select(parser.Parse<PullRequestEvent>))
+            foreach (PullRequestEvent evt in File.ReadAllLines(v2).Where(l => l.Length > 0).Select(parser.Parse<PullRequestEvent>))
             {
                 switch (evt.EventCase)
                 {
@@ -52,7 +53,7 @@ public sealed partial class FixtureReviewSource
             }
         }
 
-        var details = Path.Combine(directory, "details.json");
+        string details = Path.Combine(directory, "details.json");
         if (File.Exists(details))
         {
             _details = parser.Parse<PullRequestDetails>(File.ReadAllText(details));
@@ -79,23 +80,23 @@ public sealed partial class FixtureReviewSource
             _details.ViewerLogin = viewerLogin;
         }
 
-        var commits = Path.Combine(directory, "commits.json");
+        string commits = Path.Combine(directory, "commits.json");
         if (File.Exists(commits))
         {
-            var map = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText(commits)) ?? [];
-            foreach (var (sha, paths) in map)
+            Dictionary<string, List<string>> map = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText(commits)) ?? [];
+            foreach ((string sha, List<string> paths) in map)
             {
                 _commitFiles[sha] = paths;
             }
         }
 
-        var since = Path.Combine(directory, "since.json");
+        string since = Path.Combine(directory, "since.json");
         if (File.Exists(since))
         {
             _sinceLastLook = parser.Parse<SinceLastLook>(File.ReadAllText(since));
         }
 
-        var local = Path.Combine(directory, "..", "inbox", "local-branches.json");
+        string local = Path.Combine(directory, "..", "inbox", "local-branches.json");
         if (File.Exists(local))
         {
             _localBranches = parser.Parse<LocalBranches>(File.ReadAllText(local));
@@ -104,12 +105,12 @@ public sealed partial class FixtureReviewSource
         _localBranchMode = _events.Any(e => e.Snapshot is { Local: not null });
 
         // Marks the recording carried (made before a follow-up push) are the replay's starting marks.
-        foreach (var mark in _events.Where(e => e.MarksUpdated is not null).SelectMany(e => e.MarksUpdated.Marks))
+        foreach (ReviewMark mark in _events.Where(e => e.MarksUpdated is not null).SelectMany(e => e.MarksUpdated.Marks))
         {
             _marks[mark.Unit] = mark.Fingerprint;
         }
 
-        var inbox = Path.Combine(directory, "..", "inbox", "inbox.json");
+        string inbox = Path.Combine(directory, "..", "inbox", "inbox.json");
         _inbox = File.Exists(inbox) ? parser.Parse<Inbox>(File.ReadAllText(inbox)) : SynthesizedInbox();
     }
 
@@ -135,8 +136,8 @@ public sealed partial class FixtureReviewSource
 
     private Inbox SynthesizedInbox()
     {
-        var inbox = new Inbox { FetchedAt = Timestamp.FromDateTime(DateTime.UtcNow) };
-        foreach (var (id, title) in new[] { ("review-requested", "Review requested"), ("mine", "My open pull requests"), ("watched", "Watched repositories") })
+        Inbox inbox = new Inbox { FetchedAt = Timestamp.FromDateTime(DateTime.UtcNow) };
+        foreach ((string id, string title) in new[] { ("review-requested", "Review requested"), ("mine", "My open pull requests"), ("watched", "Watched repositories") })
         {
             inbox.Sections.Add(new InboxSection { Id = id, Title = title });
         }
@@ -170,7 +171,7 @@ public sealed partial class FixtureReviewSource
 
     public async IAsyncEnumerable<Inbox> WatchInboxAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var channel = System.Threading.Channels.Channel.CreateUnbounded<Inbox>();
+        Channel<Inbox> channel = System.Threading.Channels.Channel.CreateUnbounded<Inbox>();
         lock (_inboxWatchers)
         {
             _inboxWatchers.Add(channel);
@@ -179,7 +180,7 @@ public sealed partial class FixtureReviewSource
         try
         {
             yield return _inbox.Clone();
-            await foreach (var inbox in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            await foreach (Inbox inbox in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
                 yield return inbox;
             }
@@ -199,7 +200,7 @@ public sealed partial class FixtureReviewSource
         _inbox = inbox;
         lock (_inboxWatchers)
         {
-            foreach (var watcher in _inboxWatchers)
+            foreach (Channel<Inbox> watcher in _inboxWatchers)
             {
                 watcher.Writer.TryWrite(inbox.Clone());
             }
@@ -210,7 +211,7 @@ public sealed partial class FixtureReviewSource
 
     public Task<InboxSettings> UpdateInboxSettingsAsync(InboxSettings settings, CancellationToken cancellationToken)
     {
-        var bad = settings.WatchedRepositories.FirstOrDefault(r => r.Split('/') is not [{ Length: > 0 }, { Length: > 0 }]);
+        string? bad = settings.WatchedRepositories.FirstOrDefault(r => r.Split('/') is not [{ Length: > 0 }, { Length: > 0 }]);
         if (bad is not null)
         {
             return Task.FromException<InboxSettings>(new Grpc.Core.RpcException(new Grpc.Core.Status(Grpc.Core.StatusCode.InvalidArgument, $"'{bad}' isn't a repository; use owner/name.")));
@@ -231,11 +232,11 @@ public sealed partial class FixtureReviewSource
     /// </summary>
     public Task<DiffRange> GetDiffRangeAsync(GetDiffRangeRequest request, CancellationToken cancellationToken)
     {
-        var order = _details.Commits.Select(c => c.Sha).ToList();
-        var from = order.IndexOf(request.Range.FromSha);
-        var to = order.IndexOf(request.Range.ToSha);
-        var reply = new DiffRange { Range = request.Range.Clone() };
-        var snapshot = _events.First(e => e.Snapshot is not null).Snapshot;
+        List<string> order = _details.Commits.Select(c => c.Sha).ToList();
+        int from = order.IndexOf(request.Range.FromSha);
+        int to = order.IndexOf(request.Range.ToSha);
+        DiffRange reply = new DiffRange { Range = request.Range.Clone() };
+        PullRequestSnapshot snapshot = _events.First(e => e.Snapshot is not null).Snapshot;
         if (to < 0)
         {
             return Task.FromResult(reply);
@@ -249,7 +250,7 @@ public sealed partial class FixtureReviewSource
             return Task.FromResult(reply);
         }
 
-        var paths = order.Skip(from + 1).Take(to - from)
+        HashSet<string> paths = order.Skip(from + 1).Take(to - from)
             .SelectMany(sha => _commitFiles.GetValueOrDefault(sha) ?? [])
             .ToHashSet(StringComparer.Ordinal);
         reply.Files.AddRange(snapshot.Files.Where(f => paths.Contains(f.Path)).Select(f => f.Clone()));
@@ -259,7 +260,7 @@ public sealed partial class FixtureReviewSource
     public Task<TimelineItem> PostIssueCommentAsync(PullRequestRef pullRequest, string body, CancellationToken cancellationToken)
     {
         IssueComments.Add(body);
-        var item = new TimelineItem
+        TimelineItem item = new TimelineItem
         {
             Id = $"IC_fixture_{++_ids}",
             Kind = TimelineItemKind.Comment,
@@ -277,7 +278,7 @@ public sealed partial class FixtureReviewSource
 
     private ReviewThread AddThread(string path, DiffSide side, int line, int startLine, string body, bool pending)
     {
-        var thread = new ReviewThread
+        ReviewThread thread = new ReviewThread
         {
             Id = $"PRRT_fixture_{++_ids}",
             Path = path,
@@ -312,13 +313,13 @@ public sealed partial class FixtureReviewSource
 
     public Task<ReviewThread> ReplyToThreadAsync(PullRequestRef pullRequest, string threadId, string body, CancellationToken cancellationToken)
     {
-        var thread = _threads.FirstOrDefault(t => t.Id == threadId);
+        ReviewThread? thread = _threads.FirstOrDefault(t => t.Id == threadId);
         if (thread is null)
         {
             return Task.FromException<ReviewThread>(new Grpc.Core.RpcException(new Grpc.Core.Status(Grpc.Core.StatusCode.NotFound, "That thread isn't on this pull request.")));
         }
 
-        var comment = new ThreadComment
+        ThreadComment comment = new ThreadComment
         {
             Id = $"PRRC_fixture_{++_ids}",
             Author = _details.ViewerLogin,
@@ -339,7 +340,7 @@ public sealed partial class FixtureReviewSource
 
     public Task<ReviewThread> SetThreadResolvedAsync(PullRequestRef pullRequest, string threadId, bool resolved, CancellationToken cancellationToken)
     {
-        var thread = _threads.First(t => t.Id == threadId);
+        ReviewThread thread = _threads.First(t => t.Id == threadId);
         thread.IsResolved = resolved;
         thread.CanResolve = !resolved;
         thread.CanUnresolve = resolved;
@@ -360,15 +361,15 @@ public sealed partial class FixtureReviewSource
 
         if (replyTo is not null)
         {
-            var thread = _threads.First(t => t.Id == replyTo);
-            var comment = new ThreadComment { Id = $"PRRC_fixture_{++_ids}", Author = _details.ViewerLogin, Body = body.Trim(), CreatedAt = Timestamp.FromDateTime(DateTime.UtcNow), IsPending = true };
+            ReviewThread thread = _threads.First(t => t.Id == replyTo);
+            ThreadComment comment = new ThreadComment { Id = $"PRRC_fixture_{++_ids}", Author = _details.ViewerLogin, Body = body.Trim(), CreatedAt = Timestamp.FromDateTime(DateTime.UtcNow), IsPending = true };
             thread.Comments.Add(comment);
             _pending.Comments.Add(new PendingComment { Id = comment.Id, ThreadId = thread.Id, Path = thread.Path, Side = thread.Side, Line = thread.Line, Body = comment.Body, IsReply = true });
             Broadcast(new PullRequestEvent { ThreadsUpdated = ThreadsEvent() });
         }
         else
         {
-            var thread = AddThread(path, side, line, startLine, body, pending: true);
+            ReviewThread thread = AddThread(path, side, line, startLine, body, pending: true);
             _pending.Comments.Add(new PendingComment
             {
                 Id = thread.Comments[0].Id,
@@ -392,7 +393,7 @@ public sealed partial class FixtureReviewSource
             return Task.FromException<PendingReview>(new Grpc.Core.RpcException(new Grpc.Core.Status(Grpc.Core.StatusCode.InvalidArgument, "Comment body is empty.")));
         }
 
-        var pending = AddPending(
+        PendingReview pending = AddPending(
             request.Path,
             request.Side,
             request.Line,
@@ -404,12 +405,12 @@ public sealed partial class FixtureReviewSource
 
     public Task<PendingReview> UpdatePendingCommentAsync(PullRequestRef pullRequest, string commentId, string body, CancellationToken cancellationToken)
     {
-        foreach (var comment in _pending.Comments.Where(c => c.Id == commentId))
+        foreach (PendingComment comment in _pending.Comments.Where(c => c.Id == commentId))
         {
             comment.Body = body.Trim();
         }
 
-        foreach (var comment in _threads.SelectMany(t => t.Comments).Where(c => c.Id == commentId))
+        foreach (ThreadComment comment in _threads.SelectMany(t => t.Comments).Where(c => c.Id == commentId))
         {
             comment.Body = body.Trim();
         }
@@ -420,15 +421,15 @@ public sealed partial class FixtureReviewSource
 
     public Task<PendingReview> DeletePendingCommentAsync(PullRequestRef pullRequest, string commentId, CancellationToken cancellationToken)
     {
-        var removed = _pending.Comments.FirstOrDefault(c => c.Id == commentId);
+        PendingComment? removed = _pending.Comments.FirstOrDefault(c => c.Id == commentId);
         if (removed is not null)
         {
             _pending.Comments.Remove(removed);
         }
 
-        foreach (var thread in _threads.ToList())
+        foreach (ReviewThread thread in _threads.ToList())
         {
-            var comment = thread.Comments.FirstOrDefault(c => c.Id == commentId);
+            ThreadComment? comment = thread.Comments.FirstOrDefault(c => c.Id == commentId);
             if (comment is not null)
             {
                 thread.Comments.Remove(comment);
@@ -457,9 +458,9 @@ public sealed partial class FixtureReviewSource
         }
 
         SubmittedReviews.Add(request.Clone());
-        foreach (var thread in _threads)
+        foreach (ReviewThread thread in _threads)
         {
-            foreach (var comment in thread.Comments)
+            foreach (ThreadComment comment in thread.Comments)
             {
                 comment.IsPending = false;
             }
@@ -489,14 +490,14 @@ public sealed partial class FixtureReviewSource
 
         // After the review posts, like the engine: resolve the threads asked for, then request the reviewers. A failure
         // there doesn't undo the review; it comes back as follow_up_error.
-        foreach (var thread in _threads.Where(t => request.ResolveThreadIds.Contains(t.Id)))
+        foreach (ReviewThread thread in _threads.Where(t => request.ResolveThreadIds.Contains(t.Id)))
         {
             thread.IsResolved = true;
             thread.CanResolve = false;
             thread.CanUnresolve = true;
         }
 
-        var followUp = FollowUpFailure ?? "";
+        string followUp = FollowUpFailure ?? "";
         if (followUp.Length == 0 && request.RequestReviewers.Count > 0)
         {
             MarkRequested(request.RequestReviewers);
@@ -526,9 +527,9 @@ public sealed partial class FixtureReviewSource
     public Task<MarksUpdated> SetMarkedAsync(SetMarkedRequest request, CancellationToken cancellationToken)
     {
         MarkRequests.Add(request.Clone());
-        var fingerprints = _events.Where(e => e.SlicesReady is not null).SelectMany(e => e.SlicesReady.Units)
+        Dictionary<string, string> fingerprints = _events.Where(e => e.SlicesReady is not null).SelectMany(e => e.SlicesReady.Units)
             .GroupBy(u => u.Unit, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Fingerprint, StringComparer.Ordinal);
-        foreach (var unit in request.Units)
+        foreach (string unit in request.Units)
         {
             if (request.Marked)
             {
@@ -540,7 +541,7 @@ public sealed partial class FixtureReviewSource
             }
         }
 
-        var reply = MarksEvent();
+        MarksUpdated reply = MarksEvent();
         reply.ViewedPaths.AddRange(ViewedNow(fingerprints));
         Broadcast(new PullRequestEvent { MarksUpdated = reply.Clone() });
         return Task.FromResult(reply);
@@ -549,16 +550,16 @@ public sealed partial class FixtureReviewSource
     /// <summary>Like the engine: a file is Viewed once every slice holding it has all its units marked.</summary>
     private List<string> ViewedNow(Dictionary<string, string> fingerprints)
     {
-        var slices = _events.LastOrDefault(e => e.SlicesReady is not null)?.SlicesReady;
+        SlicesReady? slices = _events.LastOrDefault(e => e.SlicesReady is not null)?.SlicesReady;
         if (slices is null || _localBranchMode)
         {
             return [];
         }
 
         bool Reviewed(Slice slice) => slice.Files.All(f => fingerprints.Keys.Where(u => u == f.Path || u.StartsWith(f.Path + "::", StringComparison.Ordinal))
-            .All(u => _marks.TryGetValue(u, out var fp) && fp == fingerprints[u]));
-        var newly = new List<string>();
-        foreach (var path in slices.Slices.SelectMany(s => s.Files).Select(f => f.Path).Distinct(StringComparer.Ordinal))
+            .All(u => _marks.TryGetValue(u, out string? fp) && fp == fingerprints[u]));
+        List<string> newly = new List<string>();
+        foreach (string path in slices.Slices.SelectMany(s => s.Files).Select(f => f.Path).Distinct(StringComparer.Ordinal))
         {
             if (slices.Slices.Where(s => s.Files.Any(f => f.Path == path)).All(Reviewed) && ViewedTicks.Add(path))
             {
@@ -571,7 +572,7 @@ public sealed partial class FixtureReviewSource
 
     private MarksUpdated MarksEvent()
     {
-        var reply = new MarksUpdated();
+        MarksUpdated reply = new MarksUpdated();
         reply.Marks.AddRange(_marks.Select(kv => new ReviewMark { Unit = kv.Key, Fingerprint = kv.Value }));
         return reply;
     }

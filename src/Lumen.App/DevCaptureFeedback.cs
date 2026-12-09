@@ -29,7 +29,7 @@ internal static class DevCaptureFeedback
                 await pr.ReturnToReviewAsync(chosen: true).ConfigureAwait(true);
                 break;
             case var s when s.StartsWith("fbgroup:", StringComparison.Ordinal)
-                            && Enum.TryParse<FeedbackGrouping>(s["fbgroup:".Length..], ignoreCase: true, out var grouping):
+                            && Enum.TryParse<FeedbackGrouping>(s["fbgroup:".Length..], ignoreCase: true, out FeedbackGrouping grouping):
                 pr.FeedbackGrouping = grouping;
                 break;
             case "fbnext":
@@ -39,8 +39,8 @@ internal static class DevCaptureFeedback
                 pr.MoveFeedback(-1);
                 break;
             case var s when s.StartsWith("fbselect:", StringComparison.Ordinal):
-                var at = s["fbselect:".Length..].Split(':');
-                var match = pr.FeedbackItems.FirstOrDefault(i => i.FileName == at[0] && (at.Length < 2 || i.Line.ToString(System.Globalization.CultureInfo.InvariantCulture) == at[1]));
+                string[] at = s["fbselect:".Length..].Split(':');
+                FeedbackItemViewModel? match = pr.FeedbackItems.FirstOrDefault(i => i.FileName == at[0] && (at.Length < 2 || i.Line.ToString(System.Globalization.CultureInfo.InvariantCulture) == at[1]));
                 if (match is not null)
                 {
                     pr.OpenFeedbackAt(match.Thread);
@@ -51,7 +51,7 @@ internal static class DevCaptureFeedback
                 pr.FeedbackFilterText = s["fbfilter:".Length..].Replace('_', ' ');
                 break;
             case var s when s.StartsWith("fbreply:", StringComparison.Ordinal) && pr.SelectedFeedback is { } selected:
-                var text = s["fbreply:".Length..].Replace('_', ' ').Replace(';', ',');
+                string text = s["fbreply:".Length..].Replace('_', ' ').Replace(';', ',');
                 selected.Thread.ReplyDraft = selected.Thread.ReplyDraft.StartsWith("Fixed in", StringComparison.Ordinal) ? selected.Thread.ReplyDraft + text : text;
                 break;
             case "fbqueue":
@@ -86,7 +86,7 @@ internal static class DevCaptureFeedback
                     await pr.ReturnToReviewAsync(chosen: true).ConfigureAwait(true);
                 }
 
-                var waiting = pr.FeedbackItems.FirstOrDefault(i => i.State == FeedbackState.WaitingOnAuthor && !i.IsOutdated && i.LooksAddressed)
+                FeedbackItemViewModel? waiting = pr.FeedbackItems.FirstOrDefault(i => i.State == FeedbackState.WaitingOnAuthor && !i.IsOutdated && i.LooksAddressed)
                               ?? pr.FeedbackItems.FirstOrDefault(i => i.State == FeedbackState.WaitingOnAuthor && !i.IsOutdated);
                 if (waiting is not null)
                 {

@@ -19,7 +19,7 @@ public sealed class ProjectFileTests
     [InlineData("portable-net45+win8", FrameworkFamily.Unknown, "0.0")]
     public void FrameworkMonikersParse(string moniker, FrameworkFamily family, string version)
     {
-        var framework = TargetFramework.Parse(moniker);
+        TargetFramework framework = TargetFramework.Parse(moniker);
         Assert.Equal(family, framework.Family);
         Assert.Equal(Version.Parse(version), framework.Version);
     }
@@ -27,7 +27,7 @@ public sealed class ProjectFileTests
     [Fact]
     public void APackageFolderIsChosenAsNuGetWould()
     {
-        var target = TargetFramework.Parse("net8.0");
+        TargetFramework target = TargetFramework.Parse("net8.0");
         string[] folders = ["net462", "netstandard2.0", "netstandard2.1", "net6.0", "net9.0"];
         Assert.Equal("net6.0", target.Best(folders, f => TargetFramework.Parse(f)));
         Assert.Equal("net462", TargetFramework.Parse("net472").Best(folders, f => TargetFramework.Parse(f)));
@@ -38,7 +38,7 @@ public sealed class ProjectFileTests
     [Fact]
     public void VersionRangesAreSatisfiedAsNuGetDoes()
     {
-        var at = NuGetVersion.Parse;
+        Func<string?, NuGetVersion?> at = NuGetVersion.Parse;
         Assert.True(VersionRange.Parse("1.2.3").Satisfies(at("1.4.0")!));
         Assert.False(VersionRange.Parse("1.2.3").Satisfies(at("1.2.2")!));
         Assert.False(VersionRange.Parse("[1.0,2.0)").Satisfies(at("2.0.0")!));
@@ -52,7 +52,7 @@ public sealed class ProjectFileTests
     [Fact]
     public void PropertiesConditionsAndCentralVersionsAreRead()
     {
-        var files = new Dictionary<string, string>
+        Dictionary<string, string> files = new Dictionary<string, string>
         {
             ["Directory.Packages.props"] = """
                 <Project>
@@ -86,7 +86,7 @@ public sealed class ProjectFileTests
                 """,
         };
 
-        var project = Read(files, "src/App/App.csproj");
+        ProjectFile project = Read(files, "src/App/App.csproj");
 
         Assert.Null(project.Problem);
         Assert.Equal("Acme.App", project.AssemblyName);

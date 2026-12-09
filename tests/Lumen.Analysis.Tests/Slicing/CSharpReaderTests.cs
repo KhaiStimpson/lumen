@@ -9,12 +9,12 @@ public sealed class CSharpReaderTests
     public void AVeryDeeplyNestedExpressionIsReadWithoutRunningOutOfStack()
     {
         // 20,000 chained `+` nest far deeper than recursion could safely follow.
-        var sum = string.Join(" + ", Enumerable.Range(0, 20_000).Select(i => $"Part{i}.Value"));
-        var text = $"namespace Shop; public sealed class Totals {{ public int All() => {sum}; }}";
+        string sum = string.Join(" + ", Enumerable.Range(0, 20_000).Select(i => $"Part{i}.Value"));
+        string text = $"namespace Shop; public sealed class Totals {{ public int All() => {sum}; }}";
 
-        var file = CSharpReader.Read("Totals.cs", text);
+        CSharpFile file = CSharpReader.Read("Totals.cs", text);
 
-        var member = Assert.Single(Assert.Single(file.Types).Members);
+        MemberInfo member = Assert.Single(Assert.Single(file.Types).Members);
         Assert.Contains("Part0", member.Names);
         Assert.Contains("Part19999", member.Names);
         Assert.Contains("Value", member.Accessed);
@@ -35,10 +35,10 @@ public sealed class CSharpReaderTests
             }
             """;
 
-        var file = CSharpReader.Read("Outer.cs", text);
+        CSharpFile file = CSharpReader.Read("Outer.cs", text);
 
-        var outer = file.Types.Single(t => t.Name == "Outer");
-        var inner = file.Types.Single(t => t.Name == "Outer.Inner");
+        TypeInfo outer = file.Types.Single(t => t.Name == "Outer");
+        TypeInfo inner = file.Types.Single(t => t.Name == "Outer.Inner");
 
         // An outer type's sets include its nested types' nodes, as DescendantNodes did; a member's include only its own.
         Assert.Equal(["Order", "Invoice"], outer.Constructed);

@@ -24,7 +24,7 @@ public sealed partial class SymbolQueries
     /// <summary>True when a view, script or stylesheet is in this side's code (it may still be loading).</summary>
     public async Task<bool> HasWebFileAsync(string path, CancellationToken ct)
     {
-        var web = await workspace.WebAsync(ct).ConfigureAwait(false);
+        WebCode web = await workspace.WebAsync(ct).ConfigureAwait(false);
         return web.File(path) is not null;
     }
 
@@ -33,21 +33,21 @@ public sealed partial class SymbolQueries
     private async Task<FileSemantics?> WebFileAsync(string path, CancellationToken ct)
     {
         path = RepoPath.Normalize(path);
-        var web = await workspace.WebAsync(ct).ConfigureAwait(false);
+        WebCode web = await workspace.WebAsync(ct).ConfigureAwait(false);
         if (web.File(path) is not { } file)
         {
             return null;
         }
 
-        var classified = new List<ClassifiedRun>();
-        var navigable = await LinkRunsAsync(web, file, ct).ConfigureAwait(false);
-        var outline = new List<OutlineEntry>(file.Outline);
+        List<ClassifiedRun> classified = new List<ClassifiedRun>();
+        List<NavigableRun> navigable = await LinkRunsAsync(web, file, ct).ConfigureAwait(false);
+        List<OutlineEntry> outline = new List<OutlineEntry>(file.Outline);
         if (web.ProjectionOf(path) is { } projection && workspace.GeneratedDocument(projection.GeneratedPath) is { } generated)
         {
-            var text = await generated.GetTextAsync(ct).ConfigureAwait(false);
-            var root = await generated.GetSyntaxRootAsync(ct).ConfigureAwait(false);
-            var model = await generated.GetSemanticModelAsync(ct).ConfigureAwait(false);
-            var view = SourceText.From(file.Text);
+            SourceText text = await generated.GetTextAsync(ct).ConfigureAwait(false);
+            SyntaxNode? root = await generated.GetSyntaxRootAsync(ct).ConfigureAwait(false);
+            SemanticModel? model = await generated.GetSemanticModelAsync(ct).ConfigureAwait(false);
+            SourceText view = SourceText.From(file.Text);
             if (root is not null && model is not null)
             {
                 LinePosition? Map(int offset) => projection.ToOriginal(offset) is { } o && o.Path == path ? ToLinePosition(file.Lines, o.Original) : null;
@@ -58,7 +58,7 @@ public sealed partial class SymbolQueries
                         return null;
                     }
 
-                    var end = span.Length == 0 ? start : projection.ToOriginal(span.End - 1);
+                    (string Path, int Original, ProjectionRole Role)? end = span.Length == 0 ? start : projection.ToOriginal(span.End - 1);
                     return end is { } e && e.Path == path && e.Original - start.Original == span.Length - 1 || span.Length == 0 ? new TextSpan(start.Original, span.Length) : null;
                 }
 
@@ -66,39 +66,39 @@ public sealed partial class SymbolQueries
                 navigable.AddRange(Navigable(model, root, text, ct, Map));
 
                 // @functions members (and @inject properties) as the view's own outline entries.
-                var blocks = file.Outline.Where(o => o.Kind == CodeSymbolKind.Class && o.Name.StartsWith('@')).ToList();
-                foreach (var entry in Outline(model, root, text, projection.GeneratedPath, ct, Map).Where(e => e.Depth > 0))
+                List<OutlineEntry> blocks = file.Outline.Where(o => o.Kind == CodeSymbolKind.Class && o.Name.StartsWith('@')).ToList();
+                foreach (OutlineEntry entry in Outline(model, root, text, projection.GeneratedPath, ct, Map).Where(e => e.Depth > 0))
                 {
-                    var inside = blocks.Any(b => entry.Line >= b.Line && entry.Line <= b.EndLine);
+                    bool inside = blocks.Any(b => entry.Line >= b.Line && entry.Line <= b.EndLine);
                     outline.Add(entry with { Depth = inside ? 1 : 0 });
                 }
             }
         }
 
-        var changed = change.ChangedLines(path);
+        IReadOnlySet<int> changed = change.ChangedLines(path);
         outline = [.. outline
             .Select(o => o with { Changed = changed.Count > 0 && Enumerable.Range(o.Line, Math.Max(1, o.EndLine - o.Line + 1)).Any(changed.Contains) })
             .OrderBy(o => o.Line).ThenBy(o => o.Column)];
         navigable.Sort((a, b) => a.Line != b.Line ? a.Line.CompareTo(b.Line) : a.Column.CompareTo(b.Column));
-        var project = workspace.ProjectFor(path) is { } owner ? owner.IsFallback ? CodeWorkspace.FallbackProjectName : owner.File.Name : CodeWorkspace.FallbackProjectName;
+        string project = workspace.ProjectFor(path) is { } owner ? owner.IsFallback ? CodeWorkspace.FallbackProjectName : owner.File.Name : CodeWorkspace.FallbackProjectName;
         return new FileSemantics(path, project, classified, navigable, outline, file.Folds);
     }
 
     private static LinePosition ToLinePosition(TextLines lines, int offset)
     {
-        var (line, column) = lines.Position(offset);
+        (int line, int column) = lines.Position(offset);
         return new LinePosition(line - 1, column);
     }
 
     /// <summary>A file's links as navigable runs, each with its first target as the place Ctrl+click lands.</summary>
     private async Task<List<NavigableRun>> LinkRunsAsync(WebCode web, WebFile file, CancellationToken ct)
     {
-        var runs = new List<NavigableRun>();
-        var resolved = new Dictionary<string, SymbolPlace?>(StringComparer.Ordinal);
-        foreach (var link in file.Links)
+        List<NavigableRun> runs = new List<NavigableRun>();
+        Dictionary<string, SymbolPlace?> resolved = new Dictionary<string, SymbolPlace?>(StringComparer.Ordinal);
+        foreach (WebLink link in file.Links)
         {
-            var target = link.Targets[0];
-            if (!resolved.TryGetValue(target.Key, out var place))
+            WebTarget target = link.Targets[0];
+            if (!resolved.TryGetValue(target.Key, out SymbolPlace? place))
             {
                 resolved[target.Key] = place = await TargetPlaceAsync(web, target, ct).ConfigureAwait(false);
             }
@@ -130,8 +130,8 @@ public sealed partial class SymbolQueries
 
     private SymbolPlace PlaceOf(WebCode web, PlaceTarget target)
     {
-        var lines = web.File(target.Path)?.Lines ?? new TextLines(web.TextOf(target.Path) ?? "");
-        var lineText = lines.LineText(target.Line);
+        TextLines lines = web.File(target.Path)?.Lines ?? new TextLines(web.TextOf(target.Path) ?? "");
+        string lineText = lines.LineText(target.Line);
         return new SymbolPlace(target.Path, target.Line, target.Column, target.Length, lineText.Length > MaxLineText ? lineText[..MaxLineText] : lineText, target.Name, target.Kind, "",
             change.InChange(target.Path), change.IsChangedLine(target.Path, target.Line));
     }
@@ -146,7 +146,7 @@ public sealed partial class SymbolQueries
             return null;
         }
 
-        foreach (var declaration in root.DescendantNodes(n => n is not (BlockSyntax or ArrowExpressionClauseSyntax)).OfType<BaseTypeDeclarationSyntax>())
+        foreach (BaseTypeDeclarationSyntax declaration in root.DescendantNodes(n => n is not (BlockSyntax or ArrowExpressionClauseSyntax)).OfType<BaseTypeDeclarationSyntax>())
         {
             if (model.GetDeclaredSymbol(declaration, ct) is INamedTypeSymbol type && WebCode.QualifiedName(type) == target.QualifiedType)
             {
@@ -178,20 +178,20 @@ public sealed partial class SymbolQueries
             return null;
         }
 
-        var web = await workspace.WebAsync(ct).ConfigureAwait(false);
+        WebCode web = await workspace.WebAsync(ct).ConfigureAwait(false);
         if (web.File(path) is not { } file || web.ProjectionOf(path) is not { } projection || workspace.GeneratedDocument(projection.GeneratedPath) is not { } document)
         {
             return null;
         }
 
-        var offset = file.Lines.Offset(line, column);
+        int offset = file.Lines.Offset(line, column);
         if (offset < 0 || projection.ToGenerated(path, offset) is not { } generated)
         {
             return null;
         }
 
         // Look back no further than the mapped span the caret is in.
-        var lineStart = projection.ToGenerated(path, file.Lines.Offset(line, 0)) is { } start && start <= generated ? start : generated;
+        int lineStart = projection.ToGenerated(path, file.Lines.Offset(line, 0)) is { } start && start <= generated ? start : generated;
         return (document, generated, lineStart);
     }
 
@@ -203,10 +203,10 @@ public sealed partial class SymbolQueries
             return null;
         }
 
-        var lines = web.File(original.Path)?.Lines ?? new TextLines(web.TextOf(original.Path) ?? "");
-        var (line, column) = lines.Position(original.Original);
-        var lineText = lines.LineText(line);
-        var length = Math.Max(0, Math.Min(span.Length, lineText.Length - column));
+        TextLines lines = web.File(original.Path)?.Lines ?? new TextLines(web.TextOf(original.Path) ?? "");
+        (int line, int column) = lines.Position(original.Original);
+        string lineText = lines.LineText(line);
+        int length = Math.Max(0, Math.Min(span.Length, lineText.Length - column));
         return (new SymbolPlace(original.Path, line, column, length, lineText.Length > MaxLineText ? lineText[..MaxLineText] : lineText, Display(symbol), KindOf(symbol), Container(symbol),
             change.InChange(original.Path), change.IsChangedLine(original.Path, line)), original.Role);
     }
@@ -216,7 +216,7 @@ public sealed partial class SymbolQueries
     /// <summary>Where a markup link at a position goes, or null when the position isn't on one.</summary>
     private async Task<IReadOnlyList<DefinitionResult>?> WebDefinitionAsync(string path, int line, int column, CancellationToken ct)
     {
-        var web = await workspace.WebAsync(ct).ConfigureAwait(false);
+        WebCode web = await workspace.WebAsync(ct).ConfigureAwait(false);
         if (web.File(path) is not { } file)
         {
             return null;
@@ -224,8 +224,8 @@ public sealed partial class SymbolQueries
 
         if (file.LinkAt(line, column) is { } link)
         {
-            var places = new List<DefinitionResult>();
-            foreach (var target in link.Targets)
+            List<DefinitionResult> places = new List<DefinitionResult>();
+            foreach (WebTarget target in link.Targets)
             {
                 places.AddRange((await TargetPlacesAsync(web, target, ct).ConfigureAwait(false)).Select(p => new DefinitionResult(p, false, "")));
             }
@@ -244,7 +244,7 @@ public sealed partial class SymbolQueries
     /// <summary>A hover on a markup link or a script or stylesheet name; null when the position isn't on one.</summary>
     private async Task<(HoverResult Hover, LinkHover? Link)?> WebHoverAsync(string path, int line, int column, CancellationToken ct)
     {
-        var web = await workspace.WebAsync(ct).ConfigureAwait(false);
+        WebCode web = await workspace.WebAsync(ct).ConfigureAwait(false);
         if (web.File(path) is not { } file)
         {
             return null;
@@ -252,9 +252,9 @@ public sealed partial class SymbolQueries
 
         if (file.LinkAt(line, column) is { } link)
         {
-            var places = new List<SymbolPlace>();
+            List<SymbolPlace> places = new List<SymbolPlace>();
             ISymbol? symbol = null;
-            foreach (var target in link.Targets)
+            foreach (WebTarget target in link.Targets)
             {
                 if (target is CSharpTarget cs && symbol is null)
                 {
@@ -269,18 +269,18 @@ public sealed partial class SymbolQueries
                 return null;
             }
 
-            var first = places[0];
-            var preview = first.Path.Length > 0 ? web.Preview(first.Path, first.Line) : "";
+            SymbolPlace first = places[0];
+            string preview = first.Path.Length > 0 ? web.Preview(first.Path, first.Line) : "";
             if (symbol is not null)
             {
-                var signature = Signature(symbol) + (link.Targets.Count > 1 ? $" (+{link.Targets.Count - 1} other{(link.Targets.Count > 2 ? "s" : "")})" : "");
+                string signature = Signature(symbol) + (link.Targets.Count > 1 ? $" (+{link.Targets.Count - 1} other{(link.Targets.Count > 2 ? "s" : "")})" : "");
                 return (new HoverResult(signature, KindOf(symbol), KindLabel(symbol), DocComments.For(symbol, ct), symbol.ContainingType?.ToDisplayString(ContainerFormat) ?? "",
                     symbol.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : "", "", false, places)
                 { SignatureParts = SignatureParts(symbol, signature) },
                     link.IsSymbol ? null : new LinkHover(link.Reason, preview));
             }
 
-            var label = link.IsSymbol ? KindWord(link.Kind) : "link";
+            string label = link.IsSymbol ? KindWord(link.Kind) : "link";
             return (new HoverResult(link.IsSymbol ? $"{KindWord(link.Kind)} {link.Name}" : first.Name, link.IsSymbol ? link.Kind : first.Kind, label, DocComment.Empty, "", "", "", false, places)
             {
                 SignatureParts = link.IsSymbol ? WordParts(KindWord(link.Kind), link.Name, link.Kind) : [new SignaturePiece(first.Name, NameClassification(first.Kind))],
@@ -290,8 +290,8 @@ public sealed partial class SymbolQueries
 
         if (file.DeclarationAt(line, column) is { } declaration)
         {
-            var place = PlaceOf(web, new PlaceTarget(declaration.Key, path, declaration.Line, declaration.Column, declaration.Length, declaration.Name, declaration.Kind));
-            var uses = web.LinksTo(declaration.Key).Count;
+            SymbolPlace place = PlaceOf(web, new PlaceTarget(declaration.Key, path, declaration.Line, declaration.Column, declaration.Length, declaration.Name, declaration.Kind));
+            int uses = web.LinksTo(declaration.Key).Count;
             return (new HoverResult(declaration.Detail, declaration.Kind, KindWord(declaration.Kind), DocComment.Empty, "", "", "", false, [place])
             {
                 SignatureParts = DeclarationParts(declaration),
@@ -305,16 +305,16 @@ public sealed partial class SymbolQueries
     /// <summary>"function render" or "(parameter) lines": the name coloured as its kind, the rest plain; empty when the detail doesn't hold the name.</summary>
     private static List<SignaturePiece> DeclarationParts(WebDeclaration declaration)
     {
-        var at = declaration.Detail.IndexOf(declaration.Name, StringComparison.Ordinal);
+        int at = declaration.Detail.IndexOf(declaration.Name, StringComparison.Ordinal);
         if (at < 0 || declaration.Name.Length == 0)
         {
             return [];
         }
 
-        var pieces = new List<SignaturePiece>();
+        List<SignaturePiece> pieces = new List<SignaturePiece>();
         if (at > 0)
         {
-            var before = declaration.Detail[..at];
+            string before = declaration.Detail[..at];
             pieces.Add(new SignaturePiece(before, before.TrimEnd().All(char.IsLetter) ? ClassificationTypeNames.Keyword : ""));
         }
 
@@ -364,18 +364,18 @@ public sealed partial class SymbolQueries
         path = RepoPath.Normalize(path);
         if (!IsWebFile(path))
         {
-            var symbols = await SymbolsAtAsync(path, line, column, ct).ConfigureAwait(false);
+            IReadOnlyList<ISymbol> symbols = await SymbolsAtAsync(path, line, column, ct).ConfigureAwait(false);
             return symbols.Count == 0 ? null : Subject(symbols[0]);
         }
 
-        var web = await workspace.WebAsync(ct).ConfigureAwait(false);
+        WebCode web = await workspace.WebAsync(ct).ConfigureAwait(false);
         if (web.File(path) is not { } file)
         {
             return null;
         }
 
         // A declaration first: a stylesheet's class is both the rule and a link to the markup using it.
-        var declarations = file.DeclarationsAt(line, column).ToList();
+        List<WebDeclaration> declarations = file.DeclarationsAt(line, column).ToList();
         if (declarations.Count > 0)
         {
             return new UsageSubject(declarations[0].Detail, declarations[0].Kind, null, [.. declarations.Select(d => d.Key).Distinct(StringComparer.Ordinal)]);
@@ -388,13 +388,13 @@ public sealed partial class SymbolQueries
                 return Subject(symbol);
             }
 
-            var first = link.Targets[0];
-            var name = first is PlaceTarget p ? p.Name : link.Name;
-            var kind = first is PlaceTarget k ? k.Kind : CodeSymbolKind.Unknown;
+            WebTarget first = link.Targets[0];
+            string name = first is PlaceTarget p ? p.Name : link.Name;
+            CodeSymbolKind kind = first is PlaceTarget k ? k.Kind : CodeSymbolKind.Unknown;
 
             // A script name's usages include what it is exported as (a namespace member).
-            var keys = link.Targets.Select(t => t.Key).ToList();
-            foreach (var target in link.Targets.OfType<PlaceTarget>())
+            List<string> keys = link.Targets.Select(t => t.Key).ToList();
+            foreach (PlaceTarget target in link.Targets.OfType<PlaceTarget>())
             {
                 if (web.File(target.Path) is { } declaring)
                 {
@@ -405,7 +405,7 @@ public sealed partial class SymbolQueries
             return new UsageSubject(name, kind, null, [.. keys.Distinct(StringComparer.Ordinal)]);
         }
 
-        var razorSymbols = await RazorSymbolsAtAsync(path, line, column, ct).ConfigureAwait(false);
+        IReadOnlyList<ISymbol> razorSymbols = await RazorSymbolsAtAsync(path, line, column, ct).ConfigureAwait(false);
         if (razorSymbols.Count > 0)
         {
             return Subject(razorSymbols[0]);
@@ -432,8 +432,8 @@ public sealed partial class SymbolQueries
             };
         }
 
-        var web = await workspace.WebAsync(ct).ConfigureAwait(false);
-        var usages = WebUsages(web, subject.Keys, definitionsOnly: search != UsageSearch.References);
+        WebCode web = await workspace.WebAsync(ct).ConfigureAwait(false);
+        List<Usage> usages = WebUsages(web, subject.Keys, definitionsOnly: search != UsageSearch.References);
         progress?.Report(new UsageProgress(usages, 1, 1));
         return usages;
     }
@@ -442,17 +442,17 @@ public sealed partial class SymbolQueries
     public async Task<(UsageSubject Subject, IReadOnlyList<Usage> Usages)?> SearchUsagesAsync(
         string path, int line, int column, UsageSearch search, IProgress<UsageProgress>? progress, CancellationToken ct = default)
     {
-        var subject = await SubjectAtAsync(path, line, column, ct).ConfigureAwait(false);
+        UsageSubject? subject = await SubjectAtAsync(path, line, column, ct).ConfigureAwait(false);
         return subject is null ? null : (subject, await UsagesAsync(subject, search, progress, ct).ConfigureAwait(false));
     }
 
     /// <summary>Markup links reaching any of <paramref name="keys"/>, and the markup declarations behind them.</summary>
     private List<Usage> WebUsages(WebCode web, IReadOnlyList<string> keys, bool definitionsOnly = false)
     {
-        var usages = new List<Usage>();
-        foreach (var key in keys)
+        List<Usage> usages = new List<Usage>();
+        foreach (string key in keys)
         {
-            foreach (var (path, declaration) in web.DeclarationsOf(key))
+            foreach ((string path, WebDeclaration declaration) in web.DeclarationsOf(key))
             {
                 usages.Add(new Usage(PlaceOf(web, new PlaceTarget(key, path, declaration.Line, declaration.Column, declaration.Length, declaration.Name, declaration.Kind)), UsageKind.Definition, declaration.Detail));
             }
@@ -467,9 +467,9 @@ public sealed partial class SymbolQueries
                 continue;
             }
 
-            foreach (var (path, link) in web.LinksTo(key))
+            foreach ((string path, WebLink link) in web.LinksTo(key))
             {
-                var place = PlaceOf(web, new PlaceTarget(key, path, link.Line, link.Column, link.Length, link.Name, link.Kind));
+                SymbolPlace place = PlaceOf(web, new PlaceTarget(key, path, link.Line, link.Column, link.Length, link.Name, link.Kind));
                 usages.Add(new Usage(place, link.Usage, link.IsSymbol ? System.IO.Path.GetFileName(path) : link.Reason));
             }
         }
@@ -485,7 +485,7 @@ public sealed partial class SymbolQueries
             return [];
         }
 
-        var web = await workspace.WebAsync(ct).ConfigureAwait(false);
+        WebCode web = await workspace.WebAsync(ct).ConfigureAwait(false);
         return [.. WebUsages(web, [key]).Where(u => u.Kind != UsageKind.Definition)];
     }
 
@@ -495,9 +495,9 @@ public sealed partial class SymbolQueries
     /// <summary>Counts for a member lens: references in source (views' C# mapped back) plus markup links.</summary>
     private async Task<(int References, int Outside)> CountReferencesAsync(ISymbol symbol, CancellationToken ct)
     {
-        var references = await SymbolFinder.FindReferencesAsync(symbol, workspace.Solution, ct).ConfigureAwait(false);
-        var places = new HashSet<(string Path, int Line, int Column)>();
-        foreach (var location in references.SelectMany(r => r.Locations).Where(l => !l.IsImplicit && l.Location.IsInSource))
+        IEnumerable<ReferencedSymbol> references = await SymbolFinder.FindReferencesAsync(symbol, workspace.Solution, ct).ConfigureAwait(false);
+        HashSet<(string Path, int Line, int Column)> places = new HashSet<(string Path, int Line, int Column)>();
+        foreach (ReferenceLocation location in references.SelectMany(r => r.Locations).Where(l => !l.IsImplicit && l.Location.IsInSource))
         {
             if (Place(location.Location, symbol) is { } place)
             {
@@ -505,7 +505,7 @@ public sealed partial class SymbolQueries
             }
         }
 
-        foreach (var usage in await MarkupUsagesAsync(symbol, ct).ConfigureAwait(false))
+        foreach (Usage usage in await MarkupUsagesAsync(symbol, ct).ConfigureAwait(false))
         {
             places.Add((usage.Place.Path, usage.Place.Line, usage.Place.Column));
         }

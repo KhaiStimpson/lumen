@@ -30,14 +30,14 @@ public static class TextSearch
         Regex regex;
         try
         {
-            var pattern = options.UseRegex ? query : Regex.Escape(query);
+            string pattern = options.UseRegex ? query : Regex.Escape(query);
             if (options.WholeWord)
             {
                 // A word boundary only means something next to a word character; "(x)" as a whole word still matches.
                 pattern = $"(?<![\\w]){pattern}(?![\\w])";
             }
 
-            var flags = RegexOptions.CultureInvariant | (options.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase);
+            RegexOptions flags = RegexOptions.CultureInvariant | (options.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase);
             regex = new Regex(pattern, flags, RegexTimeout);
         }
         catch (ArgumentException ex)
@@ -45,18 +45,18 @@ public static class TextSearch
             return new SearchResult([], "Invalid pattern: " + Describe(ex));
         }
 
-        var matches = new List<FindMatch>();
-        var lines = document.Text.Split('\n');
+        List<FindMatch> matches = new List<FindMatch>();
+        string[] lines = document.Text.Split('\n');
         try
         {
-            for (var i = 0; i < lines.Length; i++)
+            for (int i = 0; i < lines.Length; i++)
             {
                 if (document.RowAt(i + 1)?.Kind is DiffRowKind.Card or DiffRowKind.HunkHeader)
                 {
                     continue;
                 }
 
-                for (var match = regex.Match(lines[i]); match.Success; match = match.NextMatch())
+                for (Match match = regex.Match(lines[i]); match.Success; match = match.NextMatch())
                 {
                     // An empty match (e.g. "^" or "a*") would mark nothing; skip it.
                     if (match.Length > 0)
@@ -79,7 +79,7 @@ public static class TextSearch
     {
         if (ex is RegexParseException parse)
         {
-            var reason = parse.Error switch
+            string? reason = parse.Error switch
             {
                 RegexParseError.InsufficientClosingParentheses => "a ( has no matching )",
                 RegexParseError.InsufficientOpeningParentheses => "a ) has no matching (",
@@ -94,8 +94,8 @@ public static class TextSearch
             }
         }
 
-        var message = ex.Message;
-        var cut = message.LastIndexOf(". ", StringComparison.Ordinal);
+        string message = ex.Message;
+        int cut = message.LastIndexOf(". ", StringComparison.Ordinal);
         return (cut >= 0 ? message[(cut + 2)..] : message).TrimEnd('.');
     }
 }

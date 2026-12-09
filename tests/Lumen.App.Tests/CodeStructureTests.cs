@@ -44,7 +44,7 @@ public sealed class CodeStructureTests
                 }
             }
             """;
-        var structure = BraceStructureProvider.Read("src/OrderTotals.cs", code);
+        CodeStructure structure = BraceStructureProvider.Read("src/OrderTotals.cs", code);
 
         Assert.Contains(structure.Ranges, r => r is { Kind: StructureKind.Imports, StartLine: 1, EndLine: 3 });
         Assert.Contains(structure.Ranges, r => r is { Kind: StructureKind.Namespace, Name: "namespace Shop.Web.Services", StartLine: 5, EndLine: 31 });
@@ -76,7 +76,7 @@ public sealed class CodeStructureTests
                 }
             }
             """;
-        var structure = BraceStructureProvider.Read("Exporter.cs", code);
+        CodeStructure structure = BraceStructureProvider.Read("Exporter.cs", code);
         Assert.Contains(structure.Ranges, r => r is { Kind: StructureKind.Member, Name: "Exporter()", StartLine: 3, EndLine: 8 });
         Assert.Equal("class Exporter › Exporter()", Names(structure, 7));
     }
@@ -90,7 +90,7 @@ public sealed class CodeStructureTests
                 options.Enabled = true;
             });
             """;
-        var structure = BraceStructureProvider.Read("Program.cs", code);
+        CodeStructure structure = BraceStructureProvider.Read("Program.cs", code);
         Assert.Equal(StructureKind.Block, structure.Ranges.Single().Kind);
     }
 
@@ -117,7 +117,7 @@ public sealed class CodeStructureTests
               $('#total').text('{');
             }
             """;
-        var structure = BraceStructureProvider.Read("wwwroot/js/cart.ts", code);
+        CodeStructure structure = BraceStructureProvider.Read("wwwroot/js/cart.ts", code);
 
         Assert.Contains(structure.Ranges, r => r is { Kind: StructureKind.Imports, StartLine: 1, EndLine: 3 });
         Assert.Contains(structure.Ranges, r => r is { Kind: StructureKind.Type, Name: "class Cart", StartLine: 5, EndLine: 10 });
@@ -144,7 +144,7 @@ public sealed class CodeStructureTests
               }
             }
             """;
-        var structure = BraceStructureProvider.Read("wwwroot/css/site.scss", code);
+        CodeStructure structure = BraceStructureProvider.Read("wwwroot/css/site.scss", code);
 
         Assert.Contains(structure.Ranges, r => r is { Kind: StructureKind.Comment, StartLine: 1, EndLine: 2 });
         Assert.Contains(structure.Ranges, r => r is { Kind: StructureKind.Type, Name: "#order-lines .line-discount", StartLine: 4, EndLine: 6 });
@@ -174,7 +174,7 @@ public sealed class CodeStructureTests
                 private int Count() => 1;
             }
             """;
-        var structure = BraceStructureProvider.Read("Pages/Orders/Edit.cshtml", code);
+        CodeStructure structure = BraceStructureProvider.Read("Pages/Orders/Edit.cshtml", code);
 
         Assert.Contains(structure.Ranges, r => r is { Kind: StructureKind.Comment, StartLine: 3, EndLine: 4 });
         Assert.Contains(structure.Ranges, r => r is { Kind: StructureKind.Markup, Name: "<table>", StartLine: 5, EndLine: 12 });

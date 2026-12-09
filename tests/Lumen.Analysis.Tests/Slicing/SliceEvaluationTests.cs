@@ -32,9 +32,9 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
     [Fact]
     public void SlicesMatchTheAnswerKey()
     {
-        var change = FixtureChange.Value;
-        var result = change.Slice();
-        var report = Evaluate(result, change);
+        FixtureChange change = FixtureChange.Value;
+        SliceResult result = change.Slice();
+        Report report = Evaluate(result, change);
         output.WriteLine(report.Text);
 
         Assert.False(result.FellBack, result.FallbackReason);
@@ -47,8 +47,8 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
     [Fact]
     public void EveryChangedFileHasExactlyOneHome()
     {
-        var change = FixtureChange.Value;
-        var placed = change.Slice().Slices.SelectMany(s => s.Files).Select(f => f.Path).ToList();
+        FixtureChange change = FixtureChange.Value;
+        List<string> placed = change.Slice().Slices.SelectMany(s => s.Files).Select(f => f.Path).ToList();
 
         Assert.Equal(change.Facts.Select(f => f.Path).Order(StringComparer.Ordinal), placed.Order(StringComparer.Ordinal));
     }
@@ -56,18 +56,18 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
     [Fact]
     public void SharedCodeIsGroupedAndNamedAndEachPagePointsAtWhatItShares()
     {
-        var result = FixtureChange.Value.Slice();
-        var shared = result.Slices.Where(s => s.Kind == SliceKind.Shared).ToList();
+        SliceResult result = FixtureChange.Value.Slice();
+        List<Slice> shared = result.Slices.Where(s => s.Kind == SliceKind.Shared).ToList();
 
         // The order service brings its contract, repository and calculator, and its tests are read with it.
-        var orders = shared.Single(s => s.Title.StartsWith("OrderService and ", StringComparison.Ordinal));
+        Slice orders = shared.Single(s => s.Title.StartsWith("OrderService and ", StringComparison.Ordinal));
         Assert.StartsWith("used by ", orders.Caption, StringComparison.Ordinal);
         Assert.EndsWith(" slices", orders.Caption, StringComparison.Ordinal);
         Assert.Contains(orders.Files, f => f.Path.EndsWith("Data/Repositories/OrderRepository.cs", StringComparison.Ordinal) && f.Why == "`OrderService` injects `IOrderRepository` → `OrderRepository` (shared code)");
         Assert.Contains(orders.Files, f => f.Path.EndsWith("Services/OrderServiceTests.cs", StringComparison.Ordinal));
 
         // The partial two pages render, with its script, is one group that says who uses it.
-        var lines = shared.Single(s => s.Files.Any(f => f.Path.EndsWith("_OrderLines.cshtml", StringComparison.Ordinal)));
+        Slice lines = shared.Single(s => s.Files.Any(f => f.Path.EndsWith("_OrderLines.cshtml", StringComparison.Ordinal)));
         Assert.Equal("_OrderLines.cshtml and 1 more", lines.Title);
         Assert.StartsWith("used by Orders ", lines.Caption, StringComparison.Ordinal);
 
@@ -75,15 +75,15 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
         Assert.Equal("used by Orders / Edit and by shared code", lines.Files.Single(f => f.Path.EndsWith("order-lines.js", StringComparison.Ordinal)).Why);
 
         // Checkout and Details changed only themselves (the rest of what they use is shared): one slice for the two.
-        var two = result.Slices.Single(s => s.Title == "Orders · 2 pages");
+        Slice two = result.Slices.Single(s => s.Title == "Orders · 2 pages");
         Assert.Equal(["Checkout.cshtml.cs", "Details.cshtml.cs", "Checkout.cshtml"], two.Files.Select(f => Path.GetFileName(f.Path)));
         Assert.Contains(lines.Id, two.Uses);
-        var edit = result.Slices.Single(s => s.Title == "Orders / Edit");
+        Slice edit = result.Slices.Single(s => s.Title == "Orders / Edit");
         Assert.Contains(lines.Id, edit.Uses);
         Assert.Contains(orders.Id, edit.Uses);
 
         // Site-wide files and startup are not "nothing uses it".
-        var site = result.Slices.Single(s => s.Title == "Site-wide and startup");
+        Slice site = result.Slices.Single(s => s.Title == "Site-wide and startup");
         Assert.Equal(["Program.cs", "site.css", "site.js"], site.Files.Select(f => Path.GetFileName(f.Path)));
         Assert.DoesNotContain(result.Slices.Where(s => s.Kind == SliceKind.UnlinkedUnused).SelectMany(s => s.Files), f => !f.Path.EndsWith(".cs", StringComparison.Ordinal));
     }
@@ -91,15 +91,15 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
     [Fact]
     public void EveryChangedFileLandsSomewhereAndNoSliceMergesAcrossPossibleLinks()
     {
-        var change = FixtureChange.Value;
-        var result = change.Slice();
-        var placed = result.Slices.SelectMany(s => s.Files).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        FixtureChange change = FixtureChange.Value;
+        SliceResult result = change.Slice();
+        HashSet<string> placed = result.Slices.SelectMany(s => s.Files).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
 
         Assert.All(change.Facts, f => Assert.Contains(f.Path, placed));
         Assert.DoesNotContain(result.Slices, s => s.Files.Count == 0);
 
         // Near-misses: the second payment gateway stays out of Checkout; the site-wide script joins no page.
-        var checkout = result.Slices.Single(s => s.Files.Any(f => f.Path.EndsWith("Orders/Checkout.cshtml.cs", StringComparison.Ordinal)));
+        Slice checkout = result.Slices.Single(s => s.Files.Any(f => f.Path.EndsWith("Orders/Checkout.cshtml.cs", StringComparison.Ordinal)));
         Assert.DoesNotContain(checkout.Files, f => f.Path.EndsWith("BankTransferPaymentGateway.cs", StringComparison.Ordinal));
         Assert.Contains(checkout.PossibleLinks, l => l.To.EndsWith("BankTransferPaymentGateway.cs", StringComparison.Ordinal));
         Assert.DoesNotContain(result.Slices.Where(s => s.Kind == SliceKind.Feature).SelectMany(s => s.Files), f => f.Path.EndsWith("wwwroot/js/site.js", StringComparison.Ordinal));
@@ -111,27 +111,27 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
     [Fact]
     public void EveryFileSaysWhyItIsInItsSliceAndReadingOrderHolds()
     {
-        var result = FixtureChange.Value.Slice();
+        SliceResult result = FixtureChange.Value.Slice();
 
-        foreach (var slice in result.Slices)
+        foreach (Slice slice in result.Slices)
         {
             Assert.All(slice.Files, f => Assert.False(string.IsNullOrWhiteSpace(f.Why)));
             Assert.Equal(slice.Files.OrderBy(f => f.Order).Select(f => f.Path), slice.Files.Select(f => f.Path));
         }
 
-        var edit = result.Slices.Single(s => s.SeedPath == "src/Shop.Web/Pages/Orders/Edit.cshtml");
+        Slice edit = result.Slices.Single(s => s.SeedPath == "src/Shop.Web/Pages/Orders/Edit.cshtml");
         Assert.Equal("Orders / Edit", edit.Title);
         Assert.Contains(edit.Files, f => f.Path.EndsWith("orders-edit.js", StringComparison.Ordinal) && f.Why == "`Edit.cshtml` loads `orders-edit.js`");
-        var view = edit.Files.Single(f => f.Path.EndsWith("Edit.cshtml", StringComparison.Ordinal)).Order;
-        var script = edit.Files.Single(f => f.Path.EndsWith("orders-edit.js", StringComparison.Ordinal)).Order;
+        int view = edit.Files.Single(f => f.Path.EndsWith("Edit.cshtml", StringComparison.Ordinal)).Order;
+        int script = edit.Files.Single(f => f.Path.EndsWith("orders-edit.js", StringComparison.Ordinal)).Order;
         Assert.True(view < script);
     }
 
     [Fact]
     public void LargeSlicesSplitIntoHandlerSections()
     {
-        var result = FixtureChange.Value.Slice(new SlicerOptions { SectionFiles = 3, SectionLines = 50 });
-        var export = result.Slices.Single(s => s.SeedPath.EndsWith("Pages/Invoices/Export.cshtml", StringComparison.Ordinal));
+        SliceResult result = FixtureChange.Value.Slice(new SlicerOptions { SectionFiles = 3, SectionLines = 50 });
+        Slice export = result.Slices.Single(s => s.SeedPath.EndsWith("Pages/Invoices/Export.cshtml", StringComparison.Ordinal));
 
         Assert.Equal(["Page", "OnPostPreview"], export.Sections);
         Assert.All(export.Files, f => Assert.False(string.IsNullOrEmpty(f.Section)));
@@ -141,7 +141,7 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
         Assert.Equal("Page", export.Files.Single(f => f.Path.EndsWith("Services/InvoiceExportService.cs", StringComparison.Ordinal)).Section);
 
         // A page whose handlers all use the same code is not split: one heading is no split.
-        var customers = result.Slices.Single(s => s.SeedPath.EndsWith("Pages/Customers/Edit.cshtml", StringComparison.Ordinal));
+        Slice customers = result.Slices.Single(s => s.SeedPath.EndsWith("Pages/Customers/Edit.cshtml", StringComparison.Ordinal));
         Assert.Empty(customers.Sections);
     }
 
@@ -151,36 +151,36 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
 
     internal static Report Evaluate(SliceResult result, FixtureChange change)
     {
-        using var key = JsonDocument.Parse(File.ReadAllText(Path.Combine(FixtureRepository.FixtureDirectory, "answer-key.json")));
-        var root = key.RootElement;
-        var text = new StringBuilder();
+        using JsonDocument key = JsonDocument.Parse(File.ReadAllText(Path.Combine(FixtureRepository.FixtureDirectory, "answer-key.json")));
+        JsonElement root = key.RootElement;
+        StringBuilder text = new StringBuilder();
         int tp = 0, predicted = 0, expected = 0, mtp = 0, mpredicted = 0, mexpected = 0;
-        var features = result.Slices.Where(s => s.Kind == SliceKind.Feature).ToList();
-        var matched = new HashSet<string>(StringComparer.Ordinal);
+        List<Slice> features = result.Slices.Where(s => s.Kind == SliceKind.Feature).ToList();
+        HashSet<string> matched = new HashSet<string>(StringComparer.Ordinal);
         text.AppendLine(CultureInfo.InvariantCulture, $"{"slice",-34} {"exp",4} {"got",4} {"tp",4}  missing / extra");
         // One home per file: what the key lists in two slices is expected in a shared group.
-        var inSeveral = root.GetProperty("slices").EnumerateArray().SelectMany(s => s.GetProperty("files").EnumerateArray().Select(f => f.GetString()!))
+        HashSet<string> inSeveral = root.GetProperty("slices").EnumerateArray().SelectMany(s => s.GetProperty("files").EnumerateArray().Select(f => f.GetString()!))
             .GroupBy(f => f, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
         // Pages that changed only themselves are read together by folder: the key's slices for those pages are
         // expected, together, in that one slice.
-        var keyed = root.GetProperty("slices").EnumerateArray()
+        IEnumerable<IGrouping<string, (JsonElement Slice, Slice? Mine)>> keyed = root.GetProperty("slices").EnumerateArray()
             .Select(slice => (Slice: slice, Seed: slice.GetProperty("seed").GetString()!))
             .Select(x => (x.Slice, Mine: features.FirstOrDefault(s => s.SeedPath == x.Seed) ?? features.FirstOrDefault(s => s.Files.Any(f => f.Path == x.Seed || f.Path == x.Seed + ".cs"))))
             .GroupBy(x => x.Mine?.Id ?? x.Slice.GetProperty("seed").GetString()!, StringComparer.Ordinal);
-        foreach (var group in keyed)
+        foreach (IGrouping<string, (JsonElement Slice, Slice? Mine)> group in keyed)
         {
-            var name = string.Join(" + ", group.Select(x => x.Slice.GetProperty("name").GetString()));
-            var want = group.SelectMany(x => x.Slice.GetProperty("files").EnumerateArray()).Select(f => f.GetString()!).Where(f => !inSeveral.Contains(f)).ToHashSet(StringComparer.Ordinal);
-            var wantMembers = group.SelectMany(x => x.Slice.GetProperty("members").EnumerateArray()).Select(f => f.GetString()!).ToHashSet(StringComparer.Ordinal);
-            var mine = group.First().Mine;
-            var got = mine?.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal) ?? [];
-            var gotMembers = mine?.Files.SelectMany(f => f.Members.Select(m => $"{f.Path}::{m}")).ToHashSet(StringComparer.Ordinal) ?? [];
+            string name = string.Join(" + ", group.Select(x => x.Slice.GetProperty("name").GetString()));
+            HashSet<string> want = group.SelectMany(x => x.Slice.GetProperty("files").EnumerateArray()).Select(f => f.GetString()!).Where(f => !inSeveral.Contains(f)).ToHashSet(StringComparer.Ordinal);
+            HashSet<string> wantMembers = group.SelectMany(x => x.Slice.GetProperty("members").EnumerateArray()).Select(f => f.GetString()!).ToHashSet(StringComparer.Ordinal);
+            Slice? mine = group.First().Mine;
+            HashSet<string> got = mine?.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal) ?? [];
+            HashSet<string> gotMembers = mine?.Files.SelectMany(f => f.Members.Select(m => $"{f.Path}::{m}")).ToHashSet(StringComparer.Ordinal) ?? [];
             if (mine is not null)
             {
                 matched.Add(mine.Id);
             }
 
-            var hit = got.Intersect(want).Count();
+            int hit = got.Intersect(want).Count();
             tp += hit;
             predicted += got.Count;
             expected += want.Count;
@@ -195,7 +195,7 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
             }
         }
 
-        foreach (var extra in features.Where(s => !matched.Contains(s.Id)))
+        foreach (Slice extra in features.Where(s => !matched.Contains(s.Id)))
         {
             predicted += extra.Files.Count;
             text.AppendLine(CultureInfo.InvariantCulture, $"(extra) {extra.Title,-26} {0,4} {extra.Files.Count,4} {0,4}  +[{Short(extra.Files.Select(f => f.Path))}]");
@@ -204,9 +204,9 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
         // Shared and Unlinked count as two more "slices" each, so misplacing a file there costs precision and recall too.
         void Bucket(string name, IEnumerable<string> want, params SliceKind[] kinds)
         {
-            var wantSet = want.ToHashSet(StringComparer.Ordinal);
-            var got = result.Slices.Where(s => kinds.Contains(s.Kind)).SelectMany(s => s.Files).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-            var hit = got.Intersect(wantSet).Count();
+            HashSet<string> wantSet = want.ToHashSet(StringComparer.Ordinal);
+            HashSet<string> got = result.Slices.Where(s => kinds.Contains(s.Kind)).SelectMany(s => s.Files).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+            int hit = got.Intersect(wantSet).Count();
             tp += hit;
             predicted += got.Count;
             expected += wantSet.Count;
@@ -214,22 +214,22 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
         }
 
         Bucket("Shared groups", root.GetProperty("shared").EnumerateArray().Select(e => e.GetString()!).Concat(inSeveral), SliceKind.Shared);
-        var unlinked = root.GetProperty("unlinked");
+        JsonElement unlinked = root.GetProperty("unlinked");
         Bucket("No changed entry point",
             unlinked.GetProperty("usedOutside").EnumerateArray().Concat(unlinked.GetProperty("nothingUses").EnumerateArray()).Select(e => e.GetString()!),
             SliceKind.UnlinkedUsed, SliceKind.UnlinkedUnused, SliceKind.Group, SliceKind.Supporting);
         Bucket("Mechanical only", root.GetProperty("mechanicalOnly").EnumerateArray().Select(e => e.GetString()!), SliceKind.MechanicalOnly);
 
-        var precision = predicted == 0 ? 0 : (double)tp / predicted;
-        var recall = expected == 0 ? 0 : (double)tp / expected;
-        var memberPrecision = mpredicted == 0 ? 0 : (double)mtp / mpredicted;
-        var memberRecall = mexpected == 0 ? 0 : (double)mtp / mexpected;
-        var largest = features.Count == 0 ? 0 : features.Max(s => s.Files.Count);
-        var open = change.Facts.ToDictionary(f => f.Path, f => f.OpenLines, StringComparer.Ordinal);
-        var toRead = change.Facts.Sum(f => f.OpenLines);
-        var unlinkedShared = result.Slices.Where(s => s.Kind is not (SliceKind.Feature or SliceKind.MechanicalOnly or SliceKind.Deleted))
+        double precision = predicted == 0 ? 0 : (double)tp / predicted;
+        double recall = expected == 0 ? 0 : (double)tp / expected;
+        double memberPrecision = mpredicted == 0 ? 0 : (double)mtp / mpredicted;
+        double memberRecall = mexpected == 0 ? 0 : (double)mtp / mexpected;
+        int largest = features.Count == 0 ? 0 : features.Max(s => s.Files.Count);
+        Dictionary<string, int> open = change.Facts.ToDictionary(f => f.Path, f => f.OpenLines, StringComparer.Ordinal);
+        int toRead = change.Facts.Sum(f => f.OpenLines);
+        int unlinkedShared = result.Slices.Where(s => s.Kind is not (SliceKind.Feature or SliceKind.MechanicalOnly or SliceKind.Deleted))
             .SelectMany(s => s.Files).Sum(f => open.GetValueOrDefault(f.Path));
-        var share = toRead == 0 ? 0 : (double)unlinkedShared / toRead;
+        double share = toRead == 0 ? 0 : (double)unlinkedShared / toRead;
         text.AppendLine(CultureInfo.InvariantCulture, $"File precision {precision:P1} ({tp}/{predicted}), recall {recall:P1} ({tp}/{expected})");
         text.AppendLine(CultureInfo.InvariantCulture, $"Member precision {memberPrecision:P1} ({mtp}/{mpredicted}), recall {memberRecall:P1} ({mtp}/{mexpected})");
         text.AppendLine(CultureInfo.InvariantCulture, $"Largest feature slice: {largest} files; slices: {features.Count} feature, {result.Slices.Count - features.Count} other");

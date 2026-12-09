@@ -9,18 +9,18 @@ public sealed class DiffDocumentTests
 
     private static FileDiff Sample()
     {
-        var first = new DiffHunk { Header = "@@ -1,3 +1,4 @@ class Foo" };
+        DiffHunk first = new DiffHunk { Header = "@@ -1,3 +1,4 @@ class Foo" };
         first.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 1, NewNumber = 1, Text = "a" });
         first.Lines.Add(new DiffLine { Kind = DiffLineKind.Removed, OldNumber = 2, NewNumber = 0, Text = "b" });
         first.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, OldNumber = 0, NewNumber = 2, Text = "\tB" });
         first.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, OldNumber = 0, NewNumber = 3, Text = "C" });
         first.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 3, NewNumber = 4, Text = "d" });
 
-        var second = new DiffHunk { Header = "@@ -10,2 +11,2 @@" };
+        DiffHunk second = new DiffHunk { Header = "@@ -10,2 +11,2 @@" };
         second.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 10, NewNumber = 11, Text = "x" });
         second.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 11, NewNumber = 12, Text = "y" });
 
-        var diff = new FileDiff { Path = "src/Foo.cs" };
+        FileDiff diff = new FileDiff { Path = "src/Foo.cs" };
         diff.Hunks.Add(first);
         diff.Hunks.Add(second);
         return diff;
@@ -29,7 +29,7 @@ public sealed class DiffDocumentTests
     [Fact]
     public void FlattensHunksIntoRowsAndMapsLines()
     {
-        var doc = DiffDocument.Build(Sample(), [("p1", 3), ("p2", 12)]);
+        DiffDocument doc = DiffDocument.Build(Sample(), [("p1", 3), ("p2", 12)]);
 
         Assert.Equal("src/Foo.cs", doc.Path);
         Assert.Equal(
@@ -40,7 +40,7 @@ public sealed class DiffDocumentTests
             ],
             doc.Rows.Select(r => r.Kind));
 
-        var lines = doc.Text.Split('\n');
+        string[] lines = doc.Text.Split('\n');
         Assert.Equal(doc.Rows.Count, lines.Length);
         Assert.Equal("@@ -1,3 +1,4 @@  class Foo", lines[0]);
         Assert.Equal("@@ -10,2 +11,2 @@", lines[7].TrimEnd());
@@ -62,7 +62,7 @@ public sealed class DiffDocumentTests
     [Fact]
     public void PlacesCardsDirectlyUnderTheirLine()
     {
-        var doc = DiffDocument.Build(Sample(), [("p1", 3), ("p2", 12), ("missing", 7)]);
+        DiffDocument doc = DiffDocument.Build(Sample(), [("p1", 3), ("p2", 12), ("missing", 7)]);
 
         Assert.Equal(6, doc.CardLine("p1"));
         Assert.Equal(doc.DocumentLineForNewLine(3) + 1, doc.CardLine("p1"));
@@ -79,7 +79,7 @@ public sealed class DiffDocumentTests
     [Fact]
     public void DocumentLineForNewLineFallsForwardToNextShownLine()
     {
-        var doc = DiffDocument.Build(Sample(), NoCards);
+        DiffDocument doc = DiffDocument.Build(Sample(), NoCards);
 
         Assert.Equal(2, doc.DocumentLineForNewLine(1));
         Assert.Equal(4, doc.DocumentLineForNewLine(2));
@@ -96,7 +96,7 @@ public sealed class DiffDocumentTests
     public void FullFileShowsUnchangedCodeBetweenHunksWithoutHeaders()
     {
         // Head has 14 lines; the sample's hunks cover 1-4 and 11-12.
-        var head = string.Join("\r\n", Enumerable.Range(1, 14).Select(n => n switch
+        string head = string.Join("\r\n", Enumerable.Range(1, 14).Select(n => n switch
         {
             1 => "a",
             2 => "B",
@@ -107,10 +107,10 @@ public sealed class DiffDocumentTests
             _ => "h" + n,
         })) + "\r\n";
 
-        var doc = DiffDocument.Build(Sample(), [("p1", 3), ("p2", 7)], head);
+        DiffDocument doc = DiffDocument.Build(Sample(), [("p1", 3), ("p2", 7)], head);
 
         Assert.DoesNotContain(doc.Rows, r => r.Kind == DiffRowKind.HunkHeader);
-        var code = doc.Rows.Where(r => r.Kind != DiffRowKind.Card).ToList();
+        List<DiffRow> code = doc.Rows.Where(r => r.Kind != DiffRowKind.Card).ToList();
 
         // Every head line appears once, in order, plus the one removed line.
         Assert.Equal(Enumerable.Range(1, 14), code.Where(r => r.NewNumber > 0).Select(r => r.NewNumber));
@@ -127,7 +127,7 @@ public sealed class DiffDocumentTests
         Assert.False(doc.Contains(LineSide.Right, 5));
         Assert.True(doc.Contains(LineSide.Right, 11));
 
-        var lines = doc.Text.Split('\n');
+        string[] lines = doc.Text.Split('\n');
         Assert.Equal(doc.Rows.Count, lines.Length);
         Assert.Equal("h5", lines[doc.DocumentLineForNewLine(5)!.Value - 1]);
         Assert.Equal("h14", lines[^1]);
@@ -140,7 +140,7 @@ public sealed class DiffDocumentTests
     [Fact]
     public void CommentTargetsAreOnTheSideOfTheLine()
     {
-        var doc = DiffDocument.Build(Sample(), NoCards);
+        DiffDocument doc = DiffDocument.Build(Sample(), NoCards);
 
         Assert.Equal((LineSide.Left, 2), DiffDocument.CommentTarget(doc.Rows.Single(r => r.Kind == DiffRowKind.Removed)));
         Assert.Equal((LineSide.Right, 2), DiffDocument.CommentTarget(doc.Rows.First(r => r.Kind == DiffRowKind.Added)));
@@ -154,7 +154,7 @@ public sealed class DiffDocumentTests
     [Fact]
     public void BaseSideAndTopOfFileAnchors()
     {
-        var doc = DiffDocument.Build(Sample(), [new CardAnchor("old", LineSide.Left, 2), new CardAnchor("top", LineSide.Right, 0)]);
+        DiffDocument doc = DiffDocument.Build(Sample(), [new CardAnchor("old", LineSide.Left, 2), new CardAnchor("top", LineSide.Right, 0)]);
 
         Assert.Equal(1, doc.CardLine("top"));
         Assert.Equal(doc.DocumentLineForOldLine(2) + 1, doc.CardLine("old"));
@@ -163,12 +163,12 @@ public sealed class DiffDocumentTests
     [Fact]
     public void FullFileWithPureDeletionHunkKeepsLineBeforeIt()
     {
-        var hunk = new DiffHunk { OldStart = 3, OldCount = 1, NewStart = 2, NewCount = 0, Header = "@@ -3 +2,0 @@" };
+        DiffHunk hunk = new DiffHunk { OldStart = 3, OldCount = 1, NewStart = 2, NewCount = 0, Header = "@@ -3 +2,0 @@" };
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Removed, OldNumber = 3, NewNumber = 0, Text = "gone" });
-        var diff = new FileDiff { Path = "a.txt" };
+        FileDiff diff = new FileDiff { Path = "a.txt" };
         diff.Hunks.Add(hunk);
 
-        var doc = DiffDocument.Build(diff, NoCards, "one\ntwo\nthree");
+        DiffDocument doc = DiffDocument.Build(diff, NoCards, "one\ntwo\nthree");
 
         Assert.Equal(
             [
@@ -182,7 +182,7 @@ public sealed class DiffDocumentTests
     [Fact]
     public void FullFileFallsBackToHunksWhenHeadTextIsTooShort()
     {
-        var doc = DiffDocument.Build(Sample(), NoCards, "a\nB");
+        DiffDocument doc = DiffDocument.Build(Sample(), NoCards, "a\nB");
 
         Assert.Equal(DiffDocument.Build(Sample(), NoCards).Text, doc.Text);
         Assert.Equal(DiffRowKind.HunkHeader, doc.Rows[0].Kind);
@@ -191,7 +191,7 @@ public sealed class DiffDocumentTests
     [Fact]
     public void EmptyDiffHasNoRows()
     {
-        var doc = DiffDocument.Build(new FileDiff { Path = "a.txt" }, [("p", 1)]);
+        DiffDocument doc = DiffDocument.Build(new FileDiff { Path = "a.txt" }, [("p", 1)]);
 
         Assert.True(doc.IsEmpty);
         Assert.Equal("", doc.Text);
@@ -202,9 +202,9 @@ public sealed class DiffDocumentTests
     [Fact]
     public void CollapsedFoldReplacesItsChangedLinesWithOneBadgeRow()
     {
-        var fold = new DiffFold("f1", 2, 2, 2, 3, Expanded: false);
+        DiffFold fold = new DiffFold("f1", 2, 2, 2, 3, Expanded: false);
 
-        var doc = DiffDocument.Build(Sample(), NoCards, folds: [fold]);
+        DiffDocument doc = DiffDocument.Build(Sample(), NoCards, folds: [fold]);
 
         Assert.Equal(
             [DiffRowKind.HunkHeader, DiffRowKind.Context, DiffRowKind.Card, DiffRowKind.Context, DiffRowKind.HunkHeader, DiffRowKind.Context, DiffRowKind.Context],
@@ -217,7 +217,7 @@ public sealed class DiffDocumentTests
     [Fact]
     public void ExpandedFoldKeepsItsBadgeAboveTheLines()
     {
-        var doc = DiffDocument.Build(Sample(), NoCards, folds: [new DiffFold("f1", 2, 2, 2, 3, Expanded: true)]);
+        DiffDocument doc = DiffDocument.Build(Sample(), NoCards, folds: [new DiffFold("f1", 2, 2, 2, 3, Expanded: true)]);
 
         Assert.Equal(
             [DiffRowKind.HunkHeader, DiffRowKind.Context, DiffRowKind.Card, DiffRowKind.Removed, DiffRowKind.Added, DiffRowKind.Added, DiffRowKind.Context],
@@ -228,7 +228,7 @@ public sealed class DiffDocumentTests
     [Fact]
     public void AFoldCoversOnlyItsOwnSpan()
     {
-        var doc = DiffDocument.Build(Sample(), NoCards, folds: [new DiffFold("f1", 0, 0, 3, 3, Expanded: false)]);
+        DiffDocument doc = DiffDocument.Build(Sample(), NoCards, folds: [new DiffFold("f1", 0, 0, 3, 3, Expanded: false)]);
 
         Assert.Equal(
             [DiffRowKind.HunkHeader, DiffRowKind.Context, DiffRowKind.Removed, DiffRowKind.Added, DiffRowKind.Card, DiffRowKind.Context],
@@ -238,13 +238,13 @@ public sealed class DiffDocumentTests
     [Fact]
     public void GroupsEachRunOfChangedRowsAndKeepsCardsInsideTheRun()
     {
-        var doc = DiffDocument.Build(Sample(), [("p1", 2)]);
+        DiffDocument doc = DiffDocument.Build(Sample(), [("p1", 2)]);
 
         // HunkHeader, Context, Removed, Added, Card, Added, Context, HunkHeader, Context, Context
-        var change = Assert.Single(doc.Changes);
+        DiffChange change = Assert.Single(doc.Changes);
         Assert.Equal(new DiffChange(3, 6, Added: 2, Removed: 1, Fillers: 0), change);
 
-        var split = doc.Split();
+        SplitDocument split = doc.Split();
         Assert.Equal(new DiffChange(3, 5, Added: 0, Removed: 1, Fillers: 1), Assert.Single(split.Left.Changes));
         Assert.Equal(2, Assert.Single(split.Right.Changes).Added);
     }
@@ -252,7 +252,7 @@ public sealed class DiffDocumentTests
     [Fact]
     public void AFileWithoutHunksHasNoChanges()
     {
-        var doc = DiffDocument.Build(new FileDiff { Path = "src/Moved.cs" }, NoCards, "class Moved\n{\n}\n");
+        DiffDocument doc = DiffDocument.Build(new FileDiff { Path = "src/Moved.cs" }, NoCards, "class Moved\n{\n}\n");
 
         Assert.Equal(3, doc.Rows.Count);
         Assert.Empty(doc.Changes);
@@ -261,17 +261,17 @@ public sealed class DiffDocumentTests
     [Fact]
     public void HeadTextKeepsFileLineNumbersWhenAMechanicalFoldHidesLines()
     {
-        var hunk = new DiffHunk { Header = "@@ -1,2 +1,5 @@" };
+        DiffHunk hunk = new DiffHunk { Header = "@@ -1,2 +1,5 @@" };
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 1, NewNumber = 1, Text = "class A {" });
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, NewNumber = 2, Text = "x = 1;" });
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, NewNumber = 3, Text = "y = 2;" });
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, NewNumber = 4, Text = "z = 3;" });
         hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Context, OldNumber = 2, NewNumber = 5, Text = "}" });
-        var diff = new FileDiff { Path = "A.cs" };
+        FileDiff diff = new FileDiff { Path = "A.cs" };
         diff.Hunks.Add(hunk);
 
-        var doc = DiffDocument.Build(diff, NoCards, "class A {\nx = 1;\ny = 2;\nz = 3;\n}\n", [new DiffFold("f", 0, 0, 2, 4, Expanded: false)]);
-        var (text, lines) = doc.HeadText();
+        DiffDocument doc = DiffDocument.Build(diff, NoCards, "class A {\nx = 1;\ny = 2;\nz = 3;\n}\n", [new DiffFold("f", 0, 0, 2, 4, Expanded: false)]);
+        (string text, IReadOnlyList<int> lines) = doc.HeadText();
 
         Assert.True(doc.IsFullFile);
         Assert.Equal(["class A {", "", "", "", "}"], text.Split('\n'));

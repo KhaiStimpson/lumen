@@ -1,4 +1,5 @@
 using Grpc.Core;
+using Grpc.Net.Client;
 using Lumen.Contracts;
 using Lumen.Domain;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,7 +20,7 @@ public sealed class EngineTriageTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        var checkout = WorkerScenario.CreateCheckout(Path.Combine(_dataDir, "checkout"));
+        IPullRequestCheckout checkout = WorkerScenario.CreateCheckout(Path.Combine(_dataDir, "checkout"));
         _engine = EngineHost.Build(
             new EngineOptions { PipeName = _pipe, DataDirectory = _dataDir },
             services =>
@@ -57,14 +58,14 @@ public sealed class EngineTriageTests : IAsyncLifetime
     [Fact]
     public async Task CachedTriageIsServedWithItsFoldsAndGroups()
     {
-        using var channel = EngineEndpoint.CreateChannel(_pipe);
-        var client = new ReviewEngine.ReviewEngineClient(channel);
+        using GrpcChannel channel = EngineEndpoint.CreateChannel(_pipe);
+        ReviewEngine.ReviewEngineClient client = new ReviewEngine.ReviewEngineClient(channel);
 
-        var ready = await TriageAsync(client, refresh: false);
+        TriageReady ready = await TriageAsync(client, refresh: false);
 
-        var group = Assert.Single(ready.Groups);
+        Contracts.TriageGroup group = Assert.Single(ready.Groups);
         Assert.Equal((GroupId, 1, 2), (group.Id, group.MemberCount, group.ChangedLines));
-        var hunk = Assert.Single(ready.Hunks);
+        Contracts.HunkTriage hunk = Assert.Single(ready.Hunks);
         Assert.Equal(Contracts.FoldKind.Mechanical, hunk.Fold);
         Assert.Equal(2, ready.Summary.MechanicalLines);
         Assert.Equal(0, ready.Summary.OpenLines);
@@ -72,10 +73,10 @@ public sealed class EngineTriageTests : IAsyncLifetime
 
     private static async Task<TriageReady> TriageAsync(ReviewEngine.ReviewEngineClient client, bool refresh)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        using var call = client.WatchPullRequest(new WatchPullRequestRequest { PullRequest = Pr, Refresh = refresh }, cancellationToken: cts.Token);
+        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(new WatchPullRequestRequest { PullRequest = Pr, Refresh = refresh }, cancellationToken: cts.Token);
         TriageReady? ready = null;
-        await foreach (var evt in call.ResponseStream.ReadAllAsync(cts.Token))
+        await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             ready = evt.TriageReady ?? ready;
             if (evt.Complete is not null || evt.Failed is not null)
@@ -92,7 +93,7 @@ public sealed class EngineTriageTests : IAsyncLifetime
     {
         public Task<TriageResult?> FindTriageAsync(ReviewTarget key, string headSha, string version, CancellationToken cancellationToken)
         {
-            var hunk = new Domain.HunkTriage
+            Domain.HunkTriage hunk = new Domain.HunkTriage
             {
                 Path = WorkerScenario.NewWorkerPath,
                 NewStart = 1,

@@ -59,9 +59,9 @@ public sealed partial class PullRequestViewModel
     {
         get
         {
-            var side = GoToLineBase ? LineSide.Left : LineSide.Right;
-            var last = Math.Max(CurrentDiff?.LastLine(side) ?? 0, side == LineSide.Right ? SelectedFileLength : 0);
-            var name = GoToLineBase ? "Base" : "Head";
+            LineSide side = GoToLineBase ? LineSide.Left : LineSide.Right;
+            int last = Math.Max(CurrentDiff?.LastLine(side) ?? 0, side == LineSide.Right ? SelectedFileLength : 0);
+            string name = GoToLineBase ? "Base" : "Head";
             return last > 0
                 ? string.Create(CultureInfo.InvariantCulture, $"{name} line (1–{last})")
                 : $"{name} line";
@@ -107,15 +107,15 @@ public sealed partial class PullRequestViewModel
     [RelayCommand]
     public async Task<bool> GoToLineAsync()
     {
-        var text = GoToLineText.Trim();
-        var side = GoToLineBase ? LineSide.Left : LineSide.Right;
+        string text = GoToLineText.Trim();
+        LineSide side = GoToLineBase ? LineSide.Left : LineSide.Right;
         if (text.StartsWith('b') || text.StartsWith('B') || text.StartsWith('-'))
         {
             side = LineSide.Left;
             text = text[1..].Trim();
         }
 
-        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var line) || line < 1)
+        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int line) || line < 1)
         {
             GoToLineError = "Type a line number, e.g. 120 (or b120 for the base side).";
             return false;
@@ -137,14 +137,14 @@ public sealed partial class PullRequestViewModel
 
         if (!diff.Shows(side, line))
         {
-            var last = diff.LastLine(side);
+            int last = diff.LastLine(side);
             GoToLineError = side == LineSide.Right
                 ? string.Create(CultureInfo.InvariantCulture, $"Head line {line} isn't shown; this view goes up to line {last}.")
                 : string.Create(CultureInfo.InvariantCulture, $"Base line {line} isn't shown; this view goes up to base line {last}.");
             return false;
         }
 
-        var documentLine = side == LineSide.Left ? diff.DocumentLineForOldLine(line)!.Value : diff.DocumentLineForNewLine(line)!.Value;
+        int documentLine = side == LineSide.Left ? diff.DocumentLineForOldLine(line)!.Value : diff.DocumentLineForNewLine(line)!.Value;
         GoToLineError = null;
         IsGoToLineOpen = false;
         GoToLineText = "";

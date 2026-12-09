@@ -78,20 +78,20 @@ public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
             return;
         }
 
-        var from = new Rect(source.Bounds.Size).TransformToAABB(fromTransform);
-        var to = new Rect(destination.Bounds.Size).TransformToAABB(toTransform);
+        Rect from = new Rect(source.Bounds.Size).TransformToAABB(fromTransform);
+        Rect to = new Rect(destination.Bounds.Size).TransformToAABB(toTransform);
         if (to.Width < 1 || to.Height < 1)
         {
             return;
         }
 
         // Start the destination where the source is, scaled to the source's footprint, then let it settle.
-        var scaleX = Math.Clamp(from.Width / to.Width, 0.2, 1.5);
-        var scaleY = Math.Clamp(from.Height / to.Height, 0.05, 1.5);
-        var start = Invariant($"translate({from.X - to.X:0.##}px, {from.Y - to.Y:0.##}px) scale({scaleX:0.###}, {scaleY:0.###})");
+        double scaleX = Math.Clamp(from.Width / to.Width, 0.2, 1.5);
+        double scaleY = Math.Clamp(from.Height / to.Height, 0.05, 1.5);
+        string start = Invariant($"translate({from.X - to.X:0.##}px, {from.Y - to.Y:0.##}px) scale({scaleX:0.###}, {scaleY:0.###})");
         destination.RenderTransformOrigin = RelativePoint.TopLeft;
 
-        var duration = DurationFor(preset);
+        TimeSpan duration = DurationFor(preset);
         await SafeAsync(destination, () => Task.WhenAll(
             TransformAsync(destination, start, "translate(0px, 0px) scale(1, 1)", duration, Standard, cancellationToken),
             FadeAsync(destination, 0.4, 1, duration, cancellationToken))).ConfigureAwait(true);
@@ -105,9 +105,9 @@ public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
             return;
         }
 
-        var duration = DurationFor(preset);
+        TimeSpan duration = DurationFor(preset);
         // motion-shift is 24px for panels and navigation; a reveal grows in place, so it only lifts a little.
-        var lift = preset is MotionPreset.Panel or MotionPreset.Navigate ? 24 : 6;
+        int lift = preset is MotionPreset.Panel or MotionPreset.Navigate ? 24 : 6;
         await SafeAsync(target, () => Task.WhenAll(
             TransformAsync(target, Invariant($"translate(0px, {lift}px)"), "translate(0px, 0px)", duration, Decelerate, cancellationToken),
             FadeAsync(target, 0, 1, duration, cancellationToken))).ConfigureAwait(true);
@@ -121,7 +121,7 @@ public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
         }
 
         target.RenderTransformOrigin = RelativePoint.Center;
-        var duration = TimeSpan.FromMilliseconds(120);
+        TimeSpan duration = TimeSpan.FromMilliseconds(120);
         await SafeAsync(target, () => Task.WhenAll(
             TransformAsync(target, "scale(1, 1)", "scale(0.985, 0.97)", duration, Standard, cancellationToken),
             FadeAsync(target, 1, 0.55, duration, cancellationToken))).ConfigureAwait(true);
@@ -137,24 +137,24 @@ public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
 
         // Critically damped spring: fast, no overshoot, settles in roughly 250–320 ms.
         const double stiffness = 260;
-        var damping = 2 * Math.Sqrt(stiffness);
-        var position = from;
-        var velocity = 0.0;
-        var last = DateTime.UtcNow;
-        var started = last;
+        double damping = 2 * Math.Sqrt(stiffness);
+        double position = from;
+        double velocity = 0.0;
+        DateTime last = DateTime.UtcNow;
+        DateTime started = last;
 
         while (!cancellationToken.IsCancellationRequested)
         {
             await Task.Delay(8, CancellationToken.None).ConfigureAwait(true);
-            var now = DateTime.UtcNow;
-            var dt = Math.Min((now - last).TotalSeconds, 1 / 30.0);
+            DateTime now = DateTime.UtcNow;
+            double dt = Math.Min((now - last).TotalSeconds, 1 / 30.0);
             last = now;
 
             // Semi-implicit Euler in a few sub-steps for stability.
-            for (var i = 0; i < 4; i++)
+            for (int i = 0; i < 4; i++)
             {
-                var h = dt / 4;
-                var acceleration = (-stiffness * (position - target)) - (damping * velocity);
+                double h = dt / 4;
+                double acceleration = (-stiffness * (position - target)) - (damping * velocity);
                 velocity += acceleration * h;
                 position += velocity * h;
             }
@@ -204,7 +204,7 @@ public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
         Easing easing,
         CancellationToken cancellationToken)
     {
-        var animation = new Animation
+        Animation animation = new Animation
         {
             Duration = duration,
             Easing = easing,
@@ -238,7 +238,7 @@ public static partial class SystemMotionPreference
 
         try
         {
-            return SystemParametersInfo(SpiGetClientAreaAnimation, 0, out var enabled, 0) && !enabled;
+            return SystemParametersInfo(SpiGetClientAreaAnimation, 0, out bool enabled, 0) && !enabled;
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {

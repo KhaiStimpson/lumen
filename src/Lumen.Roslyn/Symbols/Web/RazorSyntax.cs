@@ -120,7 +120,7 @@ internal sealed class RazorDocument
 
     public static RazorDocument Parse(string text, Func<string, string, RazorAttributeKind>? attributeKind = null)
     {
-        var document = new RazorDocument(text, attributeKind ?? DefaultAttributeKind);
+        RazorDocument document = new RazorDocument(text, attributeKind ?? DefaultAttributeKind);
         try
         {
             document.Markup(0, text.Length, stopAtBrace: false, RazorCodePlace.Body);
@@ -138,10 +138,10 @@ internal sealed class RazorDocument
     /// <summary>Markup from <paramref name="pos"/>: returns where it stopped (a closing brace when asked to stop at one).</summary>
     private int Markup(int pos, int end, bool stopAtBrace, RazorCodePlace place)
     {
-        var open = new List<RazorElement>();
+        List<RazorElement> open = new List<RazorElement>();
         while (pos < end)
         {
-            var c = _text[pos];
+            char c = _text[pos];
             if (c == '@')
             {
                 pos = Transition(pos, place);
@@ -152,14 +152,14 @@ internal sealed class RazorDocument
             {
                 if (Starts(pos, "<!--"))
                 {
-                    var close = _text.IndexOf("-->", pos + 4, StringComparison.Ordinal);
+                    int close = _text.IndexOf("-->", pos + 4, StringComparison.Ordinal);
                     pos = close < 0 ? end : close + 3;
                     continue;
                 }
 
                 if (pos + 1 < end && (char.IsLetter(_text[pos + 1]) || _text[pos + 1] == '!'))
                 {
-                    var element = StartTag(pos, place);
+                    RazorElement element = StartTag(pos, place);
                     pos = element.TagEnd;
                     if (IsRaw(element))
                     {
@@ -196,17 +196,17 @@ internal sealed class RazorDocument
     /// <summary>A start tag at <paramref name="pos"/>, its attributes and the C# in their values; returns the element.</summary>
     private RazorElement StartTag(int pos, RazorCodePlace place)
     {
-        var nameStart = pos + 1;
-        var k = nameStart;
+        int nameStart = pos + 1;
+        int k = nameStart;
         while (k < _text.Length && (char.IsLetterOrDigit(_text[k]) || _text[k] is '-' or '_' or ':' or '.' or '!'))
         {
             k++;
         }
 
-        var name = _text[nameStart..k];
-        var lower = name.ToLowerInvariant();
-        var attributes = new List<RazorAttribute>();
-        var selfClosing = false;
+        string name = _text[nameStart..k];
+        string lower = name.ToLowerInvariant();
+        List<RazorAttribute> attributes = new List<RazorAttribute>();
+        bool selfClosing = false;
         while (k < _text.Length)
         {
             while (k < _text.Length && char.IsWhiteSpace(_text[k]))
@@ -244,7 +244,7 @@ internal sealed class RazorDocument
                 continue;
             }
 
-            var attrStart = k;
+            int attrStart = k;
             while (k < _text.Length && !char.IsWhiteSpace(_text[k]) && _text[k] is not ('=' or '>' or '/' or '<' or '"' or '\''))
             {
                 k++;
@@ -256,8 +256,8 @@ internal sealed class RazorDocument
                 continue;
             }
 
-            var attrName = _text[attrStart..k];
-            var afterName = k;
+            string attrName = _text[attrStart..k];
+            int afterName = k;
             while (k < _text.Length && char.IsWhiteSpace(_text[k]))
             {
                 k++;
@@ -276,21 +276,21 @@ internal sealed class RazorDocument
                 k++;
             }
 
-            var quoted = k < _text.Length && _text[k] is '"' or '\'';
-            var valueStart = quoted ? k + 1 : k;
-            var valueEnd = ValueEnd(k);
+            bool quoted = k < _text.Length && _text[k] is '"' or '\'';
+            int valueStart = quoted ? k + 1 : k;
+            int valueEnd = ValueEnd(k);
             if (valueEnd < 0)
             {
                 break;
             }
 
-            var contentEnd = quoted ? valueEnd - 1 : valueEnd;
+            int contentEnd = quoted ? valueEnd - 1 : valueEnd;
             attributes.Add(new RazorAttribute(attrName, attrStart, valueStart, Math.Max(0, contentEnd - valueStart)));
             AttributeCode(lower, attrName, valueStart, contentEnd, place);
             k = valueEnd;
         }
 
-        var element = new RazorElement(name, pos, nameStart, Math.Min(k, _text.Length), selfClosing, attributes);
+        RazorElement element = new RazorElement(name, pos, nameStart, Math.Min(k, _text.Length), selfClosing, attributes);
         Elements.Add(element);
         return element;
     }
@@ -298,7 +298,7 @@ internal sealed class RazorDocument
     /// <summary>A Blazor-style directive attribute (<c>@onclick=</c>, <c>@bind-Value</c>) rather than a transition.</summary>
     private bool IsDirectiveAttribute(int at)
     {
-        var k = at + 1;
+        int k = at + 1;
         while (k < _text.Length && (char.IsLetterOrDigit(_text[k]) || _text[k] is '-' or ':' or '_'))
         {
             k++;
@@ -314,11 +314,11 @@ internal sealed class RazorDocument
 
     private void AttributeCode(string element, string attribute, int start, int end, RazorCodePlace place)
     {
-        var kind = _attributeKind(element, attribute.ToLowerInvariant());
+        RazorAttributeKind kind = _attributeKind(element, attribute.ToLowerInvariant());
         if (kind == RazorAttributeKind.Markup)
         {
             // Markup values still hold transitions: href="@Url.Page("/X")", class="row @(on ? "on" : "")".
-            for (var i = start; i < end;)
+            for (int i = start; i < end;)
             {
                 i = _text[i] == '@' ? Math.Min(Math.Max(Transition(i, place, end), i + 1), Math.Max(end, i + 1)) : i + 1;
             }
@@ -327,13 +327,13 @@ internal sealed class RazorDocument
         }
 
         // A C# value: "@Model.Lines" and "Input.Email" alike; an explicit "@(…)" keeps what's inside.
-        var s = start;
+        int s = start;
         while (s < end && char.IsWhiteSpace(_text[s]))
         {
             s++;
         }
 
-        var e = end;
+        int e = end;
         while (e > s && char.IsWhiteSpace(_text[e - 1]))
         {
             e--;
@@ -364,11 +364,11 @@ internal sealed class RazorDocument
             return -1;
         }
 
-        var quote = _text[at] is '"' or '\'' ? _text[at] : (char?)null;
-        var depth = 0;
-        for (var k = quote is null ? at : at + 1; k < _text.Length && k < at + 4000; k++)
+        char? quote = _text[at] is '"' or '\'' ? _text[at] : (char?)null;
+        int depth = 0;
+        for (int k = quote is null ? at : at + 1; k < _text.Length && k < at + 4000; k++)
         {
-            var c = _text[k];
+            char c = _text[k];
             if (c == '(')
             {
                 depth++;
@@ -380,7 +380,7 @@ internal sealed class RazorDocument
             else if (depth > 0 && c is '"' or '\'' && quote is { } q && c != q)
             {
                 // A string of the other quote inside parentheses.
-                var close = _text.IndexOf(c, k + 1);
+                int close = _text.IndexOf(c, k + 1);
                 k = close < 0 ? k : close;
             }
             else if (depth == 0 && (quote is { } q2 ? c == q2 : char.IsWhiteSpace(c) || c == '>' || (c == '/' && k + 1 < _text.Length && _text[k + 1] == '>')))
@@ -399,11 +399,11 @@ internal sealed class RazorDocument
     /// <summary>A script or style element's content up to its end tag, with the transitions in it.</summary>
     private int RawContent(RazorElement element, RazorCodePlace place)
     {
-        var start = element.TagEnd;
-        var close = IndexOfIgnoreCase("</" + element.Name, start);
-        var end = close < 0 ? _text.Length : close;
+        int start = element.TagEnd;
+        int close = IndexOfIgnoreCase("</" + element.Name, start);
+        int end = close < 0 ? _text.Length : close;
         element.RawContent = (start, end - start);
-        for (var i = start; i < end;)
+        for (int i = start; i < end;)
         {
             i = _text[i] == '@' ? Math.Max(Transition(i, place, end), i + 1) : i + 1;
         }
@@ -414,24 +414,24 @@ internal sealed class RazorDocument
             return _text.Length;
         }
 
-        var gt = _text.IndexOf('>', close);
+        int gt = _text.IndexOf('>', close);
         element.End = gt < 0 ? _text.Length : gt + 1;
         return element.End;
     }
 
     private int EndTag(int pos, List<RazorElement> open)
     {
-        var k = pos + 2;
-        var nameStart = k;
+        int k = pos + 2;
+        int nameStart = k;
         while (k < _text.Length && (char.IsLetterOrDigit(_text[k]) || _text[k] is '-' or '_' or ':' or '.'))
         {
             k++;
         }
 
-        var name = _text[nameStart..k];
-        var gt = _text.IndexOf('>', k);
-        var end = gt < 0 ? _text.Length : gt + 1;
-        for (var i = open.Count - 1; i >= 0; i--)
+        string name = _text[nameStart..k];
+        int gt = _text.IndexOf('>', k);
+        int end = gt < 0 ? _text.Length : gt + 1;
+        for (int i = open.Count - 1; i >= 0; i--)
         {
             if (open[i].Name.Equals(name, StringComparison.OrdinalIgnoreCase))
             {
@@ -450,7 +450,7 @@ internal sealed class RazorDocument
     /// </summary>
     private int MarkupElement(int pos, RazorCodePlace place)
     {
-        var first = StartTag(pos, place);
+        RazorElement first = StartTag(pos, place);
         if (first.SelfClosing || VoidElements.Contains(first.Name))
         {
             return first.TagEnd;
@@ -461,11 +461,11 @@ internal sealed class RazorDocument
             return RawContent(first, place);
         }
 
-        var stack = new List<RazorElement> { first };
-        var i = first.TagEnd;
+        List<RazorElement> stack = new List<RazorElement> { first };
+        int i = first.TagEnd;
         while (i < _text.Length && stack.Count > 0)
         {
-            var c = _text[i];
+            char c = _text[i];
             if (c == '@')
             {
                 i = Transition(i, place);
@@ -476,14 +476,14 @@ internal sealed class RazorDocument
             {
                 if (Starts(i, "<!--"))
                 {
-                    var close = _text.IndexOf("-->", i + 4, StringComparison.Ordinal);
+                    int close = _text.IndexOf("-->", i + 4, StringComparison.Ordinal);
                     i = close < 0 ? _text.Length : close + 3;
                     continue;
                 }
 
                 if (char.IsLetter(_text[i + 1]))
                 {
-                    var element = StartTag(i, place);
+                    RazorElement element = StartTag(i, place);
                     i = element.TagEnd;
                     if (IsRaw(element))
                     {
@@ -513,9 +513,9 @@ internal sealed class RazorDocument
     /// <summary>The rest of a line after <c>@:</c>: markup, with transitions.</summary>
     private int MarkupLine(int pos, RazorCodePlace place)
     {
-        var eol = _text.IndexOf('\n', pos);
-        var end = eol < 0 ? _text.Length : eol;
-        for (var i = pos; i < end;)
+        int eol = _text.IndexOf('\n', pos);
+        int end = eol < 0 ? _text.Length : eol;
+        for (int i = pos; i < end;)
         {
             i = _text[i] == '@' ? Math.Max(Transition(i, place, end), i + 1) : i + 1;
         }
@@ -533,13 +533,13 @@ internal sealed class RazorDocument
             limit = _text.Length;
         }
 
-        var next = pos + 1;
+        int next = pos + 1;
         if (next >= limit)
         {
             return limit;
         }
 
-        var c = _text[next];
+        char c = _text[next];
         if (c == '@')
         {
             return next + 1;
@@ -552,20 +552,20 @@ internal sealed class RazorDocument
 
         if (c == '*')
         {
-            var close = _text.IndexOf("*@", next + 1, StringComparison.Ordinal);
+            int close = _text.IndexOf("*@", next + 1, StringComparison.Ordinal);
             return close < 0 ? _text.Length : close + 2;
         }
 
         if (c == '{')
         {
-            var close = CodeBlock(next + 1, place);
+            int close = CodeBlock(next + 1, place);
             Blocks.Add(new RazorBlock("code", "@{ }", pos, Math.Min(close + 1, _text.Length), pos, 2));
             return Math.Min(close + 1, _text.Length);
         }
 
         if (c == '(')
         {
-            var close = Balanced(next);
+            int close = Balanced(next);
             if (close > next + 1)
             {
                 Code.Add(new RazorCode(RazorCodeKind.Expression, place, next + 1, close - next - 1));
@@ -580,14 +580,14 @@ internal sealed class RazorDocument
             return next;
         }
 
-        var word = Word(next);
+        string word = Word(next);
         switch (word)
         {
             case "if" or "foreach" or "for" or "while" or "switch" or "lock" or "do" or "try":
                 return ControlFlow(pos, next, word, place);
             case "using":
                 {
-                    var k = next + word.Length;
+                    int k = next + word.Length;
                     while (k < _text.Length && _text[k] is ' ' or '\t')
                     {
                         k++;
@@ -598,10 +598,10 @@ internal sealed class RazorDocument
 
             case "functions" or "code":
                 {
-                    var open = SkipWhitespace(next + word.Length);
+                    int open = SkipWhitespace(next + word.Length);
                     if (open < _text.Length && _text[open] == '{')
                     {
-                        var close = CodeBlock(open + 1, RazorCodePlace.Members);
+                        int close = CodeBlock(open + 1, RazorCodePlace.Members);
                         Blocks.Add(new RazorBlock(word, "@" + word, pos, Math.Min(close + 1, _text.Length), pos, word.Length + 1));
                         return Math.Min(close + 1, _text.Length);
                     }
@@ -625,8 +625,8 @@ internal sealed class RazorDocument
 
     private int ImplicitExpression(int start, RazorCodePlace place, int limit)
     {
-        var i = start;
-        var word = Word(i);
+        int i = start;
+        string word = Word(i);
         i += word.Length;
         if (word == "await")
         {
@@ -640,10 +640,10 @@ internal sealed class RazorDocument
 
         while (i < limit)
         {
-            var c = _text[i];
+            char c = _text[i];
             if (c is '(' or '[')
             {
-                var close = Balanced(i);
+                int close = Balanced(i);
                 if (close >= limit)
                 {
                     break;
@@ -661,7 +661,7 @@ internal sealed class RazorDocument
             }
             else if (c == '?' && i + 1 < limit && _text[i + 1] == '[')
             {
-                var close = Balanced(i + 1);
+                int close = Balanced(i + 1);
                 if (close >= limit)
                 {
                     break;
@@ -691,30 +691,30 @@ internal sealed class RazorDocument
     /// <summary><c>@if (…) { … } else { … }</c> and the other statements: header and closing brace as C#, the body as code.</summary>
     private int ControlFlow(int at, int keyword, string word, RazorCodePlace place)
     {
-        var i = Header(keyword, word);
+        int i = Header(keyword, word);
         if (i < 0)
         {
             return keyword + word.Length;
         }
 
-        var end = Body(keyword, i, place);
-        var label = _text[keyword..Math.Min(_text.Length, _text.IndexOf('\n', keyword) is var eol and >= 0 ? eol : _text.Length)].Trim().TrimEnd('{').Trim();
-        var last = end;
+        int end = Body(keyword, i, place);
+        string label = _text[keyword..Math.Min(_text.Length, _text.IndexOf('\n', keyword) is var eol and >= 0 ? eol : _text.Length)].Trim().TrimEnd('{').Trim();
+        int last = end;
 
         // else / else if, catch / finally, and do's while (…);
         while (true)
         {
-            var j = SkipWhitespace(end);
-            var next = j < _text.Length && char.IsLetter(_text[j]) ? Word(j) : "";
-            var continues = (word is "if" && next == "else") || (word is "try" && next is "catch" or "finally");
+            int j = SkipWhitespace(end);
+            string next = j < _text.Length && char.IsLetter(_text[j]) ? Word(j) : "";
+            bool continues = (word is "if" && next == "else") || (word is "try" && next is "catch" or "finally");
             if (word == "do" && next == "while")
             {
-                var paren = SkipWhitespace(j + 5);
+                int paren = SkipWhitespace(j + 5);
                 if (paren < _text.Length && _text[paren] == '(')
                 {
-                    var close = Balanced(paren);
-                    var semi = SkipWhitespace(close + 1);
-                    var stop = semi < _text.Length && _text[semi] == ';' ? semi + 1 : Math.Min(close + 1, _text.Length);
+                    int close = Balanced(paren);
+                    int semi = SkipWhitespace(close + 1);
+                    int stop = semi < _text.Length && _text[semi] == ';' ? semi + 1 : Math.Min(close + 1, _text.Length);
                     Chunk(j, stop - j, place);
                     last = stop;
                 }
@@ -727,10 +727,10 @@ internal sealed class RazorDocument
                 break;
             }
 
-            var k = j + next.Length;
+            int k = j + next.Length;
             if (next == "else")
             {
-                var after = SkipWhitespace(k);
+                int after = SkipWhitespace(k);
                 if (after < _text.Length && Word(after) == "if")
                 {
                     k = Header(after, "if");
@@ -762,7 +762,7 @@ internal sealed class RazorDocument
     /// <summary>The <c>{</c> after a statement's keyword and parenthesised part, or -1.</summary>
     private int Header(int keyword, string word)
     {
-        var i = keyword + word.Length;
+        int i = keyword + word.Length;
         if (word is not ("do" or "try" or "else" or "finally"))
         {
             i = SkipWhitespace(i);
@@ -784,7 +784,7 @@ internal sealed class RazorDocument
     private int Body(int keyword, int brace, RazorCodePlace place)
     {
         Chunk(keyword, brace + 1 - keyword, place);
-        var close = CodeBlock(brace + 1, place);
+        int close = CodeBlock(brace + 1, place);
         if (close < _text.Length)
         {
             Chunk(close, 1, place);
@@ -797,17 +797,17 @@ internal sealed class RazorDocument
 
     private int Section(int at, int keyword, RazorCodePlace place)
     {
-        var nameStart = SkipWhitespace(keyword + "section".Length);
-        var name = Word(nameStart);
-        var open = SkipWhitespace(nameStart + name.Length);
+        int nameStart = SkipWhitespace(keyword + "section".Length);
+        string name = Word(nameStart);
+        int open = SkipWhitespace(nameStart + name.Length);
         if (name.Length == 0 || open >= _text.Length || _text[open] != '{')
         {
             return keyword + "section".Length;
         }
 
         Directives.Add(new RazorDirective("section", at, open, [(nameStart, name.Length)]));
-        var close = Markup(open + 1, _text.Length, stopAtBrace: true, place);
-        var end = Math.Min(close + 1, _text.Length);
+        int close = Markup(open + 1, _text.Length, stopAtBrace: true, place);
+        int end = Math.Min(close + 1, _text.Length);
         Blocks.Add(new RazorBlock("section", "section " + name, at, end, nameStart, name.Length));
         return end;
     }
@@ -815,34 +815,34 @@ internal sealed class RazorDocument
     /// <summary>A directive to the end of its line: <c>@model T</c>, <c>@inject T Name</c>, <c>@using N</c>…</summary>
     private int Directive(int at, string word)
     {
-        var start = at + 1 + word.Length;
-        var eol = _text.IndexOf('\n', start);
-        var end = eol < 0 ? _text.Length : eol;
-        var s = start;
+        int start = at + 1 + word.Length;
+        int eol = _text.IndexOf('\n', start);
+        int end = eol < 0 ? _text.Length : eol;
+        int s = start;
         while (s < end && char.IsWhiteSpace(_text[s]))
         {
             s++;
         }
 
-        var e = end;
+        int e = end;
         while (e > s && (char.IsWhiteSpace(_text[e - 1]) || _text[e - 1] == ';'))
         {
             e--;
         }
 
-        var parts = new List<(int, int)>();
+        List<(int, int)> parts = new List<(int, int)>();
         if (e > s)
         {
             if (word == "inject")
             {
                 // "IFoo<Bar> Name": the last word is the property.
-                var nameStart = e;
+                int nameStart = e;
                 while (nameStart > s && (char.IsLetterOrDigit(_text[nameStart - 1]) || _text[nameStart - 1] == '_'))
                 {
                     nameStart--;
                 }
 
-                var typeEnd = nameStart;
+                int typeEnd = nameStart;
                 while (typeEnd > s && char.IsWhiteSpace(_text[typeEnd - 1]))
                 {
                     typeEnd--;
@@ -862,7 +862,7 @@ internal sealed class RazorDocument
 
         if (word is "model" or "inject" or "inherits" or "using" or "implements" or "attribute" or "typeparam" or "namespace")
         {
-            foreach (var part in parts)
+            foreach ((int, int) part in parts)
             {
                 CSharpSpans.Add(part);
             }
@@ -881,24 +881,24 @@ internal sealed class RazorDocument
     /// </summary>
     private int CodeBlock(int pos, RazorCodePlace place)
     {
-        var depth = 1;
-        var chunk = pos;
-        var last = '{';
-        var len = _text.Length;
+        int depth = 1;
+        int chunk = pos;
+        char last = '{';
+        int len = _text.Length;
         while (pos < len)
         {
-            var c = _text[pos];
-            var next = pos + 1 < len ? _text[pos + 1] : '\0';
+            char c = _text[pos];
+            char next = pos + 1 < len ? _text[pos + 1] : '\0';
             if (c == '/' && next == '/')
             {
-                var eol = _text.IndexOf('\n', pos);
+                int eol = _text.IndexOf('\n', pos);
                 pos = eol < 0 ? len : eol;
                 continue;
             }
 
             if (c == '/' && next == '*')
             {
-                var close = _text.IndexOf("*/", pos + 2, StringComparison.Ordinal);
+                int close = _text.IndexOf("*/", pos + 2, StringComparison.Ordinal);
                 pos = close < 0 ? len : close + 2;
                 continue;
             }
@@ -947,7 +947,7 @@ internal sealed class RazorDocument
                 if (next == '*')
                 {
                     Chunk(chunk, pos - chunk, place);
-                    var close = _text.IndexOf("*@", pos + 2, StringComparison.Ordinal);
+                    int close = _text.IndexOf("*@", pos + 2, StringComparison.Ordinal);
                     pos = close < 0 ? len : close + 2;
                     chunk = pos;
                     continue;
@@ -989,10 +989,10 @@ internal sealed class RazorDocument
 
     private int TextTag(int pos, RazorCodePlace place)
     {
-        var start = pos + "<text>".Length;
-        var close = IndexOfIgnoreCase("</text>", start);
-        var end = close < 0 ? _text.Length : close;
-        for (var i = start; i < end;)
+        int start = pos + "<text>".Length;
+        int close = IndexOfIgnoreCase("</text>", start);
+        int end = close < 0 ? _text.Length : close;
+        for (int i = start; i < end;)
         {
             i = _text[i] == '@' ? Math.Max(Transition(i, place, end), i + 1) : i + 1;
         }
@@ -1014,10 +1014,10 @@ internal sealed class RazorDocument
     /// <summary>Past a C# string or char literal at <paramref name="pos"/> (regular, verbatim, interpolated, raw).</summary>
     private int SkipCSharpString(int pos)
     {
-        var len = _text.Length;
-        var verbatim = false;
-        var interpolated = false;
-        var i = pos;
+        int len = _text.Length;
+        bool verbatim = false;
+        bool interpolated = false;
+        int i = pos;
         while (i < len && _text[i] is '@' or '$')
         {
             verbatim |= _text[i] == '@';
@@ -1030,18 +1030,18 @@ internal sealed class RazorDocument
             return len;
         }
 
-        var quote = _text[i];
+        char quote = _text[i];
         if (quote == '"' && Starts(i, "\"\"\""))
         {
-            var close = _text.IndexOf("\"\"\"", i + 3, StringComparison.Ordinal);
+            int close = _text.IndexOf("\"\"\"", i + 3, StringComparison.Ordinal);
             return close < 0 ? len : close + 3;
         }
 
         i++;
-        var braces = 0;
+        int braces = 0;
         while (i < len)
         {
-            var c = _text[i];
+            char c = _text[i];
             if (!verbatim && c == '\\')
             {
                 i += 2;
@@ -1092,11 +1092,11 @@ internal sealed class RazorDocument
     /// <summary>The index of the bracket closing the one at <paramref name="open"/>, skipping C# strings; the end of text if none.</summary>
     private int Balanced(int open)
     {
-        var (opener, closer) = _text[open] switch { '{' => ('{', '}'), '(' => ('(', ')'), _ => ('[', ']') };
-        var depth = 0;
-        for (var k = open; k < _text.Length; k++)
+        (char opener, char closer) = _text[open] switch { '{' => ('{', '}'), '(' => ('(', ')'), _ => ('[', ']') };
+        int depth = 0;
+        for (int k = open; k < _text.Length; k++)
         {
-            var c = _text[k];
+            char c = _text[k];
             if (c is '"' or '\'' || (c is '@' or '$' && k + 1 < _text.Length && _text[k + 1] is '"' or '$' or '@'))
             {
                 k = SkipCSharpString(k) - 1;
@@ -1118,7 +1118,7 @@ internal sealed class RazorDocument
 
     private string Word(int at)
     {
-        var end = at;
+        int end = at;
         while (end < _text.Length && (char.IsLetterOrDigit(_text[end]) || _text[end] == '_'))
         {
             end++;

@@ -42,7 +42,7 @@ public sealed class GhCliTokenSource : IGitHubTokenSource, IDisposable
         {
             if (_token is null)
             {
-                var fromEnvironment = _getEnvironmentVariable(EnvironmentVariableName)?.Trim();
+                string? fromEnvironment = _getEnvironmentVariable(EnvironmentVariableName)?.Trim();
                 _token = string.IsNullOrEmpty(fromEnvironment)
                     ? await ReadFromGhAsync(cancellationToken).ConfigureAwait(false)
                     : fromEnvironment;
@@ -73,7 +73,7 @@ public sealed class GhCliTokenSource : IGitHubTokenSource, IDisposable
 
     private async Task<string> ReadFromGhAsync(CancellationToken cancellationToken)
     {
-        var startInfo = new ProcessStartInfo(_ghExecutable)
+        ProcessStartInfo startInfo = new ProcessStartInfo(_ghExecutable)
         {
             UseShellExecute = false,
             RedirectStandardOutput = true,
@@ -83,7 +83,7 @@ public sealed class GhCliTokenSource : IGitHubTokenSource, IDisposable
         startInfo.ArgumentList.Add("auth");
         startInfo.ArgumentList.Add("token");
 
-        using var process = new Process { StartInfo = startInfo };
+        using Process process = new Process { StartInfo = startInfo };
         try
         {
             process.Start();
@@ -95,11 +95,11 @@ public sealed class GhCliTokenSource : IGitHubTokenSource, IDisposable
                 ex);
         }
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(GhTimeout);
 
-        var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
-        var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+        Task<string> stderr = process.StandardError.ReadToEndAsync(timeout.Token);
         try
         {
             await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
@@ -116,10 +116,10 @@ public sealed class GhCliTokenSource : IGitHubTokenSource, IDisposable
             throw;
         }
 
-        var token = (await stdout.ConfigureAwait(false)).Trim();
+        string token = (await stdout.ConfigureAwait(false)).Trim();
         if (process.ExitCode != 0 || token.Length == 0)
         {
-            var detail = (await stderr.ConfigureAwait(false)).Trim();
+            string detail = (await stderr.ConfigureAwait(false)).Trim();
             throw new GitHubAuthenticationException(
                 detail.Length == 0
                     ? $"`gh auth token` returned no token. {LoginHint}"

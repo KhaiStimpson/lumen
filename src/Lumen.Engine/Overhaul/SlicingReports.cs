@@ -38,11 +38,11 @@ public static class SlicingReports
         }
 
         // Slices from the cache came without reading the repository: read it now.
-        var index = session.Index ??= await OverhaulAnalysis.BuildIndexAsync(session.Checkout!, cancellationToken).ConfigureAwait(false);
+        RepositoryIndex index = session.Index ??= await OverhaulAnalysis.BuildIndexAsync(session.Checkout!, cancellationToken).ConfigureAwait(false);
 
         // A cached result has no graph with it: build it again from the index (no slicing, no git).
-        var graph = run.Graph ?? await Task.Run(() => LinkResolver.Build(index), cancellationToken).ConfigureAwait(false);
-        var facts = Slicer.Facts(snapshot, session.Triage);
+        LinkGraph graph = run.Graph ?? await Task.Run(() => LinkResolver.Build(index), cancellationToken).ConfigureAwait(false);
+        List<ChangedFileFacts> facts = Slicer.Facts(snapshot, session.Triage);
         IReadOnlyDictionary<string, string>? views = null;
         if (session.Checkout is { } checkout)
         {
@@ -56,8 +56,8 @@ public static class SlicingReports
             }
         }
 
-        var (symbolsStatus, survey) = await SurveySymbolsAsync(session, cancellationToken).ConfigureAwait(false);
-        var input = new SlicingReportInput(graph, facts, run.Result)
+        (string? symbolsStatus, Roslyn.Symbols.ResolutionSurvey? survey) = await SurveySymbolsAsync(session, cancellationToken).ConfigureAwait(false);
+        SlicingReportInput input = new SlicingReportInput(graph, facts, run.Result)
         {
             Target = session.Target is LocalBranchTarget ? "LocalBranch" : "PullRequest",
             Times = run.Times,
@@ -65,8 +65,8 @@ public static class SlicingReports
             Symbols = survey,
             SymbolsStatus = symbolsStatus,
         };
-        var export = await Task.Run(() => SlicingReportWriter.Export(input, NamesOutsideTheIndex(session)), cancellationToken).ConfigureAwait(false);
-        var reply = new SlicingReportReply
+        SlicingReportExport export = await Task.Run(() => SlicingReportWriter.Export(input, NamesOutsideTheIndex(session)), cancellationToken).ConfigureAwait(false);
+        SlicingReportReply reply = new SlicingReportReply
         {
             Passed = export.Passed,
             Text = export.Text,
@@ -114,10 +114,10 @@ public static class SlicingReports
     /// <summary>Names the index doesn't hold that must not appear either: repository, branches, title, authors, clone path.</summary>
     private static List<string> NamesOutsideTheIndex(PullRequestSession session)
     {
-        var names = new List<string> { session.Key.Repository.Owner, session.Key.Repository.Name };
+        List<string> names = new List<string> { session.Key.Repository.Owner, session.Key.Repository.Name };
         if (session.Snapshot is { } snapshot)
         {
-            var m = snapshot.Metadata;
+            PullRequestMetadata m = snapshot.Metadata;
             names.AddRange([m.Title, m.Author, m.BaseRef, m.HeadRef, m.Url, m.Body ?? ""]);
         }
 
@@ -131,7 +131,7 @@ public static class SlicingReports
             names.Add(checkout.RootPath);
         }
 
-        foreach (var commit in session.Details?.Commits ?? [])
+        foreach (Domain.CommitInfo commit in session.Details?.Commits ?? [])
         {
             names.AddRange([commit.Message, commit.Author]);
         }

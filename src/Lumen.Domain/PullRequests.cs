@@ -20,8 +20,8 @@ public sealed record PullRequestKey(RepositoryRef Repository, int Number)
             return false;
         }
 
-        var value = text.Trim();
-        if (Uri.TryCreate(value, UriKind.Absolute, out var uri))
+        string value = text.Trim();
+        if (Uri.TryCreate(value, UriKind.Absolute, out Uri? uri))
         {
             if (!uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) &&
                 !uri.Host.Equals("www.github.com", StringComparison.OrdinalIgnoreCase))
@@ -33,10 +33,10 @@ public sealed record PullRequestKey(RepositoryRef Repository, int Number)
         }
 
         string owner, name, number;
-        var hash = value.IndexOf('#', StringComparison.Ordinal);
+        int hash = value.IndexOf('#', StringComparison.Ordinal);
         if (hash > 0)
         {
-            var repo = value[..hash].Split('/', StringSplitOptions.RemoveEmptyEntries);
+            string[] repo = value[..hash].Split('/', StringSplitOptions.RemoveEmptyEntries);
             if (repo.Length != 2)
             {
                 return false;
@@ -46,7 +46,7 @@ public sealed record PullRequestKey(RepositoryRef Repository, int Number)
         }
         else
         {
-            var parts = value.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            string[] parts = value.Split('/', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 4 || !parts[2].Equals("pull", StringComparison.OrdinalIgnoreCase))
             {
                 return false;
@@ -55,7 +55,7 @@ public sealed record PullRequestKey(RepositoryRef Repository, int Number)
             (owner, name, number) = (parts[0], parts[1], parts[3]);
         }
 
-        if (!int.TryParse(number, out var n) || n <= 0)
+        if (!int.TryParse(number, out int n) || n <= 0)
         {
             return false;
         }

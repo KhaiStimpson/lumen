@@ -24,7 +24,7 @@ public sealed record CSharpHunkProof(CodeFingerprint Before, CodeFingerprint Aft
             return null;
         }
 
-        var before = context.Workspace.GetOrAdd("fingerprint:base:" + context.File.Path, () => CodeFingerprint.Of(baseText));
+        CodeFingerprint? before = context.Workspace.GetOrAdd("fingerprint:base:" + context.File.Path, () => CodeFingerprint.Of(baseText));
         if (before is null || HunkApplier.ApplyToBase(baseText, context.Hunk) is not { } applied)
         {
             return null;

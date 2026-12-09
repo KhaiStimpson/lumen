@@ -28,10 +28,10 @@ public sealed class GitHubRestClientTests : IDisposable
     {
         _handler.Respond(HttpStatusCode.OK, """{"login":"mona","id":1}""");
 
-        var login = await _client.GetViewerLoginAsync(CancellationToken.None);
+        string login = await _client.GetViewerLoginAsync(CancellationToken.None);
 
         Assert.Equal("mona", login);
-        var request = Assert.Single(_handler.Requests);
+        RecordedRequest request = Assert.Single(_handler.Requests);
         Assert.Equal(HttpMethod.Get, request.Method);
         Assert.Equal("https://api.github.com/user", request.Uri.ToString());
         Assert.Equal("Bearer t0ken", request.Headers["Authorization"]);
@@ -43,9 +43,9 @@ public sealed class GitHubRestClientTests : IDisposable
     [Fact]
     public async Task UnauthorizedInvalidatesTheCachedTokenWithoutRetryingTheWrite()
     {
-        var token = "expired-token";
-        using var source = new GhCliTokenSource(_ => token, "unused-gh");
-        var client = new GitHubRestClient(_http, source);
+        string token = "expired-token";
+        using GhCliTokenSource source = new GhCliTokenSource(_ => token, "unused-gh");
+        GitHubRestClient client = new GitHubRestClient(_http, source);
         _handler.Respond(HttpStatusCode.Unauthorized, """{"message":"Bad credentials"}""");
 
         await Assert.ThrowsAsync<GitHubApiException>(() => client.PostReviewCommentAsync(
@@ -64,7 +64,7 @@ public sealed class GitHubRestClientTests : IDisposable
     {
         _handler.Respond(HttpStatusCode.OK, PullRequestJson(state: "open", merged: false, draft: true));
 
-        var pr = await _client.GetPullRequestAsync(Key, CancellationToken.None);
+        PullRequestInfo pr = await _client.GetPullRequestAsync(Key, CancellationToken.None);
 
         Assert.Equal("https://api.github.com/repos/octo/widgets/pulls/42", _handler.Requests[0].Uri.ToString());
         Assert.Equal(Key, pr.Key);
@@ -89,7 +89,7 @@ public sealed class GitHubRestClientTests : IDisposable
     {
         _handler.Respond(HttpStatusCode.OK, PullRequestJson(state: "closed", merged: true, draft: false));
 
-        var pr = await _client.GetPullRequestAsync(Key, CancellationToken.None);
+        PullRequestInfo pr = await _client.GetPullRequestAsync(Key, CancellationToken.None);
 
         Assert.Equal("merged", pr.Metadata.State);
         Assert.False(pr.Metadata.IsDraft);
@@ -101,12 +101,12 @@ public sealed class GitHubRestClientTests : IDisposable
         _handler.Respond(HttpStatusCode.Created,
             """{"id":987,"html_url":"https://github.com/octo/widgets/pull/42#discussion_r987"}""");
 
-        var posted = await _client.PostReviewCommentAsync(
+        PostedComment posted = await _client.PostReviewCommentAsync(
             new NewReviewComment(Key, "head222", "src/Foo.cs", 17, "Looks off."),
             CancellationToken.None);
 
         Assert.Equal(new PostedComment(987, "https://github.com/octo/widgets/pull/42#discussion_r987"), posted);
-        var request = Assert.Single(_handler.Requests);
+        RecordedRequest request = Assert.Single(_handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal("https://api.github.com/repos/octo/widgets/pulls/42/comments", request.Uri.ToString());
         Assert.StartsWith("application/json", request.Headers["Content-Type"], StringComparison.Ordinal);
@@ -121,7 +121,7 @@ public sealed class GitHubRestClientTests : IDisposable
         _handler.Respond(HttpStatusCode.NotFound,
             """{"message":"Not Found","documentation_url":"https://docs.github.com/rest"}""");
 
-        var ex = await Assert.ThrowsAsync<GitHubApiException>(
+        GitHubApiException ex = await Assert.ThrowsAsync<GitHubApiException>(
             () => _client.GetPullRequestAsync(Key, CancellationToken.None));
 
         Assert.Equal(HttpStatusCode.NotFound, ex.StatusCode);
@@ -135,7 +135,7 @@ public sealed class GitHubRestClientTests : IDisposable
     {
         _handler.Respond(HttpStatusCode.Unauthorized, """{"message":"Bad credentials"}""");
 
-        var ex = await Assert.ThrowsAsync<GitHubApiException>(
+        GitHubApiException ex = await Assert.ThrowsAsync<GitHubApiException>(
             () => _client.GetViewerLoginAsync(CancellationToken.None));
 
         Assert.Equal(HttpStatusCode.Unauthorized, ex.StatusCode);
@@ -148,7 +148,7 @@ public sealed class GitHubRestClientTests : IDisposable
     {
         _handler.Respond(HttpStatusCode.BadGateway, "<html>bad gateway</html>");
 
-        var ex = await Assert.ThrowsAsync<GitHubApiException>(
+        GitHubApiException ex = await Assert.ThrowsAsync<GitHubApiException>(
             () => _client.GetViewerLoginAsync(CancellationToken.None));
 
         Assert.Equal(HttpStatusCode.BadGateway, ex.StatusCode);
@@ -158,7 +158,7 @@ public sealed class GitHubRestClientTests : IDisposable
     [Fact]
     public void ConstructorKeepsExistingBaseAddress()
     {
-        using var http = new HttpClient(_handler, disposeHandler: false) { BaseAddress = new Uri("https://ghe.example/api/v3/") };
+        using HttpClient http = new HttpClient(_handler, disposeHandler: false) { BaseAddress = new Uri("https://ghe.example/api/v3/") };
 
         _ = new GitHubRestClient(http, new StaticTokenSource("x"));
 
@@ -172,7 +172,7 @@ public sealed class GitHubRestClientTests : IDisposable
             .Respond(HttpStatusCode.OK, FilesJson(hasNext: true, cursor: "c1", ("src/a.cs", "VIEWED"), ("src/b.cs", "UNVIEWED")))
             .Respond(HttpStatusCode.OK, FilesJson(hasNext: false, cursor: null, ("src/c.cs", "DISMISSED"), ("src/d.cs", "VIEWED")));
 
-        var viewed = await _client.GetViewedFilesAsync(Key, CancellationToken.None);
+        IReadOnlySet<string> viewed = await _client.GetViewedFilesAsync(Key, CancellationToken.None);
 
         Assert.Equal(["src/a.cs", "src/d.cs"], viewed.Order(StringComparer.Ordinal));
         Assert.Equal("https://api.github.com/graphql", _handler.Requests[0].Uri.ToString());
@@ -196,7 +196,7 @@ public sealed class GitHubRestClientTests : IDisposable
 
         Assert.Equal(2, _handler.Requests.Count);
         Assert.DoesNotContain("$after", _handler.Requests[0].Body, StringComparison.Ordinal);
-        var body = _handler.Requests[1].Body!;
+        string body = _handler.Requests[1].Body!;
         Assert.Contains(mutation + "(", body, StringComparison.Ordinal);
         Assert.Contains("\"pullRequestId\":\"PR_kw42\"", body, StringComparison.Ordinal);
         Assert.Contains("\"path\":\"src/a.cs\"", body, StringComparison.Ordinal);
@@ -207,16 +207,16 @@ public sealed class GitHubRestClientTests : IDisposable
     {
         _handler.Respond(HttpStatusCode.OK, """{"data":null,"errors":[{"message":"Resource not accessible by integration"}]}""");
 
-        var ex = await Assert.ThrowsAsync<GitHubApiException>(() => _client.GetViewedFilesAsync(Key, CancellationToken.None));
+        GitHubApiException ex = await Assert.ThrowsAsync<GitHubApiException>(() => _client.GetViewedFilesAsync(Key, CancellationToken.None));
 
         Assert.Equal("Resource not accessible by integration", ex.GitHubMessage);
     }
 
     private static string FilesJson(bool hasNext, string? cursor, params (string Path, string State)[] files)
     {
-        var nodes = string.Join(",", files.Select(f => $"{{\"path\":\"{f.Path}\",\"viewerViewedState\":\"{f.State}\"}}"));
-        var endCursor = cursor is null ? "null" : $"\"{cursor}\"";
-        var pageInfo = $"{{\"hasNextPage\":{(hasNext ? "true" : "false")},\"endCursor\":{endCursor}}}";
+        string nodes = string.Join(",", files.Select(f => $"{{\"path\":\"{f.Path}\",\"viewerViewedState\":\"{f.State}\"}}"));
+        string endCursor = cursor is null ? "null" : $"\"{cursor}\"";
+        string pageInfo = $"{{\"hasNextPage\":{(hasNext ? "true" : "false")},\"endCursor\":{endCursor}}}";
         return $"{{\"data\":{{\"repository\":{{\"pullRequest\":{{\"id\":\"PR_kw42\",\"files\":{{\"nodes\":[{nodes}],\"pageInfo\":{pageInfo}}}}}}}}}}}";
     }
 

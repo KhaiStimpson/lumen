@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Google.Protobuf.Collections;
 using Grpc.Core;
 using Lumen.Contracts;
 using Lumen.Domain;
@@ -28,7 +29,7 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        var checkout = WorkerScenario.CreateCheckout(Path.Combine(_dataDir, "checkout"));
+        IPullRequestCheckout checkout = WorkerScenario.CreateCheckout(Path.Combine(_dataDir, "checkout"));
         _engine = EngineHost.Build(
             new EngineOptions { PipeName = _pipe, DataDirectory = _dataDir },
             services =>
@@ -70,10 +71,10 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     [Fact]
     public async Task ALocalBranchAnswersEverySymbolCall()
     {
-        var (pr, events) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
+        (PullRequestRef pr, List<PullRequestEvent> events) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
 
         // Loaded under its own stage, after the snapshot, without failing anything.
-        var ready = Assert.Single(events, e => e.SymbolsReady is not null).SymbolsReady;
+        SymbolsReady ready = Assert.Single(events, e => e.SymbolsReady is not null).SymbolsReady;
         Assert.Equal(SymbolStatus.Ready, ready.Status);
         Assert.Equal(2, ready.Projects);
         Assert.Equal(67, ready.Files);
@@ -81,15 +82,15 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
         Assert.Contains(events, e => e.Progress is { Stage: "symbols" } p && p.Message.StartsWith("Loading symbols", StringComparison.Ordinal));
         Assert.True(events.FindIndex(e => e.Snapshot is not null) < events.FindIndex(e => e.Progress is { Stage: "symbols" }));
 
-        var definition = await Client.GetDefinitionAsync(At(pr, ExportService, 61, 40));
+        SymbolDefinitions definition = await Client.GetDefinitionAsync(At(pr, ExportService, 61, 40));
         Assert.Equal(SymbolStatus.Ready, definition.Status);
-        var location = Assert.Single(definition.Definitions).Location;
+        SymbolLocation location = Assert.Single(definition.Definitions).Location;
         Assert.Equal((InvoiceService, 28, 31, CodeSide.Head), (location.Path, location.Line, location.Column, location.Side));
         Assert.True(location.InChange);
         Assert.True(location.OnChangedLine);
         Assert.Equal(CodeSymbolKind.Method, location.SymbolKind);
 
-        var hover = await Client.GetHoverAsync(At(pr, ExportService, 64, 22));
+        SymbolHover hover = await Client.GetHoverAsync(At(pr, ExportService, 64, 22));
         Assert.Equal(SymbolStatus.Ready, hover.Status);
         Assert.Equal("extension method", hover.KindLabel);
         Assert.True(hover.InMetadata);
@@ -100,25 +101,25 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
         Assert.Contains(hover.SignatureParts, p => p.Classification == "extension method name");
         Assert.Contains(hover.SignatureParts, p => p.Classification == "keyword");
 
-        var references = await UsagesAsync(pr, "src/Shop.Web/Services/IInvoiceExportService.cs", 5, 20, UsageSearch.References);
+        List<UsagesUpdate> references = await UsagesAsync(pr, "src/Shop.Web/Services/IInvoiceExportService.cs", 5, 20, UsageSearch.References);
         Assert.Equal("interface Shop.Web.Services.IInvoiceExportService", references[0].Symbol);
-        var last = references[^1];
+        UsagesUpdate last = references[^1];
         Assert.True(last.Done);
         Assert.Equal(5, last.FinalUsages.Count);
         Assert.Equal(UsageKind.Definition, last.FinalUsages[0].Kind);
         Assert.Equal(4, references.SelectMany(r => r.Usages).Count());
 
-        var callers = (await UsagesAsync(pr, InvoiceService, 28, 35, UsageSearch.Callers))[^1].FinalUsages;
+        RepeatedField<SymbolUsage> callers = (await UsagesAsync(pr, InvoiceService, 28, 35, UsageSearch.Callers))[^1].FinalUsages;
         Assert.Equal(UsageKind.Call, Assert.Single(callers).Kind);
 
-        var search = await Client.SearchSymbolsAsync(new SearchSymbolsRequest { PullRequest = pr, Query = "GIFP" });
+        SymbolSearchResults search = await Client.SearchSymbolsAsync(new SearchSymbolsRequest { PullRequest = pr, Query = "GIFP" });
         Assert.Equal(InvoiceService, Assert.Single(search.Results).Path);
 
-        var lenses = await Client.GetMemberLensesAsync(new MemberLensesRequest { PullRequest = pr, Path = InvoiceService });
+        MemberLenses lenses = await Client.GetMemberLensesAsync(new MemberLensesRequest { PullRequest = pr, Path = InvoiceService });
         Assert.Equal(SymbolStatus.Ready, lenses.Status);
         Assert.Contains(lenses.Lenses, l => l.Name == "GetInvoicesForPeriodAsync" && l.References == 1);
 
-        var file = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = ExportService });
+        FileSymbols file = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = ExportService });
         Assert.Equal(SymbolStatus.Ready, file.Status);
         Assert.Equal("Shop.Web", file.Project);
         Assert.Contains(file.Navigable, n => n.Line == 61 && n.Kind == NavigationKind.Source && n.Target.Path == InvoiceService);
@@ -131,95 +132,95 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     [Fact]
     public async Task OtherFilesMissingFilesAndEmptyPositionsSayWhyInsteadOfFailing()
     {
-        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
+        (PullRequestRef pr, List<PullRequestEvent> _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
 
-        var readme = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "README.md" });
+        FileSymbols readme = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "README.md" });
         Assert.Equal(SymbolStatus.UnsupportedFile, readme.Status);
         Assert.Equal("No symbols for this kind of file.", readme.StatusMessage);
 
-        var missing = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "src/Shop.Web/Pages/Missing.cshtml" });
+        FileSymbols missing = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "src/Shop.Web/Pages/Missing.cshtml" });
         Assert.Equal(SymbolStatus.NotAvailable, missing.Status);
         Assert.Contains("isn't in the head's code", missing.StatusMessage, StringComparison.Ordinal);
 
         // Only at the merge-base: ExportService arrived with the change.
-        var notAtBase = await Client.GetDefinitionAsync(new SymbolAtRequest { PullRequest = pr, Path = ExportService, Side = CodeSide.Base, Line = 61, Column = 40 });
+        SymbolDefinitions notAtBase = await Client.GetDefinitionAsync(new SymbolAtRequest { PullRequest = pr, Path = ExportService, Side = CodeSide.Base, Line = 61, Column = 40 });
         Assert.Equal(SymbolStatus.NotAvailable, notAtBase.Status);
         Assert.Contains("isn't in the base's code", notAtBase.StatusMessage, StringComparison.Ordinal);
 
-        var whitespace = await Client.GetHoverAsync(At(pr, ExportService, 60, 0));
+        SymbolHover whitespace = await Client.GetHoverAsync(At(pr, ExportService, 60, 0));
         Assert.Equal(SymbolStatus.NoSymbol, whitespace.Status);
 
-        var usages = await UsagesAsync(pr, "README.md", 1, 0, UsageSearch.References);
+        List<UsagesUpdate> usages = await UsagesAsync(pr, "README.md", 1, 0, UsageSearch.References);
         Assert.Equal(SymbolStatus.UnsupportedFile, Assert.Single(usages).Status);
     }
 
     [Fact]
     public async Task TheBaseSideIsBuiltOnTheFirstBaseRequestAndAnswersLikeHead()
     {
-        var request = new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } };
-        var (pr, events) = await OpenAsync(request);
+        WatchPullRequestRequest request = new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } };
+        (PullRequestRef pr, List<PullRequestEvent> events) = await OpenAsync(request);
         Assert.DoesNotContain(events, e => e.Progress is { Stage: "symbols" } p && p.Message.Contains("base", StringComparison.OrdinalIgnoreCase));
 
         // Base line 28 calls GetOrder, which the change renamed: its definition is the base's interface, on the base side.
         const string editModel = "src/Shop.Web/Pages/Orders/Edit.cshtml.cs";
-        var definition = await Client.GetDefinitionAsync(new SymbolAtRequest { PullRequest = pr, Path = editModel, Side = CodeSide.Base, Line = 28, Column = 42 });
+        SymbolDefinitions definition = await Client.GetDefinitionAsync(new SymbolAtRequest { PullRequest = pr, Path = editModel, Side = CodeSide.Base, Line = 28, Column = 42 });
         Assert.Equal(SymbolStatus.Ready, definition.Status);
-        var location = Assert.Single(definition.Definitions).Location;
+        SymbolLocation location = Assert.Single(definition.Definitions).Location;
         Assert.Equal(("src/Shop.Web/Services/IOrderService.cs", CodeSide.Base, "GetOrder(int, CancellationToken)"), (location.Path, location.Side, location.SymbolName));
 
-        var usages = (await UsagesAsync(pr, location.Path, location.Line, location.Column, UsageSearch.References, CodeSide.Base))[^1].FinalUsages;
-        var removed = Assert.Single(usages, u => u.Location.Path == editModel && u.Location.Line == 28);
+        RepeatedField<SymbolUsage> usages = (await UsagesAsync(pr, location.Path, location.Line, location.Column, UsageSearch.References, CodeSide.Base))[^1].FinalUsages;
+        SymbolUsage removed = Assert.Single(usages, u => u.Location.Path == editModel && u.Location.Line == 28);
         Assert.True(removed.Location.OnChangedLine);
         Assert.Equal(CodeSide.Base, removed.Location.Side);
 
-        var view = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "src/Shop.Web/Pages/Orders/Edit.cshtml", Side = CodeSide.Base });
+        FileSymbols view = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "src/Shop.Web/Pages/Orders/Edit.cshtml", Side = CodeSide.Base });
         Assert.Equal(SymbolStatus.Ready, view.Status);
         Assert.Contains(view.Navigable, n => n.Kind == NavigationKind.Link && n.Target.Side == CodeSide.Base);
 
-        var search = await Client.SearchSymbolsAsync(new SearchSymbolsRequest { PullRequest = pr, Query = "GetOrder", Side = CodeSide.Base });
+        SymbolSearchResults search = await Client.SearchSymbolsAsync(new SearchSymbolsRequest { PullRequest = pr, Query = "GetOrder", Side = CodeSide.Base });
         Assert.Contains(search.Results, r => r.Path == "src/Shop.Web/Services/IOrderService.cs" && r.Side == CodeSide.Base);
 
         // Its progress came under the symbols stage (events are replayed to a new watcher).
-        var replayed = await EventsUntilAsync(request, e => e.Progress is { Stage: "symbols" } p && p.Message.StartsWith("Base symbols ready", StringComparison.Ordinal));
+        List<PullRequestEvent> replayed = await EventsUntilAsync(request, e => e.Progress is { Stage: "symbols" } p && p.Message.StartsWith("Base symbols ready", StringComparison.Ordinal));
         Assert.Contains(replayed, e => e.Progress is { Stage: "symbols" } p && p.Message.StartsWith("Loading base symbols", StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task ViewsScriptsAndStylesheetsAnswerThroughTheSameRpcs()
     {
-        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
+        (PullRequestRef pr, List<PullRequestEvent> _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
         const string view = "src/Shop.Web/Pages/Orders/Edit.cshtml";
         const string editModel = "src/Shop.Web/Pages/Orders/Edit.cshtml.cs";
 
-        var file = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = view });
+        FileSymbols file = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = view });
         Assert.Equal(SymbolStatus.Ready, file.Status);
         Assert.Equal("Shop.Web", file.Project);
-        var handler = Assert.Single(file.Navigable, n => n.Kind == NavigationKind.Link && n.Target.Path == editModel && n.Target.SymbolKind == CodeSymbolKind.Method);
+        NavigableSpan handler = Assert.Single(file.Navigable, n => n.Kind == NavigationKind.Link && n.Target.Path == editModel && n.Target.SymbolKind == CodeSymbolKind.Method);
         Assert.Contains("posts to handler `Save`", handler.Reason, StringComparison.Ordinal);
         Assert.Contains(file.Navigable, n => n.Kind == NavigationKind.Source && n.Target.Path == editModel && n.Target.SymbolName == "Order");
         Assert.Contains(file.Classifications, c => c.Classification == "property name");
         Assert.Contains(file.Outline, o => o.Name == "Scripts" && o.Kind == CodeSymbolKind.Section);
         Assert.NotEmpty(file.Folds);
 
-        var hover = await Client.GetHoverAsync(At(pr, view, handler.Line, handler.Column + 1));
+        SymbolHover hover = await Client.GetHoverAsync(At(pr, view, handler.Line, handler.Column + 1));
         Assert.Equal(SymbolStatus.Ready, hover.Status);
         Assert.Contains("OnPostSaveAsync", hover.Signature, StringComparison.Ordinal);
         Assert.Contains("posts to handler `Save`", hover.LinkReason, StringComparison.Ordinal);
         Assert.Contains("OnPostSaveAsync", hover.Preview, StringComparison.Ordinal);
         Assert.Contains(hover.SignatureParts, p => p.Text == "OnPostSaveAsync" && p.Classification == "method name");
 
-        var usages = (await UsagesAsync(pr, editModel, handler.Target.Line, handler.Target.Column + 1, UsageSearch.References))[^1].FinalUsages;
+        RepeatedField<SymbolUsage> usages = (await UsagesAsync(pr, editModel, handler.Target.Line, handler.Target.Column + 1, UsageSearch.References))[^1].FinalUsages;
         Assert.Contains(usages, u => u.Kind == UsageKind.Request && u.Location.Path == view);
         Assert.Contains(usages, u => u.Kind == UsageKind.Request && u.Location.Path == "src/Shop.Web/wwwroot/js/pages/orders-edit.js");
 
-        var script = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "src/Shop.Web/wwwroot/js/partials/order-lines.js" });
+        FileSymbols script = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "src/Shop.Web/wwwroot/js/partials/order-lines.js" });
         Assert.Equal(SymbolStatus.Ready, script.Status);
         Assert.Contains(script.Outline, o => o.Name == "render");
-        var style = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "src/Shop.Web/wwwroot/css/site.css" });
+        FileSymbols style = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "src/Shop.Web/wwwroot/css/site.css" });
         Assert.Equal(SymbolStatus.Ready, style.Status);
         Assert.Contains(style.Navigable, n => n.Kind == NavigationKind.Link && n.Target.SymbolKind == CodeSymbolKind.Element);
 
-        var lenses = await Client.GetMemberLensesAsync(new MemberLensesRequest { PullRequest = pr, Path = view });
+        MemberLenses lenses = await Client.GetMemberLensesAsync(new MemberLensesRequest { PullRequest = pr, Path = view });
         Assert.Equal(SymbolStatus.Ready, lenses.Status);
         Assert.Empty(lenses.Lenses);
     }
@@ -227,14 +228,14 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     [Fact]
     public async Task APullRequestsBaseSideReadsTheMergeBase()
     {
-        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { PullRequest = Pr });
+        (PullRequestRef pr, List<PullRequestEvent> _) = await OpenAsync(new WatchPullRequestRequest { PullRequest = Pr });
 
         // ": BackgroundService" in a worker that was there before the change.
-        var existing = await Client.GetDefinitionAsync(new SymbolAtRequest { PullRequest = pr, Path = WorkerScenario.ExistingWorkerPath, Side = CodeSide.Base, Line = 3, Column = 36 });
+        SymbolDefinitions existing = await Client.GetDefinitionAsync(new SymbolAtRequest { PullRequest = pr, Path = WorkerScenario.ExistingWorkerPath, Side = CodeSide.Base, Line = 3, Column = 36 });
         Assert.Equal(SymbolStatus.Ready, existing.Status);
         Assert.True(Assert.Single(existing.Definitions).InMetadata);
 
-        var added = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = WorkerScenario.NewWorkerPath, Side = CodeSide.Base });
+        FileSymbols added = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = WorkerScenario.NewWorkerPath, Side = CodeSide.Base });
         Assert.Equal(SymbolStatus.NotAvailable, added.Status);
         Assert.Contains("isn't in the base's code", added.StatusMessage, StringComparison.Ordinal);
     }
@@ -242,14 +243,14 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     [Fact]
     public async Task CancellingAUsageSearchStopsIt()
     {
-        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
-        using var cts = new CancellationTokenSource();
-        using var call = Client.FindUsages(new FindUsagesRequest { PullRequest = pr, Path = ExportService, Line = 61, Column = 40 }, cancellationToken: cts.Token);
+        (PullRequestRef pr, List<PullRequestEvent> _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
+        using CancellationTokenSource cts = new CancellationTokenSource();
+        using AsyncServerStreamingCall<UsagesUpdate> call = Client.FindUsages(new FindUsagesRequest { PullRequest = pr, Path = ExportService, Line = 61, Column = 40 }, cancellationToken: cts.Token);
 
         await cts.CancelAsync();
-        var error = await Assert.ThrowsAsync<RpcException>(async () =>
+        RpcException error = await Assert.ThrowsAsync<RpcException>(async () =>
         {
-            await foreach (var _ in call.ResponseStream.ReadAllAsync(CancellationToken.None))
+            await foreach (UsagesUpdate _ in call.ResponseStream.ReadAllAsync(CancellationToken.None))
             {
             }
         });
@@ -261,13 +262,13 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     public async Task AWorkingTreesUncommittedCodeNavigates()
     {
         _repo.Value.Write("src/Shop.Web/Services/Scratch.cs", "namespace Shop.Web.Services;\n\npublic class Scratch(InvoiceService invoices)\n{\n    public object Use() => invoices.GetInvoicesForPeriodAsync(default, default, false);\n}\n");
-        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", WorkingTree = true } });
+        (PullRequestRef pr, List<PullRequestEvent> _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", WorkingTree = true } });
 
-        var definition = await Client.GetDefinitionAsync(At(pr, "src/Shop.Web/Services/Scratch.cs", 5, 40));
+        SymbolDefinitions definition = await Client.GetDefinitionAsync(At(pr, "src/Shop.Web/Services/Scratch.cs", 5, 40));
         Assert.Equal(InvoiceService, Assert.Single(definition.Definitions).Location.Path);
 
-        var callers = (await UsagesAsync(pr, InvoiceService, 28, 35, UsageSearch.Callers))[^1].FinalUsages;
-        var fromScratch = Assert.Single(callers, c => c.Location.Path == "src/Shop.Web/Services/Scratch.cs");
+        RepeatedField<SymbolUsage> callers = (await UsagesAsync(pr, InvoiceService, 28, 35, UsageSearch.Callers))[^1].FinalUsages;
+        SymbolUsage fromScratch = Assert.Single(callers, c => c.Location.Path == "src/Shop.Web/Services/Scratch.cs");
         Assert.True(fromScratch.Location.InChange);
         Assert.True(fromScratch.Location.OnChangedLine);
     }
@@ -275,19 +276,19 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     [Fact]
     public async Task APullRequestWithoutProjectFilesReadsItsCodeInTheFallbackProject()
     {
-        var (pr, events) = await OpenAsync(new WatchPullRequestRequest { PullRequest = Pr });
+        (PullRequestRef pr, List<PullRequestEvent> events) = await OpenAsync(new WatchPullRequestRequest { PullRequest = Pr });
         Assert.Equal(SymbolStatus.Ready, Assert.Single(events, e => e.SymbolsReady is not null).SymbolsReady.Status);
 
         // "_context = context;" goes to the field the change added; ": BackgroundService" to the framework.
-        var definition = await Client.GetDefinitionAsync(At(pr, WorkerScenario.NewWorkerPath, 9, 10));
-        var location = Assert.Single(definition.Definitions).Location;
+        SymbolDefinitions definition = await Client.GetDefinitionAsync(At(pr, WorkerScenario.NewWorkerPath, 9, 10));
+        SymbolLocation location = Assert.Single(definition.Definitions).Location;
         Assert.Equal((WorkerScenario.NewWorkerPath, 5), (location.Path, location.Line));
         Assert.True(location.InChange);
-        var framework = Assert.Single((await Client.GetDefinitionAsync(At(pr, WorkerScenario.NewWorkerPath, 3, 45))).Definitions);
+        SymbolDefinition framework = Assert.Single((await Client.GetDefinitionAsync(At(pr, WorkerScenario.NewWorkerPath, 3, 45))).Definitions);
         Assert.True(framework.InMetadata);
         Assert.StartsWith("Microsoft.Extensions.Hosting.Abstractions", framework.Assembly, StringComparison.Ordinal);
 
-        var file = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = WorkerScenario.NewWorkerPath });
+        FileSymbols file = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = WorkerScenario.NewWorkerPath });
         Assert.Equal("(files outside any project)", file.Project);
         Assert.Contains(file.Navigable, n => n.Reason == "BackgroundService" && n.Kind == NavigationKind.Metadata);
     }
@@ -295,17 +296,17 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     [Fact]
     public async Task TheSlicingReportCarriesSymbolFigures()
     {
-        var (pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
+        (PullRequestRef pr, List<PullRequestEvent> _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });
 
-        var reply = await Client.GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = pr });
+        SlicingReportReply reply = await Client.GetSlicingReportAsync(new GetSlicingReportRequest { PullRequest = pr });
 
         Assert.True(reply.Passed, $"{reply.LeakField}: {reply.LeakToken} {reply.LeakProblem}");
-        var symbols = JsonNode.Parse(reply.Text)!["symbols"]!;
+        JsonNode symbols = JsonNode.Parse(reply.Text)!["symbols"]!;
         Assert.Equal("Ready", (string?)symbols["status"]);
         Assert.Equal(2, symbols["projectList"]!.AsArray().Count);
         Assert.True((double)symbols["repositoryNamed"]!["unresolvedPercent"]! <= 1.0);
 
-        var markup = symbols["markup"]!;
+        JsonNode markup = symbols["markup"]!;
         Assert.Equal("Ready", (string?)markup["status"]);
         Assert.Equal(21, (int)markup["viewsProjected"]!);
         Assert.Contains(markup["links"]!.AsArray(), l => (string?)l!["kind"] == "Handler" && (int)l["resolved"]! == 6);
@@ -316,10 +317,10 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
 
     private async Task<List<UsagesUpdate>> UsagesAsync(PullRequestRef pr, string path, int line, int column, UsageSearch search, CodeSide side = CodeSide.Head)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        using var call = Client.FindUsages(new FindUsagesRequest { PullRequest = pr, Path = path, Line = line, Column = column, Search = search, Side = side }, cancellationToken: cts.Token);
-        var updates = new List<UsagesUpdate>();
-        await foreach (var update in call.ResponseStream.ReadAllAsync(cts.Token))
+        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using AsyncServerStreamingCall<UsagesUpdate> call = Client.FindUsages(new FindUsagesRequest { PullRequest = pr, Path = path, Line = line, Column = column, Search = search, Side = side }, cancellationToken: cts.Token);
+        List<UsagesUpdate> updates = new List<UsagesUpdate>();
+        await foreach (UsagesUpdate update in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             updates.Add(update);
         }
@@ -330,10 +331,10 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     /// <summary>Watches (events are replayed to a new watcher) until an event matches.</summary>
     private async Task<List<PullRequestEvent>> EventsUntilAsync(WatchPullRequestRequest request, Func<PullRequestEvent, bool> until)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        using var call = Client.WatchPullRequest(request, cancellationToken: cts.Token);
-        var events = new List<PullRequestEvent>();
-        await foreach (var evt in call.ResponseStream.ReadAllAsync(cts.Token))
+        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using AsyncServerStreamingCall<PullRequestEvent> call = Client.WatchPullRequest(request, cancellationToken: cts.Token);
+        List<PullRequestEvent> events = new List<PullRequestEvent>();
+        await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             events.Add(evt);
             if (until(evt))
@@ -348,10 +349,10 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     /// <summary>Watches until the analysis is complete and the symbols are ready (either can come first).</summary>
     private async Task<(PullRequestRef Pr, List<PullRequestEvent> Events)> OpenAsync(WatchPullRequestRequest request)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-        using var call = Client.WatchPullRequest(request, cancellationToken: cts.Token);
-        var events = new List<PullRequestEvent>();
-        await foreach (var evt in call.ResponseStream.ReadAllAsync(cts.Token))
+        using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        using AsyncServerStreamingCall<PullRequestEvent> call = Client.WatchPullRequest(request, cancellationToken: cts.Token);
+        List<PullRequestEvent> events = new List<PullRequestEvent>();
+        await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             events.Add(evt);
             if (evt.Failed is not null || (events.Any(e => e.Complete is not null) && events.Any(e => e.SymbolsReady is not null)))

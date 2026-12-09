@@ -39,7 +39,7 @@ internal static class GitObjectReader
         CancellationToken cancellationToken,
         ICollection<string>? absent = null)
     {
-        var files = new Dictionary<string, T>(StringComparer.Ordinal);
+        Dictionary<string, T> files = new Dictionary<string, T>(StringComparer.Ordinal);
         await ReadBlobsAsync(workingDirectory, commit, paths, relative, environment, (path, bytes) => files[path] = decode(bytes), absent, cancellationToken)
             .ConfigureAwait(false);
         return files;
@@ -47,7 +47,7 @@ internal static class GitObjectReader
 
     public static string Text(byte[] bytes)
     {
-        using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        using StreamReader reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         return reader.ReadToEnd();
     }
 
@@ -63,12 +63,12 @@ internal static class GitObjectReader
     {
         // A path that can't be named is simply not read: absolute, "..", or holding a line break (git allows one in a file
         // name, but a request here is one line, so it would be read as two and every later answer would be off by one).
-        var wanted = new List<(string Path, string Spec)>(paths.Count);
-        foreach (var path in paths)
+        List<(string Path, string Spec)> wanted = new List<(string Path, string Spec)>(paths.Count);
+        foreach (string path in paths)
         {
             try
             {
-                var name = relative(path);
+                string name = relative(path);
                 if (!name.Contains('\n', StringComparison.Ordinal))
                 {
                     wanted.Add((path, $"{commit}:{name}"));
@@ -84,7 +84,7 @@ internal static class GitObjectReader
             return;
         }
 
-        var start = new ProcessStartInfo("git")
+        ProcessStartInfo start = new ProcessStartInfo("git")
         {
             WorkingDirectory = workingDirectory,
             UseShellExecute = false,
@@ -93,21 +93,21 @@ internal static class GitObjectReader
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        foreach (var arg in new[] { "-c", "core.quotepath=false", "cat-file", "--batch" })
+        foreach (string arg in new[] { "-c", "core.quotepath=false", "cat-file", "--batch" })
         {
             start.ArgumentList.Add(arg);
         }
 
         if (environment is not null)
         {
-            foreach (var (key, value) in environment)
+            foreach ((string key, string value) in environment)
             {
                 start.Environment[key] = value;
             }
         }
 
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("git could not be started.");
-        using var registration = cancellationToken.Register(() =>
+        using Process process = Process.Start(start) ?? throw new InvalidOperationException("git could not be started.");
+        using CancellationTokenRegistration registration = cancellationToken.Register(() =>
         {
             try
             {
@@ -118,13 +118,13 @@ internal static class GitObjectReader
             }
         });
 
-        var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
-        var writer = Task.Run(
+        Task<string> stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        Task writer = Task.Run(
             async () =>
             {
                 try
                 {
-                    foreach (var (_, spec) in wanted)
+                    foreach ((string _, string spec) in wanted)
                     {
                         await process.StandardInput.WriteAsync((spec + "\n").AsMemory(), cancellationToken).ConfigureAwait(false);
                     }
@@ -140,10 +140,10 @@ internal static class GitObjectReader
             },
             CancellationToken.None);
 
-        var output = new BufferedStream(process.StandardOutput.BaseStream, 1 << 16);
-        foreach (var (path, _) in wanted)
+        BufferedStream output = new BufferedStream(process.StandardOutput.BaseStream, 1 << 16);
+        foreach ((string path, string _) in wanted)
         {
-            var header = await ReadLineAsync(output, cancellationToken).ConfigureAwait(false);
+            string? header = await ReadLineAsync(output, cancellationToken).ConfigureAwait(false);
             if (header is null)
             {
                 break;
@@ -151,8 +151,8 @@ internal static class GitObjectReader
 
             // "<sha> <type> <size>", or "<spec> missing" with no content after it: the path isn't in the commit, or (under
             // GIT_NO_LAZY_FETCH) the clone doesn't have its contents yet. The caller tells the two apart if it needs to.
-            var parts = header.Split(' ');
-            if (parts.Length < 3 || !long.TryParse(parts[^1], out var size) || size < 0)
+            string[] parts = header.Split(' ');
+            if (parts.Length < 3 || !long.TryParse(parts[^1], out long size) || size < 0)
             {
                 if (header.EndsWith(" missing", StringComparison.Ordinal))
                 {
@@ -168,11 +168,11 @@ internal static class GitObjectReader
                 continue;
             }
 
-            var buffer = new byte[size];
-            var read = 0;
+            byte[] buffer = new byte[size];
+            int read = 0;
             while (read < size)
             {
-                var n = await output.ReadAsync(buffer.AsMemory(read), cancellationToken).ConfigureAwait(false);
+                int n = await output.ReadAsync(buffer.AsMemory(read), cancellationToken).ConfigureAwait(false);
                 if (n == 0)
                 {
                     break;
@@ -196,10 +196,10 @@ internal static class GitObjectReader
     /// <summary>Reads past content that isn't kept (and the newline after it) without holding it.</summary>
     private static async Task SkipAsync(Stream stream, long count, CancellationToken ct)
     {
-        var scratch = new byte[1 << 16];
+        byte[] scratch = new byte[1 << 16];
         while (count > 0)
         {
-            var n = await stream.ReadAsync(scratch.AsMemory(0, (int)Math.Min(scratch.Length, count)), ct).ConfigureAwait(false);
+            int n = await stream.ReadAsync(scratch.AsMemory(0, (int)Math.Min(scratch.Length, count)), ct).ConfigureAwait(false);
             if (n == 0)
             {
                 return;
@@ -211,11 +211,11 @@ internal static class GitObjectReader
 
     private static async Task<string?> ReadLineAsync(Stream stream, CancellationToken ct)
     {
-        var bytes = new List<byte>(96);
-        var one = new byte[1];
+        List<byte> bytes = new List<byte>(96);
+        byte[] one = new byte[1];
         while (true)
         {
-            var n = await stream.ReadAsync(one, ct).ConfigureAwait(false);
+            int n = await stream.ReadAsync(one, ct).ConfigureAwait(false);
             if (n == 0)
             {
                 return bytes.Count == 0 ? null : Encoding.UTF8.GetString([.. bytes]);

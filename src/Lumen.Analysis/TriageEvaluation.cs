@@ -75,16 +75,16 @@ public sealed record TriageEvaluationReport(
 
     public string Describe()
     {
-        var sb = new StringBuilder();
+        StringBuilder sb = new StringBuilder();
         sb.Append("Critical recall: ").Append(CriticalRecalled).Append('/').Append(CriticalLabels)
             .Append(" (").Append(CriticalRecall.ToString("P0", System.Globalization.CultureInfo.InvariantCulture)).AppendLine(")");
-        foreach (var miss in MissedCritical)
+        foreach (TriageLabel miss in MissedCritical)
         {
             sb.Append("  missed: ").Append(Where(miss)).Append(' ').AppendLine(miss.Note);
         }
 
         sb.Append("Mechanical false positives: ").Append(MechanicalFalsePositives.Count).AppendLine();
-        foreach (var fp in MechanicalFalsePositives)
+        foreach (MechanicalFalsePositive fp in MechanicalFalsePositives)
         {
             sb.Append("  ").Append(Where(fp.Label)).Append(" labelled ").Append(fp.Label.Tier)
                 .Append(" but triaged ").Append(fp.Hunk.Class).Append('/').Append(fp.Hunk.Fold).AppendLine();
@@ -101,13 +101,13 @@ public sealed record TriageEvaluationReport(
         }
 
         sb.Append("Lines per fold (").Append(TotalLines).AppendLine(" changed):");
-        foreach (var tier in Enum.GetValues<FoldKind>())
+        foreach (FoldKind tier in Enum.GetValues<FoldKind>())
         {
             sb.Append("  ").Append(tier).Append(": ").AppendLine(LinesPerFold.GetValueOrDefault(tier).ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         sb.AppendLine("Lines per class:");
-        foreach (var (cls, lines) in LinesPerClass.OrderByDescending(kv => kv.Value))
+        foreach ((ChangeClass cls, int lines) in LinesPerClass.OrderByDescending(kv => kv.Value))
         {
             sb.Append("  ").Append(cls).Append(": ").AppendLine(lines.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
@@ -123,14 +123,14 @@ public static class TriageEvaluation
 {
     public static TriageEvaluationReport Evaluate(TriageLabelSet labels, TriageResult triage)
     {
-        var missed = new List<TriageLabel>();
-        var falsePositives = new List<MechanicalFalsePositive>();
-        var unmatched = new List<TriageLabel>();
-        var critical = 0;
+        List<TriageLabel> missed = new List<TriageLabel>();
+        List<MechanicalFalsePositive> falsePositives = new List<MechanicalFalsePositive>();
+        List<TriageLabel> unmatched = new List<TriageLabel>();
+        int critical = 0;
 
-        foreach (var label in labels.Labels)
+        foreach (TriageLabel label in labels.Labels)
         {
-            var overlapping = triage.Hunks.Where(h => Overlaps(label, h)).ToList();
+            List<HunkTriage> overlapping = triage.Hunks.Where(h => Overlaps(label, h)).ToList();
             if (overlapping.Count == 0)
             {
                 unmatched.Add(label);
@@ -174,7 +174,7 @@ public static class TriageEvaluation
             return false;
         }
 
-        var (start, end) = string.Equals(label.Side, "old", StringComparison.OrdinalIgnoreCase)
+        (int? start, int? end) = string.Equals(label.Side, "old", StringComparison.OrdinalIgnoreCase)
             ? (hunk.OldStart, hunk.OldEnd)
             : (hunk.NewStart, hunk.NewEnd);
 

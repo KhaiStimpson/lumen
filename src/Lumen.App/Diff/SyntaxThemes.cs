@@ -15,7 +15,7 @@ public static class SyntaxThemes
 
     public static TextMate.Installation Install(TextEditor editor, string? path)
     {
-        var installation = editor.InstallTextMate(Registry);
+        TextMate.Installation installation = editor.InstallTextMate(Registry);
         Apply(installation, editor.ActualThemeVariant);
         SetLanguage(installation, path);
 
@@ -25,8 +25,8 @@ public static class SyntaxThemes
 
     public static void SetLanguage(TextMate.Installation installation, string? path)
     {
-        var extension = Path.GetExtension(path ?? "");
-        var language = string.IsNullOrEmpty(extension) ? null : Registry.GetLanguageByExtension(extension);
+        string extension = Path.GetExtension(path ?? "");
+        Language? language = string.IsNullOrEmpty(extension) ? null : Registry.GetLanguageByExtension(extension);
         installation.SetGrammar(language is null ? null : Registry.GetScopeByLanguageId(language.Id));
     }
 
@@ -37,7 +37,7 @@ public static class SyntaxThemes
 internal static class ThemeResources
 {
     public static IBrush Brush(StyledElement element, string key) =>
-        element.TryFindResource(key, element.ActualThemeVariant, out var value) && value is IBrush brush
+        element.TryFindResource(key, element.ActualThemeVariant, out object? value) && value is IBrush brush
             ? brush
             : Brushes.Transparent;
 }

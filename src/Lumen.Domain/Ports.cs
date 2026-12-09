@@ -144,7 +144,7 @@ public interface IPullRequestCheckout
             return Task.FromResult<IReadOnlyList<string>>([]);
         }
 
-        var root = Path.GetFullPath(RootPath);
+        string root = Path.GetFullPath(RootPath);
         IReadOnlyList<string> files =
         [
             .. Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
@@ -157,8 +157,8 @@ public interface IPullRequestCheckout
     /// <summary>Several head files at once; a file that can't be read is left out.</summary>
     async Task<IReadOnlyDictionary<string, string>> ReadHeadFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
     {
-        var texts = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var path in paths)
+        Dictionary<string, string> texts = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string path in paths)
         {
             try
             {
@@ -187,8 +187,8 @@ public interface IPullRequestCheckout
     /// </summary>
     async Task<IReadOnlyDictionary<string, string>> ReadBaseFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
     {
-        var texts = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var path in paths)
+        Dictionary<string, string> texts = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string path in paths)
         {
             try
             {

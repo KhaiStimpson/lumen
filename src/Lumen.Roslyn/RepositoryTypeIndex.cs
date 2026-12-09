@@ -25,11 +25,11 @@ public sealed class RepositoryTypeIndex
     /// <summary>Builds an index from in-memory sources keyed by repository-relative path ('/' separators).</summary>
     public static RepositoryTypeIndex FromSources(IEnumerable<KeyValuePair<string, string>> sources)
     {
-        var types = new List<TypeFacts>();
-        var lines = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        var declared = new HashSet<string>(StringComparer.Ordinal);
+        List<TypeFacts> types = new List<TypeFacts>();
+        Dictionary<string, string[]> lines = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        HashSet<string> declared = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var (path, text) in sources)
+        foreach ((string path, string text) in sources)
         {
             if (MechanicalClassifier.Classify(path, []).IsMechanical)
             {
@@ -37,7 +37,7 @@ public sealed class RepositoryTypeIndex
             }
 
             lines[path] = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-            var tree = TypeFactsExtractor.Parse(path, text);
+            Microsoft.CodeAnalysis.SyntaxTree tree = TypeFactsExtractor.Parse(path, text);
             types.AddRange(TypeFactsExtractor.Extract(tree, path, IsTestPath(path)));
             declared.UnionWith(TypeFactsExtractor.DeclaredTypeNames(tree));
         }
@@ -47,15 +47,15 @@ public sealed class RepositoryTypeIndex
 
     public static async Task<RepositoryTypeIndex> BuildAsync(string root, CancellationToken cancellationToken)
     {
-        var files = EnumerateSourceFiles(root).ToList();
-        var sources = new KeyValuePair<string, string>[files.Count];
+        List<string> files = EnumerateSourceFiles(root).ToList();
+        KeyValuePair<string, string>[] sources = new KeyValuePair<string, string>[files.Count];
 
         await Parallel.ForEachAsync(
             Enumerable.Range(0, files.Count),
             cancellationToken,
             async (i, ct) =>
             {
-                var text = await File.ReadAllTextAsync(files[i], ct).ConfigureAwait(false);
+                string text = await File.ReadAllTextAsync(files[i], ct).ConfigureAwait(false);
                 sources[i] = new(Path.GetRelativePath(root, files[i]).Replace('\\', '/'), text);
             }).ConfigureAwait(false);
 
@@ -69,8 +69,8 @@ public sealed class RepositoryTypeIndex
     /// <summary>Uses the supplied revision's text for snippets while retaining the indexed head facts.</summary>
     public RepositoryTypeIndex WithSourceOverrides(IReadOnlyDictionary<string, string> sources)
     {
-        var lines = new Dictionary<string, string[]>(_lines, StringComparer.Ordinal);
-        foreach (var (path, text) in sources)
+        Dictionary<string, string[]> lines = new Dictionary<string, string[]>(_lines, StringComparer.Ordinal);
+        foreach ((string path, string text) in sources)
         {
             lines[path] = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         }
@@ -81,7 +81,7 @@ public sealed class RepositoryTypeIndex
     /// <summary>Lines [start..end] (1-based, inclusive) of a file, clamped to the file.</summary>
     public (string Snippet, int StartLine) Snippet(string path, int start, int end)
     {
-        if (!_lines.TryGetValue(path, out var lines) || lines.Length == 0)
+        if (!_lines.TryGetValue(path, out string[]? lines) || lines.Length == 0)
         {
             return ("", start);
         }
@@ -93,7 +93,7 @@ public sealed class RepositoryTypeIndex
 
     private static IEnumerable<string> Dedent(string[] lines)
     {
-        var indent = lines.Where(l => l.Trim().Length > 0)
+        int indent = lines.Where(l => l.Trim().Length > 0)
             .Select(l => l.Length - l.TrimStart().Length)
             .DefaultIfEmpty(0)
             .Min();
@@ -102,12 +102,12 @@ public sealed class RepositoryTypeIndex
 
     private static IEnumerable<string> EnumerateSourceFiles(string root)
     {
-        var pending = new Stack<string>();
+        Stack<string> pending = new Stack<string>();
         pending.Push(root);
         while (pending.Count > 0)
         {
-            var dir = pending.Pop();
-            foreach (var sub in Directory.EnumerateDirectories(dir))
+            string dir = pending.Pop();
+            foreach (string sub in Directory.EnumerateDirectories(dir))
             {
                 if (!IgnoredDirectories.Contains(Path.GetFileName(sub), StringComparer.OrdinalIgnoreCase))
                 {
@@ -115,7 +115,7 @@ public sealed class RepositoryTypeIndex
                 }
             }
 
-            foreach (var file in Directory.EnumerateFiles(dir, "*.cs"))
+            foreach (string file in Directory.EnumerateFiles(dir, "*.cs"))
             {
                 yield return file;
             }

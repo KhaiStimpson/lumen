@@ -117,13 +117,13 @@ public sealed partial class PullRequestViewModel
                 return [];
             }
 
-            var paths = slice.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-            var hunks = triage.Hunks.Where(h => paths.Contains(h.Path) && h.Fold == FoldKind.Mechanical).ToList();
-            var groups = triage.Groups.ToDictionary(g => g.Id, StringComparer.Ordinal);
-            var grouped = hunks.Where(h => h.GroupId.Length > 0 && groups.ContainsKey(h.GroupId)).GroupBy(h => h.GroupId)
+            HashSet<string> paths = slice.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+            List<HunkTriage> hunks = triage.Hunks.Where(h => paths.Contains(h.Path) && h.Fold == FoldKind.Mechanical).ToList();
+            Dictionary<string, TriageGroup> groups = triage.Groups.ToDictionary(g => g.Id, StringComparer.Ordinal);
+            IEnumerable<(int Lines, string Text)> grouped = hunks.Where(h => h.GroupId.Length > 0 && groups.ContainsKey(h.GroupId)).GroupBy(h => h.GroupId)
                 .Select(g => (Lines: g.Sum(h => h.ChangedLines), Text: string.Create(CultureInfo.InvariantCulture,
                     $"{groups[g.Key].Title} · {groups[g.Key].MemberCount} site{(groups[g.Key].MemberCount == 1 ? "" : "s")}")));
-            var rest = hunks.Where(h => h.GroupId.Length == 0 || !groups.ContainsKey(h.GroupId)).GroupBy(h => h.Reasons.FirstOrDefault() ?? "Mechanical")
+            IEnumerable<(int Lines, string Text)> rest = hunks.Where(h => h.GroupId.Length == 0 || !groups.ContainsKey(h.GroupId)).GroupBy(h => h.Reasons.FirstOrDefault() ?? "Mechanical")
                 .Select(g => (Lines: g.Sum(h => h.ChangedLines), Text: string.Create(CultureInfo.InvariantCulture,
                     $"{g.Key} · {g.Select(h => h.Path).Distinct().Count()} file{(g.Select(h => h.Path).Distinct().Count() == 1 ? "" : "s")}")));
             return [.. grouped.Concat(rest).OrderByDescending(g => g.Lines).Select(g => g.Text)];
@@ -174,7 +174,7 @@ public sealed partial class PullRequestViewModel
 
     private void BuildSlices(SlicesReady slices, bool keepPlace)
     {
-        var place = keepPlace ? SelectedFile?.Path : null;
+        string? place = keepPlace ? SelectedFile?.Path : null;
         StopSlicing();
         _slices.Clear();
         _units.Clear();
@@ -187,21 +187,21 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        foreach (var unit in slices.Units)
+        foreach (UnitFingerprint unit in slices.Units)
         {
             _units[unit.Unit] = unit;
         }
 
-        var edges = slices.Edges.Select(e => new SliceEdgeViewModel(e)).ToList();
-        foreach (var slice in TestsInOneSlice ? GatherTests(slices.Slices) : [.. slices.Slices])
+        List<SliceEdgeViewModel> edges = slices.Edges.Select(e => new SliceEdgeViewModel(e)).ToList();
+        foreach (Slice slice in TestsInOneSlice ? GatherTests(slices.Slices) : [.. slices.Slices])
         {
             // Tests are read last in a slice, after the code they test.
-            var files = slice.Files.OrderBy(f => Domain.TestPaths.IsTest(f.Path)).ThenBy(f => f.Order).ThenBy(f => f.Path, StringComparer.Ordinal)
+            List<SliceFileViewModel> files = slice.Files.OrderBy(f => Domain.TestPaths.IsTest(f.Path)).ThenBy(f => f.Order).ThenBy(f => f.Path, StringComparer.Ordinal)
                 .Select((f, i) => new SliceFileViewModel(f, Files.FirstOrDefault(e => e.Path == f.Path), i + 1))
                 .ToList();
-            var paths = files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-            var vm = new SliceViewModel(slice, files, [.. edges.Where(e => paths.Contains(PathOf(e.Model.From)) && paths.Contains(PathOf(e.Model.To)) && !e.IsPossible)]);
-            foreach (var file in files)
+            HashSet<string> paths = files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+            SliceViewModel vm = new SliceViewModel(slice, files, [.. edges.Where(e => paths.Contains(PathOf(e.Model.From)) && paths.Contains(PathOf(e.Model.To)) && !e.IsPossible)]);
+            foreach (SliceFileViewModel file in files)
             {
                 vm.Units.AddRange(UnitsOf(file));
             }
@@ -211,7 +211,7 @@ public sealed partial class PullRequestViewModel
         }
 
         // Next and previous slice follow the list's headings, top to bottom.
-        var order = _slices
+        List<SliceViewModel> order = _slices
             .OrderBy(s => s.IsFeature && !s.IsTestsSlice ? 0 : s.IsTestsSlice ? 1 : s.IsShared ? 2 : s.IsGroup || s.IsUnlinked ? 3 : s.IsSupporting ? 4 : s.IsDeleted ? 5 : 6)
             .ToList();
         _slices.Clear();
@@ -222,8 +222,8 @@ public sealed partial class PullRequestViewModel
         RecountSlices();
         if (_sinceLook is { } since)
         {
-            var lines = since.Files.ToDictionary(f => f.Path, f => f.Hunks.Sum(h => h.Lines.Count(l => l.Kind != DiffLineKind.Context)), StringComparer.Ordinal);
-            foreach (var slice in _slices)
+            Dictionary<string, int> lines = since.Files.ToDictionary(f => f.Path, f => f.Hunks.Sum(h => h.Lines.Count(l => l.Kind != DiffLineKind.Context)), StringComparer.Ordinal);
+            foreach (SliceViewModel slice in _slices)
             {
                 slice.SinceLines = slice.Files.Sum(f => lines.GetValueOrDefault(f.Path));
             }
@@ -234,8 +234,8 @@ public sealed partial class PullRequestViewModel
         if (HasSlices)
         {
             ShowFileList = false;
-            var kept = place is null ? null : _slices.FirstOrDefault(s => !s.IsMechanicalOnly && s.Files.Any(f => f.Path == place));
-            var start = StartSliceId is { } wanted ? _slices.FirstOrDefault(s => s.Id == wanted) : null;
+            SliceViewModel? kept = place is null ? null : _slices.FirstOrDefault(s => !s.IsMechanicalOnly && s.Files.Any(f => f.Path == place));
+            SliceViewModel? start = StartSliceId is { } wanted ? _slices.FirstOrDefault(s => s.Id == wanted) : null;
             StartSliceId = null;
             _ = SelectSliceAsync(start ?? kept ?? _slices.FirstOrDefault(s => s.IsFeature && !s.IsTestsSlice) ?? _slices.FirstOrDefault(s => !s.IsMechanicalOnly && !s.IsDeleted) ?? _slices[0]);
         }
@@ -247,9 +247,9 @@ public sealed partial class PullRequestViewModel
     /// </summary>
     internal static List<Slice> GatherTests(IEnumerable<Slice> slices)
     {
-        var result = new List<Slice>();
-        var tests = new Slice { Id = TestsSliceId, Title = "Tests", Kind = SliceKind.Feature };
-        foreach (var slice in slices)
+        List<Slice> result = new List<Slice>();
+        Slice tests = new Slice { Id = TestsSliceId, Title = "Tests", Kind = SliceKind.Feature };
+        foreach (Slice slice in slices)
         {
             if (slice.Kind is SliceKind.MechanicalOnly or SliceKind.Deleted || !slice.Files.Any(f => Domain.TestPaths.IsTest(f.Path)))
             {
@@ -257,7 +257,7 @@ public sealed partial class PullRequestViewModel
                 continue;
             }
 
-            var kept = slice.Clone();
+            Slice kept = slice.Clone();
             kept.Files.Clear();
             kept.Files.AddRange(slice.Files.Where(f => !Domain.TestPaths.IsTest(f.Path)));
             tests.Files.AddRange(slice.Files.Where(f => Domain.TestPaths.IsTest(f.Path) && tests.Files.All(t => t.Path != f.Path)));
@@ -270,7 +270,7 @@ public sealed partial class PullRequestViewModel
         if (tests.Files.Count > 0)
         {
             // Ordered by name, so a test sits next to the others for the same code; each says what it tests.
-            var ordered = tests.Files.OrderBy(f => f.Path[(f.Path.LastIndexOf('/') + 1)..], StringComparer.Ordinal).ToList();
+            List<SliceFile> ordered = tests.Files.OrderBy(f => f.Path[(f.Path.LastIndexOf('/') + 1)..], StringComparer.Ordinal).ToList();
             tests.Files.Clear();
             tests.Files.AddRange(ordered);
             result.Add(tests);
@@ -284,7 +284,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>A file's units in a slice: the file itself, or the member units the slice holds in a large file.</summary>
     private List<string> UnitsOf(SliceFileViewModel file)
     {
-        var all = _units.Values.Where(u => u.Path == file.Path).Select(u => u.Unit).ToList();
+        List<string> all = _units.Values.Where(u => u.Path == file.Path).Select(u => u.Unit).ToList();
         if (all.Count == 0)
         {
             return [file.Path];
@@ -295,22 +295,22 @@ public sealed partial class PullRequestViewModel
             return all;
         }
 
-        var members = file.Model.Members.Select(m => $"{file.Path}::{m}").ToHashSet(StringComparer.Ordinal);
-        var chosen = all.Where(members.Contains).ToList();
+        HashSet<string> members = file.Model.Members.Select(m => $"{file.Path}::{m}").ToHashSet(StringComparer.Ordinal);
+        List<string> chosen = all.Where(members.Contains).ToList();
         return chosen.Count > 0 ? chosen : all;
     }
 
     private void RebuildSliceGroups()
     {
         SliceGroups.Clear();
-        var visible = _slices.Where(s => _sinceLook is null || s.SinceLines > 0).ToList();
-        var shared = visible.Where(s => s.IsShared).ToList();
-        var pages = visible.Where(s => s.IsFeature && !s.IsTestsSlice).ToList();
-        var tests = visible.Where(s => s.IsTestsSlice).ToList();
-        var other = visible.Where(s => s.IsGroup || s.IsUnlinked).ToList();
-        var supporting = visible.Where(s => s.IsSupporting).ToList();
-        var deleted = visible.Where(s => s.IsDeleted).ToList();
-        var nothing = visible.Where(s => s.IsMechanicalOnly).ToList();
+        List<SliceViewModel> visible = _slices.Where(s => _sinceLook is null || s.SinceLines > 0).ToList();
+        List<SliceViewModel> shared = visible.Where(s => s.IsShared).ToList();
+        List<SliceViewModel> pages = visible.Where(s => s.IsFeature && !s.IsTestsSlice).ToList();
+        List<SliceViewModel> tests = visible.Where(s => s.IsTestsSlice).ToList();
+        List<SliceViewModel> other = visible.Where(s => s.IsGroup || s.IsUnlinked).ToList();
+        List<SliceViewModel> supporting = visible.Where(s => s.IsSupporting).ToList();
+        List<SliceViewModel> deleted = visible.Where(s => s.IsDeleted).ToList();
+        List<SliceViewModel> nothing = visible.Where(s => s.IsMechanicalOnly).ToList();
 
         if (pages.Count > 0)
         {
@@ -352,14 +352,14 @@ public sealed partial class PullRequestViewModel
     /// <summary>Lines and flags per slice and file, from the triage's fold lines and the flags.</summary>
     private void RecountSlices()
     {
-        foreach (var slice in _slices)
+        foreach (SliceViewModel slice in _slices)
         {
             int open = 0, changed = 0, boilerplate = 0, mechanical = 0;
-            foreach (var file in slice.Files)
+            foreach (SliceFileViewModel file in slice.Files)
             {
-                var lines = Triage?.Files.FirstOrDefault(f => f.Path == file.Path)?.FoldLines;
-                var fileOpen = slice.Units.Where(u => u == file.Path || u.StartsWith(file.Path + "::", StringComparison.Ordinal))
-                    .Sum(u => _units.TryGetValue(u, out var fp) ? fp.OpenLines : 0);
+                FoldLines? lines = Triage?.Files.FirstOrDefault(f => f.Path == file.Path)?.FoldLines;
+                int fileOpen = slice.Units.Where(u => u == file.Path || u.StartsWith(file.Path + "::", StringComparison.Ordinal))
+                    .Sum(u => _units.TryGetValue(u, out UnitFingerprint? fp) ? fp.OpenLines : 0);
                 if (fileOpen == 0 && lines is not null)
                 {
                     fileOpen = lines.Open;
@@ -384,7 +384,7 @@ public sealed partial class PullRequestViewModel
             slice.FlagCount = slice.Files.Sum(f => f.FlagCount);
         }
 
-        foreach (var file in Files)
+        foreach (FileEntryViewModel file in Files)
         {
             file.FlagCount = Flags.Count(f => f.Path == file.Path);
         }
@@ -407,7 +407,7 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        foreach (var other in _slices)
+        foreach (SliceViewModel other in _slices)
         {
             other.IsCurrent = other == slice;
             other.IsExpanded = other == slice;
@@ -454,22 +454,22 @@ public sealed partial class PullRequestViewModel
 
     private async Task StepSliceAsync(int direction, bool landOnLast)
     {
-        var order = SliceOrder();
+        List<SliceViewModel> order = SliceOrder();
         if (order.Count == 0)
         {
             return;
         }
 
-        var index = CurrentSlice is null ? -1 : order.IndexOf(CurrentSlice);
-        var next = Math.Clamp(index + direction, 0, order.Count - 1);
+        int index = CurrentSlice is null ? -1 : order.IndexOf(CurrentSlice);
+        int next = Math.Clamp(index + direction, 0, order.Count - 1);
         if (next == index)
         {
             return;
         }
 
-        var slice = order[next];
+        SliceViewModel slice = order[next];
         await SelectSliceAsync(slice).ConfigureAwait(true);
-        var target = landOnLast ? slice.Files.LastOrDefault(f => f.File is not null) : slice.Files.FirstOrDefault(f => f.File is not null);
+        SliceFileViewModel? target = landOnLast ? slice.Files.LastOrDefault(f => f.File is not null) : slice.Files.FirstOrDefault(f => f.File is not null);
         if (target?.File is { } entry)
         {
             await SelectFileAsync(entry).ConfigureAwait(true);
@@ -487,7 +487,7 @@ public sealed partial class PullRequestViewModel
         if (HasSlices && CurrentSlice?.Files.Any(f => f.Path == file.Path) != true
             && _slices.FirstOrDefault(s => s.Files.Any(f => f.Path == file.Path)) is { } owner)
         {
-            foreach (var other in _slices)
+            foreach (SliceViewModel other in _slices)
             {
                 other.IsCurrent = other == owner;
             }
@@ -501,9 +501,9 @@ public sealed partial class PullRequestViewModel
 
     private void HighlightSliceFile()
     {
-        foreach (var slice in _slices)
+        foreach (SliceViewModel slice in _slices)
         {
-            foreach (var file in slice.Files)
+            foreach (SliceFileViewModel file in slice.Files)
             {
                 file.IsCurrent = slice == CurrentSlice && file.Path == SelectedFile?.Path;
             }
@@ -522,7 +522,7 @@ public sealed partial class PullRequestViewModel
     [RelayCommand]
     public void OpenSliceFolds()
     {
-        var paths = CurrentSlice is { } slice ? slice.Files.Select(f => f.Path) : SelectedFile is { } file ? [file.Path] : [];
+        IEnumerable<string> paths = CurrentSlice is { } slice ? slice.Files.Select(f => f.Path) : SelectedFile is { } file ? [file.Path] : [];
         OpenFolds(paths);
     }
 
@@ -535,7 +535,7 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var ids = Triage.Hunks.Where(h => h.Path == file.Path && DiffFolds.Folds(h)).Select(DiffFolds.IdFor).ToList();
+        List<string> ids = Triage.Hunks.Where(h => h.Path == file.Path && DiffFolds.Folds(h)).Select(DiffFolds.IdFor).ToList();
         if (ids.Count == 0)
         {
             return;
@@ -547,7 +547,7 @@ public sealed partial class PullRequestViewModel
         }
         else
         {
-            foreach (var id in ids)
+            foreach (string id in ids)
             {
                 _expandedFolds.Add(id);
                 _openedFolds.Add(id);
@@ -608,9 +608,9 @@ public sealed partial class PullRequestViewModel
     /// <summary>Flags in reading order: the slice order, then each file's order, then the line.</summary>
     private IEnumerable<FlagViewModel> FlagOrder()
     {
-        var rank = new Dictionary<string, int>(StringComparer.Ordinal);
-        var i = 0;
-        foreach (var file in SliceOrder().SelectMany(s => s.Files))
+        Dictionary<string, int> rank = new Dictionary<string, int>(StringComparer.Ordinal);
+        int i = 0;
+        foreach (SliceFileViewModel file in SliceOrder().SelectMany(s => s.Files))
         {
             rank.TryAdd(file.Path, i++);
         }
@@ -660,15 +660,15 @@ public sealed partial class PullRequestViewModel
 
     private Task StepFlagAsync(int direction)
     {
-        var order = FlagOrder().ToList();
+        List<FlagViewModel> order = FlagOrder().ToList();
         if (order.Count == 0)
         {
             Toast = "No red flags in this change.";
             return Task.CompletedTask;
         }
 
-        var index = CurrentFlag is null ? -1 : order.IndexOf(CurrentFlag);
-        var next = index < 0 ? (direction > 0 ? 0 : order.Count - 1) : (index + direction + order.Count) % order.Count;
+        int index = CurrentFlag is null ? -1 : order.IndexOf(CurrentFlag);
+        int next = index < 0 ? (direction > 0 ? 0 : order.Count - 1) : (index + direction + order.Count) % order.Count;
         return GoToFlagAsync(order[next].Id);
     }
 
@@ -677,12 +677,12 @@ public sealed partial class PullRequestViewModel
     partial void ApplyMarks(MarksUpdated marks)
     {
         _marks.Clear();
-        foreach (var mark in marks.Marks)
+        foreach (ReviewMark mark in marks.Marks)
         {
             _marks[mark.Unit] = mark.Fingerprint;
         }
 
-        foreach (var path in marks.ViewedPaths)
+        foreach (string path in marks.ViewedPaths)
         {
             if (Files.FirstOrDefault(f => f.Path == path) is { } file)
             {
@@ -702,21 +702,21 @@ public sealed partial class PullRequestViewModel
     /// <summary>A slice is reviewed when every unit in it is marked at its current fingerprint.</summary>
     private void RecomputeReviewed()
     {
-        foreach (var slice in _slices)
+        foreach (SliceViewModel slice in _slices)
         {
-            var units = slice.Units;
+            List<string> units = slice.Units;
             slice.IsReviewed = units.Count > 0 && units.All(IsUnitReviewed);
-            slice.ChangedSinceMark = !slice.IsReviewed && units.Any(u => _marks.TryGetValue(u, out var fp) && fp != Fingerprint(u));
-            foreach (var file in slice.Files)
+            slice.ChangedSinceMark = !slice.IsReviewed && units.Any(u => _marks.TryGetValue(u, out string? fp) && fp != Fingerprint(u));
+            foreach (SliceFileViewModel file in slice.Files)
             {
                 file.IsMarked = units.Where(u => PathOf(u) == file.Path).All(IsUnitReviewed);
             }
         }
 
-        var counted = _slices.Where(s => !s.IsMechanicalOnly).ToList();
+        List<SliceViewModel> counted = _slices.Where(s => !s.IsMechanicalOnly).ToList();
         ReviewedSliceCount = counted.Count(s => s.IsReviewed);
-        var left = counted.Where(s => !s.IsReviewed).Sum(s => s.OpenLines);
-        var changed = counted.Count(s => s.ChangedSinceMark);
+        int left = counted.Where(s => !s.IsReviewed).Sum(s => s.OpenLines);
+        int changed = counted.Count(s => s.ChangedSinceMark);
         SliceProgressLabel = counted.Count == 0
             ? ""
             : string.Create(CultureInfo.InvariantCulture, $"{ReviewedSliceCount} of {counted.Count} slices reviewed · {left:N0} lines left")
@@ -725,9 +725,9 @@ public sealed partial class PullRequestViewModel
         RefreshReviewPane();
     }
 
-    private string Fingerprint(string unit) => _units.TryGetValue(unit, out var fp) ? fp.Fingerprint : "";
+    private string Fingerprint(string unit) => _units.TryGetValue(unit, out UnitFingerprint? fp) ? fp.Fingerprint : "";
 
-    private bool IsUnitReviewed(string unit) => _marks.TryGetValue(unit, out var fp) && fp == Fingerprint(unit);
+    private bool IsUnitReviewed(string unit) => _marks.TryGetValue(unit, out string? fp) && fp == Fingerprint(unit);
 
     private void UpdateMarkReviewed()
     {
@@ -741,7 +741,7 @@ public sealed partial class PullRequestViewModel
 
         MarkReviewed.IsReviewed = slice.IsReviewed;
         MarkReviewed.OpenFlags = slice.FlagCount;
-        var paths = slice.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> paths = slice.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
 
         // Summarised (boilerplate) folds count; proven-mechanical ones are proven, so nobody has to open them.
         MarkReviewed.UnopenedFolds = Triage?.Hunks.Count(h => paths.Contains(h.Path) && h.Fold == FoldKind.Boilerplate && !_openedFolds.Contains(DiffFolds.IdFor(h))) ?? 0;
@@ -782,7 +782,7 @@ public sealed partial class PullRequestViewModel
 
     private async Task SetMarkedAsync(IEnumerable<string> units, bool marked)
     {
-        var request = new SetMarkedRequest { PullRequest = Ref, Marked = marked };
+        SetMarkedRequest request = new SetMarkedRequest { PullRequest = Ref, Marked = marked };
         request.Units.AddRange(units);
         try
         {
@@ -832,12 +832,12 @@ public sealed partial class PullRequestViewModel
         if (!on)
         {
             _sinceLook = null;
-            foreach (var slice in _slices)
+            foreach (SliceViewModel slice in _slices)
             {
                 slice.SinceLines = 0;
             }
 
-            foreach (var flag in Flags)
+            foreach (FlagViewModel flag in Flags)
             {
                 flag.ChangeLabel = "";
             }
@@ -858,7 +858,7 @@ public sealed partial class PullRequestViewModel
 
         try
         {
-            var since = await _source.GetSinceLastLookAsync(Ref, _lifetime.Token).ConfigureAwait(true);
+            SinceLastLook since = await _source.GetSinceLastLookAsync(Ref, _lifetime.Token).ConfigureAwait(true);
             ApplySinceLastLook(since);
         }
         catch (RpcException ex) when (!(ex.StatusCode == StatusCode.Cancelled && _lifetime.IsCancellationRequested))
@@ -887,23 +887,23 @@ public sealed partial class PullRequestViewModel
             SinceLookLabel = $"Since your last look · {Short(since.OldHeadSha)} → {Short(since.NewHeadSha)}";
         }
 
-        var lines = since.Files.ToDictionary(f => f.Path, f => f.Hunks.Sum(h => h.Lines.Count(l => l.Kind != DiffLineKind.Context)), StringComparer.Ordinal);
-        foreach (var slice in _slices)
+        Dictionary<string, int> lines = since.Files.ToDictionary(f => f.Path, f => f.Hunks.Sum(h => h.Lines.Count(l => l.Kind != DiffLineKind.Context)), StringComparer.Ordinal);
+        foreach (SliceViewModel slice in _slices)
         {
             slice.SinceLines = slice.Files.Sum(f => lines.GetValueOrDefault(f.Path));
         }
 
-        var changedSlices = _slices.Count(s => s.SinceLines > 0 && !s.IsMechanicalOnly);
-        var unchanged = _slices.Count(s => s.SinceLines == 0 && !s.IsMechanicalOnly);
+        int changedSlices = _slices.Count(s => s.SinceLines > 0 && !s.IsMechanicalOnly);
+        int unchanged = _slices.Count(s => s.SinceLines == 0 && !s.IsMechanicalOnly);
         SinceLookSummary = string.Create(CultureInfo.InvariantCulture,
             $"{changedSlices} slice{(changedSlices == 1 ? "" : "s")} changed · {lines.Values.Sum():N0} lines to read · {unchanged} unchanged");
         ApplyFlagChanges();
         RebuildSliceGroups();
 
         // The diff shows each file reduced to its range diff, from the engine's per-file comparison.
-        var key = $"since:{since.OldHeadSha}..{since.NewHeadSha}";
-        var scope = new DiffScope(since.OldHeadSha, since.NewHeadSha, SinceLookLabel, IsSinceLastReview: true) { Note = SinceLookNote, KeyOverride = key };
-        foreach (var file in since.Files)
+        string key = $"since:{since.OldHeadSha}..{since.NewHeadSha}";
+        DiffScope scope = new DiffScope(since.OldHeadSha, since.NewHeadSha, SinceLookLabel, IsSinceLastReview: true) { Note = SinceLookNote, KeyOverride = key };
+        foreach (FileDiff file in since.Files)
         {
             _diffCache[$"{key}|{(IgnoreWhitespace ? "w" : "")}|{file.Path}"] = file;
         }
@@ -938,7 +938,7 @@ public sealed partial class PullRequestViewModel
         FixedFlags.Clear();
         if (_sinceLook is not { } since || since.OldHeadSha.Length == 0)
         {
-            foreach (var flag in Flags)
+            foreach (FlagViewModel flag in Flags)
             {
                 flag.ChangeLabel = "";
             }
@@ -946,8 +946,8 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var added = since.NewFlagIds.ToHashSet(StringComparer.Ordinal);
-        foreach (var flag in Flags)
+        HashSet<string> added = since.NewFlagIds.ToHashSet(StringComparer.Ordinal);
+        foreach (FlagViewModel flag in Flags)
         {
             flag.ChangeLabel = added.Contains(flag.Id) ? "New" : "";
         }
@@ -966,11 +966,11 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var change = diff.Changes[Math.Clamp(_currentChange, 0, diff.Changes.Count - 1)];
-        var rows = diff.Rows.Skip(change.StartLine - 1).Take(change.EndLine - change.StartLine + 1).ToList();
+        DiffChange change = diff.Changes[Math.Clamp(_currentChange, 0, diff.Changes.Count - 1)];
+        List<DiffRow> rows = diff.Rows.Skip(change.StartLine - 1).Take(change.EndLine - change.StartLine + 1).ToList();
         if (rows.LastOrDefault(r => r.NewNumber > 0) is { } added)
         {
-            var first = rows.FirstOrDefault(r => r.NewNumber > 0)?.NewNumber;
+            int? first = rows.FirstOrDefault(r => r.NewNumber > 0)?.NewNumber;
             StartLineComment(LineSide.Right, added.NewNumber, first is { } f && f != added.NewNumber ? f : null);
         }
         else if (rows.LastOrDefault(r => r.OldNumber > 0) is { } removed)

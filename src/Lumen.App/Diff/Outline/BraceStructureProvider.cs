@@ -35,14 +35,14 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
     /// <summary>The structure of <paramref name="text"/>, read as the language <paramref name="path"/>'s extension names.</summary>
     public static CodeStructure Read(string path, string text)
     {
-        var language = LanguageOf(path);
+        Language language = LanguageOf(path);
         if (language == Language.None || text.Length == 0)
         {
             return CodeStructure.Empty;
         }
 
-        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var ranges = new List<StructureRange>();
+        string[] lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        List<StructureRange> ranges = new List<StructureRange>();
         Braces(lines, language, ranges);
         Regions(lines, ranges);
         Imports(lines, language, ranges);
@@ -67,23 +67,23 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
     /// <summary>Walks the text once, matching braces outside strings and comments.</summary>
     private static void Braces(string[] lines, Language language, List<StructureRange> ranges)
     {
-        var open = new Stack<(int Line, int HeaderLine)>();
-        var inBlockComment = false;
-        var blockCommentStart = 0;
-        var inVerbatim = false;
-        var inTemplate = false;
-        var lineComments = (Start: 0, End: 0);
-        var lineCommentStyle = language == Language.Style ? null : "//";
+        Stack<(int Line, int HeaderLine)> open = new Stack<(int Line, int HeaderLine)>();
+        bool inBlockComment = false;
+        int blockCommentStart = 0;
+        bool inVerbatim = false;
+        bool inTemplate = false;
+        (int Start, int End) lineComments = (Start: 0, End: 0);
+        string? lineCommentStyle = language == Language.Style ? null : "//";
 
-        for (var index = 0; index < lines.Length; index++)
+        for (int index = 0; index < lines.Length; index++)
         {
-            var line = lines[index];
-            var number = index + 1;
+            string line = lines[index];
+            int number = index + 1;
             char? quote = null;
-            var trimmed = line.TrimStart();
+            string trimmed = line.TrimStart();
 
             // Runs of documentation (///) or line comments fold as one comment.
-            var isLineComment = !inBlockComment && !inVerbatim && !inTemplate && lineCommentStyle is not null && trimmed.StartsWith(lineCommentStyle, StringComparison.Ordinal)
+            bool isLineComment = !inBlockComment && !inVerbatim && !inTemplate && lineCommentStyle is not null && trimmed.StartsWith(lineCommentStyle, StringComparison.Ordinal)
                 && !RegionStart().IsMatch(trimmed) && !RegionEnd().IsMatch(trimmed);
             if (isLineComment)
             {
@@ -95,10 +95,10 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
                 lineComments = (0, 0);
             }
 
-            for (var i = 0; i < line.Length; i++)
+            for (int i = 0; i < line.Length; i++)
             {
-                var c = line[i];
-                var next = i + 1 < line.Length ? line[i + 1] : '\0';
+                char c = line[i];
+                char next = i + 1 < line.Length ? line[i + 1] : '\0';
                 if (inBlockComment)
                 {
                     if (c == '*' && next == '/')
@@ -172,7 +172,7 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
                 if (language == Language.Razor && c == '@' && next == '*')
                 {
                     // Razor comment @* … *@: treat like a block comment ending at "*@".
-                    var end = FindRazorCommentEnd(lines, index, i + 2);
+                    (int Line, int Column) end = FindRazorCommentEnd(lines, index, i + 2);
                     if (end.Line > index)
                     {
                         ranges.Add(new StructureRange(number, end.Line + 1, StructureKind.Comment, "@* … *@"));
@@ -210,10 +210,10 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
                         open.Push((number, HeaderLine(lines, index, i)));
                         break;
                     case '}' when open.Count > 0:
-                        var (openLine, headerLine) = open.Pop();
+                        (int openLine, int headerLine) = open.Pop();
                         if (number > openLine || number > headerLine)
                         {
-                            var (kind, name) = Classify(lines, headerLine - 1, openLine - 1, language);
+                            (StructureKind kind, string name) = Classify(lines, headerLine - 1, openLine - 1, language);
                             ranges.Add(new StructureRange(headerLine, number, kind, name));
                         }
 
@@ -235,9 +235,9 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
 
     private static (int Line, int Column) FindRazorCommentEnd(string[] lines, int line, int column)
     {
-        for (var l = line; l < lines.Length; l++)
+        for (int l = line; l < lines.Length; l++)
         {
-            var at = lines[l].IndexOf("*@", l == line ? Math.Min(column, lines[l].Length) : 0, StringComparison.Ordinal);
+            int at = lines[l].IndexOf("*@", l == line ? Math.Min(column, lines[l].Length) : 0, StringComparison.Ordinal);
             if (at >= 0)
             {
                 return (l, at + 1);
@@ -258,9 +258,9 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
             return ParameterListStart(lines, index, column) + 1;
         }
 
-        for (var i = index - 1; i >= 0; i--)
+        for (int i = index - 1; i >= 0; i--)
         {
-            var text = lines[i].Trim();
+            string text = lines[i].Trim();
             if (text.Length == 0)
             {
                 continue;
@@ -279,10 +279,10 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
     /// </summary>
     private static int ParameterListStart(string[] lines, int index, int column)
     {
-        var depth = 0;
-        for (var i = index; i >= 0 && i > index - 30; i--)
+        int depth = 0;
+        for (int i = index; i >= 0 && i > index - 30; i--)
         {
-            var text = i == index ? lines[i][..Math.Min(column, lines[i].Length)] : lines[i];
+            string text = i == index ? lines[i][..Math.Min(column, lines[i].Length)] : lines[i];
             depth += text.Count(c => c == ')') - text.Count(c => c == '(');
             if (depth <= 0)
             {
@@ -295,9 +295,9 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
 
     private static (StructureKind Kind, string Name) Classify(string[] lines, int headerIndex, int braceIndex, Language language)
     {
-        var header = lines[headerIndex].Trim();
-        var brace = header.IndexOf('{', StringComparison.Ordinal);
-        var head = (brace >= 0 ? header[..brace] : header).Trim();
+        string header = lines[headerIndex].Trim();
+        int brace = header.IndexOf('{', StringComparison.Ordinal);
+        string head = (brace >= 0 ? header[..brace] : header).Trim();
 
         if (language == Language.Style)
         {
@@ -331,10 +331,10 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
             return (StructureKind.Member, arrow.Groups[1].Value + "()");
         }
 
-        var firstWord = LeadingWord().Match(head) is { Success: true } w ? w.Groups[1].Value : "";
+        string firstWord = LeadingWord().Match(head) is { Success: true } w ? w.Groups[1].Value : "";
 
         // C# accessors (get, set, add, remove) are blocks; in a script "add(item) {" is a method.
-        var isControl = ControlWords.Contains(firstWord) && !(language == Language.Script && firstWord is "get" or "set" or "add" or "remove" or "init");
+        bool isControl = ControlWords.Contains(firstWord) && !(language == Language.Script && firstWord is "get" or "set" or "add" or "remove" or "init");
         if (isControl || head.StartsWith('}'))
         {
             return (StructureKind.Block, Shorten(head.Length == 0 ? "{ }" : head));
@@ -342,7 +342,7 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
 
         // A method or constructor: a name directly before the parameter list.
         // A lambda passed to a call ("services.Configure(o =>") or a member call ("x.Run(") is a block, not a member.
-        var isLambdaOrCall = head.Contains("=>", StringComparison.Ordinal);
+        bool isLambdaOrCall = head.Contains("=>", StringComparison.Ordinal);
         if (!isLambdaOrCall && MethodDeclaration().Match(head) is { Success: true } method && (!ControlWords.Contains(method.Groups[1].Value) || language == Language.Script)
             && (method.Index == 0 || head[method.Index - 1] != '.'))
         {
@@ -350,7 +350,7 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
         }
 
         // A property: "public int Count" followed by "{ get; … }" (on the same line or the next).
-        var after = brace >= 0 ? header[(brace + 1)..] : braceIndex + 1 < lines.Length ? lines[braceIndex + 1] : "";
+        string after = brace >= 0 ? header[(brace + 1)..] : braceIndex + 1 < lines.Length ? lines[braceIndex + 1] : "";
         if (language == Language.CSharp || language == Language.Razor)
         {
             if (PropertyDeclaration().Match(head) is { Success: true } property
@@ -369,18 +369,18 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
     /// <summary><c>#region Name</c> … <c>#endregion</c>, also as <c>// #region</c> and <c>/* #region */</c>.</summary>
     private static void Regions(string[] lines, List<StructureRange> ranges)
     {
-        var open = new Stack<(int Line, string Name)>();
-        for (var i = 0; i < lines.Length; i++)
+        Stack<(int Line, string Name)> open = new Stack<(int Line, string Name)>();
+        for (int i = 0; i < lines.Length; i++)
         {
-            var text = lines[i].Trim();
+            string text = lines[i].Trim();
             if (RegionStart().Match(text) is { Success: true } start)
             {
-                var name = start.Groups[1].Value.Trim().TrimEnd('*', '/').Trim();
+                string name = start.Groups[1].Value.Trim().TrimEnd('*', '/').Trim();
                 open.Push((i + 1, name.Length == 0 ? "#region" : name));
             }
             else if (RegionEnd().IsMatch(text) && open.Count > 0)
             {
-                var (line, name) = open.Pop();
+                (int line, string name) = open.Pop();
                 ranges.Add(new StructureRange(line, i + 1, StructureKind.Region, name));
             }
         }
@@ -389,12 +389,12 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
     /// <summary>Three or more consecutive <c>using</c> / <c>import</c> / <c>@using</c> lines.</summary>
     private static void Imports(string[] lines, Language language, List<StructureRange> ranges)
     {
-        var start = 0;
-        var end = 0;
-        for (var i = 0; i <= lines.Length; i++)
+        int start = 0;
+        int end = 0;
+        for (int i = 0; i <= lines.Length; i++)
         {
-            var text = i < lines.Length ? lines[i].TrimStart() : "";
-            var isImport = text.Length > 0 && language switch
+            string text = i < lines.Length ? lines[i].TrimStart() : "";
+            bool isImport = text.Length > 0 && language switch
             {
                 Language.CSharp => text.StartsWith("using ", StringComparison.Ordinal) && text.EndsWith(';') && !text.Contains('(', StringComparison.Ordinal),
                 Language.Razor => text.StartsWith("@using ", StringComparison.Ordinal),
@@ -426,24 +426,24 @@ public sealed partial class BraceStructureProvider : ICodeStructureProvider
     /// <summary>Razor markup: an element opened at the start of a line and closed, at the same indent, lines later.</summary>
     private static void Markup(string[] lines, List<StructureRange> ranges)
     {
-        for (var i = 0; i < lines.Length; i++)
+        for (int i = 0; i < lines.Length; i++)
         {
             if (OpeningTag().Match(lines[i]) is not { Success: true } tag)
             {
                 continue;
             }
 
-            var indent = tag.Groups[1].Value;
-            var name = tag.Groups[2].Value;
+            string indent = tag.Groups[1].Value;
+            string name = tag.Groups[2].Value;
             if (lines[i].Contains("</" + name, StringComparison.OrdinalIgnoreCase) || lines[i].TrimEnd().EndsWith("/>", StringComparison.Ordinal))
             {
                 continue;
             }
 
-            var close = "</" + name;
-            for (var j = i + 1; j < lines.Length; j++)
+            string close = "</" + name;
+            for (int j = i + 1; j < lines.Length; j++)
             {
-                var line = lines[j];
+                string line = lines[j];
                 if (line.Length > 0 && !string.IsNullOrWhiteSpace(line) && (line.Length - line.TrimStart().Length) < indent.Length)
                 {
                     break;

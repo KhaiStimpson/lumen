@@ -83,7 +83,7 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
     /// <summary>Ctrl+T: opens the palette in symbol mode, keeping what was typed after the prefix.</summary>
     public void OpenSymbols()
     {
-        var rest = IsSymbolMode ? Query.TrimStart()[1..] : "";
+        string rest = IsSymbolMode ? Query.TrimStart()[1..] : "";
         Query = SymbolPrefix + rest;
         Open();
     }
@@ -151,10 +151,10 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
 
         _symbolSearch?.Cancel();
         SymbolNote = null;
-        var query = Query.Trim();
-        var only = query.StartsWith('>') ? PaletteItemKind.Action : query.StartsWith('#') ? PaletteItemKind.PullRequest : (PaletteItemKind?)null;
-        var text = only is null ? query : query[1..].Trim();
-        var matches = _sources()
+        string query = Query.Trim();
+        PaletteItemKind? only = query.StartsWith('>') ? PaletteItemKind.Action : query.StartsWith('#') ? PaletteItemKind.PullRequest : (PaletteItemKind?)null;
+        string text = only is null ? query : query[1..].Trim();
+        List<PaletteItemViewModel> matches = _sources()
             .Where(i => only is null || i.Kind == only)
             .Select(i => (Item: i, Score: Score(i, text)))
             .Where(m => m.Score > 0)
@@ -165,7 +165,7 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
             .ToList();
 
         Items.Clear();
-        foreach (var item in matches)
+        foreach (PaletteItemViewModel item in matches)
         {
             Items.Add(item);
         }
@@ -181,8 +181,8 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
         _symbolSearch?.Cancel();
         _symbolSearch?.Dispose();
         _symbolSearch = new CancellationTokenSource();
-        var token = _symbolSearch.Token;
-        var text = Query.Trim()[1..].Trim();
+        CancellationToken token = _symbolSearch.Token;
+        string text = Query.Trim()[1..].Trim();
         OnPropertyChanged(nameof(Hint));
         if (SymbolSearch is not { } search)
         {
@@ -207,7 +207,7 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
         try
         {
             await Task.Delay(SymbolDelay, token).ConfigureAwait(true);
-            var (items, note) = await search(text, token).ConfigureAwait(true);
+            (IReadOnlyList<PaletteItemViewModel>? items, string? note) = await search(text, token).ConfigureAwait(true);
             if (token.IsCancellationRequested)
             {
                 return;
@@ -224,7 +224,7 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
     private void SetItems(IEnumerable<PaletteItemViewModel> items)
     {
         Items.Clear();
-        foreach (var item in items.Take(MaxItems * 2))
+        foreach (PaletteItemViewModel item in items.Take(MaxItems * 2))
         {
             Items.Add(item);
         }
@@ -241,13 +241,13 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
             return item.Kind == PaletteItemKind.Action ? 3 : item.Kind == PaletteItemKind.PullRequest ? 2 : 1;
         }
 
-        var title = item.Title;
+        string title = item.Title;
         if (title.StartsWith(text, StringComparison.OrdinalIgnoreCase))
         {
             return 100;
         }
 
-        var at = title.IndexOf(text, StringComparison.OrdinalIgnoreCase);
+        int at = title.IndexOf(text, StringComparison.OrdinalIgnoreCase);
         if (at >= 0)
         {
             return at > 0 && !char.IsLetterOrDigit(title[at - 1]) ? 80 : 60;
@@ -259,8 +259,8 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
         }
 
         // Subsequence ("invexp" → "InvoiceExportService.cs").
-        var position = 0;
-        foreach (var c in title)
+        int position = 0;
+        foreach (char c in title)
         {
             if (position < text.Length && char.ToLowerInvariant(c) == char.ToLowerInvariant(text[position]))
             {
@@ -278,7 +278,7 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
             return;
         }
 
-        var index = Selected is null ? -1 : Items.IndexOf(Selected);
+        int index = Selected is null ? -1 : Items.IndexOf(Selected);
         Select(Items[(index + delta + Items.Count) % Items.Count]);
     }
 

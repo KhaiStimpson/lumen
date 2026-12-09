@@ -112,7 +112,7 @@ public sealed class CodeWorkspaceTests : IDisposable
 
     private void Write(string relative, string text)
     {
-        var path = Path.Combine(_root, relative.Replace('/', Path.DirectorySeparatorChar));
+        string path = Path.Combine(_root, relative.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, text.Replace("\r\n", "\n", StringComparison.Ordinal));
     }
@@ -135,9 +135,9 @@ public sealed class CodeWorkspaceTests : IDisposable
     [Fact]
     public async Task EachProjectFileBecomesAProjectWithItsOwnFiles()
     {
-        using var workspace = await BuildAsync();
+        using CodeWorkspace workspace = await BuildAsync();
 
-        var names = workspace.Projects.Select(p => p.IsFallback ? "fallback" : p.File.Name).Order().ToList();
+        List<string> names = workspace.Projects.Select(p => p.IsFallback ? "fallback" : p.File.Name).Order().ToList();
         Assert.Equal(["App", "Core", "fallback", "Mid", "Old"], names);
         Assert.Equal("src/Core/Core.csproj", workspace.DocumentFor("src/Core/Greeter.cs")!.Project.FilePath);
         Assert.False(workspace.Contains("src/Core/Excluded/Skipped.cs"));
@@ -150,9 +150,9 @@ public sealed class CodeWorkspaceTests : IDisposable
     [Fact]
     public async Task ABrokenProjectFileIsSkippedWithAReason()
     {
-        using var workspace = await BuildAsync();
+        using CodeWorkspace workspace = await BuildAsync();
 
-        var skipped = Assert.Single(workspace.Skipped);
+        SkippedProject skipped = Assert.Single(workspace.Skipped);
         Assert.Equal("broken/Broken.csproj", skipped.Path);
         Assert.Contains("valid XML", skipped.Reason, StringComparison.Ordinal);
     }
@@ -160,27 +160,27 @@ public sealed class CodeWorkspaceTests : IDisposable
     [Fact]
     public async Task ProjectReferencesAreTransitive()
     {
-        using var workspace = await BuildAsync();
+        using CodeWorkspace workspace = await BuildAsync();
 
-        var app = workspace.Projects.Single(p => p.File.Name == "App");
-        var referenced = workspace.Solution.GetProject(app.Id)!.ProjectReferences.Select(r => workspace.Solution.GetProject(r.ProjectId)!.Name).Order().ToList();
+        WorkspaceProject app = workspace.Projects.Single(p => p.File.Name == "App");
+        List<string> referenced = workspace.Solution.GetProject(app.Id)!.ProjectReferences.Select(r => workspace.Solution.GetProject(r.ProjectId)!.Name).Order().ToList();
         Assert.Equal(["Core", "Mid"], referenced);
     }
 
     [Fact]
     public async Task UsingsFromPropsFilesAndTheSdkResolve()
     {
-        using var workspace = await BuildAsync();
+        using CodeWorkspace workspace = await BuildAsync();
 
         // StringBuilder (src/Directory.Build.props), List (implicit), WriteLine (static using, under a DefineConstants symbol).
-        var core = await SymbolsAsync(workspace, "src/Core/Greeter.cs");
+        Dictionary<string, string> core = await SymbolsAsync(workspace, "src/Core/Greeter.cs");
         Assert.Equal("System.Text.StringBuilder", core["StringBuilder"]);
         Assert.Equal("System.Collections.Generic.List<string>", core["List"]);
         Assert.StartsWith("System.Console.WriteLine", core["WriteLine"], StringComparison.Ordinal);
 
         // Greeter comes through the root props' <Using Include="Acme.Core" /> and a transitive reference; WebApplication
         // from the Web SDK's implicit usings and ASP.NET Core reference pack; Secret through InternalsVisibleTo.
-        var app = await SymbolsAsync(workspace, "src/App/Program.cs");
+        Dictionary<string, string> app = await SymbolsAsync(workspace, "src/App/Program.cs");
         Assert.Equal("Acme.Core.Greeter", app["Greeter"]);
         Assert.Equal("Microsoft.AspNetCore.Builder.WebApplication", app["WebApplication"]);
         Assert.Equal("Acme.Core.Greeter.Secret", app["Secret"]);
@@ -189,25 +189,25 @@ public sealed class CodeWorkspaceTests : IDisposable
     [Fact]
     public async Task MultiTargetingPicksTheNewestDotNetAndOldStyleProjectsReadTheirReferences()
     {
-        using var workspace = await BuildAsync();
+        using CodeWorkspace workspace = await BuildAsync();
 
-        var app = workspace.Projects.Single(p => p.File.Name == "App");
+        WorkspaceProject app = workspace.Projects.Single(p => p.File.Name == "App");
         Assert.Equal(FrameworkFamily.NetCore, app.File.Framework.Family);
         Assert.Equal(new Version(10, 0), app.File.Framework.Version);
 
-        var old = workspace.Projects.Single(p => p.File.Name == "Old");
+        WorkspaceProject old = workspace.Projects.Single(p => p.File.Name == "Old");
         Assert.Equal(ProjectSdk.Legacy, old.File.Sdk);
         Assert.Equal(FrameworkFamily.NetFramework, old.File.Framework.Family);
-        var symbols = await SymbolsAsync(workspace, "legacy/Old.cs");
+        Dictionary<string, string> symbols = await SymbolsAsync(workspace, "legacy/Old.cs");
         Assert.Equal("System.Data.DataTable", symbols["DataTable"]);
     }
 
     [Fact]
     public async Task APackageMissingFromTheCacheIsReportedAndNothingBreaks()
     {
-        using var workspace = await BuildAsync();
+        using CodeWorkspace workspace = await BuildAsync();
 
-        var core = workspace.Projects.Single(p => p.File.Name == "Core");
+        WorkspaceProject core = workspace.Projects.Single(p => p.File.Name == "Core");
         Assert.Contains("Acme.NotInTheCache 1.2.3", core.PackagesMissing);
         Assert.Equal(1, workspace.Stats.PackagesMissing);
 
@@ -215,16 +215,16 @@ public sealed class CodeWorkspaceTests : IDisposable
         Assert.Contains("Acme.NotInTheCache 1.2.3", workspace.Projects.Single(p => p.File.Name == "App").PackagesMissing);
 
         // The project still compiles what it can.
-        var symbols = await SymbolsAsync(workspace, "src/Core/Greeter.cs");
+        Dictionary<string, string> symbols = await SymbolsAsync(workspace, "src/Core/Greeter.cs");
         Assert.Equal("System.Text.StringBuilder", symbols["StringBuilder"]);
     }
 
     [Fact]
     public async Task NothingIsWrittenIntoTheRepository()
     {
-        var before = Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories).Select(f => (f, File.GetLastWriteTimeUtc(f))).ToList();
+        List<(string f, DateTime)> before = Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories).Select(f => (f, File.GetLastWriteTimeUtc(f))).ToList();
 
-        using (var workspace = await BuildAsync())
+        using (CodeWorkspace workspace = await BuildAsync())
         {
             _ = await SymbolsAsync(workspace, "src/App/Program.cs");
         }
@@ -235,14 +235,14 @@ public sealed class CodeWorkspaceTests : IDisposable
     /// <summary>Each simple name in a file → the symbol it binds to (first occurrence), as a display string.</summary>
     private static async Task<Dictionary<string, string>> SymbolsAsync(CodeWorkspace workspace, string path)
     {
-        var document = workspace.DocumentFor(path)!;
-        var model = (await document.GetSemanticModelAsync())!;
-        var root = (await document.GetSyntaxRootAsync())!;
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var name in root.DescendantNodes().OfType<SimpleNameSyntax>())
+        Document document = workspace.DocumentFor(path)!;
+        SemanticModel model = (await document.GetSemanticModelAsync())!;
+        SyntaxNode root = (await document.GetSyntaxRootAsync())!;
+        Dictionary<string, string> result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (SimpleNameSyntax name in root.DescendantNodes().OfType<SimpleNameSyntax>())
         {
-            var info = model.GetSymbolInfo(name);
-            var symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
+            SymbolInfo info = model.GetSymbolInfo(name);
+            ISymbol? symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
             if (symbol is not null && symbol.Kind != SymbolKind.ErrorType)
             {
                 result.TryAdd(name.Identifier.ValueText, symbol is IMethodSymbol { MethodKind: MethodKind.Constructor } ctor ? ctor.ContainingType.ToDisplayString() : symbol.ToDisplayString());

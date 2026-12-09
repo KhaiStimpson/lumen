@@ -1,6 +1,7 @@
 using Avalonia.Media;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
+using Lumen.Contracts;
 
 namespace Lumen.App.Diff.Symbols;
 
@@ -28,26 +29,26 @@ internal sealed class SemanticColorizer(DiffEditor owner) : DocumentColorizingTr
         // has none (their answers carry links, an outline and folds), so there TextMate stays and the C# is laid over it.
         if (symbols.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
         {
-            var plain = owner.Brush(SyntaxToken.Text);
+            IBrush plain = owner.Brush(SyntaxToken.Text);
             ChangeLinePart(line.Offset, line.EndOffset, element =>
             {
                 element.TextRunProperties.SetForegroundBrush(plain);
-                var typeface = element.TextRunProperties.Typeface;
+                Typeface typeface = element.TextRunProperties.Typeface;
                 element.TextRunProperties.SetTypeface(new Typeface(typeface.FontFamily));
             });
         }
 
-        foreach (var span in symbols.ClassificationsOn(position.Side, position.Line))
+        foreach (ClassifiedSpan span in symbols.ClassificationsOn(position.Side, position.Line))
         {
             if (SyntaxToken.For(span.Classification) is not { } key || span.Column >= line.Length)
             {
                 continue;
             }
 
-            var start = line.Offset + span.Column;
-            var end = Math.Min(line.EndOffset, start + span.Length);
-            var brush = owner.Brush(key);
-            var italic = key == SyntaxToken.Excluded;
+            int start = line.Offset + span.Column;
+            int end = Math.Min(line.EndOffset, start + span.Length);
+            IBrush brush = owner.Brush(key);
+            bool italic = key == SyntaxToken.Excluded;
             ChangeLinePart(start, end, element =>
             {
                 element.TextRunProperties.SetForegroundBrush(brush);

@@ -119,7 +119,7 @@ public sealed partial class FileOutlineViewModel : ObservableObject
     /// <summary>Marks the member the reader is in.</summary>
     public void SetCurrent(OutlineItem? current)
     {
-        foreach (var entry in All)
+        foreach (OutlineEntryViewModel entry in All)
         {
             entry.IsCurrent = current is not null && entry.Item.Line == current.Line && entry.Item.Column == current.Column && entry.Item.Name == current.Name;
         }
@@ -127,9 +127,9 @@ public sealed partial class FileOutlineViewModel : ObservableObject
 
     private void Refresh()
     {
-        var text = Filter.Trim();
+        string text = Filter.Trim();
         Items.Clear();
-        foreach (var entry in All.Where(e => text.Length == 0 || Matches(e, text)))
+        foreach (OutlineEntryViewModel entry in All.Where(e => text.Length == 0 || Matches(e, text)))
         {
             Items.Add(entry);
         }
@@ -151,7 +151,7 @@ public sealed partial class FileOutlineViewModel : ObservableObject
             return;
         }
 
-        var index = Selected is null ? -1 : Items.IndexOf(Selected);
+        int index = Selected is null ? -1 : Items.IndexOf(Selected);
         Select(Items[Math.Clamp(index + delta, 0, Items.Count - 1)]);
     }
 
@@ -209,7 +209,7 @@ public sealed partial class PullRequestViewModel
                 return "Outline";
             }
 
-            var chain = items.Where(i => i.Line <= member.Line && i.EndLine >= member.EndLine && i.Depth < member.Depth).OrderBy(i => i.Depth).Select(i => i.Name).Append(member.Name);
+            IEnumerable<string> chain = items.Where(i => i.Line <= member.Line && i.EndLine >= member.EndLine && i.Depth < member.Depth).OrderBy(i => i.Depth).Select(i => i.Name).Append(member.Name);
             return string.Join(" › ", chain);
         }
     }
@@ -232,7 +232,7 @@ public sealed partial class PullRequestViewModel
 
     private void UpdateCurrentMember()
     {
-        var current = OutlineItems() is { } items && _readingLine > 0
+        OutlineItem? current = OutlineItems() is { } items && _readingLine > 0
             ? items.Where(i => i.Line <= _readingLine && i.EndLine >= _readingLine).OrderByDescending(i => i.Depth).ThenByDescending(i => i.Line).FirstOrDefault()
             : null;
         if (!Equals(current, CurrentMember))
@@ -264,7 +264,7 @@ public sealed partial class PullRequestViewModel
 
         if (OutlineItems() is not { } items)
         {
-            var side = CurrentSymbols.Path == path ? CurrentSymbols.For(OutlineSide == CodeSide.Base ? LineSide.Left : LineSide.Right) : null;
+            FileSymbols? side = CurrentSymbols.Path == path ? CurrentSymbols.For(OutlineSide == CodeSide.Base ? LineSide.Left : LineSide.Right) : null;
             Toast = side is null ? "The outline appears once this file's symbols have loaded." : $"No outline: {Reason(side)}";
             return;
         }
@@ -283,7 +283,7 @@ public sealed partial class PullRequestViewModel
             return Task.CompletedTask;
         }
 
-        var item = entry.Item;
+        OutlineItem item = entry.Item;
         return NavigateToAsync(new SymbolLocation
         {
             Path = path,

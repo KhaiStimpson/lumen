@@ -80,7 +80,7 @@ public sealed class NavigationHistory
             return null;
         }
 
-        var target = from[^1];
+        NavigationPlace target = from[^1];
         from.RemoveAt(from.Count - 1);
         if (current is not null)
         {

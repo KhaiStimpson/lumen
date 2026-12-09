@@ -20,13 +20,13 @@ public static class EngineEndpoint
 
     public static GrpcChannel CreateChannel(string name)
     {
-        var handler = new SocketsHttpHandler
+        SocketsHttpHandler handler = new SocketsHttpHandler
         {
             ConnectCallback = OperatingSystem.IsWindows()
                 ? async (_, cancellationToken) =>
                 {
                     // CurrentUserOnly: refuse to talk to a pipe server owned by another user.
-                    var pipe = new NamedPipeClientStream(
+                    NamedPipeClientStream pipe = new NamedPipeClientStream(
                         ".",
                         name,
                         PipeDirection.InOut,
@@ -45,7 +45,7 @@ public static class EngineEndpoint
                 }
             : async (_, cancellationToken) =>
             {
-                var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                Socket socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
                 try
                 {
                     await socket.ConnectAsync(new UnixDomainSocketEndPoint(UnixSocketPath(name)), cancellationToken).ConfigureAwait(false);

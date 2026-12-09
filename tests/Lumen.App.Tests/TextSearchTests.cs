@@ -20,7 +20,7 @@ public sealed class TextSearchTests
     [Fact]
     public void PlainFindIgnoresCaseAndCountsATabAsOneColumn()
     {
-        var matches = Find("order", new SearchOptions());
+        IReadOnlyList<FindMatch> matches = Find("order", new SearchOptions());
 
         // Line 1 is the hunk header (never searched); the card row after line 3 is skipped too.
         Assert.Equal(
@@ -39,10 +39,10 @@ public sealed class TextSearchTests
     [Fact]
     public void RegularExpressionsMatchAndAnInvalidOneIsAWrittenError()
     {
-        var matches = Find(@"Order\w*", new SearchOptions(MatchCase: true, UseRegex: true));
+        IReadOnlyList<FindMatch> matches = Find(@"Order\w*", new SearchOptions(MatchCase: true, UseRegex: true));
         Assert.Equal([new FindMatch(2, 13, 6), new FindMatch(3, 14, 7)], matches);
 
-        var invalid = TextSearch.Search(Document(), "First(", new SearchOptions(UseRegex: true));
+        SearchResult invalid = TextSearch.Search(Document(), "First(", new SearchOptions(UseRegex: true));
         Assert.Empty(invalid.Matches);
         Assert.Equal("Invalid pattern: a ( has no matching )", invalid.Error);
 

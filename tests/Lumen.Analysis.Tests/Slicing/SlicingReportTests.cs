@@ -21,13 +21,13 @@ public sealed class SlicingReportTests
 
     private static Dictionary<string, string> ViewTexts()
     {
-        var head = Path.Combine(Lumen.TestSupport.FixtureRepository.FixtureDirectory, "head");
+        string head = Path.Combine(Lumen.TestSupport.FixtureRepository.FixtureDirectory, "head");
         return FixtureChange.Value.Graph.Index.Razor.Keys.ToDictionary(p => p, p => File.ReadAllText(Path.Combine(head, p)), StringComparer.Ordinal);
     }
 
     private static (SlicingReportExport Export, JsonNode Json) Export(int seed = 7, SliceResult? result = null)
     {
-        var export = SlicingReportWriter.Export(Input(result), TargetNames, new Random(seed));
+        SlicingReportExport export = SlicingReportWriter.Export(Input(result), TargetNames, new Random(seed));
         Assert.True(export.Passed, export.Leak?.ToString());
         return (export, JsonNode.Parse(export.Text)!);
     }
@@ -35,7 +35,7 @@ public sealed class SlicingReportTests
     [Fact]
     public void TheFixtureReportPassesTheLeakCheck()
     {
-        var (export, json) = Export();
+        (SlicingReportExport export, JsonNode json) = Export();
         Assert.Equal(SlicingReport.FormatName, (string?)json["format"]);
         Assert.Equal("PullRequest", (string?)json["target"]);
         Assert.False((bool)json["outcome"]!["fellBack"]!);
@@ -45,18 +45,18 @@ public sealed class SlicingReportTests
     [Fact]
     public void NoNameFromTheFixtureAppears()
     {
-        var (export, _) = Export();
-        var text = export.Text;
+        (SlicingReportExport export, JsonNode _) = Export();
+        string text = export.Text;
 
         // Every changed path's file and folder names, and the names the fixture is built around.
-        var names = FixtureChange.Value.Facts.SelectMany(f => f.Path.Split('/'))
+        List<string> names = FixtureChange.Value.Facts.SelectMany(f => f.Path.Split('/'))
             .Select(s => s.Split('.')[0])
             .Where(s => s.Length > 3 && ReportAllowlist.Folder(s) is null && ReportAllowlist.FileName(s) is null)
             .Concat(["Contoso", "Invoice", "Customer", "Orders", "BulkEdit", "Checkout", "Shop", "Export", "Notes", "Dashboard", "PaymentGateway", "OrderService"])
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         Assert.NotEmpty(names);
-        foreach (var name in names)
+        foreach (string name in names)
         {
             Assert.DoesNotContain(name, text, StringComparison.OrdinalIgnoreCase);
         }
@@ -70,12 +70,12 @@ public sealed class SlicingReportTests
     [Fact]
     public void EveryChangedFileIsAccountedForUnderAStandIn()
     {
-        var (_, json) = Export();
-        var facts = FixtureChange.Value.Facts;
+        (SlicingReportExport _, JsonNode json) = Export();
+        List<ChangedFileFacts> facts = FixtureChange.Value.Facts;
         Assert.Equal(facts.Count, (int)json["change"]!["files"]!);
         Assert.Equal(facts.Sum(f => f.OpenLines), (int)json["change"]!["openLines"]!);
 
-        var files = json["slices"]!.AsArray().SelectMany(s => s!["files"]!.AsArray()).Select(f => (string)f!["file"]!).ToList();
+        List<string> files = json["slices"]!.AsArray().SelectMany(s => s!["files"]!.AsArray()).Select(f => (string)f!["file"]!).ToList();
         Assert.All(files, f => Assert.Matches("^F[0-9]+$", f));
         Assert.Equal(FixtureChange.Value.Slice().Slices.SelectMany(s => s.Files).Select(f => f.Path).Distinct().Count(), files.Distinct().Count());
         Assert.All(json["slices"]!.AsArray(), s => Assert.Matches("^S[0-9]+$", (string)s!["slice"]!));
@@ -84,9 +84,9 @@ public sealed class SlicingReportTests
     [Fact]
     public void FilesSayWhyTheyAreThereAsAKind()
     {
-        var (_, json) = Export();
-        var vias = json["slices"]!.AsArray().SelectMany(s => s!["files"]!.AsArray()).Select(f => (string)f!["via"]!).ToHashSet();
-        var allowed = Enum.GetNames<EdgeKind>().Concat([
+        (SlicingReportExport _, JsonNode json) = Export();
+        HashSet<string> vias = json["slices"]!.AsArray().SelectMany(s => s!["files"]!.AsArray()).Select(f => (string)f!["via"]!).ToHashSet();
+        HashSet<string> allowed = Enum.GetNames<EdgeKind>().Concat([
             "Seed", "TestSeed", "Reached", "UsedBySlices", "UsedBySliceAndShared", "UsedByShared", "ReachedFromUnchanged", "UsedByUnchanged", "NothingUses",
             "Unreached", "Startup", "SiteWide", "Supporting", "Deleted", "Mechanical", "Other",
         ]).ToHashSet();
@@ -107,21 +107,21 @@ public sealed class SlicingReportTests
     [Fact]
     public void SharedGroupsSayHowManySlicesUseThemAndSupportingGroupsSayWhichTheyAre()
     {
-        var (_, json) = Export();
-        var slices = json["slices"]!.AsArray().Select(s => s!).ToList();
+        (SlicingReportExport _, JsonNode json) = Export();
+        List<JsonNode> slices = json["slices"]!.AsArray().Select(s => s!).ToList();
 
-        var shared = slices.Where(s => (string)s["kind"]! == nameof(SliceKind.Shared)).ToList();
+        List<JsonNode> shared = slices.Where(s => (string)s["kind"]! == nameof(SliceKind.Shared)).ToList();
         Assert.NotEmpty(shared);
         Assert.All(shared, s => Assert.True((int)s["usedBy"]! >= 2));
         Assert.All(shared, s => Assert.Equal("UsedBySlices", (string)s["caption"]!));
 
         // A page points at the shared groups it uses by their stand-ins, and the counts agree.
-        var uses = slices.SelectMany(s => s["uses"]!.AsArray().Select(u => (string)u!)).ToList();
+        List<string> uses = slices.SelectMany(s => s["uses"]!.AsArray().Select(u => (string)u!)).ToList();
         Assert.NotEmpty(uses);
         Assert.All(uses, u => Assert.Matches("^S[0-9]+$", u));
         Assert.All(shared, s => Assert.Equal(uses.Count(u => u == (string)s["slice"]!), (int)s["usedBy"]!));
 
-        var groups = slices.Select(s => (Kind: (string)s["kind"]!, Group: (string)s["group"]!)).ToList();
+        List<(string Kind, string Group)> groups = slices.Select(s => (Kind: (string)s["kind"]!, Group: (string)s["group"]!)).ToList();
         Assert.Contains((nameof(SliceKind.Supporting), "SiteWide"), groups);
         Assert.Contains((nameof(SliceKind.Supporting), "BuildAndConfig"), groups);
         Assert.Contains((nameof(SliceKind.Feature), "PagesTogether"), groups);
@@ -134,9 +134,9 @@ public sealed class SlicingReportTests
     [Fact]
     public void ConventionsAreCounted()
     {
-        var (_, json) = Export();
-        var conventions = json["conventions"]!;
-        var index = FixtureChange.Value.Graph.Index;
+        (SlicingReportExport _, JsonNode json) = Export();
+        JsonNode conventions = json["conventions"]!;
+        RepositoryIndex index = FixtureChange.Value.Graph.Index;
         Assert.Equal(index.Razor.Values.Count(v => v.PageRoute is not null), (int)conventions["pages"]!);
         Assert.Equal(1, (int)conventions["areas"]!);
         Assert.True((int)conventions["partials"]! >= 2);
@@ -153,21 +153,21 @@ public sealed class SlicingReportTests
     [Fact]
     public void DiagnosticsMatchTheSlicesInTheReport()
     {
-        var (_, json) = Export();
-        var slices = json["slices"]!.AsArray();
-        var diagnostics = json["diagnostics"]!;
-        var features = slices.Where(s => (string?)s!["kind"] == "Feature").ToList();
+        (SlicingReportExport _, JsonNode json) = Export();
+        JsonArray slices = json["slices"]!.AsArray();
+        JsonNode diagnostics = json["diagnostics"]!;
+        List<JsonNode?> features = slices.Where(s => (string?)s!["kind"] == "Feature").ToList();
         Assert.Equal(features.Count, (int)diagnostics["featureSlices"]!);
         Assert.Equal(features.Count(s => (int)s!["fileCount"]! == 1), (int)diagnostics["oneFileSlices"]!);
 
-        var placements = slices.SelectMany(s => s!["files"]!.AsArray().Select(f => (string)f!["file"]!)).GroupBy(f => f).Where(g => g.Count() > 1).ToList();
+        List<IGrouping<string, string>> placements = slices.SelectMany(s => s!["files"]!.AsArray().Select(f => (string)f!["file"]!)).GroupBy(f => f).Where(g => g.Count() > 1).ToList();
         Assert.Equal(placements.Count, (int)diagnostics["repeatedFiles"]!);
-        foreach (var file in slices.SelectMany(s => s!["files"]!.AsArray()).Where(f => placements.Any(p => p.Key == (string)f!["file"]!)))
+        foreach (JsonNode? file in slices.SelectMany(s => s!["files"]!.AsArray()).Where(f => placements.Any(p => p.Key == (string)f!["file"]!)))
         {
             Assert.NotEmpty(file!["alsoIn"]!.AsArray());
         }
 
-        var share = (double)diagnostics["outsideFeatureShare"]!;
+        double share = (double)diagnostics["outsideFeatureShare"]!;
         Assert.InRange(share, 0, 1);
         Assert.NotEmpty(json["summary"]!.AsArray());
         Assert.NotEmpty(json["edges"]!.AsArray());
@@ -176,10 +176,10 @@ public sealed class SlicingReportTests
     [Fact]
     public void StandInsChangeFromReportToReport()
     {
-        var first = Export(seed: 1).Json;
-        var second = Export(seed: 2).Json;
-        var firstOrder = first["slices"]!.AsArray().SelectMany(s => s!["files"]!.AsArray()).Select(f => (string)f!["file"]!).ToList();
-        var secondOrder = second["slices"]!.AsArray().SelectMany(s => s!["files"]!.AsArray()).Select(f => (string)f!["file"]!).ToList();
+        JsonNode first = Export(seed: 1).Json;
+        JsonNode second = Export(seed: 2).Json;
+        List<string> firstOrder = first["slices"]!.AsArray().SelectMany(s => s!["files"]!.AsArray()).Select(f => (string)f!["file"]!).ToList();
+        List<string> secondOrder = second["slices"]!.AsArray().SelectMany(s => s!["files"]!.AsArray()).Select(f => (string)f!["file"]!).ToList();
         Assert.NotEqual(firstOrder, secondOrder);
 
         // The numbers don't move.
@@ -191,8 +191,8 @@ public sealed class SlicingReportTests
     [Fact]
     public void AFallbackIsReportedByItsClassOnly()
     {
-        var fellBack = SliceResult.Fallback("No changed page, controller, endpoint, hosted service, middleware or filter: showing the file list.", TimeSpan.FromSeconds(1));
-        var (export, json) = Export(result: fellBack);
+        SliceResult fellBack = SliceResult.Fallback("No changed page, controller, endpoint, hosted service, middleware or filter: showing the file list.", TimeSpan.FromSeconds(1));
+        (SlicingReportExport export, JsonNode json) = Export(result: fellBack);
         Assert.True((bool)json["outcome"]!["fellBack"]!);
         Assert.Equal("NoEntryPoint", (string?)json["outcome"]!["fallbackClass"]);
         Assert.Empty(json["slices"]!.AsArray());
@@ -204,15 +204,15 @@ public sealed class SlicingReportTests
     [Fact]
     public void APlantedFileNameIsCaughtAndItsFieldNamed()
     {
-        var input = Input();
-        var built = SlicingReportBuilder.Build(input, new Random(3));
-        var slices = built.Report.Slices.ToList();
-        var files = slices[0].Files.ToList();
+        SlicingReportInput input = Input();
+        BuiltReport built = SlicingReportBuilder.Build(input, new Random(3));
+        List<ReportSlice> slices = built.Report.Slices.ToList();
+        List<ReportSliceFile> files = slices[0].Files.ToList();
         files[0] = files[0] with { Folder = files[0].Folder + "/Invoices" };
         slices[0] = slices[0] with { Files = files };
-        var leaked = SlicingReportWriter.Serialize(built.Report with { Slices = slices });
+        string leaked = SlicingReportWriter.Serialize(built.Report with { Slices = slices });
 
-        var leak = ReportLeakCheck.Check(leaked, Tokens(input), built.StandIns);
+        ReportLeak? leak = ReportLeakCheck.Check(leaked, Tokens(input), built.StandIns);
 
         Assert.NotNull(leak);
         Assert.Equal("$.slices[0].files[0].folder", leak.Field);
@@ -227,11 +227,11 @@ public sealed class SlicingReportTests
     [InlineData("Shop.Web.Pages.Invoices", "")]
     public void PlantedNamesAreCaughtWherever(string planted, string what)
     {
-        var input = Input();
-        var built = SlicingReportBuilder.Build(input, new Random(3));
-        var leaked = SlicingReportWriter.Serialize(built.Report with { Summary = [.. built.Report.Summary, "open " + planted] });
+        SlicingReportInput input = Input();
+        BuiltReport built = SlicingReportBuilder.Build(input, new Random(3));
+        string leaked = SlicingReportWriter.Serialize(built.Report with { Summary = [.. built.Report.Summary, "open " + planted] });
 
-        var leak = ReportLeakCheck.Check(leaked, Tokens(input), built.StandIns);
+        ReportLeak? leak = ReportLeakCheck.Check(leaked, Tokens(input), built.StandIns);
 
         Assert.NotNull(leak);
         Assert.StartsWith("$.summary[", leak.Field, StringComparison.Ordinal);
@@ -241,11 +241,11 @@ public sealed class SlicingReportTests
     [Fact]
     public void AWordNoIndexSawIsCaughtToo()
     {
-        var input = Input();
-        var built = SlicingReportBuilder.Build(input, new Random(3));
-        var leaked = SlicingReportWriter.Serialize(built.Report with { Summary = ["open Zanzibar lines"] });
+        SlicingReportInput input = Input();
+        BuiltReport built = SlicingReportBuilder.Build(input, new Random(3));
+        string leaked = SlicingReportWriter.Serialize(built.Report with { Summary = ["open Zanzibar lines"] });
 
-        var leak = ReportLeakCheck.Check(leaked, Tokens(input), built.StandIns);
+        ReportLeak? leak = ReportLeakCheck.Check(leaked, Tokens(input), built.StandIns);
 
         Assert.NotNull(leak);
         Assert.Equal("Zanzibar", leak.Token);
@@ -255,7 +255,7 @@ public sealed class SlicingReportTests
     [Fact]
     public void TheTargetIsOnlyEverItsKind()
     {
-        var export = SlicingReportWriter.Export(Input() with { Target = "Invoices" }, TargetNames, new Random(1));
+        SlicingReportExport export = SlicingReportWriter.Export(Input() with { Target = "Invoices" }, TargetNames, new Random(1));
         Assert.True(export.Passed);
         Assert.Equal("LocalBranch", (string?)JsonNode.Parse(export.Text)!["target"]);
     }
@@ -264,12 +264,12 @@ public sealed class SlicingReportTests
     public void UnknownSliceFieldsAreReducedToStandIns()
     {
         // A later slicer may add fields (a group heading, an "also in" pointer); they come through as stand-ins and numbers.
-        var probe = new ProbeFile("src/Shop.Web/Pages/Invoices/Export.cshtml", 3, "page `Invoices/Export`") { GroupHeading = "Invoices", AlsoIn = ["src/Shop.Web/Pages/Invoices/Index.cshtml"], Weight = 3, Kind = SliceKind.Shared };
-        var known = new HashSet<string>(StringComparer.Ordinal) { "Path", "Order", "Why", "EqualityContract" };
-        var standIns = new Dictionary<string, string>(StringComparer.Ordinal);
-        string StandIn(string text) => standIns.TryGetValue(text, out var s) ? s : standIns[text] = $"V{standIns.Count + 1}";
+        ProbeFile probe = new ProbeFile("src/Shop.Web/Pages/Invoices/Export.cshtml", 3, "page `Invoices/Export`") { GroupHeading = "Invoices", AlsoIn = ["src/Shop.Web/Pages/Invoices/Index.cshtml"], Weight = 3, Kind = SliceKind.Shared };
+        HashSet<string> known = new HashSet<string>(StringComparer.Ordinal) { "Path", "Order", "Why", "EqualityContract" };
+        Dictionary<string, string> standIns = new Dictionary<string, string>(StringComparer.Ordinal);
+        string StandIn(string text) => standIns.TryGetValue(text, out string? s) ? s : standIns[text] = $"V{standIns.Count + 1}";
 
-        var extra = SlicingReportBuilder.ExtraFields(probe, known, StandIn);
+        SortedDictionary<string, object> extra = SlicingReportBuilder.ExtraFields(probe, known, StandIn);
 
         Assert.Equal(["alsoIn", "groupHeading", "kind", "weight"], extra.Keys);
         Assert.Equal(3, extra["weight"]);
@@ -296,8 +296,8 @@ public sealed class SlicingReportTests
     [Fact]
     public void TheReportRoundTripsAsJson()
     {
-        var (export, _) = Export();
-        var report = JsonSerializer.Deserialize<JsonElement>(export.Text);
+        (SlicingReportExport export, JsonNode _) = Export();
+        JsonElement report = JsonSerializer.Deserialize<JsonElement>(export.Text);
         Assert.Equal(JsonValueKind.Object, report.ValueKind);
     }
 }

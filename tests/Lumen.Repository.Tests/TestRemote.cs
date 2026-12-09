@@ -45,7 +45,7 @@ internal sealed class TestRemote : IDisposable
     private static readonly Lazy<Task<TestRemote>> Template = new(
         async () =>
         {
-            var template = new TestRemote(NewRoot());
+            TestRemote template = new TestRemote(NewRoot());
             Directory.CreateDirectory(template.RepoPath);
             await template.InitializeAsync();
             AppDomain.CurrentDomain.ProcessExit += (_, _) => template.Dispose();
@@ -55,8 +55,8 @@ internal sealed class TestRemote : IDisposable
 
     public static async Task<TestRemote> CreateAsync()
     {
-        var template = await Template.Value;
-        var remote = new TestRemote(NewRoot())
+        TestRemote template = await Template.Value;
+        TestRemote remote = new TestRemote(NewRoot())
         {
             ForkPointSha = template.ForkPointSha,
             BaseSha = template.BaseSha,
@@ -70,14 +70,14 @@ internal sealed class TestRemote : IDisposable
 
     private static void CopyDirectory(string from, string to)
     {
-        foreach (var dir in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
+        foreach (string dir in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
         {
             Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, dir)));
         }
 
-        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        foreach (string file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
         {
-            var target = Path.Combine(to, Path.GetRelativePath(from, file));
+            string target = Path.Combine(to, Path.GetRelativePath(from, file));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
         }
@@ -96,7 +96,7 @@ internal sealed class TestRemote : IDisposable
     public async Task<string> AddFeatureCommitAsync(string file, byte[] content)
     {
         await RunAsync("checkout", "-q", "--detach", $"refs/pull/{PullNumber}/head");
-        var path = Path.Combine(RepoPath, file);
+        string path = Path.Combine(RepoPath, file);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await File.WriteAllBytesAsync(path, content);
         await RunAsync("add", "-A");
@@ -114,15 +114,15 @@ internal sealed class TestRemote : IDisposable
     /// </summary>
     public async Task<string> AddFeatureEntryAsync(string path, string copyOf)
     {
-        var pull = $"refs/pull/{PullNumber}/head";
-        var env = new Dictionary<string, string> { ["GIT_INDEX_FILE"] = Path.Combine(Root, "scratch.index") };
+        string pull = $"refs/pull/{PullNumber}/head";
+        Dictionary<string, string> env = new Dictionary<string, string> { ["GIT_INDEX_FILE"] = Path.Combine(Root, "scratch.index") };
         async Task<string> Run(params string[] args) =>
             (await TestRemote.Git.RunAsync(RepoPath, ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.protectNTFS=false", .. args], CancellationToken.None, env)).StandardOutput.Trim();
 
         await Run("read-tree", pull);
-        var blob = await Run("rev-parse", $"{pull}:{copyOf}");
+        string blob = await Run("rev-parse", $"{pull}:{copyOf}");
         await Run("update-index", "--add", "--cacheinfo", $"100644,{blob},{path}");
-        var tree = await Run("write-tree");
+        string tree = await Run("write-tree");
         HeadSha = await Run("commit-tree", tree, "-p", pull, "-m", "odd name");
         await Run("update-ref", pull, HeadSha);
         return HeadSha;
@@ -168,7 +168,7 @@ internal sealed class TestRemote : IDisposable
 
     private async Task WriteAsync(string relative, string content)
     {
-        var path = Path.Combine(RepoPath, relative);
+        string path = Path.Combine(RepoPath, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await File.WriteAllTextAsync(path, content);
     }
@@ -178,10 +178,10 @@ internal sealed class TestRemote : IDisposable
 
     private static string BuildBigFile(bool changed)
     {
-        var builder = new StringBuilder();
-        for (var i = 1; i <= BigFileLines; i++)
+        StringBuilder builder = new StringBuilder();
+        for (int i = 1; i <= BigFileLines; i++)
         {
-            var modified = changed && i % 1000 == 0;
+            bool modified = changed && i % 1000 == 0;
             builder.Append(modified ? $"line {i} changed\n" : $"line {i}\n");
         }
 

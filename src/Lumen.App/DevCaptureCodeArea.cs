@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
+using AvaloniaEdit.Editing;
 using Lumen.App.Diff;
 using Lumen.App.ViewModels;
 using Lumen.App.Views;
@@ -26,9 +27,9 @@ internal static class DevCaptureCodeArea
             return;
         }
 
-        var view = window.GetVisualDescendants().OfType<PullRequestView>().FirstOrDefault();
-        var editor = pr.IsSplitView ? view?.SplitEditor.Right : view?.Editor;
-        var (name, argument) = step.IndexOf(':', StringComparison.Ordinal) is var colon and > 0 ? (step[..colon], step[(colon + 1)..]) : (step, "");
+        PullRequestView? view = window.GetVisualDescendants().OfType<PullRequestView>().FirstOrDefault();
+        DiffEditor? editor = pr.IsSplitView ? view?.SplitEditor.Right : view?.Editor;
+        (string name, string argument) = step.IndexOf(':', StringComparison.Ordinal) is var colon and > 0 ? (step[..colon], step[(colon + 1)..]) : (step, "");
         int Number() => int.Parse(argument, CultureInfo.InvariantCulture);
 
         switch (name)
@@ -87,10 +88,10 @@ internal static class DevCaptureCodeArea
                 pr.FindQuery = argument;
                 break;
             case "occurrence" when editor?.Diff is { } diff:
-                var hits = OccurrenceHighlighter.Find(diff, argument);
+                IReadOnlyList<FindMatch> hits = OccurrenceHighlighter.Find(diff, argument);
                 if (hits.Count > 0)
                 {
-                    var caret = editor.TextEditor.TextArea.Caret;
+                    Caret caret = editor.TextEditor.TextArea.Caret;
                     caret.Line = hits[0].DocumentLine;
                     caret.Column = hits[0].Column + 2;
                     editor.TextEditor.TextArea.Focus();
@@ -123,13 +124,13 @@ internal static class DevCaptureCodeArea
 
     private static FileDiff Sample(string path, params (DiffLineKind Kind, int Old, int New, string Text)[] lines)
     {
-        var hunk = new DiffHunk { Header = "@@ -1 +1 @@" };
-        foreach (var (kind, old, @new, text) in lines)
+        DiffHunk hunk = new DiffHunk { Header = "@@ -1 +1 @@" };
+        foreach ((DiffLineKind kind, int old, int @new, string text) in lines)
         {
             hunk.Lines.Add(new DiffLine { Kind = kind, OldNumber = old, NewNumber = @new, Text = text });
         }
 
-        var diff = new FileDiff { Path = path };
+        FileDiff diff = new FileDiff { Path = path };
         diff.Hunks.Add(hunk);
         return diff;
     }

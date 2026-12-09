@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -18,10 +19,10 @@ public sealed class InboxWorkbenchTests
 
     private static async Task<(MainWindow Window, MainWindowViewModel ViewModel, FixtureReviewSource Source, string SettingsPath)> ShowAsync(AppSettings? settings = null)
     {
-        var source = Fixture.CreateSource();
-        var settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
-        var viewModel = new MainWindowViewModel(source, settings ?? new AppSettings(), settingsPath);
-        var window = new MainWindow { DataContext = viewModel, Width = 1480, Height = 920 };
+        FixtureReviewSource source = Fixture.CreateSource();
+        string settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
+        MainWindowViewModel viewModel = new MainWindowViewModel(source, settings ?? new AppSettings(), settingsPath);
+        MainWindow window = new MainWindow { DataContext = viewModel, Width = 1480, Height = 920 };
         window.Show();
         await Fixture.WaitUntilAsync(() => !viewModel.Home.IsLoading && viewModel.Home.Rows.Count == 7);
         await Fixture.PumpAsync(10);
@@ -32,7 +33,7 @@ public sealed class InboxWorkbenchTests
     {
         Directory.CreateDirectory(ScreensDirectory);
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        using var frame = window.CaptureRenderedFrame();
+        using WriteableBitmap? frame = window.CaptureRenderedFrame();
         frame!.Save(Path.Combine(ScreensDirectory, name), new PngBitmapEncoderOptions());
     }
 
@@ -48,10 +49,10 @@ public sealed class InboxWorkbenchTests
     [AvaloniaFact]
     public async Task TheSelectionIsWarmedOnceItSettlesAndPassingRowsAreNot()
     {
-        var (window, vm, source, _) = await ShowAsync();
+        (MainWindow window, MainWindowViewModel vm, FixtureReviewSource source, string _) = await ShowAsync();
         try
         {
-            var inbox = vm.Home;
+            InboxViewModel inbox = vm.Home;
 
             // The first selection settles and is warmed.
             await Fixture.WaitUntilAsync(() => source.Prepared.Count == 1);
@@ -60,7 +61,7 @@ public sealed class InboxWorkbenchTests
             // Moving straight past a row warms only the row the selection stops on.
             inbox.MoveSelection(+1);
             inbox.MoveSelection(+1);
-            var stoppedOn = inbox.Selected!.Row.Reference;
+            string stoppedOn = inbox.Selected!.Row.Reference;
             await Fixture.WaitUntilAsync(() => source.Prepared.Count == 2);
             await Task.Delay(InboxViewModel.PrepareDelay * 2);
             await Fixture.PumpAsync(10);
@@ -76,10 +77,10 @@ public sealed class InboxWorkbenchTests
     [AvaloniaFact]
     public async Task TheRailCountsEveryViewAndTheListStartsWithEverythingGroupedByWhoseTurn()
     {
-        var (window, vm, _, _) = await ShowAsync();
+        (MainWindow window, MainWindowViewModel vm, FixtureReviewSource _, string _) = await ShowAsync();
         try
         {
-            var inbox = vm.Home;
+            InboxViewModel inbox = vm.Home;
             Assert.Equal(
                 [("Waiting on me", 2), ("Mine", 3), ("Watched", 2), ("All followed", 7), ("Local branches", 2)],
                 inbox.BuiltInViews.Select(v => (v.Name, v.Count)));
@@ -89,7 +90,7 @@ public sealed class InboxWorkbenchTests
             Assert.Equal("7 items", inbox.ResultLabel);
 
             // Starts with a record selected; the inspector shows what is inside it before it is opened.
-            var inspector = inbox.Inspector!;
+            InboxInspectorViewModel inspector = inbox.Inspector!;
             Assert.Equal("contoso/shop#42", inspector.Row.Reference);
             Assert.Equal("2,356 of 3,097 lines need reading.", inspector.Verdict);
             Assert.Equal(["1 · Orders / Edit", "2 · Orders / Index", "3 · Shared", "4 · Unlinked · nothing uses it"], inspector.Slices.Select(s => s.Label));
@@ -97,7 +98,7 @@ public sealed class InboxWorkbenchTests
             Assert.Equal("DashboardService.cs:31", inspector.Flags[0].Location);
             Assert.Equal("✕ Checks failing", inspector.ChecksLabel);
             Assert.True(window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "InspectorTitle").IsEffectivelyVisible);
-            var app = Avalonia.Application.Current!;
+            Application app = Avalonia.Application.Current!;
             try
             {
                 app.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
@@ -126,10 +127,10 @@ public sealed class InboxWorkbenchTests
     [AvaloniaFact]
     public async Task TypingFiltersAsYouGoAndFinishedTermsBecomeChips()
     {
-        var (window, vm, _, _) = await ShowAsync();
+        (MainWindow window, MainWindowViewModel vm, FixtureReviewSource _, string _) = await ShowAsync();
         try
         {
-            var inbox = vm.Home;
+            InboxViewModel inbox = vm.Home;
             inbox.QueryText = "timezone";
             Assert.Equal(["contoso/shop#45"], Listed(inbox));
             Assert.Equal("1 of 7", inbox.ResultLabel);
@@ -162,10 +163,10 @@ public sealed class InboxWorkbenchTests
     [AvaloniaFact]
     public async Task SuggestionsOfferValuesThatExistWithCountsAndTabCompletesThem()
     {
-        var (window, vm, _, _) = await ShowAsync();
+        (MainWindow window, MainWindowViewModel vm, FixtureReviewSource _, string _) = await ShowAsync();
         try
         {
-            var inbox = vm.Home;
+            InboxViewModel inbox = vm.Home;
             inbox.SetQuery("repo:shop");
             inbox.SetFilterFocused(true);
             inbox.QueryText = "checks:";
@@ -193,13 +194,13 @@ public sealed class InboxWorkbenchTests
     [AvaloniaFact]
     public async Task AnalysisTermsPutUnanalysedRowsUnderCantTellYetAndAnEmptyResultOffersWhatToDrop()
     {
-        var (window, vm, _, _) = await ShowAsync();
+        (MainWindow window, MainWindowViewModel vm, FixtureReviewSource _, string _) = await ShowAsync();
         try
         {
-            var inbox = vm.Home;
+            InboxViewModel inbox = vm.Home;
             inbox.SetQuery("toread:<1000");
             Assert.Equal("1 of 7 · 4 can't tell yet", inbox.ResultLabel);
-            var groups = inbox.Entries.OfType<InboxGroupViewModel>().ToList();
+            List<InboxGroupViewModel> groups = inbox.Entries.OfType<InboxGroupViewModel>().ToList();
             Assert.Equal(["Mine", "Can't tell yet"], groups.Select(g => g.Title));
             Assert.Contains("toread:<1000", groups[1].Hint, StringComparison.Ordinal);
             Assert.Equal(4, inbox.VisibleRows.Count(r => r.CantTell));
@@ -221,11 +222,11 @@ public sealed class InboxWorkbenchTests
     [AvaloniaFact]
     public async Task FacetsAndTogglesWriteTheSameTokensAndTheRailFollowsTheQuery()
     {
-        var (window, vm, _, _) = await ShowAsync();
+        (MainWindow window, MainWindowViewModel vm, FixtureReviewSource _, string _) = await ShowAsync();
         try
         {
-            var inbox = vm.Home;
-            var checks = inbox.Facets.Single(f => f.Key == "checks");
+            InboxViewModel inbox = vm.Home;
+            FacetViewModel checks = inbox.Facets.Single(f => f.Key == "checks");
             checks.Refresh();
             Assert.Equal([("failing", "1"), ("pending", "1"), ("passing", "2"), ("none", "3")], checks.Options.Select(o => (o.Value, o.CountLabel)));
             checks.Options[0].ToggleCommand.Execute(null);
@@ -257,10 +258,10 @@ public sealed class InboxWorkbenchTests
     [AvaloniaFact]
     public async Task AQueryIsSavedAsAViewKeptBesideWatchedRepositoriesAndRemembered()
     {
-        var (window, vm, source, settingsPath) = await ShowAsync();
+        (MainWindow window, MainWindowViewModel vm, FixtureReviewSource source, string settingsPath) = await ShowAsync();
         try
         {
-            var inbox = vm.Home;
+            InboxViewModel inbox = vm.Home;
             inbox.SetQuery("repo:shop checks:failing,pending");
             await PressAsync(window, PhysicalKey.S, RawInputModifiers.Control);
             Assert.True(inbox.IsSaveViewOpen);
@@ -270,12 +271,12 @@ public sealed class InboxWorkbenchTests
 
             Assert.False(inbox.IsSaveViewOpen);
             Assert.Equal("Saved as “Shop in trouble”.", inbox.Notice);
-            var saved = (await source.GetInboxSettingsAsync(CancellationToken.None)).SavedViews.Single();
+            SavedInboxView saved = (await source.GetInboxSettingsAsync(CancellationToken.None)).SavedViews.Single();
             Assert.Equal(("Shop in trouble", "repo:shop checks:failing,pending"), (saved.Name, saved.Query));
-            var item = inbox.SavedViews.Single();
+            RailItemViewModel item = inbox.SavedViews.Single();
             Assert.Equal((1, true, true), (item.Count, item.IsCurrent, item.HasUnread));
             Capture(window, "42-inbox-saved-view.png");
-            var app = Avalonia.Application.Current!;
+            Application app = Avalonia.Application.Current!;
             try
             {
                 app.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
@@ -312,9 +313,9 @@ public sealed class InboxWorkbenchTests
 
             // The query, grouping and sort come back next time.
             inbox.SortBy = InboxSortBy.ToRead;
-            var remembered = AppSettings.Load(settingsPath);
+            AppSettings remembered = AppSettings.Load(settingsPath);
             Assert.Equal(("is:draft", "ToRead"), (remembered.InboxQuery, remembered.InboxSortBy));
-            var again = new MainWindowViewModel(source, remembered, settingsPath);
+            MainWindowViewModel again = new MainWindowViewModel(source, remembered, settingsPath);
             Assert.Equal(("is:draft", InboxSortBy.ToRead), (again.Home.Query, again.Home.SortBy));
             again.Home.Dispose();
         }
@@ -327,12 +328,12 @@ public sealed class InboxWorkbenchTests
     [AvaloniaFact]
     public async Task KeysMoveOpenAndOpenAtASlice()
     {
-        var (window, vm, source, _) = await ShowAsync();
+        (MainWindow window, MainWindowViewModel vm, FixtureReviewSource source, string _) = await ShowAsync();
         try
         {
-            var inbox = vm.Home;
+            InboxViewModel inbox = vm.Home;
             await PressAsync(window, PhysicalKey.Slash);
-            var filter = window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "Filter");
+            TextBox filter = window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "Filter");
             Assert.True(filter.IsFocused);
             window.KeyTextInput("shop");
             await Fixture.PumpAsync();
@@ -350,7 +351,7 @@ public sealed class InboxWorkbenchTests
 
             // 2: open the selected pull request at its second slice.
             await PressAsync(window, PhysicalKey.Digit2);
-            var pr = vm.PullRequest!;
+            PullRequestViewModel pr = vm.PullRequest!;
             Assert.Equal(42, pr.Ref.Number);
             Assert.Equal("s-other", pr.StartSliceId);
             await Fixture.WaitUntilAsync(() => !pr.IsAnalysing && pr.HasDetails);

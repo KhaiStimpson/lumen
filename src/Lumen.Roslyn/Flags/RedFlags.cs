@@ -4,6 +4,7 @@ using Lumen.Domain;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Lumen.Roslyn.Flags;
 
@@ -91,16 +92,16 @@ public static partial class RedFlags
     /// </summary>
     public static IReadOnlyList<RedFlag> Detect(PullRequestSnapshot snapshot, TriageSources sources, ReviewSettings settings)
     {
-        var files = snapshot.Files
+        List<FlagFile> files = snapshot.Files
             .Where(f => !f.IsBinary && !settings.IsSkipped(f.Path))
             .Select(f => new FlagFile(f, f.Kind == FileChangeKind.Added ? null : sources.Base(f.Path), f.Kind == FileChangeKind.Deleted ? null : sources.Head(f.Path)))
             .ToList();
-        var context = new FlagContext(files);
-        var flags = new List<RedFlag>();
-        foreach (var file in files)
+        FlagContext context = new FlagContext(files);
+        List<RedFlag> flags = new List<RedFlag>();
+        foreach (FlagFile file in files)
         {
-            var detectors = file.File.Mechanical.IsMechanical ? Detectors().OfType<DependenciesDetector>().Cast<IRedFlagDetector>() : Detectors();
-            foreach (var detector in detectors)
+            IEnumerable<IRedFlagDetector> detectors = file.File.Mechanical.IsMechanical ? Detectors().OfType<DependenciesDetector>().Cast<IRedFlagDetector>() : Detectors();
+            foreach (IRedFlagDetector detector in detectors)
             {
                 try
                 {
@@ -126,8 +127,8 @@ public static partial class RedFlags
             ? h.NewStart is { } s && h.NewEnd is { } e && f.Line >= s && f.Line <= e
             : h.OldStart is { } os && h.OldEnd is { } oe && f.Line >= os && f.Line <= oe);
 
-        var opened = new Dictionary<HunkTriage, HunkTriage>(ReferenceEqualityComparer.Instance);
-        foreach (var hunk in triage.Hunks.Where(h => h.Fold != FoldKind.Open))
+        Dictionary<HunkTriage, HunkTriage> opened = new Dictionary<HunkTriage, HunkTriage>(ReferenceEqualityComparer.Instance);
+        foreach (HunkTriage hunk in triage.Hunks.Where(h => h.Fold != FoldKind.Open))
         {
             if (flags.FirstOrDefault(f => Contains(hunk, f)) is { } flag)
             {
@@ -162,9 +163,9 @@ public static partial class RedFlags
 
     private static RedFlag WithIdentity(RedFlag flag, FlagFile file)
     {
-        var tree = flag.Side == DiffSide.Right ? file.HeadTree : file.BaseTree;
-        var text = flag.Side == DiffSide.Right ? file.HeadText : file.BaseText;
-        var line = text?.Split('\n') is { } lines && flag.Line >= 1 && flag.Line <= lines.Length ? lines[flag.Line - 1] : "";
+        SyntaxTree? tree = flag.Side == DiffSide.Right ? file.HeadTree : file.BaseTree;
+        string? text = flag.Side == DiffSide.Right ? file.HeadText : file.BaseText;
+        string line = text?.Split('\n') is { } lines && flag.Line >= 1 && flag.Line <= lines.Length ? lines[flag.Line - 1] : "";
         return flag with
         {
             Member = flag.Member.Length > 0 ? flag.Member : tree is null ? "" : MemberAt(tree, flag.Line),
@@ -175,17 +176,17 @@ public static partial class RedFlags
     /// <summary>"Type.Member" enclosing a 1-based line, or "Type", or empty.</summary>
     public static string MemberAt(SyntaxTree tree, int line)
     {
-        var text = tree.GetText();
+        SourceText text = tree.GetText();
         if (line < 1 || line > text.Lines.Count)
         {
             return "";
         }
 
-        var span = text.Lines[line - 1].Span;
-        var node = tree.GetRoot().FindNode(span, getInnermostNodeForTie: true);
-        var member = node.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().FirstOrDefault(m => m is not BaseTypeDeclarationSyntax and not BaseNamespaceDeclarationSyntax);
-        var type = node.AncestorsAndSelf().OfType<BaseTypeDeclarationSyntax>().FirstOrDefault();
-        var memberName = member switch
+        TextSpan span = text.Lines[line - 1].Span;
+        SyntaxNode node = tree.GetRoot().FindNode(span, getInnermostNodeForTie: true);
+        MemberDeclarationSyntax? member = node.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().FirstOrDefault(m => m is not BaseTypeDeclarationSyntax and not BaseNamespaceDeclarationSyntax);
+        BaseTypeDeclarationSyntax? type = node.AncestorsAndSelf().OfType<BaseTypeDeclarationSyntax>().FirstOrDefault();
+        string? memberName = member switch
         {
             MethodDeclarationSyntax m => m.Identifier.ValueText,
             PropertyDeclarationSyntax p => p.Identifier.ValueText,
@@ -198,17 +199,17 @@ public static partial class RedFlags
 
     internal static IReadOnlySet<string> BoundTypes(IEnumerable<FlagFile> files)
     {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var root in files.Select(f => f.HeadTree?.GetRoot()).OfType<SyntaxNode>())
+        HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (SyntaxNode root in files.Select(f => f.HeadTree?.GetRoot()).OfType<SyntaxNode>())
         {
-            foreach (var property in root.DescendantNodes().OfType<PropertyDeclarationSyntax>().Where(p => HasAttribute(p.AttributeLists, "BindProperty")))
+            foreach (PropertyDeclarationSyntax property in root.DescendantNodes().OfType<PropertyDeclarationSyntax>().Where(p => HasAttribute(p.AttributeLists, "BindProperty")))
             {
                 names.UnionWith(property.Type.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().Select(n => n.Identifier.ValueText));
             }
 
-            foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(IsHandler))
+            foreach (MethodDeclarationSyntax method in root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(IsHandler))
             {
-                foreach (var parameter in method.ParameterList.Parameters.Where(p => p.Type is not null && !HasAttribute(p.AttributeLists, "FromServices")))
+                foreach (ParameterSyntax parameter in method.ParameterList.Parameters.Where(p => p.Type is not null && !HasAttribute(p.AttributeLists, "FromServices")))
                 {
                     names.UnionWith(parameter.Type!.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().Select(n => n.Identifier.ValueText));
                 }
@@ -230,7 +231,7 @@ public static partial class RedFlags
 
     public static string AttributeName(AttributeSyntax attribute)
     {
-        var simple = attribute.Name.ToString().Split('.')[^1];
+        string simple = attribute.Name.ToString().Split('.')[^1];
         return simple.EndsWith("Attribute", StringComparison.Ordinal) ? simple[..^"Attribute".Length] : simple;
     }
 
@@ -240,7 +241,7 @@ public static partial class RedFlags
 
     public static bool IsCommentLine(string text)
     {
-        var t = text.TrimStart();
+        string t = text.TrimStart();
         return t.StartsWith("//", StringComparison.Ordinal) || t.StartsWith("/*", StringComparison.Ordinal) || t.StartsWith('*')
             || t.StartsWith("@*", StringComparison.Ordinal) || t.StartsWith("<!--", StringComparison.Ordinal);
     }
@@ -263,10 +264,10 @@ public static partial class RedFlags
     /// </summary>
     public static string CallText(string text, int open, int max = 4000)
     {
-        var depth = 0;
-        for (var i = open; i < text.Length && i < open + max; i++)
+        int depth = 0;
+        for (int i = open; i < text.Length && i < open + max; i++)
         {
-            var c = text[i];
+            char c = text[i];
             if (c == '(')
             {
                 depth++;
@@ -282,8 +283,8 @@ public static partial class RedFlags
 
     public static int CharIndexOfLine(string text, int line)
     {
-        var index = 0;
-        for (var n = 1; n < line && index >= 0; n++)
+        int index = 0;
+        for (int n = 1; n < line && index >= 0; n++)
         {
             index = text.IndexOf('\n', index) is var i and >= 0 ? i + 1 : -1;
         }
@@ -293,8 +294,8 @@ public static partial class RedFlags
 
     public static string LineText(string text, int line)
     {
-        var start = CharIndexOfLine(text, line);
-        var end = text.IndexOf('\n', start);
+        int start = CharIndexOfLine(text, line);
+        int end = text.IndexOf('\n', start);
         return end < 0 ? text[start..] : text[start..end];
     }
 

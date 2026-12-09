@@ -3,6 +3,7 @@ using Lumen.Domain;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Lumen.Roslyn.Triage;
 
@@ -15,9 +16,9 @@ public sealed class MoveClassifier : IHunkClassifier
 {
     public HunkVerdict? Classify(HunkContext context)
     {
-        var index = MoveIndex.For(context);
-        var changed = context.Hunk.Lines.Where(l => l.Kind != DiffLineKind.Context).ToList();
-        var labels = changed.Select(l => l.Kind == DiffLineKind.Removed
+        MoveIndex index = MoveIndex.For(context);
+        List<DiffLine> changed = context.Hunk.Lines.Where(l => l.Kind != DiffLineKind.Context).ToList();
+        List<MoveLabel?> labels = changed.Select(l => l.Kind == DiffLineKind.Removed
             ? index.BaseLabel(context.File.Path, l.OldNumber)
             : index.HeadLabel(context.File.Path, l.NewNumber)).ToList();
         if (!labels.Any(l => l is { Edited: false }))
@@ -26,9 +27,9 @@ public sealed class MoveClassifier : IHunkClassifier
         }
 
         // Runs of lines with the same label; blank lines join the run they sit in.
-        var runs = new List<(MoveLabel? Label, List<DiffLine> Lines)>();
-        var pendingBlank = new List<DiffLine>();
-        for (var i = 0; i < changed.Count; i++)
+        List<(MoveLabel? Label, List<DiffLine> Lines)> runs = new List<(MoveLabel? Label, List<DiffLine> Lines)>();
+        List<DiffLine> pendingBlank = new List<DiffLine>();
+        for (int i = 0; i < changed.Count; i++)
         {
             if (string.IsNullOrWhiteSpace(changed[i].Text))
             {
@@ -56,7 +57,7 @@ public sealed class MoveClassifier : IHunkClassifier
 
         runs[^1].Lines.AddRange(pendingBlank);
 
-        var parts = runs.Select(r => Part(r.Label, r.Lines, context.File)).ToList();
+        List<HunkPart> parts = runs.Select(r => Part(r.Label, r.Lines, context.File)).ToList();
         return parts.Count == 1
             ? new(parts[0].Class, parts[0].Fold, parts[0].Reasons, parts[0].Group)
             : new(ChangeClass.Move, parts.Min(p => p.Fold), ["moved code"]) { Parts = parts };
@@ -85,12 +86,12 @@ internal sealed class MoveIndex
 
     private MoveIndex(HunkContext context)
     {
-        var removed = new List<Member>();
-        var added = new List<Member>();
-        foreach (var file in context.Snapshot.Files.Where(f => CSharpHunkProof.IsCSharp(f.Path)))
+        List<Member> removed = new List<Member>();
+        List<Member> added = new List<Member>();
+        foreach (ChangedFile file in context.Snapshot.Files.Where(f => CSharpHunkProof.IsCSharp(f.Path)))
         {
-            var removedLines = file.Hunks.SelectMany(h => h.Lines).Where(l => l.Kind == DiffLineKind.Removed).Select(l => l.OldNumber!.Value).ToHashSet();
-            var addedLines = file.AddedLines().ToHashSet();
+            HashSet<int> removedLines = file.Hunks.SelectMany(h => h.Lines).Where(l => l.Kind == DiffLineKind.Removed).Select(l => l.OldNumber!.Value).ToHashSet();
+            HashSet<int> addedLines = file.AddedLines().ToHashSet();
             if (context.Sources.Base(file.Path) is { } baseText && removedLines.Count > 0 &&
                 context.Workspace.GetOrAdd("fingerprint:base:" + file.Path, () => CodeFingerprint.Of(baseText)) is { } before)
             {
@@ -105,13 +106,13 @@ internal sealed class MoveIndex
         }
 
         // Exact moves: the same tokens deleted in one place and added in another.
-        var addedByKey = added.GroupBy(m => m.Key).ToDictionary(g => g.Key, g => new Queue<Member>(g));
-        var unpairedRemoved = new List<Member>();
-        foreach (var r in removed)
+        Dictionary<string, Queue<Member>> addedByKey = added.GroupBy(m => m.Key).ToDictionary(g => g.Key, g => new Queue<Member>(g));
+        List<Member> unpairedRemoved = new List<Member>();
+        foreach (Member r in removed)
         {
-            if (addedByKey.TryGetValue(r.Key, out var queue) && queue.Count > 0)
+            if (addedByKey.TryGetValue(r.Key, out Queue<Member>? queue) && queue.Count > 0)
             {
-                var d = queue.Dequeue();
+                Member d = queue.Dequeue();
                 Label(r, d, edited: false);
             }
             else
@@ -121,17 +122,17 @@ internal sealed class MoveIndex
         }
 
         // Edited moves: one deleted and one added member of the same kind and name, mostly the same lines.
-        var unpairedAdded = addedByKey.Values.SelectMany(q => q).ToList();
-        foreach (var r in unpairedRemoved)
+        List<Member> unpairedAdded = addedByKey.Values.SelectMany(q => q).ToList();
+        foreach (Member r in unpairedRemoved)
         {
-            var sameName = unpairedAdded.Where(d => d.Kind == r.Kind && d.Name == r.Name).ToList();
+            List<Member> sameName = unpairedAdded.Where(d => d.Kind == r.Kind && d.Name == r.Name).ToList();
             if (sameName.Count != 1 || unpairedRemoved.Count(o => o.Kind == r.Kind && o.Name == r.Name) != 1)
             {
                 continue;
             }
 
-            var d = sameName[0];
-            var matches = Lcs(r.Lines.Select(l => l.Text).ToList(), d.Lines.Select(l => l.Text).ToList());
+            Member d = sameName[0];
+            List<(int A, int B)> matches = Lcs(r.Lines.Select(l => l.Text).ToList(), d.Lines.Select(l => l.Text).ToList());
             if (matches.Count >= EditedMoveSimilarity * Math.Max(r.Lines.Count, d.Lines.Count))
             {
                 Label(r, d, edited: true, matches);
@@ -142,40 +143,40 @@ internal sealed class MoveIndex
 
     public static MoveIndex For(HunkContext context) => context.Workspace.GetOrAdd("move-index", () => new MoveIndex(context));
 
-    public MoveLabel? BaseLabel(string path, int? line) => line is { } n && baseLabels.TryGetValue((path, n), out var l) ? l : null;
+    public MoveLabel? BaseLabel(string path, int? line) => line is { } n && baseLabels.TryGetValue((path, n), out MoveLabel? l) ? l : null;
 
-    public MoveLabel? HeadLabel(string path, int? line) => line is { } n && headLabels.TryGetValue((path, n), out var l) ? l : null;
+    public MoveLabel? HeadLabel(string path, int? line) => line is { } n && headLabels.TryGetValue((path, n), out MoveLabel? l) ? l : null;
 
     private void Label(Member r, Member d, bool edited, List<(int A, int B)>? matches = null)
     {
-        var sameFile = r.Path == d.Path;
-        var title = sameFile
+        bool sameFile = r.Path == d.Path;
+        string title = sameFile
             ? $"Moved `{r.Name}` within {Path.GetFileName(r.Path)}"
             : $"Moved `{r.Name}` from {Path.GetFileName(r.Path)} to {Path.GetFileName(d.Path)}";
 
-        var (tier, caveat) = (r, d) switch
+        (FoldKind tier, string? caveat) = (r, d) switch
         {
             _ when r.Container != d.Container => (FoldKind.Open, $"moved into `{d.Container}`: names in its body may bind differently"),
             _ when !sameFile && !r.Usings.SequenceEqual(d.Usings) => (FoldKind.Open, "the destination file imports different namespaces: names may bind differently"),
             _ when r.OrderSensitive => (FoldKind.Open, "member order decides initialisation order and struct layout"),
             _ => (FoldKind.Mechanical, null),
         };
-        var reason = sameFile ? $"moved `{r.Name}` within the file" : $"moved `{r.Name}` from {r.Path} to {d.Path}";
-        var pair = new MovePair(
+        string reason = sameFile ? $"moved `{r.Name}` within the file" : $"moved `{r.Name}` from {r.Path} to {d.Path}";
+        MovePair pair = new MovePair(
             $"move:{r.Path}:{r.Lines[0].Number}>{d.Path}:{d.Lines[0].Number}",
             r.Name,
             title,
             tier,
             caveat is null ? [reason] : [reason, caveat]);
 
-        var matchedA = matches?.Select(m => m.A).ToHashSet();
-        var matchedB = matches?.Select(m => m.B).ToHashSet();
-        for (var i = 0; i < r.Lines.Count; i++)
+        HashSet<int>? matchedA = matches?.Select(m => m.A).ToHashSet();
+        HashSet<int>? matchedB = matches?.Select(m => m.B).ToHashSet();
+        for (int i = 0; i < r.Lines.Count; i++)
         {
             baseLabels[(r.Path, r.Lines[i].Number)] = new MoveLabel(pair, edited && !matchedA!.Contains(i));
         }
 
-        for (var i = 0; i < d.Lines.Count; i++)
+        for (int i = 0; i < d.Lines.Count; i++)
         {
             headLabels[(d.Path, d.Lines[i].Number)] = new MoveLabel(pair, edited && !matchedB!.Contains(i));
         }
@@ -190,10 +191,10 @@ internal sealed class MoveIndex
             yield break;
         }
 
-        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var source = root.SyntaxTree.GetText();
-        var covered = new HashSet<SyntaxNode>();
-        foreach (var node in root.DescendantNodes().OfType<MemberDeclarationSyntax>())
+        string[] lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        SourceText source = root.SyntaxTree.GetText();
+        HashSet<SyntaxNode> covered = new HashSet<SyntaxNode>();
+        foreach (MemberDeclarationSyntax node in root.DescendantNodes().OfType<MemberDeclarationSyntax>())
         {
             if (node is BaseNamespaceDeclarationSyntax or GlobalStatementSyntax or EnumMemberDeclarationSyntax ||
                 node.Ancestors().Any(covered.Contains))
@@ -201,17 +202,17 @@ internal sealed class MoveIndex
                 continue;
             }
 
-            var tree = node.SyntaxTree;
-            var hasDirective = node.GetLeadingTrivia().Any(t => t.IsDirective || t.IsKind(SyntaxKind.DisabledTextTrivia));
-            var from = hasDirective ? node.Span.Start : node.FullSpan.Start;
+            SyntaxTree tree = node.SyntaxTree;
+            bool hasDirective = node.GetLeadingTrivia().Any(t => t.IsDirective || t.IsKind(SyntaxKind.DisabledTextTrivia));
+            int from = hasDirective ? node.Span.Start : node.FullSpan.Start;
             if (!OwnsItsLines(node, from, source))
             {
                 continue;
             }
 
-            var start = tree.GetLineSpan(hasDirective ? node.Span : node.FullSpan).StartLinePosition.Line + 1;
-            var end = tree.GetLineSpan(node.Span).EndLinePosition.Line + 1;
-            var memberLines = Enumerable.Range(start, end - start + 1)
+            int start = tree.GetLineSpan(hasDirective ? node.Span : node.FullSpan).StartLinePosition.Line + 1;
+            int end = tree.GetLineSpan(node.Span).EndLinePosition.Line + 1;
+            List<MemberLine> memberLines = Enumerable.Range(start, end - start + 1)
                 .Where(n => n - 1 < lines.Length && !string.IsNullOrWhiteSpace(lines[n - 1]))
                 .Select(n => new MemberLine(n, lines[n - 1].Trim()))
                 .ToList();
@@ -253,13 +254,13 @@ internal sealed class MoveIndex
     /// </summary>
     private static bool OwnsItsLines(SyntaxNode node, int from, Microsoft.CodeAnalysis.Text.SourceText source)
     {
-        var firstLine = source.Lines.GetLineFromPosition(from);
+        TextLine firstLine = source.Lines.GetLineFromPosition(from);
         if (!string.IsNullOrWhiteSpace(source.ToString(Microsoft.CodeAnalysis.Text.TextSpan.FromBounds(firstLine.Start, from))))
         {
             return false;
         }
 
-        var trailing = node.GetTrailingTrivia();
+        SyntaxTriviaList trailing = node.GetTrailingTrivia();
         if (trailing.Any(t => !t.IsKind(SyntaxKind.WhitespaceTrivia) && !t.IsKind(SyntaxKind.EndOfLineTrivia) && !t.IsKind(SyntaxKind.SingleLineCommentTrivia)))
         {
             return false;
@@ -285,9 +286,9 @@ internal sealed class MoveIndex
 
     private static string ContainerOf(SyntaxNode node)
     {
-        var types = node.Ancestors().OfType<BaseTypeDeclarationSyntax>().Select(t => t.Identifier.ValueText).Reverse();
-        var ns = node.Ancestors().OfType<BaseNamespaceDeclarationSyntax>().Select(n => n.Name.ToString()).Reverse();
-        var parts = ns.Concat(types).ToList();
+        IEnumerable<string> types = node.Ancestors().OfType<BaseTypeDeclarationSyntax>().Select(t => t.Identifier.ValueText).Reverse();
+        IEnumerable<string> ns = node.Ancestors().OfType<BaseNamespaceDeclarationSyntax>().Select(n => n.Name.ToString()).Reverse();
+        List<string> parts = ns.Concat(types).ToList();
         if (parts.Count == 0 && node.SyntaxTree.GetRoot() is CompilationUnitSyntax cu &&
             cu.Members.OfType<FileScopedNamespaceDeclarationSyntax>().FirstOrDefault() is { } fs)
         {
@@ -303,16 +304,16 @@ internal sealed class MoveIndex
     /// <summary>Matched index pairs of a longest common subsequence.</summary>
     private static List<(int A, int B)> Lcs(List<string> a, List<string> b)
     {
-        var table = new int[a.Count + 1, b.Count + 1];
-        for (var i = a.Count - 1; i >= 0; i--)
+        int[,] table = new int[a.Count + 1, b.Count + 1];
+        for (int i = a.Count - 1; i >= 0; i--)
         {
-            for (var j = b.Count - 1; j >= 0; j--)
+            for (int j = b.Count - 1; j >= 0; j--)
             {
                 table[i, j] = a[i] == b[j] ? table[i + 1, j + 1] + 1 : Math.Max(table[i + 1, j], table[i, j + 1]);
             }
         }
 
-        var result = new List<(int, int)>();
+        List<(int, int)> result = new List<(int, int)>();
         int x = 0, y = 0;
         while (x < a.Count && y < b.Count)
         {

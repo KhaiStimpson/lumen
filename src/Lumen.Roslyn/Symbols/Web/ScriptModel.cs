@@ -64,9 +64,9 @@ internal sealed class ScriptModel
     /// <summary>Analyses <paramref name="text"/>[<paramref name="start"/>, +<paramref name="length"/>).</summary>
     public static ScriptModel Analyze(string text, int start, int length)
     {
-        var model = new ScriptModel();
-        var comments = new List<(int Start, int End)>();
-        var options = new ParserOptions
+        ScriptModel model = new ScriptModel();
+        List<(int Start, int End)> comments = new List<(int Start, int End)>();
+        ParserOptions options = new ParserOptions
         {
             Tolerant = true,
             AllowReturnOutsideFunction = true,
@@ -83,13 +83,13 @@ internal sealed class ScriptModel
         };
 
         Acornima.Ast.Program? program = null;
-        var looksLikeModule = text.AsSpan(start, length).Contains("import ", StringComparison.Ordinal) || text.AsSpan(start, length).Contains("export ", StringComparison.Ordinal);
-        foreach (var asModule in looksLikeModule ? [true, false] : new[] { false, true })
+        bool looksLikeModule = text.AsSpan(start, length).Contains("import ", StringComparison.Ordinal) || text.AsSpan(start, length).Contains("export ", StringComparison.Ordinal);
+        foreach (bool asModule in looksLikeModule ? [true, false] : new[] { false, true })
         {
             comments.Clear();
             try
             {
-                var parser = new Parser(options);
+                Parser parser = new Parser(options);
                 program = asModule ? parser.ParseModule(text, start, length) : parser.ParseScript(text, start, length);
                 break;
             }
@@ -116,7 +116,7 @@ internal sealed class ScriptModel
             // An AST shape the walker doesn't expect: keep what was found.
         }
 
-        foreach (var (s, e) in comments)
+        foreach ((int s, int e) in comments)
         {
             model.Folds.Add((s, e, CodeFoldKind.Comment, "/* … */", 2));
         }
@@ -141,8 +141,8 @@ internal sealed class ScriptModel
 
         public void Run(Acornima.Ast.Program program)
         {
-            var scope = new Scope(null, isFunction: true);
-            foreach (var statement in program.Body)
+            Scope scope = new Scope(null, isFunction: true);
+            foreach (Statement statement in program.Body)
             {
                 if (statement is ImportDeclaration import)
                 {
@@ -151,7 +151,7 @@ internal sealed class ScriptModel
             }
 
             Hoist(program.Body, scope, scope);
-            foreach (var statement in program.Body)
+            foreach (Statement statement in program.Body)
             {
                 Walk(statement, scope);
             }
@@ -161,12 +161,12 @@ internal sealed class ScriptModel
 
         private int Declare(Scope scope, Identifier id, CodeSymbolKind kind)
         {
-            if (scope.Names.TryGetValue(id.Name, out var existing))
+            if (scope.Names.TryGetValue(id.Name, out int existing))
             {
                 return existing;
             }
 
-            var number = model.Declarations.Count;
+            int number = model.Declarations.Count;
             model.Declarations.Add(new ScriptDeclaration(number, id.Start, id.End - id.Start, id.Name, kind));
             scope.Names[id.Name] = number;
             return number;
@@ -175,7 +175,7 @@ internal sealed class ScriptModel
         /// <summary>Hoisting into a function (or the program): every <c>var</c> below it, its own function declarations and lexical names.</summary>
         private void Hoist(in NodeList<Statement> body, Scope function, Scope block)
         {
-            foreach (var statement in body)
+            foreach (Statement statement in body)
             {
                 HoistVar(statement, function);
             }
@@ -190,9 +190,9 @@ internal sealed class ScriptModel
                 case null or IFunction or ClassDeclaration or ClassExpression:
                     return;
                 case VariableDeclaration { Kind: VariableDeclarationKind.Var } declaration:
-                    foreach (var declarator in declaration.Declarations)
+                    foreach (VariableDeclarator declarator in declaration.Declarations)
                     {
-                        foreach (var id in Bindings(declarator.Id))
+                        foreach (Identifier id in Bindings(declarator.Id))
                         {
                             Declare(function, id, KindOfInit(declarator.Init));
                         }
@@ -206,7 +206,7 @@ internal sealed class ScriptModel
                 return;
             }
 
-            foreach (var child in node.ChildNodes)
+            foreach (Node child in node.ChildNodes)
             {
                 if (child is Statement or VariableDeclaration or SwitchCase or CatchClause)
                 {
@@ -217,7 +217,7 @@ internal sealed class ScriptModel
 
         private void HoistLexical(in NodeList<Statement> body, Scope block)
         {
-            foreach (var statement in body)
+            foreach (Statement statement in body)
             {
                 HoistLexicalOne(statement, block);
             }
@@ -228,9 +228,9 @@ internal sealed class ScriptModel
             switch (statement)
             {
                 case VariableDeclaration { Kind: not VariableDeclarationKind.Var } declaration:
-                    foreach (var declarator in declaration.Declarations)
+                    foreach (VariableDeclarator declarator in declaration.Declarations)
                     {
-                        foreach (var id in Bindings(declarator.Id))
+                        foreach (Identifier id in Bindings(declarator.Id))
                         {
                             Declare(block, id, KindOfInit(declarator.Init));
                         }
@@ -268,15 +268,15 @@ internal sealed class ScriptModel
                     yield return id;
                     break;
                 case ObjectPattern obj:
-                    foreach (var property in obj.Properties)
+                    foreach (Node property in obj.Properties)
                     {
-                        var inner = property switch
+                        Node? inner = property switch
                         {
                             Property p => p.Value,
                             RestElement r => r.Argument,
                             _ => null,
                         };
-                        foreach (var id in Bindings(inner))
+                        foreach (Identifier id in Bindings(inner))
                         {
                             yield return id;
                         }
@@ -284,9 +284,9 @@ internal sealed class ScriptModel
 
                     break;
                 case ArrayPattern array:
-                    foreach (var element in array.Elements)
+                    foreach (Node? element in array.Elements)
                     {
-                        foreach (var id in Bindings(element))
+                        foreach (Identifier id in Bindings(element))
                         {
                             yield return id;
                         }
@@ -294,14 +294,14 @@ internal sealed class ScriptModel
 
                     break;
                 case AssignmentPattern assignment:
-                    foreach (var id in Bindings(assignment.Left))
+                    foreach (Identifier id in Bindings(assignment.Left))
                     {
                         yield return id;
                     }
 
                     break;
                 case RestElement rest:
-                    foreach (var id in Bindings(rest.Argument))
+                    foreach (Identifier id in Bindings(rest.Argument))
                     {
                         yield return id;
                     }
@@ -312,11 +312,11 @@ internal sealed class ScriptModel
 
         private void Import(ImportDeclaration import, Scope scope)
         {
-            var bindings = new List<(string, int)>();
-            foreach (var specifier in import.Specifiers)
+            List<(string, int)> bindings = new List<(string, int)>();
+            foreach (ImportDeclarationSpecifier specifier in import.Specifiers)
             {
-                var local = specifier.Local;
-                var imported = specifier switch
+                Identifier local = specifier.Local;
+                string imported = specifier switch
                 {
                     ImportSpecifier s => s.Imported switch { Identifier i => i.Name, StringLiteral l => l.Value, _ => local.Name },
                     ImportDefaultSpecifier => "default",
@@ -325,7 +325,7 @@ internal sealed class ScriptModel
                 bindings.Add((imported, Declare(scope, local, CodeSymbolKind.Local)));
             }
 
-            var source = import.Source;
+            StringLiteral source = import.Source;
             model.Imports.Add(new ScriptImport(source.Start + 1, Math.Max(0, source.End - source.Start - 2), source.Value, bindings));
         }
 
@@ -351,9 +351,9 @@ internal sealed class ScriptModel
                     return;
                 case BlockStatement block when block is not FunctionBody:
                     {
-                        var inner = new Scope(scope, isFunction: false);
+                        Scope inner = new Scope(scope, isFunction: false);
                         HoistLexical(block.Body, inner);
-                        foreach (var statement in block.Body)
+                        foreach (Statement statement in block.Body)
                         {
                             Walk(statement, inner);
                         }
@@ -364,8 +364,8 @@ internal sealed class ScriptModel
 
                 case ForStatement or ForInStatement or ForOfStatement:
                     {
-                        var inner = new Scope(scope, isFunction: false);
-                        var head = node switch
+                        Scope inner = new Scope(scope, isFunction: false);
+                        Node? head = node switch
                         {
                             ForStatement f => f.Init,
                             ForInStatement f => f.Left,
@@ -374,16 +374,16 @@ internal sealed class ScriptModel
                         };
                         if (head is VariableDeclaration { Kind: not VariableDeclarationKind.Var } declaration)
                         {
-                            foreach (var declarator in declaration.Declarations)
+                            foreach (VariableDeclarator declarator in declaration.Declarations)
                             {
-                                foreach (var id in Bindings(declarator.Id))
+                                foreach (Identifier id in Bindings(declarator.Id))
                                 {
                                     Declare(inner, id, CodeSymbolKind.Local);
                                 }
                             }
                         }
 
-                        foreach (var child in node.ChildNodes)
+                        foreach (Node child in node.ChildNodes)
                         {
                             Walk(child, inner);
                         }
@@ -393,8 +393,8 @@ internal sealed class ScriptModel
 
                 case CatchClause clause:
                     {
-                        var inner = new Scope(scope, isFunction: false);
-                        foreach (var id in Bindings(clause.Param))
+                        Scope inner = new Scope(scope, isFunction: false);
+                        foreach (Identifier id in Bindings(clause.Param))
                         {
                             Declare(inner, id, CodeSymbolKind.Local);
                         }
@@ -406,16 +406,16 @@ internal sealed class ScriptModel
                 case SwitchStatement @switch:
                     {
                         Walk(@switch.Discriminant, scope);
-                        var inner = new Scope(scope, isFunction: false);
-                        foreach (var @case in @switch.Cases)
+                        Scope inner = new Scope(scope, isFunction: false);
+                        foreach (SwitchCase @case in @switch.Cases)
                         {
                             HoistLexical(@case.Consequent, inner);
                         }
 
-                        foreach (var @case in @switch.Cases)
+                        foreach (SwitchCase @case in @switch.Cases)
                         {
                             Walk(@case.Test, inner);
-                            foreach (var statement in @case.Consequent)
+                            foreach (Statement statement in @case.Consequent)
                             {
                                 Walk(statement, inner);
                             }
@@ -466,7 +466,7 @@ internal sealed class ScriptModel
                     return;
                 case MethodDefinition or PropertyDefinition:
                     {
-                        var element = (ClassProperty)node;
+                        ClassProperty element = (ClassProperty)node;
                         if (element.Computed)
                         {
                             Walk(element.Key, scope);
@@ -488,15 +488,15 @@ internal sealed class ScriptModel
                     return;
                 case ExportDefaultDeclaration export:
                     {
-                        var declaration = export.Declaration;
-                        var id = declaration switch
+                        StatementOrExpression declaration = export.Declaration;
+                        Identifier? id = declaration switch
                         {
                             FunctionDeclaration { Id: { } f } => f,
                             ClassDeclaration { Id: { } c } => c,
                             Identifier i => i,
                             _ => null,
                         };
-                        var target = id is not null && Resolve(id.Name, scope) is { } found ? found : -1;
+                        int target = id is not null && Resolve(id.Name, scope) is { } found ? found : -1;
                         model.Exports.Add(new ScriptExport("default", target, declaration.Start, Math.Min(7, declaration.End - declaration.Start)));
                         Walk(declaration, scope);
                         return;
@@ -513,7 +513,7 @@ internal sealed class ScriptModel
 
                     return;
                 case ArrayExpression array:
-                    foreach (var child in node.ChildNodes)
+                    foreach (Node child in node.ChildNodes)
                     {
                         Walk(child, scope);
                     }
@@ -522,7 +522,7 @@ internal sealed class ScriptModel
                     return;
             }
 
-            foreach (var child in node.ChildNodes)
+            foreach (Node child in node.ChildNodes)
             {
                 Walk(child, scope);
             }
@@ -534,7 +534,7 @@ internal sealed class ScriptModel
             switch (pattern)
             {
                 case ObjectPattern obj:
-                    foreach (var property in obj.Properties)
+                    foreach (Node property in obj.Properties)
                     {
                         if (property is Property { Computed: true } p)
                         {
@@ -546,7 +546,7 @@ internal sealed class ScriptModel
 
                     break;
                 case ArrayPattern array:
-                    foreach (var element in array.Elements)
+                    foreach (Node? element in array.Elements)
                     {
                         Pattern(element, scope);
                     }
@@ -567,8 +567,8 @@ internal sealed class ScriptModel
 
         private void Function(IFunction function, Scope scope, (string Name, int Start, int Length)? outlineName)
         {
-            var node = (Node)function;
-            var outer = scope;
+            Node node = (Node)function;
+            Scope outer = scope;
             if (function is FunctionExpression { Id: { } ownName })
             {
                 // A named function expression sees its own name.
@@ -577,16 +577,16 @@ internal sealed class ScriptModel
                 outlineName ??= (ownName.Name, ownName.Start, ownName.End - ownName.Start);
             }
 
-            var inner = new Scope(outer, isFunction: true);
-            foreach (var parameter in function.Params)
+            Scope inner = new Scope(outer, isFunction: true);
+            foreach (Node parameter in function.Params)
             {
-                foreach (var id in Bindings(parameter))
+                foreach (Identifier id in Bindings(parameter))
                 {
                     Declare(inner, id, CodeSymbolKind.Parameter);
                 }
             }
 
-            var entered = false;
+            bool entered = false;
             if (outlineName is { } name)
             {
                 model.Outline.Add(new ScriptOutline(name.Name, CodeSymbolKind.Method, name.Start, name.Length, node.End, _depth, name.Name + "(" + string.Join(", ", function.Params.Select(ParameterName)) + ")"));
@@ -594,7 +594,7 @@ internal sealed class ScriptModel
                 entered = true;
             }
 
-            foreach (var parameter in function.Params)
+            foreach (Node parameter in function.Params)
             {
                 Pattern(parameter, inner);
             }
@@ -602,7 +602,7 @@ internal sealed class ScriptModel
             if (function.Body is FunctionBody body)
             {
                 Hoist(body.Body, inner, inner);
-                foreach (var statement in body.Body)
+                foreach (Statement statement in body.Body)
                 {
                     Walk(statement, inner);
                 }
@@ -630,9 +630,9 @@ internal sealed class ScriptModel
 
         private void Class(IClass @class, Scope scope, (string Name, int Start, int Length)? outlineName)
         {
-            var node = (Node)@class;
+            Node node = (Node)@class;
             Walk(@class.SuperClass, scope);
-            var inner = new Scope(scope, isFunction: false);
+            Scope inner = new Scope(scope, isFunction: false);
             if (@class is ClassExpression { Id: { } ownName })
             {
                 Declare(inner, ownName, CodeSymbolKind.Class);
@@ -643,7 +643,7 @@ internal sealed class ScriptModel
                 outlineName ??= (id.Name, id.Start, id.End - id.Start);
             }
 
-            var entered = false;
+            bool entered = false;
             if (outlineName is { } name)
             {
                 model.Outline.Add(new ScriptOutline(name.Name, CodeSymbolKind.Class, name.Start, name.Length, node.End, _depth, "class " + name.Name));
@@ -651,11 +651,11 @@ internal sealed class ScriptModel
                 entered = true;
             }
 
-            foreach (var element in @class.Body.Body)
+            foreach (Node element in @class.Body.Body)
             {
                 if (element is MethodDefinition { Key: Identifier key } method && !method.Computed)
                 {
-                    var kind = method.Kind switch
+                    CodeSymbolKind kind = method.Kind switch
                     {
                         PropertyKind.Constructor => CodeSymbolKind.Constructor,
                         PropertyKind.Get or PropertyKind.Set => CodeSymbolKind.Property,
@@ -696,7 +696,7 @@ internal sealed class ScriptModel
                     model.Exports.Add(new ScriptExport(c.Name, Resolve(c.Name, scope) ?? -1, c.Start, c.End - c.Start));
                     break;
                 case VariableDeclaration variables:
-                    foreach (var id in variables.Declarations.SelectMany(d => Bindings(d.Id)))
+                    foreach (Identifier id in variables.Declarations.SelectMany(d => Bindings(d.Id)))
                     {
                         model.Exports.Add(new ScriptExport(id.Name, Resolve(id.Name, scope) ?? -1, id.Start, id.End - id.Start));
                     }
@@ -705,12 +705,12 @@ internal sealed class ScriptModel
             }
 
             Walk(export.Declaration, scope);
-            foreach (var specifier in export.Specifiers)
+            foreach (ExportSpecifier specifier in export.Specifiers)
             {
                 if (specifier.Local is Identifier local)
                 {
                     Reference(local, scope);
-                    var exported = specifier.Exported switch { Identifier e => e.Name, StringLiteral s => s.Value, _ => local.Name };
+                    string exported = specifier.Exported switch { Identifier e => e.Name, StringLiteral s => s.Value, _ => local.Name };
                     model.Exports.Add(new ScriptExport(exported, Resolve(local.Name, scope) ?? -1, local.Start, local.End - local.Start));
                 }
             }
@@ -718,9 +718,9 @@ internal sealed class ScriptModel
 
         private static int? Resolve(string name, Scope scope)
         {
-            for (var s = scope; s is not null; s = s.Parent)
+            for (Scope? s = scope; s is not null; s = s.Parent)
             {
-                if (s.Names.TryGetValue(name, out var id))
+                if (s.Names.TryGetValue(name, out int id))
                 {
                     return id;
                 }
@@ -733,7 +733,7 @@ internal sealed class ScriptModel
         {
             if (Resolve(id.Name, scope) is { } declaration)
             {
-                var declared = model.Declarations[declaration];
+                ScriptDeclaration declared = model.Declarations[declaration];
                 if (declared.Start != id.Start)
                 {
                     model.References.Add(new ScriptReference(id.Start, id.End - id.Start, declaration));
@@ -746,8 +746,8 @@ internal sealed class ScriptModel
         /// <summary>"Shop.OrderLines.render" for a chain under a capitalised root (or window.X), with each segment's span.</summary>
         private static List<(string Name, int Start, int Length)>? Dotted(Expression expression)
         {
-            var parts = new List<(string Name, int Start, int Length)>();
-            var current = expression;
+            List<(string Name, int Start, int Length)> parts = new List<(string Name, int Start, int Length)>();
+            Expression current = expression;
             while (current is MemberExpression { Computed: false, Property: Identifier property } member)
             {
                 parts.Add((property.Name, property.Start, property.End - property.Start));
@@ -776,9 +776,9 @@ internal sealed class ScriptModel
                 return null;
             }
 
-            var named = new List<(string, int, int)>();
-            var prefix = parts[0].Name;
-            for (var i = 1; i < parts.Count; i++)
+            List<(string, int, int)> named = new List<(string, int, int)>();
+            string prefix = parts[0].Name;
+            for (int i = 1; i < parts.Count; i++)
             {
                 prefix += "." + parts[i].Name;
                 named.Add((prefix, parts[i].Start, parts[i].Length));
@@ -792,7 +792,7 @@ internal sealed class ScriptModel
             // The outermost member of a chain records the chain's dotted segments once.
             if (Dotted(member) is { } dotted)
             {
-                foreach (var (name, start, length) in dotted)
+                foreach ((string name, int start, int length) in dotted)
                 {
                     if (!model.Globals.Any(g => g.Start == start))
                     {
@@ -812,7 +812,7 @@ internal sealed class ScriptModel
         {
             if (assignment.Left is MemberExpression target && Dotted(target) is { Count: > 0 } dotted)
             {
-                var (name, start, length) = dotted[^1];
+                (string name, int start, int length) = dotted[^1];
                 model.Globals.Add(new ScriptGlobal(start, length, name, IsDefinition: true));
                 Walk(target.Object, scope);
                 switch (assignment.Right)
@@ -847,7 +847,7 @@ internal sealed class ScriptModel
         /// </summary>
         private void ObjectLiteral(ObjectExpression literal, Scope scope, string? outlineName, int start, int length, string? globalPrefix)
         {
-            var entered = false;
+            bool entered = false;
             if (outlineName is not null && literal.Properties.Any(p => p is Property { Value: FunctionExpression or ArrowFunctionExpression } || globalPrefix is not null))
             {
                 model.Outline.Add(new ScriptOutline(outlineName, CodeSymbolKind.Class, start, length, literal.End, _depth, outlineName));
@@ -855,7 +855,7 @@ internal sealed class ScriptModel
                 entered = true;
             }
 
-            foreach (var property in literal.Properties)
+            foreach (Node property in literal.Properties)
             {
                 if (property is not Property p)
                 {
@@ -910,7 +910,7 @@ internal sealed class ScriptModel
             }
 
             Walk(call.Callee, scope);
-            foreach (var argument in call.Arguments)
+            foreach (Expression argument in call.Arguments)
             {
                 Walk(argument, scope);
             }

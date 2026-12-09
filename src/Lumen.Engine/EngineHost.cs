@@ -28,13 +28,13 @@ public sealed record EngineOptions
 
     public static EngineOptions FromArgs(string[] args)
     {
-        var options = new EngineOptions();
-        for (var i = 0; i < args.Length - 1; i++)
+        EngineOptions options = new EngineOptions();
+        for (int i = 0; i < args.Length - 1; i++)
         {
             options = args[i] switch
             {
                 "--pipe" => options with { PipeName = args[i + 1] },
-                "--parent-pid" when int.TryParse(args[i + 1], out var pid) => options with { ParentProcessId = pid },
+                "--parent-pid" when int.TryParse(args[i + 1], out int pid) => options with { ParentProcessId = pid },
                 "--data-dir" => options with { DataDirectory = args[i + 1] },
                 _ => options,
             };
@@ -49,7 +49,7 @@ public static class EngineHost
     /// <summary>Builds the engine. Tests pass <paramref name="configureServices"/> to swap GitHub, git or storage.</summary>
     public static WebApplication Build(EngineOptions options, Action<IServiceCollection>? configureServices = null)
     {
-        var builder = WebApplication.CreateSlimBuilder();
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
 
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
@@ -59,13 +59,13 @@ public static class EngineHost
             }
             else
             {
-                var socket = EngineEndpoint.UnixSocketPath(options.PipeName);
+                string socket = EngineEndpoint.UnixSocketPath(options.PipeName);
                 File.Delete(socket);
                 kestrel.ListenUnixSocket(socket, l => l.Protocols = HttpProtocols.Http2);
             }
         });
 
-        var services = builder.Services;
+        IServiceCollection services = builder.Services;
         services.AddSingleton(options);
         services.AddSingleton(TimeProvider.System);
         services.AddGrpc(o => o.MaxSendMessageSize = 64 * 1024 * 1024);
@@ -113,7 +113,7 @@ public static class EngineHost
 
         configureServices?.Invoke(services);
 
-        var app = builder.Build();
+        WebApplication app = builder.Build();
         app.MapGrpcService<ReviewEngineService>();
 
         // Credentials for the removed AI services are deleted once, on start; nothing reads them any more.

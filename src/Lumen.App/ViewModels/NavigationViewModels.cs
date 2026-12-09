@@ -55,7 +55,7 @@ public sealed partial class CodeListViewModel : ObservableObject
     {
         Title = title;
         _close = close;
-        foreach (var item in items)
+        foreach (CodeListItem item in items)
         {
             Items.Add(item);
         }
@@ -74,13 +74,13 @@ public sealed partial class CodeListViewModel : ObservableObject
 
     public void Move(int delta)
     {
-        var enabled = Items.Where(i => i.IsEnabled).ToList();
+        List<CodeListItem> enabled = Items.Where(i => i.IsEnabled).ToList();
         if (enabled.Count == 0)
         {
             return;
         }
 
-        var index = Selected is null ? -1 : enabled.IndexOf(Selected);
+        int index = Selected is null ? -1 : enabled.IndexOf(Selected);
         Select(enabled[((index + delta) % enabled.Count + enabled.Count) % enabled.Count]);
     }
 
@@ -131,7 +131,7 @@ public sealed class HoverCardViewModel
         TypeParameters = [.. hover.TypeParameters.Where(p => p.Text.Length > 0).Select(p => new HoverParameterLine(p.Name, p.Text.Trim()))];
         Returns = hover.Returns.Trim();
         Remarks = hover.Remarks.Trim();
-        var where = new List<string>();
+        List<string> where = new List<string>();
         if (hover.ContainingType.Length > 0)
         {
             where.Add($"in {hover.ContainingType}");
@@ -147,7 +147,7 @@ public sealed class HoverCardViewModel
         }
 
         Location = string.Join(" · ", where);
-        var declared = hover.Definitions.FirstOrDefault();
+        SymbolLocation? declared = hover.Definitions.FirstOrDefault();
         (Change, IsInChange) = hover.InMetadata
             ? ("Framework or package: no source in this repository", false)
             : declared is null ? ("", false)
@@ -276,22 +276,22 @@ public static class SignatureColours
     /// <summary>A guess from the words, for a signature the engine sent without parts.</summary>
     public static IReadOnlyList<SignatureRun> Runs(string signature, CodeSymbolKind kind)
     {
-        var runs = new List<SignatureRun>();
-        var depth = 0;
-        var i = 0;
+        List<SignatureRun> runs = new List<SignatureRun>();
+        int depth = 0;
+        int i = 0;
         while (i < signature.Length)
         {
-            var c = signature[i];
+            char c = signature[i];
             if (char.IsLetter(c) || c is '_' or '@')
             {
-                var start = i;
+                int start = i;
                 while (i < signature.Length && (char.IsLetterOrDigit(signature[i]) || signature[i] is '_' or '@'))
                 {
                     i++;
                 }
 
-                var word = signature[start..i];
-                var next = NextNonSpace(signature, i);
+                string word = signature[start..i];
+                char? next = NextNonSpace(signature, i);
                 string token;
                 if (Keywords.Contains(word))
                 {
@@ -323,14 +323,14 @@ public static class SignatureColours
             }
 
             depth += c is '(' or '[' ? 1 : c is ')' or ']' ? -1 : 0;
-            var punctuation = i;
+            int punctuation = i;
             while (i < signature.Length && !(char.IsLetter(signature[i]) || signature[i] is '_' or '@'))
             {
                 depth += i > punctuation && signature[i] is '(' or '[' ? 1 : i > punctuation && signature[i] is ')' or ']' ? -1 : 0;
                 i++;
             }
 
-            var text = signature[punctuation..i];
+            string text = signature[punctuation..i];
             runs.Add(new SignatureRun(text, text.Any(char.IsDigit) ? SyntaxToken.Number : SyntaxToken.Punctuation));
         }
 
@@ -339,7 +339,7 @@ public static class SignatureColours
 
     private static char? NextNonSpace(string text, int from)
     {
-        for (var i = from; i < text.Length; i++)
+        for (int i = from; i < text.Length; i++)
         {
             if (!char.IsWhiteSpace(text[i]) && text[i] != '<' && text[i] != '>' && text[i] != '?')
             {
@@ -357,8 +357,8 @@ public static class SignatureColours
 
     private static List<SignatureRun> Merge(List<SignatureRun> runs)
     {
-        var merged = new List<SignatureRun>();
-        foreach (var run in runs)
+        List<SignatureRun> merged = new List<SignatureRun>();
+        foreach (SignatureRun run in runs)
         {
             if (merged.Count > 0 && merged[^1].Token == run.Token)
             {

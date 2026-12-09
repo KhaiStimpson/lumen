@@ -18,12 +18,12 @@ public sealed class SliceScaleBenchmark(ITestOutputHelper output)
     [Fact]
     public void AThousandAreaRepositorySlicesQuickly()
     {
-        var (files, facts) = SyntheticRepository.Create(areas: 1000, changedAreas: 12);
-        var (_, _, result, times) = Run(files, facts);
+        (Dictionary<string, string> files, List<ChangedFileFacts> facts) = SyntheticRepository.Create(areas: 1000, changedAreas: 12);
+        (RepositoryIndex _, LinkGraph _, SliceResult result, (TimeSpan Index, TimeSpan Links, TimeSpan Slice) times) = Run(files, facts);
 
         Assert.False(result.FellBack, result.FallbackReason);
         Assert.Contains(result.Slices, s => s.Kind == SliceKind.Feature);
-        var total = times.Index + times.Links + times.Slice;
+        TimeSpan total = times.Index + times.Links + times.Slice;
         output.WriteLine($"{files.Count:N0} files: index {times.Index.TotalSeconds:0.0} s · links {times.Links.TotalSeconds:0.0} s · slices {times.Slice.TotalSeconds:0.0} s");
         Assert.True(total < TimeSpan.FromSeconds(20), $"took {total.TotalSeconds:0.0} s");
     }
@@ -32,14 +32,14 @@ public sealed class SliceScaleBenchmark(ITestOutputHelper output)
         Dictionary<string, string> files,
         List<ChangedFileFacts> facts)
     {
-        var watch = Stopwatch.StartNew();
-        var index = RepositoryIndex.Build(files);
-        var indexTime = watch.Elapsed;
+        Stopwatch watch = Stopwatch.StartNew();
+        RepositoryIndex index = RepositoryIndex.Build(files);
+        TimeSpan indexTime = watch.Elapsed;
         watch.Restart();
-        var graph = LinkResolver.Build(index);
-        var linkTime = watch.Elapsed;
+        LinkGraph graph = LinkResolver.Build(index);
+        TimeSpan linkTime = watch.Elapsed;
         watch.Restart();
-        var result = Slicer.Slice(graph, facts);
+        SliceResult result = Slicer.Slice(graph, facts);
         return (index, graph, result, (indexTime, linkTime, watch.Elapsed));
     }
 }
@@ -49,13 +49,13 @@ internal static class SyntheticRepository
 {
     public static (Dictionary<string, string> Files, List<ChangedFileFacts> Facts) Create(int areas, int changedAreas)
     {
-        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        Dictionary<string, string> files = new Dictionary<string, string>(StringComparer.Ordinal);
         const string web = "src/Acme.Web";
 
         // Shared: one DbContext naming every entity, a base service and page model, constants and helpers used everywhere.
-        var db = new StringBuilder("using Microsoft.EntityFrameworkCore;\nnamespace Acme.Web.Data;\npublic class AppDbContext : DbContext\n{\n");
-        var program = new StringBuilder("using Acme.Web.Services;\nvar builder = WebApplication.CreateBuilder(args);\n");
-        for (var i = 0; i < areas; i++)
+        StringBuilder db = new StringBuilder("using Microsoft.EntityFrameworkCore;\nnamespace Acme.Web.Data;\npublic class AppDbContext : DbContext\n{\n");
+        StringBuilder program = new StringBuilder("using Acme.Web.Services;\nvar builder = WebApplication.CreateBuilder(args);\n");
+        for (int i = 0; i < areas; i++)
         {
             db.Append(System.Globalization.CultureInfo.InvariantCulture, $"    public DbSet<Area{i}Item> Area{i}Items => Set<Area{i}Item>();\n");
             program.Append(System.Globalization.CultureInfo.InvariantCulture, $"builder.Services.AddScoped<IArea{i}Service, Area{i}Service>();\n");
@@ -84,18 +84,18 @@ internal static class SyntheticRepository
         files[$"{web}/bundleconfig.json"] = "[ { \"outputFileName\": \"wwwroot/css/pages.min.css\", \"inputFiles\": [ \"wwwroot/css/pages/*.css\" ] } ]";
 
         // Vendored, minified script outside wwwroot/lib (Scripts/kendo is common in older apps): one 3 MB line.
-        var vendor = new StringBuilder();
-        for (var v = 0; vendor.Length < 3_000_000; v++)
+        StringBuilder vendor = new StringBuilder();
+        for (int v = 0; vendor.Length < 3_000_000; v++)
         {
             vendor.Append(System.Globalization.CultureInfo.InvariantCulture, $"var a{v}=function(e){{return $(\"#k{v % 50}\").data(e)||$.ajax({{url:\"/x?handler=h{v}\"}})}};");
         }
 
         files[$"{web}/Scripts/kendo/kendo.all.min.js"] = vendor.ToString();
 
-        for (var i = 0; i < areas; i++)
+        for (int i = 0; i < areas; i++)
         {
-            var a = $"Area{i}";
-            var next = $"Area{(i + 1) % areas}";
+            string a = $"Area{i}";
+            string next = $"Area{(i + 1) % areas}";
             files[$"{web}/Data/{a}Item.cs"] = $"namespace Acme.Web.Data;\npublic class {a}Item\n{{\n    public int Id {{ get; set; }}\n    public string Name {{ get; set; }} = \"\";\n    public {next}Item? Related {{ get; set; }}\n}}\n";
             files[$"{web}/Models/{a}Dto.cs"] = $"namespace Acme.Web.Models;\npublic record {a}Dto(int Id, string Name);\n";
             files[$"{web}/Services/I{a}Service.cs"] = $"using Acme.Web.Models;\nnamespace Acme.Web.Services;\npublic interface I{a}Service\n{{\n    Task<IReadOnlyList<{a}Dto>> ListAsync(int page);\n    Task SaveAsync({a}Dto dto);\n}}\n";
@@ -128,25 +128,25 @@ internal static class SyntheticRepository
         files["tests/Acme.Web.Tests/TestDb.cs"] = "using Acme.Web.Data;\nnamespace Acme.Web.Tests;\npublic static class TestDb\n{\n    public static AppDbContext Create() => new();\n}\n";
 
         // The change: every file of a dozen areas, plus the shared files a big PR touches.
-        var changed = new List<string>
+        List<string> changed = new List<string>
         {
             $"{web}/Data/AppDbContext.cs", $"{web}/Program.cs", $"{web}/Helpers/Grid.cs", $"{web}/Helpers/GridModel.cs",
             $"{web}/Pages/Shared/_Grid.cshtml", $"{web}/wwwroot/js/site.js", $"{web}/Services/ServiceBase.cs",
             $"{web}/wwwroot/js/shared/format.js", $"{web}/wwwroot/css/abstracts/_variables.scss",
         };
-        var step = Math.Max(1, areas / changedAreas);
-        for (var n = 0; n < changedAreas; n++)
+        int step = Math.Max(1, areas / changedAreas);
+        for (int n = 0; n < changedAreas; n++)
         {
-            var a = $"Area{n * step}";
+            string a = $"Area{n * step}";
             changed.AddRange(files.Keys.Where(p => p.Contains($"/{a}Item.cs", StringComparison.Ordinal) || p.Contains($"/{a}Dto.cs", StringComparison.Ordinal)
                 || p.Contains($"/I{a}Service.cs", StringComparison.Ordinal) || p.Contains($"/{a}Service.cs", StringComparison.Ordinal)
                 || p.Contains($"/{a}/", StringComparison.Ordinal) || p.Contains($"/{a}Controller.cs", StringComparison.Ordinal)
                 || p.EndsWith($"/{a.ToLowerInvariant()}.js", StringComparison.Ordinal) || p.Contains($"/pages/{a.ToLowerInvariant()}.", StringComparison.Ordinal) || p.Contains($"/{a}ServiceTests.cs", StringComparison.Ordinal)));
         }
 
-        var facts = changed.Distinct().Select(p =>
+        List<ChangedFileFacts> facts = changed.Distinct().Select(p =>
         {
-            var lines = files[p].Split('\n').Length;
+            int lines = files[p].Split('\n').Length;
             return new ChangedFileFacts(p, FileChangeKind.Modified, Enumerable.Range(1, lines).ToHashSet(), lines, AllMechanical: false, OpenLines: lines);
         }).ToList();
         return (files, facts);

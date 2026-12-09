@@ -124,7 +124,7 @@ internal static class RepoFixtures
     /// <summary>Infrastructure every scenario shares: the repo concepts plus unrelated classes so traits have a realistic base rate.</summary>
     public static Dictionary<string, string> Infrastructure()
     {
-        var sources = new Dictionary<string, string>(StringComparer.Ordinal)
+        Dictionary<string, string> sources = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [QueueClaimServicePath] = """
                 namespace Acme.Queue;
@@ -148,7 +148,7 @@ internal static class RepoFixtures
                 """,
         };
 
-        for (var i = 0; i < 8; i++)
+        for (int i = 0; i < 8; i++)
         {
             sources[$"src/Acme/Misc/Filler{i}.cs"] = $$"""
                 namespace Acme.Misc;

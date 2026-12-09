@@ -23,8 +23,8 @@ public static partial class UnifiedDiffParser
 
     public static IReadOnlyList<ParsedFile> Parse(string diff)
     {
-        var files = new List<ParsedFile>();
-        var lines = diff.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        List<ParsedFile> files = new List<ParsedFile>();
+        string[] lines = diff.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 
         FileBuilder? file = null;
         HunkBuilder? hunk = null;
@@ -50,13 +50,13 @@ public static partial class UnifiedDiffParser
             file = null;
         }
 
-        foreach (var line in lines)
+        foreach (string line in lines)
         {
             if (line.StartsWith("diff --git ", StringComparison.Ordinal))
             {
                 FlushFile();
                 file = new FileBuilder();
-                var m = DiffGitHeader().Match(line);
+                Match m = DiffGitHeader().Match(line);
                 if (m.Success)
                 {
                     file.OldPath = StripPrefix(Unquote(m.Groups["a"].Value));
@@ -80,7 +80,7 @@ public static partial class UnifiedDiffParser
             if (line.StartsWith("@@", StringComparison.Ordinal))
             {
                 FlushHunk();
-                var m = HunkHeader().Match(line);
+                Match m = HunkHeader().Match(line);
                 if (m.Success)
                 {
                     hunk = new HunkBuilder(
@@ -127,7 +127,7 @@ public static partial class UnifiedDiffParser
             file.Path = Unquote(line["rename to ".Length..]);
         }
         else if (line.StartsWith("similarity index ", StringComparison.Ordinal)
-                 && int.TryParse(line["similarity index ".Length..].TrimEnd('%'), NumberStyles.None, CultureInfo.InvariantCulture, out var similarity))
+                 && int.TryParse(line["similarity index ".Length..].TrimEnd('%'), NumberStyles.None, CultureInfo.InvariantCulture, out int similarity))
         {
             file.Similarity = similarity;
         }
@@ -156,17 +156,17 @@ public static partial class UnifiedDiffParser
             return path;
         }
 
-        var bytes = new List<byte>(path.Length);
-        for (var i = 1; i < path.Length - 1; i++)
+        List<byte> bytes = new List<byte>(path.Length);
+        for (int i = 1; i < path.Length - 1; i++)
         {
-            var c = path[i];
+            char c = path[i];
             if (c != '\\' || i + 1 >= path.Length - 1)
             {
                 bytes.AddRange(System.Text.Encoding.UTF8.GetBytes(c.ToString()));
                 continue;
             }
 
-            var next = path[++i];
+            char next = path[++i];
             if (next is >= '0' and <= '7' && i + 2 < path.Length - 1)
             {
                 bytes.Add(Convert.ToByte(path.Substring(i, 3), 8));

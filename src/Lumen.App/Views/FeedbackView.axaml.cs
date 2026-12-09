@@ -59,7 +59,7 @@ public sealed partial class FeedbackView : UserControl
         Dispatcher.UIThread.Post(
             () =>
             {
-                var box = this.FindControl<TextBox>(target == "filter" ? "FeedbackFilter" : "FeedbackReply");
+                TextBox? box = this.FindControl<TextBox>(target == "filter" ? "FeedbackFilter" : "FeedbackReply");
                 if (box is { IsEffectivelyVisible: true })
                 {
                     box.Focus();
@@ -73,7 +73,7 @@ public sealed partial class FeedbackView : UserControl
         Dispatcher.UIThread.Post(
             () =>
             {
-                var groups = this.FindControl<ItemsControl>("FeedbackGroups");
+                ItemsControl? groups = this.FindControl<ItemsControl>("FeedbackGroups");
                 if (groups is null || _viewModel is null)
                 {
                     return;

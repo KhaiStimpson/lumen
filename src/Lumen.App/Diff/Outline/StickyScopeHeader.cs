@@ -42,21 +42,21 @@ internal sealed class StickyScopeHeader : Border
         _shown = scopes;
         _path.Children.Clear();
         IsVisible = scopes.Count > 0;
-        for (var i = 0; i < scopes.Count; i++)
+        for (int i = 0; i < scopes.Count; i++)
         {
-            var scope = scopes[i];
+            StructureRange scope = scopes[i];
             if (i > 0)
             {
-                var separator = new TextBlock { Text = "›", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0) };
+                TextBlock separator = new TextBlock { Text = "›", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0) };
                 separator[!TextBlock.ForegroundProperty] = _owner.GetResourceObservable("Text.Tertiary").ToBinding();
                 _path.Children.Add(separator);
             }
 
-            var label = new TextBlock { Text = scope.Name, VerticalAlignment = VerticalAlignment.Center };
+            TextBlock label = new TextBlock { Text = scope.Name, VerticalAlignment = VerticalAlignment.Center };
             label[!TextBlock.FontFamilyProperty] = _owner.GetResourceObservable("CodeFont").ToBinding();
             label[!TextBlock.FontSizeProperty] = _owner.GetResourceObservable("CodeFontSize").ToBinding();
             label[!TextBlock.ForegroundProperty] = _owner.GetResourceObservable(i == scopes.Count - 1 ? "Text.Primary" : "Text.Secondary").ToBinding();
-            var button = new Button
+            Button button = new Button
             {
                 Content = label,
                 Padding = new Thickness(4, 1),

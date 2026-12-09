@@ -37,17 +37,17 @@ internal sealed class AppSession : IAsyncDisposable
     /// <param name="viewer">Open as someone other than the author (the fixture's viewer is the author).</param>
     public static async Task<AppSession> OpenAsync(string? viewer = null, AppSettings? settings = null, string? fixtureDirectory = null)
     {
-        var settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
-        var source = new FixtureReviewSource(fixtureDirectory ?? Fixture.DirectoryPath, viewerLogin: viewer);
+        string settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
+        FixtureReviewSource source = new FixtureReviewSource(fixtureDirectory ?? Fixture.DirectoryPath, viewerLogin: viewer);
         // These tests read the change: open on Review unless a test chose otherwise (the author would land on Feedback).
         settings ??= new AppSettings();
         settings.PullRequestModes.TryAdd(Fixture.Reference, nameof(ReviewMode.Review));
-        var viewModel = new MainWindowViewModel(source, settings, settingsPath);
-        var window = new MainWindow { DataContext = viewModel };
+        MainWindowViewModel viewModel = new MainWindowViewModel(source, settings, settingsPath);
+        MainWindow window = new MainWindow { DataContext = viewModel };
         window.Show();
 
         await viewModel.OpenAsync(Fixture.Reference);
-        var pr = viewModel.PullRequest!;
+        PullRequestViewModel pr = viewModel.PullRequest!;
         await Fixture.WaitUntilAsync(() => !pr.IsAnalysing && pr.HasDetails);
         Assert.Null(pr.Error);
 
@@ -74,7 +74,7 @@ internal sealed class AppSession : IAsyncDisposable
 
     public async Task ClickAsync(Control control)
     {
-        var centre = control.TranslatePoint(new Avalonia.Point(control.Bounds.Width / 2, control.Bounds.Height / 2), Window)!.Value;
+        Point centre = control.TranslatePoint(new Avalonia.Point(control.Bounds.Width / 2, control.Bounds.Height / 2), Window)!.Value;
         Window.MouseDown(centre, MouseButton.Left);
         Window.MouseUp(centre, MouseButton.Left);
         await Fixture.PumpAsync();
@@ -84,7 +84,7 @@ internal sealed class AppSession : IAsyncDisposable
     {
         Directory.CreateDirectory(ScreensDirectory);
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        using var frame = Window.CaptureRenderedFrame();
+        using WriteableBitmap? frame = Window.CaptureRenderedFrame();
         Assert.NotNull(frame);
         frame.Save(Path.Combine(ScreensDirectory, name), new PngBitmapEncoderOptions());
     }

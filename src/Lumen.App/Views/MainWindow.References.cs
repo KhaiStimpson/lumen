@@ -14,7 +14,7 @@ public sealed partial class MainWindow
 {
     private async Task<bool> OnStructureKeyAsync(MainWindowViewModel vm, TextBox? focused, KeyEventArgs e)
     {
-        var pr = vm.PullRequest;
+        PullRequestViewModel? pr = vm.PullRequest;
 
         // Ctrl+K, Ctrl+T: the palette that Ctrl+K opened gives way to the callers of the symbol at the caret.
         if (focused?.Name == "GoToFile" && e.Key == Key.T && e.KeyModifiers == KeyModifiers.Control)

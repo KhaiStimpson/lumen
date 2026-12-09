@@ -30,7 +30,7 @@ public sealed class MarkupAndBaseTests
 
     private static async Task BackToAsync(NavigationSession session, string path)
     {
-        var pr = session.PullRequest;
+        PullRequestViewModel pr = session.PullRequest;
         await pr.GoBackAsync();
         await Fixture.WaitUntilAsync(() => pr.ShownPath == path);
         await session.WaitForSymbolsAsync(path);
@@ -40,11 +40,11 @@ public sealed class MarkupAndBaseTests
     [AvaloniaFact]
     public async Task HoverSignaturesAreClassifiedByTheEngine()
     {
-        await using var session = await NavigationSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
         await session.CaretOnAsync("GetInvoicesForPeriodAsync");
         await pr.ShowHoverAtCaretAsync();
-        var hover = pr.Hover!;
+        HoverCardViewModel hover = pr.Hover!;
 
         // Roslyn's display parts, not a guess from the words: the method, its types and its parameters each in their colour.
         Assert.Contains(hover.Signature, r => r.Text == "GetInvoicesForPeriodAsync" && r.Token == SyntaxToken.Method);
@@ -57,8 +57,8 @@ public sealed class MarkupAndBaseTests
     [AvaloniaFact]
     public async Task RazorLinksGoToThePartialTheTagHelperTheHandlerTheScriptAndTheModel()
     {
-        await using var session = await NavigationSession.OpenAsync(OrdersEdit, width: 1280);
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync(OrdersEdit, width: 1280);
+        PullRequestViewModel pr = session.PullRequest;
         pr.ShowFullFile = true;
         await Fixture.PumpAsync(20);
 
@@ -101,8 +101,8 @@ public sealed class MarkupAndBaseTests
     [AvaloniaFact]
     public async Task ScriptsGoToTheHandlerTheElementAndTheirOwnNames()
     {
-        await using var session = await NavigationSession.OpenAsync(OrdersEditScript, width: 1280);
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync(OrdersEditScript, width: 1280);
+        PullRequestViewModel pr = session.PullRequest;
         pr.ShowFullFile = true;
         await Fixture.PumpAsync(20);
         session.Capture("C3-script-navigation.png");
@@ -117,7 +117,7 @@ public sealed class MarkupAndBaseTests
 
         // `#order-total` goes to the element declaring the id in the view that loads the script.
         await BackToAsync(session, OrdersEditScript);
-        var selector = pr.CurrentSymbols.Head!.Navigable.First(n => n.Kind == NavigationKind.Link && n.Reason.Contains("order-total", StringComparison.Ordinal));
+        NavigableSpan selector = pr.CurrentSymbols.Head!.Navigable.First(n => n.Kind == NavigationKind.Link && n.Reason.Contains("order-total", StringComparison.Ordinal));
         await pr.GoToDefinitionAsync(session.Editor.SymbolAt(new FilePosition(LineSide.Right, selector.Line, selector.Column))!);
         await Fixture.PumpAsync(20);
         Assert.Equal(OrdersEdit, pr.ShownPath);
@@ -126,15 +126,15 @@ public sealed class MarkupAndBaseTests
     [AvaloniaFact]
     public async Task StylesheetSelectorsGoToTheMarkupDeclaringThem()
     {
-        await using var session = await NavigationSession.OpenAsync(SiteCss, width: 1280);
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync(SiteCss, width: 1280);
+        PullRequestViewModel pr = session.PullRequest;
         pr.ShowFullFile = true;
         await Fixture.PumpAsync(20);
         Assert.Contains(pr.CurrentSymbols.Head!.Navigable, n => n.Kind == NavigationKind.Link);
         session.Capture("C4-style-links.png");
 
-        var link = pr.CurrentSymbols.Head.Navigable.First(n => n.Kind == NavigationKind.Link && n.Reason.Contains('#', StringComparison.Ordinal));
-        var at = session.Editor.SymbolAt(new FilePosition(LineSide.Right, link.Line, link.Column))!;
+        NavigableSpan link = pr.CurrentSymbols.Head.Navigable.First(n => n.Kind == NavigationKind.Link && n.Reason.Contains('#', StringComparison.Ordinal));
+        SymbolPointer at = session.Editor.SymbolAt(new FilePosition(LineSide.Right, link.Line, link.Column))!;
         await pr.GoToDefinitionAsync(at);
         await Fixture.PumpAsync(20);
         Assert.True(pr.ShownPath!.EndsWith(".cshtml", StringComparison.Ordinal) || pr.DefinitionPicker is not null);
@@ -143,8 +143,8 @@ public sealed class MarkupAndBaseTests
     [AvaloniaFact]
     public async Task RemovedLinesHaveColoursDefinitionsHoverAndUsagesFromTheBase()
     {
-        await using var session = await NavigationSession.OpenAsync(Cart, withBase: true, width: 1280);
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync(Cart, withBase: true, width: 1280);
+        PullRequestViewModel pr = session.PullRequest;
         await Fixture.WaitUntilAsync(() => pr.CurrentSymbols.IsReady(LineSide.Left), TimeSpan.FromSeconds(60));
 
         // The rewrite is behind a mechanical fold (reformatted); open it to read the removed lines.
@@ -152,10 +152,10 @@ public sealed class MarkupAndBaseTests
         await Fixture.PumpAsync(10);
 
         // A removed line: `var cart = GetCart();` on base line 22.
-        var call = new FilePosition(LineSide.Left, 22, 15);
+        FilePosition call = new FilePosition(LineSide.Left, 22, 15);
         Assert.Equal(SyntaxToken.Method, SyntaxToken.For(pr.CurrentSymbols.ClassificationsOn(LineSide.Left, 22).First(c => c.Column == 15).Classification));
         Assert.True(session.Editor.Diff!.Shows(LineSide.Left, 22), session.Editor.Diff.Path + " " + session.Editor.Diff.Rows.Count + " " + string.Join(",", session.Editor.Diff.Rows.Take(12).Select(r => $"{r.Kind}:{r.OldNumber}/{r.NewNumber}")));
-        var at = session.Editor.SymbolAt(call)!;
+        SymbolPointer at = session.Editor.SymbolAt(call)!;
         Assert.NotNull(at.Span);
 
         await pr.ShowHoverAsync(at, quiet: false);
@@ -179,7 +179,7 @@ public sealed class MarkupAndBaseTests
         // In split view the base side answers on the left.
         pr.ToggleSplitView();
         await Fixture.PumpAsync(20);
-        var left = session.View.SplitEditor.Left;
+        DiffEditor left = session.View.SplitEditor.Left;
         Assert.NotNull(left.SymbolAt(call));
 
         // A base location outside the change opens as a base-side source view that says so.
@@ -194,8 +194,8 @@ public sealed class MarkupAndBaseTests
     [AvaloniaFact]
     public async Task TheStatusLineShowsTheBaseWorkspaceLoadingAndThenSettles()
     {
-        await using var session = await NavigationSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
         await pr.ApplyAsync(new PullRequestEvent { Progress = new AnalysisProgress { Stage = PullRequestViewModel.SymbolsStage, Message = "Loading base symbols: reading 61 C# files and 2 project files…" } });
         Assert.True(pr.IsLoadingSymbols);
         Assert.StartsWith("Loading base symbols", pr.SymbolsStatusLabel, StringComparison.Ordinal);
@@ -206,16 +206,16 @@ public sealed class MarkupAndBaseTests
     [AvaloniaFact]
     public async Task PeekFitsTheNarrowSideOfTheSplitViewAt1280()
     {
-        await using var session = await NavigationSession.OpenAsync(width: 1280);
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync(width: 1280);
+        PullRequestViewModel pr = session.PullRequest;
         pr.ToggleSplitView();
         await Fixture.PumpAsync(20);
-        var right = session.View.SplitEditor.Right;
+        DiffEditor right = session.View.SplitEditor.Right;
         await session.CaretOnAsync("GetInvoicesForPeriodAsync", editor: right);
         await pr.PeekDefinitionAtCaretAsync();
         await Fixture.WaitUntilAsync(() => session.View.SplitEditor.CardFor(PeekViewModel.CardId) is { Bounds.Width: > 0 });
         await Fixture.PumpAsync(10);
-        var card = session.View.SplitEditor.CardFor(PeekViewModel.CardId)!;
+        Control card = session.View.SplitEditor.CardFor(PeekViewModel.CardId)!;
         Assert.True(card.Bounds.Width <= right.TextView.Bounds.Width, $"card {card.Bounds.Width} side {right.TextView.Bounds.Width}");
         session.Capture("C6-peek-definition-split.png");
     }
@@ -223,8 +223,8 @@ public sealed class MarkupAndBaseTests
     [AvaloniaFact]
     public async Task GetDefinitionOnALinkListsEveryTarget()
     {
-        await using var session = await NavigationSession.OpenAsync(OrdersEdit);
-        var symbols = await session.Source.GetDefinitionAsync(
+        await using NavigationSession session = await NavigationSession.OpenAsync(OrdersEdit);
+        SymbolDefinitions symbols = await session.Source.GetDefinitionAsync(
             session.PullRequest.SymbolRequestAt(OrdersEdit, session.PullRequest.CurrentSymbols.Head!.Navigable.First(n => n.Kind == NavigationKind.Link && n.Reason.Contains("partial", StringComparison.OrdinalIgnoreCase)) is var link
                 ? new FilePosition(LineSide.Right, link.Line, link.Column)
                 : default),

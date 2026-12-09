@@ -1,6 +1,7 @@
 using Avalonia.Headless.XUnit;
 using Lumen.App.Diff;
 using Lumen.App.ViewModels;
+using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
@@ -12,14 +13,14 @@ public sealed class DiffFoldTests
     [AvaloniaFact]
     public async Task ProvenMechanicalHunksCollapseBehindTheirReasonAndExpand()
     {
-        var pr = await Fixture.LoadAsync(Fixture.CreateRefactorSource());
+        PullRequestViewModel pr = await Fixture.LoadAsync(Fixture.CreateRefactorSource());
         try
         {
             await pr.SelectFileAsync(pr.Files.Single(f => f.Path == RenamedOnly));
 
-            var badge = Assert.Single(pr.CurrentDiff!.Rows, r => r.CardId?.StartsWith(DiffFold.CardPrefix, StringComparison.Ordinal) == true);
+            DiffRow badge = Assert.Single(pr.CurrentDiff!.Rows, r => r.CardId?.StartsWith(DiffFold.CardPrefix, StringComparison.Ordinal) == true);
             Assert.Equal(0, pr.CurrentDiff.Additions);
-            var fold = pr.ResolveFold(badge.CardId!)!;
+            FoldBadgeViewModel fold = pr.ResolveFold(badge.CardId!)!;
             Assert.StartsWith("pure rename `InvoiceExportRow`→`InvoiceRow`", fold.Reason, StringComparison.Ordinal);
             Assert.Equal(("2 lines", false, "Open"), (fold.LinesLabel, fold.IsExpanded, fold.ToggleLabel));
             Assert.Equal(("Mechanical · Proven", true, false), (fold.KindLabel, fold.IsMechanical, fold.IsBoilerplate));
@@ -41,7 +42,7 @@ public sealed class DiffFoldTests
     [AvaloniaFact]
     public async Task BehaviourChangesAreNeverFolded()
     {
-        var pr = await Fixture.LoadAsync(Fixture.CreateRefactorSource());
+        PullRequestViewModel pr = await Fixture.LoadAsync(Fixture.CreateRefactorSource());
         try
         {
             await pr.SelectFileAsync(pr.Files.Single(f => f.Path.EndsWith("Pages/Invoices/Export.cshtml", StringComparison.Ordinal)));
@@ -58,15 +59,15 @@ public sealed class DiffFoldTests
     [AvaloniaFact]
     public async Task GroupMembersLinkToEachOtherAcrossFiles()
     {
-        var pr = await Fixture.LoadAsync(Fixture.CreateRefactorSource());
+        PullRequestViewModel pr = await Fixture.LoadAsync(Fixture.CreateRefactorSource());
         try
         {
-            var group = pr.Triage!.Groups.Single(g => g.Title == "Renamed `InvoiceExportRow`→`InvoiceRow`");
-            var members = pr.Triage.Hunks.Where(h => h.GroupId == group.Id).ToList();
+            TriageGroup group = pr.Triage!.Groups.Single(g => g.Title == "Renamed `InvoiceExportRow`→`InvoiceRow`");
+            List<HunkTriage> members = pr.Triage.Hunks.Where(h => h.GroupId == group.Id).ToList();
             await pr.SelectFileAsync(pr.Files.Single(f => f.Path == members[0].Path));
-            var first = pr.SelectedFile!.Path;
-            var badge = pr.CurrentDiff!.Rows.First(r => r.CardId?.StartsWith(DiffFold.CardPrefix, StringComparison.Ordinal) == true);
-            var fold = pr.ResolveFold(badge.CardId!)!;
+            string first = pr.SelectedFile!.Path;
+            DiffRow badge = pr.CurrentDiff!.Rows.First(r => r.CardId?.StartsWith(DiffFold.CardPrefix, StringComparison.Ordinal) == true);
+            FoldBadgeViewModel fold = pr.ResolveFold(badge.CardId!)!;
             Assert.True(fold.HasGroup);
             Assert.StartsWith("1 of ", fold.GroupLabel, StringComparison.Ordinal);
             Assert.False(fold.HasPrevious);
