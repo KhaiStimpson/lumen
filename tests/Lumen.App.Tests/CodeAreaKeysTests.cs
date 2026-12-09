@@ -93,8 +93,7 @@ public sealed class CodeAreaKeysTests
         PullRequestViewModel pr = session.PullRequest;
         DiffEditor editor = session.Find<DiffEditor>("Editor");
 
-        await session.PressAsync(PhysicalKey.E, RawInputModifiers.Control);
-        await session.PressAsync(PhysicalKey.W, RawInputModifiers.Control);
+        await session.PressChordAsync(PhysicalKey.E, RawInputModifiers.Control, PhysicalKey.W, RawInputModifiers.Control);
         Assert.True(pr.WordWrap);
         Assert.True(editor.WordWrap);
         Assert.True(session.Find<ToggleButton>("WordWrap").IsChecked);
@@ -174,7 +173,7 @@ public sealed class CodeAreaKeysTests
         TextDocument document = editor.TextView.Document!;
         int at = document.Text.IndexOf("LegacyCsv", StringComparison.Ordinal);
         Assert.True(at >= 0);
-        editor.TextEditor.TextArea.Selection = AvaloniaEdit.Editing.Selection.Create(editor.TextEditor.TextArea, at, at + "LegacyCsv".Length);
+        editor.TextEditor.TextArea.SelectLikeAReader(at, at + "LegacyCsv".Length);
         editor.TextEditor.TextArea.Focus();
         await session.PressAsync(PhysicalKey.F, RawInputModifiers.Control);
         Assert.True(pr.Find.IsFindOpen);
@@ -252,21 +251,18 @@ public sealed class CodeAreaKeysTests
         DiffEditor editor = session.Find<DiffEditor>("Editor");
 
         // Changes only: nothing to outline, and the app says why.
-        await session.PressAsync(PhysicalKey.M, RawInputModifiers.Control);
-        await session.PressAsync(PhysicalKey.O, RawInputModifiers.Control);
-        Assert.Equal("Collapsing works in the full-file view (X).", pr.Toast);
+        await session.PressChordAsync(PhysicalKey.M, RawInputModifiers.Control, PhysicalKey.O, RawInputModifiers.Control);
+        Assert.Equal("Collapsing works in the full-file view (X).", session.Toasts.Last);
 
         pr.ShowFullFile = true;
         await Fixture.WaitUntilAsync(() => editor.Structure.Ranges.Count > 0);
         Assert.True(editor.Outlining.IsActive);
 
-        await session.PressAsync(PhysicalKey.M, RawInputModifiers.Control);
-        await session.PressAsync(PhysicalKey.O, RawInputModifiers.Control);
+        await session.PressChordAsync(PhysicalKey.M, RawInputModifiers.Control, PhysicalKey.O, RawInputModifiers.Control);
         Assert.Contains(editor.Outlining.Sections, s => s.IsFolded);
         session.Capture("77-collapse-to-definitions.png");
 
-        await session.PressAsync(PhysicalKey.M, RawInputModifiers.Control);
-        await session.PressAsync(PhysicalKey.L);
+        await session.PressChordAsync(PhysicalKey.M, RawInputModifiers.Control, PhysicalKey.L);
         Assert.DoesNotContain(editor.Outlining.Sections, s => s.IsFolded);
     }
 

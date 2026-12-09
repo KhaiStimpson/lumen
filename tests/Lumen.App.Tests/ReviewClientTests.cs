@@ -60,7 +60,7 @@ public sealed class ReviewClientTests
         Assert.Empty(session.Source.PostedComments);
         Assert.Equal("Scoped is right here.", session.Source.Pending.Comments.Single().Body);
         Assert.Equal("Review · 1 pending", pr.TrayLabel);
-        Assert.StartsWith("Added to your review", pr.Toast, StringComparison.Ordinal);
+        Assert.StartsWith("Added to your review", session.Toasts.Last, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]
@@ -80,7 +80,7 @@ public sealed class ReviewClientTests
 
         // A line outside the diff is refused, as GitHub would.
         Assert.Null(pr.StartLineComment(LineSide.Right, 5));
-        Assert.Contains("isn't part of the diff", pr.Toast, StringComparison.Ordinal);
+        Assert.Contains("isn't part of the diff", session.Toasts.Last, StringComparison.Ordinal);
 
         // A deleted line comments on the base side and can't suggest.
         await OpenFileAsync(session, ImporterPath);
@@ -94,7 +94,7 @@ public sealed class ReviewClientTests
         await pr.PostDraftNowAsync(removed);
         PostReviewCommentRequest posted = Assert.Single(session.Source.PostedComments);
         Assert.Equal((Contracts.DiffSide.Left, 32), (posted.Side, posted.Line));
-        Assert.Equal("Comment posted to GitHub", pr.Toast);
+        Assert.Equal("Comment posted to GitHub", session.Toasts.Last);
     }
 
     [AvaloniaFact]
@@ -113,7 +113,7 @@ public sealed class ReviewClientTests
 
         Assert.Empty(session.Source.PostedComments);
         Assert.Equal(2, pr.PendingComments.Count);
-        Assert.Contains("pending review", pr.Toast, StringComparison.Ordinal);
+        Assert.Contains("pending review", session.Toasts.Last, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]
@@ -170,7 +170,7 @@ public sealed class ReviewClientTests
         await Fixture.WaitUntilAsync(() => thread.Comments.Count == 3);
         Assert.Equal("Agreed.", thread.Comments[2].Body);
         Assert.False(thread.IsReplying);
-        Assert.Equal("Reply posted to GitHub", pr.Toast);
+        Assert.Equal("Reply posted to GitHub", session.Toasts.Last);
 
         await pr.ResolveAsync(thread);
         Assert.True(thread.IsResolved);
@@ -251,7 +251,7 @@ public sealed class ReviewClientTests
         Assert.Empty(pr.PendingComments);
         Assert.False(pr.IsTrayOpen);
         Assert.False(pr.IsSubmitOpen);
-        Assert.Equal("Approved on GitHub", pr.Toast);
+        Assert.Equal("Approved on GitHub", session.Toasts.Last);
 
         // The approval is the new "since last review" baseline: nothing newer to show.
         await Fixture.WaitUntilAsync(() => pr.Details!.LastReviewedSha == "63363e3a18632703ac564121ec781e623109464b");

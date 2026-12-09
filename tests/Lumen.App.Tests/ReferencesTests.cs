@@ -177,8 +177,7 @@ public sealed class ReferencesTests
         await session.CaretOnAsync("GetInvoicesForPeriodAsync");
 
         // Ctrl+K, Ctrl+T: Visual Studio's call hierarchy chord.
-        await session.PressAsync(PhysicalKey.K, RawInputModifiers.Control);
-        await session.PressAsync(PhysicalKey.T, RawInputModifiers.Control);
+        await session.PressChordAsync(PhysicalKey.K, RawInputModifiers.Control, PhysicalKey.T, RawInputModifiers.Control);
         await Fixture.WaitUntilAsync(() => !session.ViewModel.Palette.IsOpen && (pr.References is { IsSearching: false } || pr.ShownPath != NavigationSession.InvoiceService), TimeSpan.FromSeconds(30));
 
         if (pr.References is { } panel)

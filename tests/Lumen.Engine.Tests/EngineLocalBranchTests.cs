@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Google.Protobuf.Collections;
 using Grpc.Core;
 using Lumen.Contracts;
@@ -140,8 +141,10 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
     public async Task TheFixtureArrivesAsSlicesSoonAfterItsFiles()
     {
         Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        List<PullRequestEvent> events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch }, e => SnapshotAt ??= stopwatch.Elapsed);
-        TimeSpan slicesAt = stopwatch.Elapsed;
+        List<TimeSpan> arrivals = [];
+        List<PullRequestEvent> events = await WatchAsync(
+            new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch },
+            arrived: _ => arrivals.Add(stopwatch.Elapsed));
 
         SlicesReady ready = Assert.Single(events, e => e.SlicesReady is not null).SlicesReady;
         Assert.False(ready.FellBack, ready.FallbackReason);
@@ -181,9 +184,24 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
         Assert.All(steps, x => Assert.StartsWith("Building feature slices", x.e.Progress.Message, StringComparison.Ordinal));
         Assert.Contains(steps, x => System.Text.RegularExpressions.Regex.IsMatch(x.e.Progress.Message, @"^Building feature slices: linking [\d,]+ files \(read in [\d.]+ s\)…$"));
         Assert.Contains(steps, x => System.Text.RegularExpressions.Regex.IsMatch(x.e.Progress.Message, @"^Building feature slices: grouping [\d,]+ changed files \(linked in [\d.]+ s\)…$"));
-        Assert.True(slicesAt - SnapshotAt!.Value < TimeSpan.FromSeconds(3), $"slices took {(slicesAt - SnapshotAt.Value).TotalMilliseconds:N0} ms after the files");
-        Console.WriteLine($"Fixture: files after {SnapshotAt.Value.TotalMilliseconds:N0} ms, slices after {slicesAt.TotalMilliseconds:N0} ms (slicer {ready.DurationMs} ms)");
+
+        // Soon after the files: nothing but slicing stands between them and the slices. Slicing reads and links the
+        // repository while triage runs, so the slicer's own run (which includes waiting for triage) should fill the
+        // wait. Both spans are wall time on the same machine over the same stretch, so a slow runner stretches them
+        // alike; a hold-up before slicing starts, slicing serialised behind triage (under 0.2 on this fixture), or a
+        // slow step between slicing and publishing shrinks the share. Alone the share is about 0.85-0.95.
+        TimeSpan filesAt = arrivals[kinds.IndexOf(PullRequestEvent.EventOneofCase.Snapshot)];
+        TimeSpan slicesAt = arrivals[kinds.IndexOf(PullRequestEvent.EventOneofCase.SlicesReady)];
+        TimeSpan triageAt = arrivals[kinds.IndexOf(PullRequestEvent.EventOneofCase.TriageReady)];
+        TimeSpan wait = slicesAt - filesAt;
+        double share = ready.DurationMs / Math.Max(1, wait.TotalMilliseconds);
+        Assert.True(
+            share >= MinSlicerShare,
+            string.Create(CultureInfo.InvariantCulture, $"slices took {wait.TotalMilliseconds:N0} ms after the files but the slicer ran for only {ready.DurationMs:N0} ms of it ({share:P0}); triage was ready {(triageAt - filesAt).TotalMilliseconds:N0} ms after the files"));
     }
+
+    /// <summary>The least share of the wait for slices that the slicer's own run may fill.</summary>
+    private const double MinSlicerShare = 0.6;
 
     private TimeSpan? SnapshotAt { get; set; }
 
@@ -275,7 +293,7 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
         Assert.Equal(("Docs", "documentation"), (docs.Title, docs.Caption));
     }
 
-    private async Task<List<PullRequestEvent>> WatchAsync(LocalBranchRef local, Action<PullRequestEvent>? onSnapshot = null)
+    private async Task<List<PullRequestEvent>> WatchAsync(LocalBranchRef local, Action<PullRequestEvent>? onSnapshot = null, Action<PullRequestEvent>? arrived = null)
     {
         using CancellationTokenSource cts = new(TimeSpan.FromSeconds(60));
         using AsyncServerStreamingCall<PullRequestEvent> call = Client.WatchPullRequest(new WatchPullRequestRequest { Local = local }, cancellationToken: cts.Token);
@@ -288,6 +306,7 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
             }
 
             events.Add(evt);
+            arrived?.Invoke(evt);
             if (evt.Complete is not null || evt.Failed is not null)
             {
                 break;

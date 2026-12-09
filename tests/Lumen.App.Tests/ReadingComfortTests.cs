@@ -181,9 +181,11 @@ public sealed class ReadingComfortTests
         Assert.True(editor.StepOccurrence(-1));
         Assert.Equal(new DocumentPosition(3, 0), editor.CaretPosition);
 
-        // A selection decides at once.
-        editor.TextEditor.TextArea.Selection = AvaloniaEdit.Editing.Selection.Create(editor.TextEditor.TextArea, editor.TextView.Document!.GetLineByNumber(5).Offset, editor.TextView.Document.GetLineByNumber(5).Offset + 6);
-        await Fixture.PumpAsync();
+        // A selection decides at once, and it holds once the caret's own pause has passed.
+        int orders = editor.TextView.Document!.GetLineByNumber(5).Offset;
+        editor.TextEditor.TextArea.SelectLikeAReader(orders, orders + 6);
+        Assert.Equal("Orders", editor.OccurrenceWord);
+        await Fixture.PumpForAsync(OccurrenceHighlighter.Delay * 2);
         Assert.Equal("Orders", editor.OccurrenceWord);
         Assert.Single(editor.Occurrences);
     }
