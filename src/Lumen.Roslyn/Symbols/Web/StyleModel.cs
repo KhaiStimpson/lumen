@@ -3,22 +3,6 @@ using System.Text.RegularExpressions;
 
 namespace Lumen.Roslyn.Symbols.Web;
 
-/// <summary>A <c>.class</c> or <c>#id</c> in a rule's selector.</summary>
-internal sealed record StyleSelector(int Start, int Length, string Name, bool IsClass);
-
-/// <summary>A Sass or Less variable, mixin or function, defined (<c>$gap: 4px;</c>, <c>@mixin card</c>) or used.</summary>
-internal sealed record StyleName(int Start, int Length, string Name, StyleNameKind Kind, bool IsDefinition);
-
-internal enum StyleNameKind
-{
-    Variable,
-    Mixin,
-    Function,
-}
-
-/// <summary>An <c>@use</c>, <c>@forward</c> or <c>@import</c> target (the text inside the quotes).</summary>
-internal sealed record StyleImportRef(int Start, int Length, string Spec);
-
 /// <summary>
 /// One stylesheet read for navigation: rules and at-rule blocks with their nesting (outline and
 /// folds), the classes and ids each selector names, Sass and Less variables, mixins and functions, and imports. A

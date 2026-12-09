@@ -1,14 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace Lumen.Roslyn.Slicing.Report;
-
-/// <summary>An export: the report's text when it passed the leak check, or where it would have leaked.</summary>
-public sealed record SlicingReportExport(string Text, ReportLeak? Leak)
-{
-    public bool Passed => Leak is null;
-}
 
 /// <summary>Builds the report, writes it as indented JSON and runs the leak check on exactly that text.</summary>
 public static class SlicingReportWriter

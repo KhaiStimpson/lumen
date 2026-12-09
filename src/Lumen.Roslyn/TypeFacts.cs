@@ -1,39 +1,5 @@
 namespace Lumen.Roslyn;
 
-public enum TraitKind
-{
-    Dependency,
-    BaseType,
-    Throws,
-    SwallowsExceptions,
-    Attribute,
-    Calls,
-}
-
-/// <summary>
-/// A structural fact about a type, such as "takes HttpClient" or "throws ProviderOperationException".
-/// Keys are normalised so the same fact compares equal across types.
-/// </summary>
-public sealed record Trait(TraitKind Kind, string Subject)
-{
-    public string Key => $"{Kind}:{Subject}";
-
-    public string Category => Kind switch
-    {
-        TraitKind.Throws or TraitKind.SwallowsExceptions => "error-handling",
-        TraitKind.Dependency => "dependency",
-        TraitKind.Attribute when Subject.Contains("Concurren", StringComparison.Ordinal) ||
-                                 Subject.Contains("Lock", StringComparison.Ordinal) => "concurrency",
-        TraitKind.Calls => "usage",
-        _ => "structure",
-    };
-
-    public override string ToString() => Key;
-}
-
-/// <summary>Where a trait appears in a type (1-based line in the type's file).</summary>
-public sealed record TraitOccurrence(Trait Trait, int Line);
-
 public sealed record TypeFacts
 {
     public required string Name { get; init; }

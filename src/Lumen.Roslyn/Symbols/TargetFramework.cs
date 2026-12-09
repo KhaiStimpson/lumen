@@ -2,20 +2,6 @@ using System.Globalization;
 
 namespace Lumen.Roslyn.Symbols;
 
-/// <summary>The family a target framework belongs to; it decides which reference assemblies a project compiles against.</summary>
-public enum FrameworkFamily
-{
-    Unknown,
-
-    /// <summary>.NET 5 and later, and .NET Core (netcoreapp).</summary>
-    NetCore,
-
-    NetStandard,
-
-    /// <summary>.NET Framework 2.0 to 4.8.x.</summary>
-    NetFramework,
-}
-
 /// <summary>
 /// A target framework moniker read from a project file or a package folder: "net10.0", "net8.0-windows",
 /// "netcoreapp3.1", "netstandard2.0", "net48", "net4.7.2", or a legacy "v4.7.2".

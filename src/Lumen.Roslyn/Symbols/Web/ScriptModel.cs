@@ -3,27 +3,6 @@ using Acornima.Ast;
 
 namespace Lumen.Roslyn.Symbols.Web;
 
-/// <summary>A name a script declares: a function, class, method, variable, parameter or import binding.</summary>
-internal sealed record ScriptDeclaration(int Id, int Start, int Length, string Name, CodeSymbolKind Kind);
-
-/// <summary>A use of a declaration of the same script (<see cref="Declaration"/> is its id).</summary>
-internal sealed record ScriptReference(int Start, int Length, int Declaration);
-
-/// <summary>
-/// One segment of a dotted global (<c>OrderLines</c> in <c>Shop.OrderLines.render</c>) with the name up to it, used or
-/// defined; jQuery plugins are "$.fn.name". Resolved across scripts by the slicer's rules.
-/// </summary>
-internal sealed record ScriptGlobal(int Start, int Length, string Name, bool IsDefinition);
-
-/// <summary>A module specifier (<c>'./x.js'</c>) and the local bindings it brings in (imported name → declaration id).</summary>
-internal sealed record ScriptImport(int Start, int Length, string Spec, IReadOnlyList<(string Imported, int Declaration)> Bindings);
-
-/// <summary>An exported name and the declaration behind it (-1 for an anonymous default export).</summary>
-internal sealed record ScriptExport(string Name, int Declaration, int Start, int Length);
-
-/// <summary>An outline entry by offsets; <see cref="End"/> is the end of the whole declaration.</summary>
-internal sealed record ScriptOutline(string Name, CodeSymbolKind Kind, int Start, int Length, int End, int Depth, string Detail);
-
 /// <summary>
 /// What one script says about its names: declarations with JavaScript's scoping
 /// (function-scoped <c>var</c> and hoisted functions, block-scoped <c>let</c>, <c>const</c> and classes, parameters,

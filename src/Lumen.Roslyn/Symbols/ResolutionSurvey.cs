@@ -6,33 +6,6 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Lumen.Roslyn.Symbols;
 
-/// <summary>Identifiers by where they resolve: repository source, framework or package metadata, or nowhere.</summary>
-public sealed record ResolutionCounts(int Identifiers, int ToSource, int ToMetadata, int Unresolved)
-{
-    public static readonly ResolutionCounts Zero = new(0, 0, 0, 0);
-
-    public double SourceShare => Identifiers == 0 ? 0 : (double)ToSource / Identifiers;
-
-    public double MetadataShare => Identifiers == 0 ? 0 : (double)ToMetadata / Identifiers;
-
-    public double UnresolvedShare => Identifiers == 0 ? 0 : (double)Unresolved / Identifiers;
-
-    public double ResolvedShare => Identifiers == 0 ? 0 : (double)(ToSource + ToMetadata) / Identifiers;
-
-    public ResolutionCounts Plus(ResolutionCounts other) => new(Identifiers + other.Identifiers, ToSource + other.ToSource, ToMetadata + other.ToMetadata, Unresolved + other.Unresolved);
-}
-
-/// <summary>Markup link figures for a side, and the identifiers in views' C# by where they resolved.</summary>
-public sealed record MarkupResolution(Web.WebStats Links, ResolutionCounts RazorIdentifiers, int ViewsBound, TimeSpan SurveyTime);
-
-/// <summary>How one project's identifiers resolved, and how long binding its files took.</summary>
-public sealed record ProjectResolution(
-    WorkspaceProject Project,
-    int FilesBound,
-    ResolutionCounts All,
-    ResolutionCounts RepositoryNamed,
-    TimeSpan BindTime);
-
 /// <summary>
 /// Symbol resolution figures for a workspace, added to the anonymized
 /// slicing report. Every identifier in every file is bound; "repository-named" are those whose name matches a type

@@ -5,48 +5,6 @@ using Lumen.Domain;
 
 namespace Lumen.Roslyn.Slicing.Report;
 
-/// <summary>How long each slicing step took, and where it stopped if it did (Index, Links or Slicing).</summary>
-public sealed record SliceRunTimes
-{
-    public TimeSpan Index { get; init; }
-
-    public TimeSpan Links { get; init; }
-
-    public TimeSpan Slicing { get; init; }
-
-    public TimeSpan Total { get; init; }
-
-    public bool FromCache { get; init; }
-
-    public string StoppedIn { get; init; } = "";
-}
-
-/// <summary>Everything a report is built from: the head's link graph, the change, and the slicer's result.</summary>
-public sealed record SlicingReportInput(LinkGraph Graph, IReadOnlyList<ChangedFileFacts> Facts, SliceResult Result)
-{
-    public SlicerOptions Options { get; init; } = new();
-
-    /// <summary>PullRequest or LocalBranch.</summary>
-    public string Target { get; init; } = "LocalBranch";
-
-    public SliceRunTimes Times { get; init; } = new();
-
-    /// <summary>The views' text at head, for counting <c>@section Scripts</c>; optional (only counts are kept).</summary>
-    public IReadOnlyDictionary<string, string>? ViewTexts { get; init; }
-
-    /// <summary>A feature slice with more files than this is counted as oversize.</summary>
-    public int OversizeFiles { get; init; } = 15;
-
-    /// <summary>Symbol resolution figures for the head's code workspace; null when there are none.</summary>
-    public Symbols.ResolutionSurvey? Symbols { get; init; }
-
-    /// <summary>Ready, NotAvailable or NotLoaded (see <see cref="ReportSymbols.Status"/>).</summary>
-    public string SymbolsStatus { get; init; } = "NotLoaded";
-}
-
-/// <summary>A built report and the stand-ins it handed out (which the leak check knows are not names).</summary>
-public sealed record BuiltReport(SlicingReport Report, IReadOnlySet<string> StandIns);
-
 /// <summary>
 /// Builds a <see cref="SlicingReport"/> from the slicer's own data. Names never pass through: files, folders, slices and
 /// handler sections become stand-ins, reasons become their edge kind or a fixed class, and slice or file fields this

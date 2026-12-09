@@ -7,15 +7,6 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Lumen.Roslyn.Symbols;
 
-/// <summary>
-/// What a usage search is about: a C# symbol (whose markup usages come with it), or a markup target such as a partial
-/// view, an element id, a class, a script name. <see cref="Keys"/> find the markup links that reach it.
-/// </summary>
-public sealed record UsageSubject(string Signature, CodeSymbolKind Kind, ISymbol? Symbol, IReadOnlyList<string> Keys);
-
-/// <summary>A hover on a markup link: why it goes where it goes and the first lines there.</summary>
-public sealed record LinkHover(string Reason, string Preview);
-
 public sealed partial class SymbolQueries
 {
     /// <summary>Views, WebForms pages, scripts and stylesheets: navigated through markup links.</summary>

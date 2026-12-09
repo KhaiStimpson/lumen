@@ -6,24 +6,6 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Lumen.Roslyn.Triage;
 
-/// <summary>Proves a hunk only changes comments or doc comments: tokens and directives are unchanged.</summary>
-public sealed class CommentsOnlyClassifier : IHunkClassifier
-{
-    public HunkVerdict? Classify(HunkContext context)
-    {
-        if (CSharpHunkProof.For(context) is not { SameTokens: true, SameStructure: true, SameComments: false } proof)
-        {
-            return null;
-        }
-
-        bool docs = proof.After.Root.DescendantTrivia().Any(IsDoc) || proof.Before.Root.DescendantTrivia().Any(IsDoc);
-        return new(ChangeClass.CommentsOnly, FoldKind.Mechanical, [docs ? "comments and doc comments only" : "comments only"]);
-    }
-
-    private static bool IsDoc(SyntaxTrivia t) =>
-        t.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia) || t.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia);
-}
-
 /// <summary>
 /// Proves a hunk only adds, removes or reorders plain <c>using Namespace;</c> directives. Aliases, <c>using static</c>
 /// and <c>global using</c> are not plain: they change what a name binds to, so a change to one is never imports-only.
