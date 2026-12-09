@@ -73,8 +73,6 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
         public void Dispose() => _channel.Dispose();
     }
 
-    // ---------------------------------------------------------------- M1
-
     private static Domain.InboxItem Item(string repo, int number, string author, DateTimeOffset updated) => new()
     {
         Key = new PullRequestKey(new RepositoryRef(repo.Split('/')[0], repo.Split('/')[1]), number),
@@ -188,8 +186,6 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
         Assert.Single(call.ResponseStream.Current.Sections[1].Items);
     }
 
-    // ---------------------------------------------------------------- M2
-
     [Fact]
     public async Task DetailsArriveAsEventsAndOnRequestWithLastOpenAsTheBaseline()
     {
@@ -231,8 +227,6 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
 
         Assert.Equal(new HeadChanged { OldSha = WorkerScenario.HeadSha, NewSha = newHead }, events.Last().HeadChanged);
     }
-
-    // ---------------------------------------------------------------- M3–M5
 
     [Fact]
     public async Task PendingCommentsStartOneReviewAndSubmitApproves()
@@ -375,8 +369,6 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
         await Client.SubmitReviewAsync(new SubmitReviewRequest { PullRequest = Pr, Event = Contracts.ReviewEvent.Comment, Body = "Notes to self" });
         Assert.Single(_gitHub.Submitted);
     }
-
-    // ---------------------------------------------------------------- Feedback view
 
     [Fact]
     public async Task RequestingReviewersReturnsThemAsRequested()

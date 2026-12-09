@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Lumen.Engine.Tests;
 
 /// <summary>
-/// Records the Razor Pages fixture (Phase 0) for the app, through the real engine, with no network:
+/// Records the Razor Pages fixture for the app, through the real engine, with no network:
 /// <list type="bullet">
 /// <item><c>razor-pages-app-pr</c>: the change as pull request contoso/shop#42.</item>
 /// <item><c>razor-pages-app-local</c>: the same branch reviewed locally after a follow-up commit, with one slice

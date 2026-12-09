@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Lumen.Engine.Tests;
 
 /// <summary>
-/// Phase 6 end to end on the fixture as a local branch: reviewed marks keyed on fingerprints, a push clearing only what
+/// Tracking end to end on the fixture as a local branch: reviewed marks keyed on fingerprints, a push clearing only what
 /// it changed, progress, since-my-last-look against each side's merge-base, the rewritten-history fallback and
 /// Fixed / New flags.
 /// </summary>
@@ -207,8 +207,6 @@ public sealed class EngineTrackingTests : IAsyncLifetime
         Assert.Equal([OrderService], since.Files.Select(f => f.Path));
     }
 
-    // ---------------------------------------------------------------- Viewed sync
-
     private static readonly string[] Paths = ["Shared.cs", "A.cs", "B.cs"];
 
     [Fact]
@@ -231,8 +229,6 @@ public sealed class EngineTrackingTests : IAsyncLifetime
         // A mark on an old fingerprint doesn't count.
         Assert.Empty(Tracking.FilesNowReviewed(result, units, [Mark("Shared.cs"), Mark("A.cs", "stale")], ["A.cs"]));
     }
-
-    // ---------------------------------------------------------------- helpers
 
     private void Commit(string path, Func<string, string> edit)
     {

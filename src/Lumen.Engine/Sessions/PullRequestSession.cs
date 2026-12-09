@@ -70,8 +70,6 @@ public sealed class PullRequestSession : IDisposable
 
     internal Task? Completion { get; set; }
 
-    // ---- v2: the review client's view of GitHub ----
-
     public string ViewerLogin { get; internal set; } = "";
 
     /// <summary>Description, conversation, commits and checks; null until loaded (best effort, after the snapshot).</summary>

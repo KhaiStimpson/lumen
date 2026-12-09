@@ -305,8 +305,6 @@ public static class SymbolRequests
         ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{span.TotalMinutes:0.#} min")
         : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{span.TotalSeconds:0.#} s");
 
-    // ---------------------------------------------------------------- helpers
-
     /// <summary>
     /// The queries for a file the symbol service reads (C#, Razor, WebForms, scripts, stylesheets) on the side asked
     /// for, or the status that explains why there are none. The base side is built on the first request for it.

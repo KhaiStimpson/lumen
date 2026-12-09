@@ -160,8 +160,6 @@ public sealed partial class ReviewAnalysis(
         return RepositoryIndex.Build(texts, Parsed);
     }
 
-    // ---------------------------------------------------------------- units
-
     /// <summary>
     /// The fingerprint of each unit's normalised changed lines: a file, or each changed member of a large file (plus the
     /// file for any lines outside members). Line numbers and context aren't part of it.
@@ -238,8 +236,6 @@ public sealed partial class ReviewAnalysis(
         string text = string.Join('\n', lines.Select(l => (l.Kind == Domain.DiffLineKind.Added ? "+" : "-") + Domain.RedFlag.Normalise(l.Text)));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16].ToLowerInvariant();
     }
-
-    // ---------------------------------------------------------------- publishing
 
     public static SlicesReady ToProto(SliceResult result, IEnumerable<Domain.UnitFingerprint> units)
     {

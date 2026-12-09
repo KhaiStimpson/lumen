@@ -15,7 +15,7 @@ public sealed partial class ReviewActions(
     TimeProvider time,
     ILogger<ReviewActions> logger)
 {
-    // ---------------------------------------------------------------- M2: context
+    // Context
 
     /// <summary>The head at the viewer's last review (GitHub, then Lumen), else at their last open, and which it was.</summary>
     public async Task<(string? Sha, bool IsOpen)> LastReviewedAsync(PullRequestSession session, CancellationToken ct)
@@ -111,7 +111,7 @@ public sealed partial class ReviewActions(
         return item;
     }
 
-    // ---------------------------------------------------------------- M3: comments
+    // Comments
 
     /// <summary>
     /// Posts a comment at once. When the viewer has a pending review GitHub refuses single comments, so the comment is
@@ -230,7 +230,7 @@ public sealed partial class ReviewActions(
         return session.PendingReview;
     }
 
-    // ---------------------------------------------------------------- M4: threads
+    // Threads
 
     /// <summary>Replies at once, or inside the pending review when there is one (GitHub's rule).</summary>
     public async Task<ReviewThread> ReplyAsync(PullRequestSession session, string threadId, string body, CancellationToken ct)
@@ -264,7 +264,7 @@ public sealed partial class ReviewActions(
     private static void ReplaceThread(PullRequestSession session, ReviewThread thread) =>
         session.SetReviewState(new ReviewThreadsResult([.. session.Threads.Select(t => t.Id == thread.Id ? thread : t)], session.PendingReview));
 
-    // ---------------------------------------------------------------- M5: submit
+    // Submit
 
     public async Task<(SubmittedReview Review, string HeadSha, string? FollowUpError)> SubmitAsync(
         PullRequestSession session,
@@ -354,7 +354,7 @@ public sealed partial class ReviewActions(
         return problems.Count == 0 ? null : string.Join(" ", problems);
     }
 
-    // ---------------------------------------------------------------- Feedback view
+    // Feedback view
 
     /// <summary>Asks the named users to review (again) and returns the pull request's reviewers afterwards.</summary>
     public async Task<IReadOnlyList<PullRequestReviewer>> RequestReviewersAsync(PullRequestSession session, IReadOnlyList<string> logins, CancellationToken ct)
@@ -458,7 +458,7 @@ public sealed partial class ReviewActions(
         return (head, changes);
     }
 
-    // ---------------------------------------------------------------- Helpers
+    // Helpers
 
     private static IPullRequestCheckout Checkout(PullRequestSession session) =>
         session.Checkout ?? throw new ReviewActionException(ReviewActionError.Loading, "Pull request is still loading.");

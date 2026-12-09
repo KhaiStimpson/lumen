@@ -253,7 +253,7 @@ public sealed partial class ReviewEngineService(
         return rules;
     }
 
-    // ---------------------------------------------------------------- v2: inbox (M1)
+    // Inbox
 
     public override Task<Contracts.Inbox> ListInbox(ListInboxRequest request, ServerCallContext context) =>
         inbox.GetAsync(request.Refresh, context.CancellationToken);
@@ -285,7 +285,7 @@ public sealed partial class ReviewEngineService(
         }
     }
 
-    // ---------------------------------------------------------------- v2: context (M2)
+    // Context
 
     public override async Task<Contracts.PullRequestDetails> GetPullRequestDetails(GetPullRequestDetailsRequest request, ServerCallContext context)
     {
@@ -322,7 +322,7 @@ public sealed partial class ReviewEngineService(
         return ProtoMapper.ToProto(item);
     }
 
-    // ---------------------------------------------------------------- v2: threads (M4)
+    // Threads
 
     public override async Task<Contracts.ReviewThread> ReplyToThread(ReplyToThreadRequest request, ServerCallContext context)
     {
@@ -338,7 +338,7 @@ public sealed partial class ReviewEngineService(
         return ProtoMapper.ToProto(thread);
     }
 
-    // ---------------------------------------------------------------- v2: pending review (M5)
+    // Pending review
 
     public override async Task<Contracts.PendingReview> GetPendingReview(GetPendingReviewRequest request, ServerCallContext context)
     {
@@ -391,7 +391,7 @@ public sealed partial class ReviewEngineService(
         return new SubmitReviewReply { Url = review.Url, HeadSha = head, FollowUpError = followUpError ?? "" };
     }
 
-    // ---------------------------------------------------------------- Feedback view
+    // Feedback view
 
     /// <summary>A local branch has no review threads, so it has no changes to report.</summary>
     public override async Task<ThreadChanges> GetThreadChanges(GetThreadChangesRequest request, ServerCallContext context)
@@ -454,7 +454,7 @@ public sealed partial class ReviewEngineService(
         }
     }
 
-    // ---------------------------------------------------------------- local branches and marks
+    // Local branches and marks
 
     public override async Task<LocalBranches> ListLocalBranches(ListLocalBranchesRequest request, ServerCallContext context)
     {
@@ -484,7 +484,7 @@ public sealed partial class ReviewEngineService(
     public override Task<SlicingReportReply> GetSlicingReport(GetSlicingReportRequest request, ServerCallContext context) =>
         RunAsync(() => Review.SlicingReports.ExportAsync(RequireSession(request.PullRequest), time, context.CancellationToken));
 
-    // ---------------------------------------------------------------- code area: symbols
+    // Code area: symbols
 
 #pragma warning disable CA2000 // SymbolsOf hands out the session's own SymbolSource (the session disposes it), or an empty one with nothing to release.
     public override Task<FileSymbols> GetFileSymbols(FileSymbolsRequest request, ServerCallContext context) =>

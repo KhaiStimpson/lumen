@@ -108,8 +108,6 @@ public sealed partial class Tracking(
         return ticked;
     }
 
-    // ---------------------------------------------------------------- since my last look
-
     public static string FingerprintKey(ReviewTarget target, string head) => $"units:{target.Key}:{head}";
 
     public static string FlagsKey(ReviewTarget target, string head) => $"flags:{target.Key}:{head}";
