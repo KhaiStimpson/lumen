@@ -7,8 +7,9 @@
   <!-- The left pane: slices with what's left to read, flags and reviewed marks. One slice at a time
        opens in the centre; the file tree is one toggle away (T). -->
   <UserControl.Styles>
+    <!-- Reviewed is done, so it is plain text; Changed asks for another look, so it is a warning. -->
     <Style Selector="TextBlock.state.reviewed">
-      <Setter Property="Foreground" Value="{DynamicResource Gauge.Ok}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
     </Style>
     <Style Selector="TextBlock.state.changed">
       <Setter Property="Foreground" Value="{DynamicResource Gauge.Warn}" />
@@ -30,7 +31,7 @@
               CommandParameter="{Binding}" ToolTip.Tip="{Binding Path}">
         <Grid ColumnDefinitions="36,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
           <TextBlock Classes="caption tertiary" HorizontalAlignment="Right" Text="{Binding PositionLabel}" IsVisible="{Binding !IsMarked}" />
-          <TextBlock Classes="caption" HorizontalAlignment="Right" Text="✓" Foreground="{DynamicResource Gauge.Ok}" IsVisible="{Binding IsMarked}"
+          <TextBlock Classes="caption" HorizontalAlignment="Right" Text="✓" IsVisible="{Binding IsMarked}"
                      ToolTip.Tip="Marked reviewed" />
           <TextBlock Grid.Column="1" FontFamily="{StaticResource CodeFont}" FontSize="12" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
@@ -93,25 +94,29 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:SliceViewModel">
                     <StackPanel>
-                      <Button Classes="row slice" Classes.current="{Binding IsCurrent}" Padding="14,7" HorizontalAlignment="Stretch"
-                              HorizontalContentAlignment="Stretch"
+                      <!-- One line per slice: name, flags, lines to read. The state is written only when it is not the default.
+                           The open slice is the selection until its files show; then one of them is, and the slice is only current. -->
+                      <Button Classes="row slice" Classes.current="{Binding IsSelectedRow}" Classes.parent="{Binding IsParentOfSelection}"
+                              Padding="14,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                               Command="{Binding $parent[views:SliceListView].((vm:PullRequestViewModel)DataContext).Slices.OpenSliceFromListCommand}"
-                              CommandParameter="{Binding}" ToolTip.Tip="{Binding Caption}">
-                        <StackPanel Spacing="2">
-                          <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="0">
+                              CommandParameter="{Binding}">
+                        <ToolTip.Tip>
+                          <TextBlock>
+                            <Run Text="{Binding Caption, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding FilesLabel, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding LinesLabel, Mode=OneWay}" />
+                          </TextBlock>
+                        </ToolTip.Tip>
+                        <StackPanel Spacing="1">
+                          <Grid ColumnDefinitions="14,*,Auto,Auto,Auto" ColumnSpacing="0">
                             <!-- Open or folded: the files show under the open slice; a second click folds them away -->
                             <TextBlock Classes="caption tertiary" Text="▾" IsVisible="{Binding IsExpanded}" VerticalAlignment="Center" />
                             <TextBlock Classes="caption tertiary" Text="▸" IsVisible="{Binding !IsExpanded}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Grid.Column="2" Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" Margin="8,0,0,0"
+                            <TextBlock Grid.Column="1" Classes="title" Text="{Binding Title}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Classes="caption state" Classes.reviewed="{Binding IsReviewed}" Classes.changed="{Binding ChangedSinceMark}"
+                                       Margin="8,0,0,0" Text="{Binding ShortStateLabel}" IsVisible="{Binding ShowsState}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="3" Classes="caption" Foreground="{DynamicResource Gauge.Crit}" Margin="8,0,0,0"
                                        Text="{Binding FlagLabel}" IsVisible="{Binding HasFlags}" VerticalAlignment="Center" />
-                          </Grid>
-                          <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8" Margin="14,0,0,0">
-                            <TextBlock Classes="caption state" Classes.reviewed="{Binding IsReviewed}" Classes.changed="{Binding ChangedSinceMark}"
-                                       Classes.open="{Binding !IsReviewed}" Text="{Binding StateLabel}" IsVisible="{Binding !IsMechanicalOnly}" />
-                            <TextBlock Grid.Column="1" Classes="caption tertiary" Text="{Binding FilesLabel}" />
-                            <TextBlock Grid.Column="2" Classes="caption tertiary" HorizontalAlignment="Right" Text="{Binding LinesLabel}"
-                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="4" Classes="caption tertiary" MinWidth="34" TextAlignment="Right" Margin="8,0,0,0"
+                                       Text="{Binding ToReadLabel}" VerticalAlignment="Center" />
                           </Grid>
                           <TextBlock Classes="caption tertiary" Text="{Binding Caption}" TextTrimming="CharacterEllipsis" Margin="14,0,0,0"
                                      IsVisible="{Binding ShowsCaption}" />

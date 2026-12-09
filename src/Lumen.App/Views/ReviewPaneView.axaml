@@ -106,7 +106,7 @@
               <DataTemplate x:DataType="vm:ReviewCheckViewModel">
                 <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="6" Margin="0,3">
                   <TextBlock Classes="caption" FontWeight="SemiBold" Text="{Binding StateLabel}"
-                             Foreground="{DynamicResource Gauge.Ok}" IsVisible="{Binding IsDone}" />
+                             Foreground="{DynamicResource Text.Secondary}" IsVisible="{Binding IsDone}" />
                   <TextBlock Classes="caption" FontWeight="SemiBold" Text="{Binding StateLabel}"
                              Foreground="{DynamicResource Gauge.Warn}" IsVisible="{Binding IsOpen}" />
                   <TextBlock Grid.Column="1" FontSize="12.5" TextWrapping="Wrap" Text="{Binding Text}" />

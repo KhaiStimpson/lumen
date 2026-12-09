@@ -67,7 +67,14 @@ public sealed partial class SliceViewModel : ObservableObject
 
     /// <summary>The slice's files show under it in the list. The open slice expands; clicking it again folds them away.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSelectedRow), nameof(IsParentOfSelection))]
     public partial bool IsExpanded { get; set; }
+
+    /// <summary>The open slice with its files showing: one of those files is the selection, so the slice row is only current.</summary>
+    public bool IsParentOfSelection => IsCurrent && IsExpanded && !IsMechanicalOnly;
+
+    /// <summary>The open slice when no file under it shows: the slice row itself is the selection.</summary>
+    public bool IsSelectedRow => IsCurrent && !IsParentOfSelection;
 
     /// <summary>Membership edges inside the slice: "Why these files are together".</summary>
     public IReadOnlyList<SliceEdgeViewModel> Edges { get; }
@@ -98,7 +105,7 @@ public sealed partial class SliceViewModel : ObservableObject
     public string ReadingOrderLabel => string.Join(" › ", Files.Select(f => f.Name));
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LinesLabel))]
+    [NotifyPropertyChangedFor(nameof(LinesLabel), nameof(ToReadLabel))]
     public partial int OpenLines { get; set; }
 
     [ObservableProperty]
@@ -116,6 +123,9 @@ public sealed partial class SliceViewModel : ObservableObject
             ? string.Create(CultureInfo.InvariantCulture, $"{OpenLines:N0} to read of {ChangedLines:N0}")
             : string.Create(CultureInfo.InvariantCulture, $"{OpenLines:N0} to read");
 
+    /// <summary>The slice row's number: lines left to read, or "proven" for a slice that is all mechanical.</summary>
+    public string ToReadLabel => IsMechanicalOnly ? "proven" : OpenLines.ToString("N0", CultureInfo.InvariantCulture);
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFlags), nameof(FlagLabel), nameof(StateLabel))]
     public partial int FlagCount { get; set; }
@@ -125,16 +135,22 @@ public sealed partial class SliceViewModel : ObservableObject
     public string FlagLabel => FlagCount == 1 ? "1 flag" : string.Create(CultureInfo.InvariantCulture, $"{FlagCount} flags");
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StateLabel), nameof(StateKind))]
+    [NotifyPropertyChangedFor(nameof(StateLabel), nameof(StateKind), nameof(ShowsState), nameof(ShortStateLabel))]
     public partial bool IsReviewed { get; set; }
 
     /// <summary>Some unit was marked, then changed by a push: the mark no longer counts.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StateLabel), nameof(StateKind))]
+    [NotifyPropertyChangedFor(nameof(StateLabel), nameof(StateKind), nameof(ShowsState), nameof(ShortStateLabel))]
     public partial bool ChangedSinceMark { get; set; }
 
     /// <summary>"✓ Reviewed", "Changed after review", "Not reviewed".</summary>
     public string StateLabel => IsReviewed ? "✓ Reviewed" : ChangedSinceMark ? "Changed after review" : "Not reviewed";
+
+    /// <summary>The slice row writes its state only when it is not the default "Not reviewed".</summary>
+    public bool ShowsState => IsReviewed || ChangedSinceMark;
+
+    /// <summary>"✓ Reviewed" or "Changed": the state as it fits on the slice row.</summary>
+    public string ShortStateLabel => IsReviewed ? "✓ Reviewed" : ChangedSinceMark ? "Changed" : "";
 
     /// <summary>"reviewed", "changed" or "open", for styling.</summary>
     public string StateKind => IsReviewed ? "reviewed" : ChangedSinceMark ? "changed" : "open";
@@ -165,6 +181,7 @@ public sealed partial class SliceViewModel : ObservableObject
     public List<string> Units { get; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSelectedRow), nameof(IsParentOfSelection))]
     public partial bool IsCurrent { get; set; }
 
     /// <summary>Since-my-last-look: lines in the range diff for this slice.</summary>

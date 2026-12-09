@@ -13,17 +13,17 @@
       <ImageBrush x:Key="Brand.Lockup" Source="avares://Lumen/Assets/sagaro-lockup.png" Stretch="Uniform" />
       <Color x:Key="WindowColor">#FFFFFF</Color>
       <SolidColorBrush x:Key="Gauge.Bg0" Color="#FFFFFF" />
-      <SolidColorBrush x:Key="Gauge.Bg1" Color="#FAFAFA" />
-      <SolidColorBrush x:Key="Gauge.Bg2" Color="#F3F3F3" />
+      <SolidColorBrush x:Key="Gauge.Bg1" Color="#F6F6F7" />
+      <SolidColorBrush x:Key="Gauge.Bg2" Color="#ECECEE" />
       <SolidColorBrush x:Key="Gauge.Bg3" Color="#E8E8E8" />
       <SolidColorBrush x:Key="Gauge.Bg4" Color="#DCDCDC" />
-      <SolidColorBrush x:Key="Gauge.Line" Color="#E1E1E1" />
-      <SolidColorBrush x:Key="Gauge.Line2" Color="#C6C6C6" />
+      <SolidColorBrush x:Key="Gauge.Line" Color="#D4D4D8" />
+      <SolidColorBrush x:Key="Gauge.Line2" Color="#BDBDC2" />
       <SolidColorBrush x:Key="Gauge.LineCtl" Color="#858585" />
       <SolidColorBrush x:Key="Gauge.Fg0" Color="#1B1B1B" />
       <SolidColorBrush x:Key="Gauge.Fg1" Color="#2F2F2F" />
       <SolidColorBrush x:Key="Gauge.Fg2" Color="#4D4D4D" />
-      <SolidColorBrush x:Key="Gauge.Fg3" Color="#6B6B6B" />
+      <SolidColorBrush x:Key="Gauge.Fg3" Color="#666666" />
       <SolidColorBrush x:Key="Gauge.Accent" Color="#0A64C8" />
       <SolidColorBrush x:Key="Gauge.AccentInk" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Gauge.Sel" Color="#D6E6F8" />
@@ -57,25 +57,25 @@
       <SolidColorBrush x:Key="Gauge.Shadow" Color="#26000000" />
       <!-- The to-read / boilerplate / mechanical bar. Each segment is 3:1 against its neighbours. -->
       <SolidColorBrush x:Key="Bar.ToRead" Color="#1B1B1B" />
-      <SolidColorBrush x:Key="Bar.Boilerplate" Color="#6B6B6B" />
-      <SolidColorBrush x:Key="Bar.Mechanical" Color="#C6C6C6" />
+      <SolidColorBrush x:Key="Bar.Boilerplate" Color="#666666" />
+      <SolidColorBrush x:Key="Bar.Mechanical" Color="#BDBDC2" />
 
       <SolidColorBrush x:Key="Surface.Window" Color="#FFFFFF" />
-      <SolidColorBrush x:Key="Surface.Pane" Color="#FAFAFA" />
-      <SolidColorBrush x:Key="Surface.Raised" Color="#FAFAFA" />
-      <SolidColorBrush x:Key="Surface.Chrome" Color="#F3F3F3" />
+      <SolidColorBrush x:Key="Surface.Pane" Color="#F6F6F7" />
+      <SolidColorBrush x:Key="Surface.Raised" Color="#F6F6F7" />
+      <SolidColorBrush x:Key="Surface.Chrome" Color="#ECECEE" />
       <SolidColorBrush x:Key="Surface.Sunken" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Surface.Control" Color="#E8E8E8" />
       <SolidColorBrush x:Key="Surface.Hover" Color="#E8E8E8" />
       <SolidColorBrush x:Key="Surface.Active" Color="#DCDCDC" />
       <SolidColorBrush x:Key="Surface.Selected" Color="#D6E6F8" />
-      <SolidColorBrush x:Key="Border.Subtle" Color="#E1E1E1" />
-      <SolidColorBrush x:Key="Border.Strong" Color="#C6C6C6" />
+      <SolidColorBrush x:Key="Border.Subtle" Color="#D4D4D8" />
+      <SolidColorBrush x:Key="Border.Strong" Color="#BDBDC2" />
       <SolidColorBrush x:Key="Border.Control" Color="#858585" />
       <SolidColorBrush x:Key="Text.Primary" Color="#1B1B1B" />
       <SolidColorBrush x:Key="Text.Body" Color="#2F2F2F" />
       <SolidColorBrush x:Key="Text.Secondary" Color="#4D4D4D" />
-      <SolidColorBrush x:Key="Text.Tertiary" Color="#6B6B6B" />
+      <SolidColorBrush x:Key="Text.Tertiary" Color="#666666" />
       <SolidColorBrush x:Key="Selection.Text" Color="#1B1B1B" />
       <SolidColorBrush x:Key="Selection.Edge" Color="#0A64C8" />
       <SolidColorBrush x:Key="Selection.Crit" Color="#B42318" />
@@ -94,8 +94,8 @@
       <SolidColorBrush x:Key="Diff.Removed.Bg" Color="#FAF0EF" />
       <SolidColorBrush x:Key="Diff.Removed.Gutter" Color="#F8E9E8" />
       <SolidColorBrush x:Key="Diff.Removed.Sign" Color="#B42318" />
-      <SolidColorBrush x:Key="Diff.Hunk.Bg" Color="#F3F3F3" />
-      <SolidColorBrush x:Key="Diff.Hunk.Text" Color="#6B6B6B" />
+      <SolidColorBrush x:Key="Diff.Hunk.Bg" Color="#ECECEE" />
+      <SolidColorBrush x:Key="Diff.Hunk.Text" Color="#666666" />
       <SolidColorBrush x:Key="Diff.Focus.Bg" Color="#E3EDF9" />
       <SolidColorBrush x:Key="Diff.Focus.Edge" Color="#0A64C8" />
       <SolidColorBrush x:Key="Find.Match" Color="#55E9B44C" />
@@ -106,8 +106,8 @@
       <!-- Other occurrences of the word at the caret: neutral and outlined, never the find colour -->
       <SolidColorBrush x:Key="Code.Occurrence" Color="#1F6B6B6B" />
       <SolidColorBrush x:Key="Code.Occurrence.Edge" Color="#996B6B6B" />
-      <SolidColorBrush x:Key="Code.Occurrence.Mark" Color="#6B6B6B" />
-      <SolidColorBrush x:Key="Code.LineNumber" Color="#6B6B6B" />
+      <SolidColorBrush x:Key="Code.Occurrence.Mark" Color="#666666" />
+      <SolidColorBrush x:Key="Code.LineNumber" Color="#666666" />
       <!-- Semantic code colours: Visual Studio's light and dark palettes, each darkened or lightened until it is AA (4.5:1) on the pane, the added, removed and focus rows and the word marks -->
       <SolidColorBrush x:Key="Code.Syntax.Text" Color="#1B1B1B" />
       <SolidColorBrush x:Key="Code.Syntax.Keyword" Color="#0000FF" />
@@ -149,14 +149,14 @@
       <SolidColorBrush x:Key="Marker.Architecture" Color="#7A3FC4" />
       <SolidColorBrush x:Key="Marker.Verified" Color="#1D7A3A" />
 
-      <SolidColorBrush x:Key="Compare.Current.Bg" Color="#FAFAFA" />
-      <SolidColorBrush x:Key="Compare.Current.Border" Color="#C6C6C6" />
+      <SolidColorBrush x:Key="Compare.Current.Bg" Color="#F6F6F7" />
+      <SolidColorBrush x:Key="Compare.Current.Border" Color="#BDBDC2" />
       <SolidColorBrush x:Key="Compare.Current.Title" Color="#B42318" />
-      <SolidColorBrush x:Key="Compare.Precedent.Bg" Color="#FAFAFA" />
-      <SolidColorBrush x:Key="Compare.Precedent.Border" Color="#C6C6C6" />
+      <SolidColorBrush x:Key="Compare.Precedent.Bg" Color="#F6F6F7" />
+      <SolidColorBrush x:Key="Compare.Precedent.Border" Color="#BDBDC2" />
       <SolidColorBrush x:Key="Compare.Precedent.Title" Color="#1D7A3A" />
-      <SolidColorBrush x:Key="Card.Deviation.Border" Color="#C6C6C6" />
-      <SolidColorBrush x:Key="Card.Deviation.Bg" Color="#F3F3F3" />
+      <SolidColorBrush x:Key="Card.Deviation.Border" Color="#BDBDC2" />
+      <SolidColorBrush x:Key="Card.Deviation.Bg" Color="#ECECEE" />
       <SolidColorBrush x:Key="Shadow" Color="#26000000" />
       <StreamGeometry x:Key="Icon.Refresh">M13.5,8 A5.5,5.5 0 1 1 11.9,4.1 M12.5,1.5 L12.5,4.5 L9.5,4.5</StreamGeometry>
   <StreamGeometry x:Key="Icon.Plus">M8,3 L8,13 M3,8 L13,8</StreamGeometry>
@@ -170,22 +170,22 @@
     <ResourceDictionary x:Key="Dark">
       <!-- Sagaro brand lockup: only on empty states and About (dark lockup on dark surfaces) -->
       <ImageBrush x:Key="Brand.Lockup" Source="avares://Lumen/Assets/sagaro-lockup-dark.png" Stretch="Uniform" />
-      <Color x:Key="WindowColor">#1E1E1E</Color>
-      <SolidColorBrush x:Key="Gauge.Bg0" Color="#1E1E1E" />
-      <SolidColorBrush x:Key="Gauge.Bg1" Color="#252525" />
-      <SolidColorBrush x:Key="Gauge.Bg2" Color="#2B2B2B" />
-      <SolidColorBrush x:Key="Gauge.Bg3" Color="#333333" />
+      <Color x:Key="WindowColor">#181818</Color>
+      <SolidColorBrush x:Key="Gauge.Bg0" Color="#181818" />
+      <SolidColorBrush x:Key="Gauge.Bg1" Color="#222222" />
+      <SolidColorBrush x:Key="Gauge.Bg2" Color="#2C2C2C" />
+      <SolidColorBrush x:Key="Gauge.Bg3" Color="#363636" />
       <SolidColorBrush x:Key="Gauge.Bg4" Color="#444444" />
-      <SolidColorBrush x:Key="Gauge.Line" Color="#3C3C3C" />
-      <SolidColorBrush x:Key="Gauge.Line2" Color="#555555" />
+      <SolidColorBrush x:Key="Gauge.Line" Color="#454545" />
+      <SolidColorBrush x:Key="Gauge.Line2" Color="#5A5A5A" />
       <SolidColorBrush x:Key="Gauge.LineCtl" Color="#767676" />
       <SolidColorBrush x:Key="Gauge.Fg0" Color="#F2F2F2" />
-      <SolidColorBrush x:Key="Gauge.Fg1" Color="#DCDCDC" />
-      <SolidColorBrush x:Key="Gauge.Fg2" Color="#C4C4C4" />
-      <SolidColorBrush x:Key="Gauge.Fg3" Color="#9E9E9E" />
+      <SolidColorBrush x:Key="Gauge.Fg1" Color="#D0D0D0" />
+      <SolidColorBrush x:Key="Gauge.Fg2" Color="#B4B4B4" />
+      <SolidColorBrush x:Key="Gauge.Fg3" Color="#949494" />
       <SolidColorBrush x:Key="Gauge.Accent" Color="#7CC0FF" />
       <SolidColorBrush x:Key="Gauge.AccentInk" Color="#06263F" />
-      <SolidColorBrush x:Key="Gauge.Sel" Color="#0A4A78" />
+      <SolidColorBrush x:Key="Gauge.Sel" Color="#17344F" />
       <SolidColorBrush x:Key="Gauge.SelFg" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Gauge.SelEdge" Color="#7CC0FF" />
       <SolidColorBrush x:Key="Gauge.Crit" Color="#FF7B72" />
@@ -217,31 +217,31 @@
       <!-- The to-read / boilerplate / mechanical bar. Each segment is 3:1 against its neighbours. -->
       <SolidColorBrush x:Key="Bar.ToRead" Color="#F2F2F2" />
       <SolidColorBrush x:Key="Bar.Boilerplate" Color="#8A8A8A" />
-      <SolidColorBrush x:Key="Bar.Mechanical" Color="#3C3C3C" />
+      <SolidColorBrush x:Key="Bar.Mechanical" Color="#454545" />
 
-      <SolidColorBrush x:Key="Surface.Window" Color="#1E1E1E" />
-      <SolidColorBrush x:Key="Surface.Pane" Color="#252525" />
-      <SolidColorBrush x:Key="Surface.Raised" Color="#252525" />
-      <SolidColorBrush x:Key="Surface.Chrome" Color="#2B2B2B" />
-      <SolidColorBrush x:Key="Surface.Sunken" Color="#1E1E1E" />
-      <SolidColorBrush x:Key="Surface.Control" Color="#333333" />
-      <SolidColorBrush x:Key="Surface.Hover" Color="#333333" />
+      <SolidColorBrush x:Key="Surface.Window" Color="#181818" />
+      <SolidColorBrush x:Key="Surface.Pane" Color="#222222" />
+      <SolidColorBrush x:Key="Surface.Raised" Color="#222222" />
+      <SolidColorBrush x:Key="Surface.Chrome" Color="#2C2C2C" />
+      <SolidColorBrush x:Key="Surface.Sunken" Color="#181818" />
+      <SolidColorBrush x:Key="Surface.Control" Color="#363636" />
+      <SolidColorBrush x:Key="Surface.Hover" Color="#363636" />
       <SolidColorBrush x:Key="Surface.Active" Color="#444444" />
-      <SolidColorBrush x:Key="Surface.Selected" Color="#0A4A78" />
-      <SolidColorBrush x:Key="Border.Subtle" Color="#3C3C3C" />
-      <SolidColorBrush x:Key="Border.Strong" Color="#555555" />
+      <SolidColorBrush x:Key="Surface.Selected" Color="#17344F" />
+      <SolidColorBrush x:Key="Border.Subtle" Color="#454545" />
+      <SolidColorBrush x:Key="Border.Strong" Color="#5A5A5A" />
       <SolidColorBrush x:Key="Border.Control" Color="#767676" />
       <SolidColorBrush x:Key="Text.Primary" Color="#F2F2F2" />
-      <SolidColorBrush x:Key="Text.Body" Color="#DCDCDC" />
-      <SolidColorBrush x:Key="Text.Secondary" Color="#C4C4C4" />
-      <SolidColorBrush x:Key="Text.Tertiary" Color="#9E9E9E" />
+      <SolidColorBrush x:Key="Text.Body" Color="#D0D0D0" />
+      <SolidColorBrush x:Key="Text.Secondary" Color="#B4B4B4" />
+      <SolidColorBrush x:Key="Text.Tertiary" Color="#949494" />
       <SolidColorBrush x:Key="Selection.Text" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Selection.Edge" Color="#7CC0FF" />
       <SolidColorBrush x:Key="Selection.Crit" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Selection.Warn" Color="#FFFFFF" />
       <!-- Fluent focus visual: Gauge focus is a 2px accent ring -->
       <Color x:Key="FocusStrokeColorOuter">#7CC0FF</Color>
-      <Color x:Key="FocusStrokeColorInner">#1E1E1E</Color>
+      <Color x:Key="FocusStrokeColorInner">#181818</Color>
       <SolidColorBrush x:Key="Accent" Color="#7CC0FF" />
       <SolidColorBrush x:Key="Accent.Hover" Color="#9ACFFF" />
       <SolidColorBrush x:Key="Accent.Soft" Color="#227CC0FF" />
@@ -253,8 +253,8 @@
       <SolidColorBrush x:Key="Diff.Removed.Bg" Color="#402C2B" />
       <SolidColorBrush x:Key="Diff.Removed.Gutter" Color="#482F2E" />
       <SolidColorBrush x:Key="Diff.Removed.Sign" Color="#FF7B72" />
-      <SolidColorBrush x:Key="Diff.Hunk.Bg" Color="#2B2B2B" />
-      <SolidColorBrush x:Key="Diff.Hunk.Text" Color="#9E9E9E" />
+      <SolidColorBrush x:Key="Diff.Hunk.Bg" Color="#2C2C2C" />
+      <SolidColorBrush x:Key="Diff.Hunk.Text" Color="#949494" />
       <SolidColorBrush x:Key="Diff.Focus.Bg" Color="#2D3741" />
       <SolidColorBrush x:Key="Diff.Focus.Edge" Color="#7CC0FF" />
       <SolidColorBrush x:Key="Find.Match" Color="#44E9B44C" />
@@ -263,8 +263,8 @@
       <SolidColorBrush x:Key="Diff.Removed.Word" Color="#64221F" />
       <SolidColorBrush x:Key="Code.Occurrence" Color="#26F2F2F2" />
       <SolidColorBrush x:Key="Code.Occurrence.Edge" Color="#8CF2F2F2" />
-      <SolidColorBrush x:Key="Code.Occurrence.Mark" Color="#C4C4C4" />
-      <SolidColorBrush x:Key="Code.LineNumber" Color="#9E9E9E" />
+      <SolidColorBrush x:Key="Code.Occurrence.Mark" Color="#B4B4B4" />
+      <SolidColorBrush x:Key="Code.LineNumber" Color="#949494" />
       <!-- Semantic code colours: Visual Studio's light and dark palettes, each darkened or lightened until it is AA (4.5:1) on the pane, the added, removed and focus rows and the word marks -->
       <SolidColorBrush x:Key="Code.Syntax.Text" Color="#DCDCDC" />
       <SolidColorBrush x:Key="Code.Syntax.Keyword" Color="#86B6E2" />
@@ -297,8 +297,8 @@
       <SolidColorBrush x:Key="Severity.High.Soft" Color="#3F2F2E" />
       <SolidColorBrush x:Key="Severity.Medium" Color="#E9B44C" />
       <SolidColorBrush x:Key="Severity.Medium.Soft" Color="#3A3426" />
-      <SolidColorBrush x:Key="Severity.Low" Color="#C4C4C4" />
-      <SolidColorBrush x:Key="Severity.Low.Soft" Color="#333333" />
+      <SolidColorBrush x:Key="Severity.Low" Color="#B4B4B4" />
+      <SolidColorBrush x:Key="Severity.Low.Soft" Color="#363636" />
 
       <SolidColorBrush x:Key="Marker.Correctness" Color="#FF7B72" />
       <SolidColorBrush x:Key="Marker.Deviation" Color="#E9B44C" />
@@ -306,14 +306,14 @@
       <SolidColorBrush x:Key="Marker.Architecture" Color="#D6B4FF" />
       <SolidColorBrush x:Key="Marker.Verified" Color="#6FCF97" />
 
-      <SolidColorBrush x:Key="Compare.Current.Bg" Color="#252525" />
-      <SolidColorBrush x:Key="Compare.Current.Border" Color="#555555" />
+      <SolidColorBrush x:Key="Compare.Current.Bg" Color="#222222" />
+      <SolidColorBrush x:Key="Compare.Current.Border" Color="#5A5A5A" />
       <SolidColorBrush x:Key="Compare.Current.Title" Color="#FF7B72" />
-      <SolidColorBrush x:Key="Compare.Precedent.Bg" Color="#252525" />
-      <SolidColorBrush x:Key="Compare.Precedent.Border" Color="#555555" />
+      <SolidColorBrush x:Key="Compare.Precedent.Bg" Color="#222222" />
+      <SolidColorBrush x:Key="Compare.Precedent.Border" Color="#5A5A5A" />
       <SolidColorBrush x:Key="Compare.Precedent.Title" Color="#6FCF97" />
-      <SolidColorBrush x:Key="Card.Deviation.Border" Color="#555555" />
-      <SolidColorBrush x:Key="Card.Deviation.Bg" Color="#2B2B2B" />
+      <SolidColorBrush x:Key="Card.Deviation.Border" Color="#5A5A5A" />
+      <SolidColorBrush x:Key="Card.Deviation.Bg" Color="#2C2C2C" />
       <SolidColorBrush x:Key="Shadow" Color="#88000000" />
       <StreamGeometry x:Key="Icon.Refresh">M13.5,8 A5.5,5.5 0 1 1 11.9,4.1 M12.5,1.5 L12.5,4.5 L9.5,4.5</StreamGeometry>
   <StreamGeometry x:Key="Icon.Plus">M8,3 L8,13 M3,8 L13,8</StreamGeometry>

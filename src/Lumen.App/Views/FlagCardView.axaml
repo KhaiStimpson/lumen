@@ -5,8 +5,9 @@
              x:Class="Lumen.App.Views.FlagCardView"
              x:DataType="vm:FlagCardContext"
              FontFamily="{StaticResource UiFont}">
-  <!-- A red flag under its line: the word "Flag", what kind, and only what its detector found. No score, no tier. -->
-  <Border Name="Card" Background="{DynamicResource Gauge.CritDim}" BorderBrush="{DynamicResource Gauge.Crit}" BorderThickness="2,0,0,0"
+  <!-- A red flag under its line: the word "Flag", what kind, and only what its detector found. No score, no tier.
+       A neutral card with a red leading edge: the word and the edge say "flag"; a red fill would outshout the code. -->
+  <Border Name="Card" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Gauge.Crit}" BorderThickness="2,0,0,0"
           CornerRadius="{StaticResource Radius.Card}" Padding="10,6,10,7">
     <StackPanel Spacing="2">
       <TextBlock FontSize="12" TextWrapping="Wrap">
