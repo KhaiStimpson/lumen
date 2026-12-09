@@ -52,8 +52,3 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
             : throw new InvalidOperationException($"Unexpected request {request.Method} {request.RequestUri}");
     }
 }
-
-internal sealed class StaticTokenSource(string token) : Lumen.Domain.IGitHubTokenSource
-{
-    public Task<string> GetTokenAsync(CancellationToken cancellationToken) => Task.FromResult(token);
-}

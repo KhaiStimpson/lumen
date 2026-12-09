@@ -4,9 +4,6 @@ using Lumen.Roslyn.Triage;
 
 namespace Lumen.Analysis.Tests.Support;
 
-/// <summary>A changed file for triage tests: base text (null = added) and head text (null = deleted).</summary>
-internal sealed record TestFile(string Path, string? Base, string? Head);
-
 /// <summary>Builds minimal unified diffs (LCS, three lines of context) from base/head texts and runs triage over them.</summary>
 internal static class TriageHarness
 {
