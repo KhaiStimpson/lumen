@@ -30,7 +30,7 @@ public sealed record SlicingRun(LinkGraph? Graph, SliceResult Result, SliceRunTi
 /// </summary>
 public static class SlicingReports
 {
-    public static async Task<SlicingReportReply> ExportAsync(PullRequestSession session, CancellationToken cancellationToken)
+    public static async Task<SlicingReportReply> ExportAsync(PullRequestSession session, TimeProvider time, CancellationToken cancellationToken)
     {
         if (session.Snapshot is not { } snapshot || session.SliceRun is not { } run || (session.Index is null && session.Checkout is null))
         {
@@ -70,7 +70,7 @@ public static class SlicingReports
         {
             Passed = export.Passed,
             Text = export.Text,
-            SuggestedFileName = SlicingReportWriter.SuggestedFileName(DateTimeOffset.Now),
+            SuggestedFileName = SlicingReportWriter.SuggestedFileName(time.GetLocalNow()),
         };
         if (export.Leak is { } leak)
         {

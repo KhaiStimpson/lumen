@@ -84,8 +84,8 @@ internal static class DevCaptureNavigation
 
     internal static async Task WaitForSymbolsAsync(PullRequestViewModel pr)
     {
-        DateTime deadline = DateTime.UtcNow.AddSeconds(60);
-        while (DateTime.UtcNow < deadline && !pr.CurrentSymbols.IsReady(LineSide.Right) && pr.FileSymbolsNote is null)
+        DateTime deadline = App.Time.GetUtcNow().UtcDateTime.AddSeconds(60);
+        while (App.Time.GetUtcNow().UtcDateTime < deadline && !pr.CurrentSymbols.IsReady(LineSide.Right) && pr.FileSymbolsNote is null)
         {
             await Task.Delay(200).ConfigureAwait(true);
         }

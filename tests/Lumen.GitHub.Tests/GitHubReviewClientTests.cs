@@ -16,7 +16,7 @@ public sealed class GitHubReviewClientTests : IDisposable
     public GitHubReviewClientTests()
     {
         _http = new HttpClient(_handler);
-        _client = new GitHubRestClient(_http, new StaticTokenSource("t0ken"));
+        _client = new GitHubRestClient(_http, new StaticTokenSource("t0ken"), TimeProvider.System);
     }
 
     public void Dispose()

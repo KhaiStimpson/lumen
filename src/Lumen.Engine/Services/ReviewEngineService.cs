@@ -19,7 +19,8 @@ public sealed partial class ReviewEngineService(
     Overhaul.Tracking tracking,
     Overhaul.ReviewProgressReader progress,
     ILocalRepositories localRepositories,
-    PullRequestPrefetcher prefetcher) : ReviewEngine.ReviewEngineBase
+    PullRequestPrefetcher prefetcher,
+    TimeProvider time) : ReviewEngine.ReviewEngineBase
 {
     private static readonly string Version =
         typeof(ReviewEngineService).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
@@ -481,7 +482,7 @@ public sealed partial class ReviewEngineService(
         RunAsync(() => tracking.SinceLastLookAsync(RequireSession(request.PullRequest), context.CancellationToken));
 
     public override Task<SlicingReportReply> GetSlicingReport(GetSlicingReportRequest request, ServerCallContext context) =>
-        RunAsync(() => Overhaul.SlicingReports.ExportAsync(RequireSession(request.PullRequest), context.CancellationToken));
+        RunAsync(() => Overhaul.SlicingReports.ExportAsync(RequireSession(request.PullRequest), time, context.CancellationToken));
 
     // ---------------------------------------------------------------- code area: symbols
 

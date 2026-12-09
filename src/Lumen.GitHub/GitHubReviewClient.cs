@@ -512,7 +512,7 @@ public sealed partial class GitHubRestClient
             DatabaseId = comment["databaseId"] is JsonValue v && v.TryGetValue<long>(out long id) ? id : 0,
             Author = Login(comment["author"]),
             Body = Str(comment["body"]),
-            CreatedAt = Time(comment["createdAt"]) ?? DateTimeOffset.UtcNow,
+            CreatedAt = Time(comment["createdAt"]) ?? _time.GetUtcNow(),
             Url = Str(comment["url"]),
             ReviewId = Str(comment["pullRequestReview"]?["id"]),
             IsPending = Str(comment["pullRequestReview"]?["state"]) == "PENDING",

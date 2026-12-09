@@ -21,13 +21,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly IReviewSource _source;
     private readonly AppSettings _settings;
     private readonly string _settingsPath;
+    private readonly TimeProvider _time;
 
-    public MainWindowViewModel(IReviewSource source, AppSettings settings, string settingsPath)
+    public MainWindowViewModel(IReviewSource source, AppSettings settings, string settingsPath, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _source = source;
         _settings = settings;
         _settingsPath = settingsPath;
-        Home = new InboxViewModel(source, settings.RecentPullRequests, OpenAsync, openLocal: OpenLocalAsync, openRow: OpenRowAsync);
+        Home = new InboxViewModel(source, settings.RecentPullRequests, OpenAsync, _time, openLocal: OpenLocalAsync, openRow: OpenRowAsync);
         RestoreInboxState();
         InboxSettings = new InboxSettingsViewModel(source);
         InboxSettings.Saved += async (_, _) =>
@@ -333,7 +335,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             Owner = key.Repository.Owner,
             Name = key.Repository.Name,
             Number = key.Number,
-        })
+        }, _time)
         {
             StartSliceId = sliceId,
         };
@@ -431,7 +433,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
 
         Home.Error = null;
-        PullRequestViewModel review = new(_source, new WatchPullRequestRequest { Local = local.Clone() })
+        PullRequestViewModel review = new(_source, new WatchPullRequestRequest { Local = local.Clone() }, _time)
         {
             IsSplitView = _settings.SplitView,
             StartSliceId = sliceId,

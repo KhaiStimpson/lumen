@@ -11,7 +11,7 @@ namespace Lumen.App.ViewModels;
 /// <summary>Pull request context: conversation, commits, checks, and limiting the diff to a range.</summary>
 public sealed partial class PullRequestViewModel
 {
-    private static DateTimeOffset Now => DateTimeOffset.UtcNow;
+    private DateTimeOffset Now => _time.GetUtcNow();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFilesTab), nameof(IsConversationTab), nameof(IsCommitsTab), nameof(IsChecksTab),

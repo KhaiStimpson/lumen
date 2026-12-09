@@ -19,7 +19,7 @@ public sealed partial class MainWindow
         // Ctrl+K, Ctrl+T: the palette that Ctrl+K opened gives way to the callers of the symbol at the caret.
         if (focused?.Name == "GoToFile" && e.Key == Key.T && e.KeyModifiers == KeyModifiers.Control)
         {
-            if (_paletteChord is { } opened && DateTime.UtcNow - opened <= ChordTimeout && vm.Palette.Query.Length == 0 && pr is not null)
+            if (_paletteChord is { } opened && App.Time.GetUtcNow().UtcDateTime - opened <= ChordTimeout && vm.Palette.Query.Length == 0 && pr is not null)
             {
                 _paletteChord = null;
                 vm.Palette.Close();

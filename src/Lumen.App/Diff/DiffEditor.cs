@@ -774,7 +774,7 @@ internal sealed class DiffGutterMargin : AbstractMargin
         }
 
         // Evidence arrival: a new marker grows in once with a soft halo — no toasts.
-        if (_arrivals.Values.Any(t => DateTime.UtcNow - t < ArrivalDuration))
+        if (_arrivals.Values.Any(t => App.Time.GetUtcNow().UtcDateTime - t < ArrivalDuration))
         {
             Avalonia.Threading.DispatcherTimer.RunOnce(InvalidateVisual, TimeSpan.FromMilliseconds(16));
         }
@@ -804,10 +804,10 @@ internal sealed class DiffGutterMargin : AbstractMargin
 
         if (marker.IsNew && !App.Motion.ReducedMotion)
         {
-            _arrivals.TryAdd(marker.Id, DateTime.UtcNow);
+            _arrivals.TryAdd(marker.Id, App.Time.GetUtcNow().UtcDateTime);
         }
 
-        if (_arrivals.TryGetValue(marker.Id, out DateTime arrived) && DateTime.UtcNow - arrived is var age && age < ArrivalDuration)
+        if (_arrivals.TryGetValue(marker.Id, out DateTime arrived) && App.Time.GetUtcNow().UtcDateTime - arrived is var age && age < ArrivalDuration)
         {
             double t = age / ArrivalDuration;
             size *= 0.4 + (0.6 * t) + (0.35 * Math.Sin(Math.PI * t) * (1 - t));

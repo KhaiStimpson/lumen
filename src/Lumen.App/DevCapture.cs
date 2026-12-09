@@ -17,8 +17,8 @@ internal static class DevCapture
     public static async Task RunAsync(Window window, MainWindowViewModel viewModel, string directory, string? script)
     {
         Directory.CreateDirectory(directory);
-        DateTime deadline = DateTime.UtcNow.AddSeconds(90);
-        while (DateTime.UtcNow < deadline && viewModel.PullRequest is not { IsAnalysing: false } && viewModel.PullRequest?.Error is null
+        DateTime deadline = App.Time.GetUtcNow().UtcDateTime.AddSeconds(90);
+        while (App.Time.GetUtcNow().UtcDateTime < deadline && viewModel.PullRequest is not { IsAnalysing: false } && viewModel.PullRequest?.Error is null
                && !(viewModel.IsHome && !viewModel.Home.IsLoading))
         {
             await Task.Delay(200).ConfigureAwait(true);

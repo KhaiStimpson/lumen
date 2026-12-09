@@ -15,6 +15,7 @@ namespace Lumen.App.ViewModels;
 /// </summary>
 public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDisposable
 {
+    private readonly TimeProvider _time;
     private readonly IReviewSource _source;
     private readonly CancellationTokenSource _lifetime = new();
 
@@ -28,14 +29,15 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     private Task? _watch;
     private int _diffVersion;
 
-    public PullRequestViewModel(IReviewSource source, PullRequestRef pullRequest)
-        : this(source, new WatchPullRequestRequest { PullRequest = pullRequest })
+    public PullRequestViewModel(IReviewSource source, PullRequestRef pullRequest, TimeProvider? time = null)
+        : this(source, new WatchPullRequestRequest { PullRequest = pullRequest }, time)
     {
     }
 
     /// <summary>Opens what <paramref name="request"/> names: a pull request, or a local branch (<c>request.Local</c>).</summary>
-    public PullRequestViewModel(IReviewSource source, WatchPullRequestRequest request)
+    public PullRequestViewModel(IReviewSource source, WatchPullRequestRequest request, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _source = source;
         _watchRequest = request.Clone();
         _watchRequest.Refresh = false;

@@ -9,7 +9,7 @@ namespace Lumen.App.Services;
 /// Attaches to a running engine or starts one next to the app (the engine is a separate, independently
 /// restartable process). Engine output goes to %LOCALAPPDATA%/Lumen/logs/engine.log.
 /// </summary>
-public sealed class EngineLauncher(string pipeName)
+public sealed class EngineLauncher(string pipeName, TimeProvider time)
 {
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(20);
 
@@ -24,8 +24,8 @@ public sealed class EngineLauncher(string pipeName)
         }
 
         using Process process = Start();
-        DateTime deadline = DateTime.UtcNow + StartupTimeout;
-        while (DateTime.UtcNow < deadline)
+        DateTime deadline = time.GetUtcNow().UtcDateTime + StartupTimeout;
+        while (time.GetUtcNow().UtcDateTime < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (process.HasExited && await TryPingAsync(channel, cancellationToken).ConfigureAwait(false) is null)
@@ -49,12 +49,12 @@ public sealed class EngineLauncher(string pipeName)
     public static string LogPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumen", "logs", "engine.log");
 
-    private static async Task<int?> TryPingAsync(GrpcChannel channel, CancellationToken cancellationToken)
+    private async Task<int?> TryPingAsync(GrpcChannel channel, CancellationToken cancellationToken)
     {
         try
         {
             PingReply reply = await new ReviewEngine.ReviewEngineClient(channel)
-                .PingAsync(new PingRequest(), deadline: DateTime.UtcNow.AddMilliseconds(750), cancellationToken: cancellationToken)
+                .PingAsync(new PingRequest(), deadline: time.GetUtcNow().UtcDateTime.AddMilliseconds(750), cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             return reply.ProcessId;
         }

@@ -136,7 +136,7 @@ public sealed partial class FixtureReviewSource
 
     private Inbox SynthesizedInbox()
     {
-        Inbox inbox = new() { FetchedAt = Timestamp.FromDateTime(DateTime.UtcNow) };
+        Inbox inbox = new() { FetchedAt = Timestamp.FromDateTime(_time.GetUtcNow().UtcDateTime) };
         foreach ((string id, string title) in new[] { ("review-requested", "Review requested"), ("mine", "My open pull requests"), ("watched", "Watched repositories") })
         {
             inbox.Sections.Add(new InboxSection { Id = id, Title = title });
@@ -266,7 +266,7 @@ public sealed partial class FixtureReviewSource
             Kind = TimelineItemKind.Comment,
             Author = _details.ViewerLogin,
             Body = body.Trim(),
-            CreatedAt = Timestamp.FromDateTime(DateTime.UtcNow),
+            CreatedAt = Timestamp.FromDateTime(_time.GetUtcNow().UtcDateTime),
             Url = "https://example.invalid/fixture-issue-comment",
         };
         _details.Timeline.Add(item);
@@ -297,7 +297,7 @@ public sealed partial class FixtureReviewSource
                     Id = $"PRRC_fixture_{++_ids}",
                     Author = _details.ViewerLogin,
                     Body = body.Trim(),
-                    CreatedAt = Timestamp.FromDateTime(DateTime.UtcNow),
+                    CreatedAt = Timestamp.FromDateTime(_time.GetUtcNow().UtcDateTime),
                     IsPending = pending,
                 },
             },
@@ -324,7 +324,7 @@ public sealed partial class FixtureReviewSource
             Id = $"PRRC_fixture_{++_ids}",
             Author = _details.ViewerLogin,
             Body = body.Trim(),
-            CreatedAt = Timestamp.FromDateTime(DateTime.UtcNow),
+            CreatedAt = Timestamp.FromDateTime(_time.GetUtcNow().UtcDateTime),
             IsPending = _pending.Id.Length > 0,
         };
         thread.Comments.Add(comment);
@@ -362,7 +362,7 @@ public sealed partial class FixtureReviewSource
         if (replyTo is not null)
         {
             ReviewThread thread = _threads.First(t => t.Id == replyTo);
-            ThreadComment comment = new() { Id = $"PRRC_fixture_{++_ids}", Author = _details.ViewerLogin, Body = body.Trim(), CreatedAt = Timestamp.FromDateTime(DateTime.UtcNow), IsPending = true };
+            ThreadComment comment = new() { Id = $"PRRC_fixture_{++_ids}", Author = _details.ViewerLogin, Body = body.Trim(), CreatedAt = Timestamp.FromDateTime(_time.GetUtcNow().UtcDateTime), IsPending = true };
             thread.Comments.Add(comment);
             _pending.Comments.Add(new PendingComment { Id = comment.Id, ThreadId = thread.Id, Path = thread.Path, Side = thread.Side, Line = thread.Line, Body = comment.Body, IsReply = true });
             Broadcast(new PullRequestEvent { ThreadsUpdated = ThreadsEvent() });
@@ -474,7 +474,7 @@ public sealed partial class FixtureReviewSource
             Kind = TimelineItemKind.Review,
             Author = _details.ViewerLogin,
             Body = request.Body,
-            CreatedAt = Timestamp.FromDateTime(DateTime.UtcNow),
+            CreatedAt = Timestamp.FromDateTime(_time.GetUtcNow().UtcDateTime),
             Verdict = request.Event switch
             {
                 ReviewEvent.Approve => ReviewVerdict.Approved,

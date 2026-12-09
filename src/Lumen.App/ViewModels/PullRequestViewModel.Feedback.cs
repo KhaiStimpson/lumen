@@ -1267,7 +1267,7 @@ public sealed partial class PullRequestViewModel
         OnPropertyChanged(nameof(ChecklistTitle));
     }
 
-    private static string RepliedLabel(FeedbackItemViewModel item) =>
+    private string RepliedLabel(FeedbackItemViewModel item) =>
         item.Model.Comments.LastOrDefault(c => !c.IsPending)?.CreatedAt is { } at ? "replied " + InboxItemViewModel.Age(at.ToDateTimeOffset(), Now) : "replied";
 
     public string ChecklistTitle => SinceBase is null ? ""

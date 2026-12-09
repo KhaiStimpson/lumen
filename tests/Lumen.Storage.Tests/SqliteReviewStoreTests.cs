@@ -25,7 +25,7 @@ public sealed class SqliteReviewStoreTests : IDisposable
     [Fact]
     public async Task CreatesDirectoryAndDatabaseOnFirstUse()
     {
-        await using SqliteReviewStore store = new(DatabasePath);
+        await using SqliteReviewStore store = new(DatabasePath, TimeProvider.System);
 
         Assert.Null(await store.GetCacheAsync("missing", Ct));
         Assert.True(File.Exists(DatabasePath));
@@ -34,12 +34,12 @@ public sealed class SqliteReviewStoreTests : IDisposable
     [Fact]
     public async Task MigrationIsIdempotentAcrossReopens()
     {
-        await using (SqliteReviewStore first = new(DatabasePath))
+        await using (SqliteReviewStore first = new(DatabasePath, TimeProvider.System))
         {
             await first.SetCacheAsync("k", "v", Ct);
         }
 
-        await using SqliteReviewStore second = new(DatabasePath);
+        await using SqliteReviewStore second = new(DatabasePath, TimeProvider.System);
         Assert.Equal("v", await second.GetCacheAsync("k", Ct));
         Assert.Equal(SchemaVersions(), [1L, 2L, 3L, 4L, 5L]);
     }
@@ -47,7 +47,7 @@ public sealed class SqliteReviewStoreTests : IDisposable
     [Fact]
     public async Task CacheSetOverwriteAndMissing()
     {
-        await using SqliteReviewStore store = new(DatabasePath);
+        await using SqliteReviewStore store = new(DatabasePath, TimeProvider.System);
 
         await store.SetCacheAsync("a", "1", Ct);
         await store.SetCacheAsync("a", "2", Ct);
@@ -59,7 +59,7 @@ public sealed class SqliteReviewStoreTests : IDisposable
     [Fact]
     public async Task ConcurrentWritesFromManyTasksAreAllPersisted()
     {
-        await using SqliteReviewStore store = new(DatabasePath);
+        await using SqliteReviewStore store = new(DatabasePath, TimeProvider.System);
         const int writers = 8;
         const int perWriter = 25;
 
@@ -83,7 +83,7 @@ public sealed class SqliteReviewStoreTests : IDisposable
     [Fact]
     public async Task ConcurrentFirstUseMigratesOnce()
     {
-        List<SqliteReviewStore> stores = Enumerable.Range(0, 4).Select(_ => new SqliteReviewStore(DatabasePath)).ToList();
+        List<SqliteReviewStore> stores = Enumerable.Range(0, 4).Select(_ => new SqliteReviewStore(DatabasePath, TimeProvider.System)).ToList();
         try
         {
             await Task.WhenAll(stores.Select(s => Task.Run(() => s.SetCacheAsync("k", "v", Ct), Ct)));
@@ -129,7 +129,7 @@ public sealed class SqliteReviewStoreTests : IDisposable
         }
 
         SqliteConnection.ClearAllPools();
-        await using SqliteReviewStore store = new(DatabasePath);
+        await using SqliteReviewStore store = new(DatabasePath, TimeProvider.System);
 
         Assert.Equal("head-1", (await store.GetVisitAsync(Pr1, Ct))?.LastOpenedHead);
         Assert.Equal("kept", await store.GetCacheAsync("k", Ct));

@@ -18,10 +18,14 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
     private readonly SemaphoreSlim _initLock = new(1, 1);
     private volatile bool _initialized;
     private bool _disposed;
+    private readonly TimeProvider _time;
 
-    public SqliteReviewStore(string databasePath)
+    public SqliteReviewStore(string databasePath, TimeProvider time)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+        ArgumentNullException.ThrowIfNull(time);
+
+        _time = time;
 
         DatabasePath = Path.GetFullPath(databasePath);
         string? directory = Path.GetDirectoryName(DatabasePath);
@@ -52,7 +56,7 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
         return Path.Combine(directory, "lumen.db");
     }
 
-    public static SqliteReviewStore CreateDefault() => new(GetDefaultDatabasePath());
+    public static SqliteReviewStore CreateDefault(TimeProvider time) => new(GetDefaultDatabasePath(), time);
 
     public async Task<string?> GetCacheAsync(string key, CancellationToken cancellationToken)
     {
@@ -84,7 +88,7 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
         {
             Key = key,
             Value = value,
-            UpdatedAt = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+            UpdatedAt = _time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture),
         };
 
         SqliteConnection connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
@@ -134,7 +138,7 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
             HeadSha = headSha,
             Version = version,
             Result = JsonSerializer.Serialize(result, ResultJson),
-            At = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+            At = _time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture),
         };
 
         SqliteConnection connection = await OpenAsync(cancellationToken).ConfigureAwait(false);

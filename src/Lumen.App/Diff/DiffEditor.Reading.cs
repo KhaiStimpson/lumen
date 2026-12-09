@@ -80,7 +80,7 @@ public sealed partial class DiffEditor
     public IReadOnlyList<StructureRange> StickyScopes => _sticky.Shown;
 
     /// <summary>The line flashed by go to line, while it is lit.</summary>
-    internal int? FlashLine => _flash is { } f && DateTime.UtcNow < f.Until ? f.Line : null;
+    internal int? FlashLine => _flash is { } f && App.Time.GetUtcNow().UtcDateTime < f.Until ? f.Line : null;
 
     /// <summary>The editor's own text area, for tests and the navigation work that follows (caret, selection).</summary>
     internal TextEditor TextEditor => _editor;
@@ -284,7 +284,7 @@ public sealed partial class DiffEditor
         _editor.TextArea.Caret.Line = documentLine;
         _editor.TextArea.Caret.Column = 1;
         _editor.TextArea.ClearSelection();
-        _flash = (documentLine, DateTime.UtcNow + FlashDuration);
+        _flash = (documentLine, App.Time.GetUtcNow().UtcDateTime + FlashDuration);
         TextView.InvalidateLayer(KnownLayer.Background);
         Avalonia.Threading.DispatcherTimer.RunOnce(() => TextView.InvalidateLayer(KnownLayer.Background), FlashDuration + TimeSpan.FromMilliseconds(50));
         return RevealDocumentLineAsync(documentLine, motion);

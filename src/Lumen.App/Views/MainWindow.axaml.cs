@@ -121,7 +121,7 @@ public sealed partial class MainWindow : Window
         TextBox? focused = FocusManager?.GetFocusedElement() as TextBox;
         if (e.Key == Key.K && e.KeyModifiers == KeyModifiers.Control)
         {
-            _paletteChord = DateTime.UtcNow;
+            _paletteChord = App.Time.GetUtcNow().UtcDateTime;
             OpenPalette();
             e.Handled = true;
             return;
@@ -137,7 +137,7 @@ public sealed partial class MainWindow : Window
         // The palette's box: arrows pick, Enter runs, Escape leaves.
         // Ctrl+K, Ctrl+I (Visual Studio's quick info): the palette opened by Ctrl+K gives way to the hover card at the caret.
         if (focused?.Name == "GoToFile" && e.Key == Key.I && e.KeyModifiers.HasFlag(KeyModifiers.Control) && _paletteChord is { } opened
-            && DateTime.UtcNow - opened <= ChordTimeout && vm.Palette.Query.Length == 0 && vm.PullRequest is { } chordPr)
+            && App.Time.GetUtcNow().UtcDateTime - opened <= ChordTimeout && vm.Palette.Query.Length == 0 && vm.PullRequest is { } chordPr)
         {
             _paletteChord = null;
             vm.Palette.Close();
@@ -695,7 +695,7 @@ public sealed partial class MainWindow : Window
         if (_chord is { } chord)
         {
             _chord = null;
-            if (DateTime.UtcNow - chord.At <= ChordTimeout && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Control)
+            if (App.Time.GetUtcNow().UtcDateTime - chord.At <= ChordTimeout && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Control)
             {
                 DiffEditor? editor = CodeView?.CaretEditor;
                 switch (chord.First, e.Key)
@@ -721,7 +721,7 @@ public sealed partial class MainWindow : Window
 
         if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.M or Key.E)
         {
-            _chord = (e.Key, DateTime.UtcNow);
+            _chord = (e.Key, App.Time.GetUtcNow().UtcDateTime);
             return true;
         }
 

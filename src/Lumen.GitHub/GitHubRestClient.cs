@@ -22,12 +22,15 @@ public sealed partial class GitHubRestClient : IGitHubClient
 
     private readonly HttpClient _http;
     private readonly IGitHubTokenSource _tokenSource;
+    private readonly TimeProvider _time;
 
-    public GitHubRestClient(HttpClient httpClient, IGitHubTokenSource tokenSource)
+    public GitHubRestClient(HttpClient httpClient, IGitHubTokenSource tokenSource, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(httpClient);
         ArgumentNullException.ThrowIfNull(tokenSource);
+        ArgumentNullException.ThrowIfNull(time);
 
+        _time = time;
         _http = httpClient;
         _http.BaseAddress ??= DefaultBaseAddress;
         _tokenSource = tokenSource;

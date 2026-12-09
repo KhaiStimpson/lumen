@@ -15,7 +15,10 @@ public sealed class App : Application
     /// <summary>Command-line options; see <see cref="LaunchOptions.Parse"/>.</summary>
     public static LaunchOptions Options { get; set; } = new();
 
-    public static IMotionService Motion { get; private set; } = new MotionService(() => false);
+    /// <summary>The clock every part of the app reads; the composition point, so one place decides where time comes from.</summary>
+    public static TimeProvider Time { get; set; } = TimeProvider.System;
+
+    public static IMotionService Motion { get; private set; } = new MotionService(() => false, Time);
 
     /// <summary>The Appearance setting: null follows the OS. Read at each animation, so a change applies at once.</summary>
     public static bool? ReducedMotionPreference { get; set; }
@@ -37,13 +40,13 @@ public sealed class App : Application
 
         ReducedMotionPreference = settings.ReducedMotion;
         bool system = SystemMotionPreference.PrefersReducedMotion();
-        Motion = new MotionService(() => Options.ReducedMotion ?? ReducedMotionPreference ?? system);
+        Motion = new MotionService(() => Options.ReducedMotion ?? ReducedMotionPreference ?? system, Time);
 
         IReviewSource source = Options.FixtureDirectory is { } fixture
-            ? new FixtureReviewSource(fixture)
-            : new EngineReviewSource(new EngineLauncher(EngineEndpoint.DefaultName));
+            ? new FixtureReviewSource(fixture, time: Time)
+            : new EngineReviewSource(new EngineLauncher(EngineEndpoint.DefaultName, Time));
 
-        MainWindowViewModel viewModel = new(source, settings, settingsPath);
+        MainWindowViewModel viewModel = new(source, settings, settingsPath, Time);
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -72,7 +75,7 @@ public sealed class App : Application
             if (Options.CapturePath is { } capture)
             {
                 // The run's throwaway settings go when it ends (and leftovers of earlier runs with them).
-                desktop.Exit += (_, _) => CaptureSettings.CleanUp(settingsPath);
+                desktop.Exit += (_, _) => CaptureSettings.CleanUp(settingsPath, Time);
                 _ = DevCapture.RunAsync(window, viewModel, capture, Options.CaptureScript);
             }
         }

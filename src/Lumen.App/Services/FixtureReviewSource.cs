@@ -14,9 +14,11 @@ public sealed partial class FixtureReviewSource : IReviewSource
     private readonly List<PullRequestEvent> _events;
     private readonly Dictionary<string, FileDiff> _diffs;
     private readonly List<System.Threading.Channels.Channel<PullRequestEvent>> _live = [];
+    private readonly TimeProvider _time;
 
-    public FixtureReviewSource(string directory, TimeSpan? eventDelay = null, string? viewerLogin = null)
+    public FixtureReviewSource(string directory, TimeSpan? eventDelay = null, string? viewerLogin = null, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         JsonParser parser = new(JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
         _events = [.. File.ReadAllLines(Path.Combine(directory, "events.jsonl")).Where(l => l.Length > 0).Select(parser.Parse<PullRequestEvent>)];
         _diffs = File.ReadAllLines(Path.Combine(directory, "diffs.jsonl"))

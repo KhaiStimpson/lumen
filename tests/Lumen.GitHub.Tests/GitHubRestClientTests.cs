@@ -14,7 +14,7 @@ public sealed class GitHubRestClientTests : IDisposable
     public GitHubRestClientTests()
     {
         _http = new HttpClient(_handler);
-        _client = new GitHubRestClient(_http, new StaticTokenSource("t0ken"));
+        _client = new GitHubRestClient(_http, new StaticTokenSource("t0ken"), TimeProvider.System);
     }
 
     public void Dispose()
@@ -45,7 +45,7 @@ public sealed class GitHubRestClientTests : IDisposable
     {
         string token = "expired-token";
         using GhCliTokenSource source = new(_ => token, "unused-gh");
-        GitHubRestClient client = new(_http, source);
+        GitHubRestClient client = new(_http, source, TimeProvider.System);
         _handler.Respond(HttpStatusCode.Unauthorized, """{"message":"Bad credentials"}""");
 
         await Assert.ThrowsAsync<GitHubApiException>(() => client.PostReviewCommentAsync(
@@ -160,7 +160,7 @@ public sealed class GitHubRestClientTests : IDisposable
     {
         using HttpClient http = new(_handler, disposeHandler: false) { BaseAddress = new Uri("https://ghe.example/api/v3/") };
 
-        _ = new GitHubRestClient(http, new StaticTokenSource("x"));
+        _ = new GitHubRestClient(http, new StaticTokenSource("x"), TimeProvider.System);
 
         Assert.Equal(new Uri("https://ghe.example/api/v3/"), http.BaseAddress);
     }

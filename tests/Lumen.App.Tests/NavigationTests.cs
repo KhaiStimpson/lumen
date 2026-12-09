@@ -447,16 +447,16 @@ public sealed class NavigationTests
         }
 
         Directory.SetLastWriteTimeUtc(Path.GetDirectoryName(leftover)!, DateTime.UtcNow.AddDays(-2));
-        CaptureSettings.CleanUp(mine);
+        CaptureSettings.CleanUp(mine, TimeProvider.System);
 
         Assert.False(Directory.Exists(Path.GetDirectoryName(mine)));
         Assert.False(Directory.Exists(Path.GetDirectoryName(leftover)));
         Assert.True(Directory.Exists(Path.GetDirectoryName(recent)), "another run that may still be going keeps its folder");
-        CaptureSettings.CleanUp(recent);
+        CaptureSettings.CleanUp(recent, TimeProvider.System);
         Assert.False(Directory.Exists(Path.GetDirectoryName(recent)));
 
         // Never anything outside the capture folder.
-        CaptureSettings.CleanUp(Path.Combine(Path.GetTempPath(), "app.json"));
+        CaptureSettings.CleanUp(Path.Combine(Path.GetTempPath(), "app.json"), TimeProvider.System);
         Assert.True(Directory.Exists(Path.GetTempPath()));
     }
 

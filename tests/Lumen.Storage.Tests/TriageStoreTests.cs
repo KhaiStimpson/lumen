@@ -43,7 +43,7 @@ public sealed class TriageStoreTests : IDisposable
     [Fact]
     public async Task TriageRoundTripsPerHeadAndVersion()
     {
-        await using SqliteReviewStore store = new(DatabasePath);
+        await using SqliteReviewStore store = new(DatabasePath, TimeProvider.System);
         await store.SaveTriageAsync(Pr, "head-1", "v1", Result("a.cs"), Ct);
 
         TriageResult? found = await store.FindTriageAsync(Pr, "head-1", "v1", Ct);
@@ -57,7 +57,7 @@ public sealed class TriageStoreTests : IDisposable
     [Fact]
     public async Task OtherHeadsVersionsAndPullRequestsMiss()
     {
-        await using SqliteReviewStore store = new(DatabasePath);
+        await using SqliteReviewStore store = new(DatabasePath, TimeProvider.System);
         await store.SaveTriageAsync(Pr, "head-1", "v1", Result("a.cs"), Ct);
 
         Assert.Null(await store.FindTriageAsync(Pr, "head-2", "v1", Ct));
@@ -69,13 +69,13 @@ public sealed class TriageStoreTests : IDisposable
     [Fact]
     public async Task SavingAgainReplacesAndSurvivesReopening()
     {
-        await using (SqliteReviewStore store = new(DatabasePath))
+        await using (SqliteReviewStore store = new(DatabasePath, TimeProvider.System))
         {
             await store.SaveTriageAsync(Pr, "head-1", "v1", Result("a.cs"), Ct);
             await store.SaveTriageAsync(Pr, "head-1", "v1", Result("b.cs"), Ct);
         }
 
-        await using SqliteReviewStore reopened = new(DatabasePath);
+        await using SqliteReviewStore reopened = new(DatabasePath, TimeProvider.System);
         TriageResult? found = await reopened.FindTriageAsync(Pr, "head-1", "v1", Ct);
 
         Assert.Equal("b.cs", Assert.Single(found!.Hunks).Path);
@@ -84,7 +84,7 @@ public sealed class TriageStoreTests : IDisposable
     [Fact]
     public async Task LocalTargetsAreKeyedByCloneBaseAndHeadKind()
     {
-        await using SqliteReviewStore store = new(DatabasePath);
+        await using SqliteReviewStore store = new(DatabasePath, TimeProvider.System);
         LocalBranchTarget tree = new(@"C:\src\shop", "main", LocalHeadKind.WorkingTree);
         LocalBranchTarget branch = new("c:/src/shop/", "main", LocalHeadKind.Branch, "feature/x");
 

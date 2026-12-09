@@ -27,7 +27,7 @@ public sealed class VisitAndMarkStoreTests : IDisposable
     [Fact]
     public async Task OpenedAndReviewedAreKeptSeparatelyAndOverwritten()
     {
-        await using SqliteReviewStore store = new(DatabasePath);
+        await using SqliteReviewStore store = new(DatabasePath, TimeProvider.System);
         DateTimeOffset t1 = new(2026, 10, 1, 9, 0, 0, TimeSpan.Zero);
         DateTimeOffset t2 = t1.AddHours(3);
 
@@ -52,7 +52,7 @@ public sealed class VisitAndMarkStoreTests : IDisposable
     [Fact]
     public async Task MarksAreStoredPerTargetAndUnitWithTheirFingerprint()
     {
-        await using SqliteReviewStore store = new(DatabasePath);
+        await using SqliteReviewStore store = new(DatabasePath, TimeProvider.System);
         DateTimeOffset at = new(2026, 11, 27, 9, 0, 0, TimeSpan.Zero);
 
         await store.SetMarkAsync(Pr, new ReviewMark("src/A.cs", "fp-1", at), Ct);

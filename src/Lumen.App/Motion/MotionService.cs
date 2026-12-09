@@ -49,7 +49,7 @@ public interface IMotionService
     Task SpringAsync(double from, double target, Action<double> apply, CancellationToken cancellationToken);
 }
 
-public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
+public sealed class MotionService(Func<bool> reducedMotion, TimeProvider time) : IMotionService
 {
     private static readonly Easing Standard = new SplineEasing(0.2, 0, 0, 1);
     private static readonly Easing Decelerate = new SplineEasing(0, 0, 0, 1);
@@ -140,13 +140,13 @@ public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
         double damping = 2 * Math.Sqrt(stiffness);
         double position = from;
         double velocity = 0.0;
-        DateTime last = DateTime.UtcNow;
+        DateTime last = time.GetUtcNow().UtcDateTime;
         DateTime started = last;
 
         while (!cancellationToken.IsCancellationRequested)
         {
             await Task.Delay(8, CancellationToken.None).ConfigureAwait(true);
-            DateTime now = DateTime.UtcNow;
+            DateTime now = time.GetUtcNow().UtcDateTime;
             double dt = Math.Min((now - last).TotalSeconds, 1 / 30.0);
             last = now;
 

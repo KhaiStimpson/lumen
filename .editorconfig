@@ -267,7 +267,7 @@ dotnet_diagnostic.CA1515.severity = none
 dotnet_diagnostic.CA1852.severity = none
 
 # The clock comes from an injected TimeProvider (BannedSymbols.txt).
-dotnet_diagnostic.RS0030.severity = suggestion
+dotnet_diagnostic.RS0030.severity = warning
 
 # Disposal, and blocking calls in async code.
 dotnet_diagnostic.CA2000.severity = suggestion

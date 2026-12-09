@@ -425,7 +425,7 @@ public sealed partial class DiffEditor
 
     private void Flash(int documentLine)
     {
-        _flash = (documentLine, DateTime.UtcNow + FlashDuration);
+        _flash = (documentLine, App.Time.GetUtcNow().UtcDateTime + FlashDuration);
         TextView.InvalidateLayer(KnownLayer.Background);
         DispatcherTimer.RunOnce(() => TextView.InvalidateLayer(KnownLayer.Background), FlashDuration + TimeSpan.FromMilliseconds(50));
     }
