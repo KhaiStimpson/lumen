@@ -3,11 +3,6 @@ using System.Text;
 
 namespace Lumen.Repository;
 
-internal sealed record GitResult(int ExitCode, string StandardOutput, string StandardError)
-{
-    public bool Succeeded => ExitCode == 0;
-}
-
 /// <summary>Runs the git CLI without a shell, capturing output asynchronously.</summary>
 internal sealed class GitRunner
 {
