@@ -22,6 +22,11 @@ public sealed partial class PullRequestViewModel
     /// <summary>A Dossier finding to look at, kept for the checks after the caret moves on.</summary>
     private sealed record MemberCheck(string Path, int Line, int EndLine, int Column, string Name, int NotChanged);
 
+    internal void RememberMemberCheck(string key, string path, int line, int endLine, int column, string name, int notChanged) =>
+        _memberChecks[key] = new MemberCheck(path, line, endLine, column, name, notChanged);
+
+    internal void ForgetMemberCheck(string key) => _memberChecks.Remove(key);
+
     public ObservableCollection<ReviewCheckViewModel> ReviewChecks { get; } = [];
 
     public ObservableCollection<ReviewDraftGroupViewModel> ReviewGroups { get; } = [];
@@ -46,8 +51,8 @@ public sealed partial class PullRequestViewModel
         _refreshingReview = true;
         try
         {
-            RefreshDossierDrafts();
-            RefreshDossierRead();
+            Dossier.RefreshDossierDrafts();
+            Dossier.RefreshDossierRead();
             BuildReviewChecks();
             BuildReviewGroups();
             OnPropertyChanged(nameof(OpenCheckCount));

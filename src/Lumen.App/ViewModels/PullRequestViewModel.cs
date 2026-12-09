@@ -11,7 +11,7 @@ namespace Lumen.App.ViewModels;
 
 /// <summary>
 /// One open review: a GitHub pull request or a local branch. Its files and diff, folds, threads and the pending review;
-/// slices, flags and marks are <see cref="Slices"/>, Feedback is <see cref="Feedback"/>, find in file is <see cref="Find"/>.
+/// slices, flags and marks are <see cref="Slices"/>, Feedback is <see cref="Feedback"/>, the Dossier is <see cref="Dossier"/>, find in file is <see cref="Find"/>.
 /// </summary>
 public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDisposable
 {
@@ -50,8 +50,11 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         Slices = new SlicesViewModel(this, source, _lifetime.Token);
         Slices.PropertyChanged += OnSlicesPropertyChanged;
         InitialiseReferences();
-        InitialiseDossier();
+        Dossier = new DossierViewModel(this, source, _lifetime.Token);
     }
+
+    /// <summary>The right pane's Dossier: the member at the caret, its callers and comments on it.</summary>
+    public DossierViewModel Dossier { get; }
 
     /// <summary>The pull request's second mode: its review comments as a queue, and Since review.</summary>
     public FeedbackViewModel Feedback { get; }
@@ -939,7 +942,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         await _lifetime.CancelAsync().ConfigureAwait(false);
         _lifetime.Dispose();
         _watchCts.Dispose();
-        _callersLoad?.Dispose();
+        Dossier.Dispose();
         _lensLoad?.Dispose();
         _hoverLoad?.Dispose();
         _symbolsLoad?.Dispose();

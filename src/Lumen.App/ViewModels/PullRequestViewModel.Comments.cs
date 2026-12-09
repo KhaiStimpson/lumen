@@ -85,6 +85,8 @@ public sealed partial class PullRequestViewModel
 {
     private int _draftIds;
 
+    internal string NextDraftId() => string.Create(CultureInfo.InvariantCulture, $"draft:{++_draftIds}");
+
     public ObservableCollection<CommentDraftViewModel> Drafts { get; } = [];
 
     /// <summary>Asks the view to focus a draft's composer once its card exists.</summary>
@@ -124,7 +126,7 @@ public sealed partial class PullRequestViewModel
         }
 
         CommentDraftViewModel draft = new(
-            string.Create(CultureInfo.InvariantCulture, $"draft:{++_draftIds}"),
+            NextDraftId(),
             file.Path,
             side,
             line,
@@ -137,7 +139,7 @@ public sealed partial class PullRequestViewModel
     }
 
     /// <summary>Head-side text of lines <paramref name="from"/>..<paramref name="to"/> from the loaded diff.</summary>
-    private string? LinesText(string path, int from, int to)
+    internal string? LinesText(string path, int from, int to)
     {
         if (!_diffCache.TryGetValue(DiffKey(path), out FileDiff? diff))
         {

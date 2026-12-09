@@ -467,7 +467,7 @@ public sealed partial class PullRequestViewModel
     }
 
     /// <summary>Shows <paramref name="target"/> in the peek card under the line <paramref name="at"/> is on.</summary>
-    private async Task<bool> PeekAtAsync(SymbolLocation target, SymbolPointer at, int others)
+    internal async Task<bool> PeekAtAsync(SymbolLocation target, SymbolPointer at, int others)
     {
         DiffDocument? document = await PeekDocumentAsync(target).ConfigureAwait(true);
         if (document is null)
@@ -731,6 +731,7 @@ public sealed partial class PullRequestViewModel
         ResetReferences();
         ResetOutline();
         ResetLenses();
-        ResetDossier();
+        _memberChecks.Clear();
+        Dossier.Reset();
     }
 }

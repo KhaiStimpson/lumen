@@ -159,7 +159,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             _viewModel.LineFocusRequested -= OnLineFocusRequested;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel.DraftOpened -= OnDraftOpened;
-            _viewModel.DossierComposerOpened -= OnDossierComposerOpened;
+            _viewModel.Dossier.DossierComposerOpened -= OnDossierComposerOpened;
             _viewModel.SubmitOpened -= OnSubmitOpened;
             _viewModel.LineRevealRequested -= OnLineRevealRequested;
             _viewModel.Find.FindMatchRequested -= OnFindMatchRequested;
@@ -178,7 +178,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             _viewModel.LineFocusRequested += OnLineFocusRequested;
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
             _viewModel.DraftOpened += OnDraftOpened;
-            _viewModel.DossierComposerOpened += OnDossierComposerOpened;
+            _viewModel.Dossier.DossierComposerOpened += OnDossierComposerOpened;
             _viewModel.SubmitOpened += OnSubmitOpened;
             _viewModel.LineRevealRequested += OnLineRevealRequested;
             _viewModel.Find.FindMatchRequested += OnFindMatchRequested;

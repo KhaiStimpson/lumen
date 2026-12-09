@@ -152,13 +152,13 @@ public sealed class DossierTests
     private static async Task WaitForDossierAsync(PullRequestViewModel pr, string member)
     {
         await Fixture.WaitUntilAsync(
-            () => pr.DossierMember?.Name == member && pr.DossierCallersStatus != "Looking for callers…" && (pr.DossierCallers.Count > 0 || pr.HasDossierCallersStatus),
+            () => pr.Dossier.DossierMember?.Name == member && pr.Dossier.DossierCallersStatus != "Looking for callers…" && (pr.Dossier.DossierCallers.Count > 0 || pr.Dossier.HasDossierCallersStatus),
             TimeSpan.FromSeconds(60));
         await Fixture.PumpAsync(10);
     }
 
     private static string Describe(PullRequestViewModel pr) =>
-        $"{pr.DossierTitle} [{pr.DossierSignature}] {pr.DossierCallersStatus} " + string.Join(" | ", pr.DossierCallers.Select(c => $"{c.StateLabel} {c.WhereLabel}"));
+        $"{pr.Dossier.DossierTitle} [{pr.Dossier.DossierSignature}] {pr.Dossier.DossierCallersStatus} " + string.Join(" | ", pr.Dossier.DossierCallers.Select(c => $"{c.StateLabel} {c.WhereLabel}"));
 
     [AvaloniaFact]
     public async Task TheDossierFollowsTheCaretIntoAMemberAndListsItsCallersThroughTheInterface()
@@ -173,23 +173,23 @@ public sealed class DossierTests
         // Between members the Dossier shows the slice.
         await session.CaretOnAsync("GetOrderAsync");
         await WaitForDossierAsync(pr, "GetOrderAsync");
-        Assert.Equal("OrderService.GetOrderAsync", pr.DossierTitle);
+        Assert.Equal("OrderService.GetOrderAsync", pr.Dossier.DossierTitle);
 
         // Renamed from GetOrder: the base has no member of this name in OrderService.
-        Assert.Equal(SignatureState.New, pr.DossierSignature);
-        Assert.Equal("new here, or renamed", pr.DossierSignatureLabel);
+        Assert.Equal(SignatureState.New, pr.Dossier.DossierSignature);
+        Assert.Equal("new here, or renamed", pr.Dossier.DossierSignatureLabel);
 
         // Pages call it through IOrderService (dependency injection): those count as its callers too.
-        Assert.Contains(pr.DossierCallers, c => c.Location.Path == "src/Shop.Web/Pages/Orders/Edit.cshtml.cs" && c.LineText.Contains("_orderService.GetOrderAsync", StringComparison.Ordinal));
-        Assert.Contains(pr.DossierCallers, c => c.Caller == "OnGetLinesAsync(int, CancellationToken)");
-        Assert.Matches(@"^\d+ · \d+ in this PR$", pr.DossierCallersHeading);
-        Assert.Equal(pr.DossierCallers.OrderBy(c => c.State switch { CallerState.Outside => 0, CallerState.Unchanged => 1, _ => 2 }).Select(c => c.State), pr.DossierCallers.Select(c => c.State));
+        Assert.Contains(pr.Dossier.DossierCallers, c => c.Location.Path == "src/Shop.Web/Pages/Orders/Edit.cshtml.cs" && c.LineText.Contains("_orderService.GetOrderAsync", StringComparison.Ordinal));
+        Assert.Contains(pr.Dossier.DossierCallers, c => c.Caller == "OnGetLinesAsync(int, CancellationToken)");
+        Assert.Matches(@"^\d+ · \d+ in this PR$", pr.Dossier.DossierCallersHeading);
+        Assert.Equal(pr.Dossier.DossierCallers.OrderBy(c => c.State switch { CallerState.Outside => 0, CallerState.Unchanged => 1, _ => 2 }).Select(c => c.State), pr.Dossier.DossierCallers.Select(c => c.State));
         Assert.True(session.Find<StackPanel>("DossierMember").IsEffectivelyVisible, Describe(pr));
         session.Capture("dossier-1-caller-through-interface.png");
 
         // A caller goes there, with history to come back.
         int back = pr.History.Back.Count;
-        DossierCallerViewModel caller = pr.DossierCallers[0];
+        DossierCallerViewModel caller = pr.Dossier.DossierCallers[0];
         await caller.OpenCommand.ExecuteAsync(null);
         await Fixture.PumpAsync(20);
         Assert.Equal(caller.Location.Path, pr.ShownPath);
@@ -205,13 +205,13 @@ public sealed class DossierTests
         Assert.True(session.Window.FocusManager?.GetFocusedElement() is not TextBox);
         session.Window.Focus();
         await session.PressAsync(PhysicalKey.P);
-        Assert.True(pr.IsDossierPinned);
+        Assert.True(pr.Dossier.IsDossierPinned);
         await session.CaretOnAsync("ListAsync");
         await Fixture.PumpAsync(20);
-        Assert.Equal("GetOrderAsync", pr.DossierMember?.Name);
+        Assert.Equal("GetOrderAsync", pr.Dossier.DossierMember?.Name);
         session.Window.Focus();
         await session.PressAsync(PhysicalKey.P);
-        Assert.False(pr.IsDossierPinned);
+        Assert.False(pr.Dossier.IsDossierPinned);
         await session.CaretOnAsync("ListAsync");
         await WaitForDossierAsync(pr, "ListAsync");
     }
@@ -227,12 +227,12 @@ public sealed class DossierTests
         await WaitForDossierAsync(pr, "GetOrderAsync");
 
         // Numbered in list order; the key strip says which digits peek.
-        Assert.Equal(Enumerable.Range(1, pr.DossierCallers.Count), pr.DossierCallers.Select(c => c.Number));
-        Assert.Equal(pr.DossierCallers.Count == 1 ? "1" : $"1–{Math.Min(9, pr.DossierCallers.Count)}", pr.DossierPeekKeysLabel);
+        Assert.Equal(Enumerable.Range(1, pr.Dossier.DossierCallers.Count), pr.Dossier.DossierCallers.Select(c => c.Number));
+        Assert.Equal(pr.Dossier.DossierCallers.Count == 1 ? "1" : $"1–{Math.Min(9, pr.Dossier.DossierCallers.Count)}", pr.Dossier.DossierPeekKeysLabel);
 
         // Read or unread only means something inside the PR; ticking the caller's file Viewed makes it read.
-        Assert.All(pr.DossierCallers.Where(c => c.State == CallerState.Outside), c => Assert.Null(c.IsRead));
-        DossierCallerViewModel edit = pr.DossierCallers.First(c => c.Location.Path == "src/Shop.Web/Pages/Orders/Edit.cshtml.cs");
+        Assert.All(pr.Dossier.DossierCallers.Where(c => c.State == CallerState.Outside), c => Assert.Null(c.IsRead));
+        DossierCallerViewModel edit = pr.Dossier.DossierCallers.First(c => c.Location.Path == "src/Shop.Web/Pages/Orders/Edit.cshtml.cs");
         Assert.Equal("Unread", edit.ReadLabel);
         await pr.ToggleViewedAsync(pr.Files.First(f => f.Path == edit.Location.Path));
         await Fixture.PumpAsync(5);
@@ -247,7 +247,7 @@ public sealed class DossierTests
         Assert.Equal(edit.Location.Path, pr.Peek!.Target.Path);
         Assert.Equal(edit.Location.Line, pr.Peek.Target.Line);
         Assert.Equal(OrderService, pr.ShownPath);
-        Assert.Equal("GetOrderAsync", pr.DossierMember?.Name);
+        Assert.Equal("GetOrderAsync", pr.Dossier.DossierMember?.Name);
         session.Capture("dossier-6-peek-caller.png");
         await session.PressAsync(PhysicalKey.Escape);
         await Fixture.WaitUntilAsync(() => !pr.IsPeekOpen);
@@ -319,21 +319,21 @@ public sealed class DossierTests
             // The Dossier on IOrderService.SaveAsync: the signature changed, and a caller's line wasn't touched.
             await session.CaretOnAsync("SaveAsync");
             await WaitForDossierAsync(pr, "SaveAsync");
-            Assert.Equal(SignatureState.Changed, pr.DossierSignature);
-            Assert.Equal("SaveAsync(Order, CancellationToken)", pr.DossierBaseSignature);
-            Assert.Equal("SaveAsync(Order, CancellationToken, bool)", pr.DossierHeadSignature);
-            Assert.Contains(pr.DossierCallers, c => c.State != CallerState.Changed);
-            Assert.True(pr.DossierFinding?.IsCheck, Describe(pr));
-            Assert.Matches(@"^\d+ callers? (wasn't|weren't) changed by this PR\.", pr.DossierFinding!.Text);
+            Assert.Equal(SignatureState.Changed, pr.Dossier.DossierSignature);
+            Assert.Equal("SaveAsync(Order, CancellationToken)", pr.Dossier.DossierBaseSignature);
+            Assert.Equal("SaveAsync(Order, CancellationToken, bool)", pr.Dossier.DossierHeadSignature);
+            Assert.Contains(pr.Dossier.DossierCallers, c => c.State != CallerState.Changed);
+            Assert.True(pr.Dossier.DossierFinding?.IsCheck, Describe(pr));
+            Assert.Matches(@"^\d+ callers? (wasn't|weren't) changed by this PR\.", pr.Dossier.DossierFinding!.Text);
             session.Capture("dossier-2-signature-changed.png");
 
             // + Comment with this evidence: a composer in the pane, quoting the untouched call sites, not under the line.
             await session.ClickAsync(session.Find<Button>("DossierFindingComment"));
             await Fixture.PumpAsync(10);
-            CommentDraftViewModel composer = pr.DossierComposer!;
+            CommentDraftViewModel composer = pr.Dossier.DossierComposer!;
             Assert.True(composer.IsInPane);
             Assert.StartsWith("The signature changed to `SaveAsync(Order, CancellationToken, bool)`", composer.Body);
-            foreach (DossierCallerViewModel caller in pr.DossierCallers.Where(c => c.State != CallerState.Changed))
+            foreach (DossierCallerViewModel caller in pr.Dossier.DossierCallers.Where(c => c.State != CallerState.Changed))
             {
                 Assert.Contains($"`{caller.Location.Path}:{caller.Location.Line}`", composer.Body);
             }
@@ -350,10 +350,10 @@ public sealed class DossierTests
             await session.PressAsync(PhysicalKey.Enter, RawInputModifiers.Control);
             await Fixture.PumpAsync(30);
             Assert.True(pr.PendingComments.Count == 1, $"focused={focusedBefore} {(focusedBefore as Control)?.Name} error={composer.Error} submit={pr.IsSubmitOpen} drafts={pr.Drafts.Count}");
-            Assert.Null(pr.DossierComposer);
+            Assert.Null(pr.Dossier.DossierComposer);
             Assert.True(pr.PendingComments[0].IsMustFix);
             Assert.StartsWith("**Must fix:** The signature changed", fixture.Pending.Comments[0].Body);
-            Assert.True(pr.DossierDrafts.Count == 1, $"dossier={pr.DossierTitle} current={pr.CurrentMember?.Name} caret={session.Editor.TextEditor.TextArea.Caret.Line} comment line={pr.PendingComments[0].Line}");
+            Assert.True(pr.Dossier.DossierDrafts.Count == 1, $"dossier={pr.Dossier.DossierTitle} current={pr.CurrentMember?.Name} caret={session.Editor.TextEditor.TextArea.Caret.Line} comment line={pr.PendingComments[0].Line}");
             Assert.True(pr.PendingComments[0].IsAtCaret);
 
             // R: the Review tab. The member's check is done now that a comment says so; the comment quotes its line.

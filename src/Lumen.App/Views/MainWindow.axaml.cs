@@ -348,7 +348,7 @@ public sealed partial class MainWindow : Window
                 pr.ShowDossier();
                 break;
             case Key.P:
-                pr.ToggleDossierPin();
+                pr.Dossier.ToggleDossierPin();
                 break;
             case Key.C:
                 pr.CommentOnCurrentChange();
@@ -378,11 +378,11 @@ public sealed partial class MainWindow : Window
             case Key.W:
                 pr.ToggleIgnoreWhitespace();
                 break;
-            case >= Key.D1 and <= Key.D9 when e.Key - Key.D0 <= pr.DossierCallers.Count && pr.IsDossierTab && pr.IsRightPaneOpen:
-                await pr.PeekCallerAsync(e.Key - Key.D0).ConfigureAwait(true);
+            case >= Key.D1 and <= Key.D9 when e.Key - Key.D0 <= pr.Dossier.DossierCallers.Count && pr.IsDossierTab && pr.IsRightPaneOpen:
+                await pr.Dossier.PeekCallerAsync(e.Key - Key.D0).ConfigureAwait(true);
                 break;
-            case >= Key.NumPad1 and <= Key.NumPad9 when e.Key - Key.NumPad0 <= pr.DossierCallers.Count && pr.IsDossierTab && pr.IsRightPaneOpen:
-                await pr.PeekCallerAsync(e.Key - Key.NumPad0).ConfigureAwait(true);
+            case >= Key.NumPad1 and <= Key.NumPad9 when e.Key - Key.NumPad0 <= pr.Dossier.DossierCallers.Count && pr.IsDossierTab && pr.IsRightPaneOpen:
+                await pr.Dossier.PeekCallerAsync(e.Key - Key.NumPad0).ConfigureAwait(true);
                 break;
             default:
                 e.Handled = false;
@@ -573,11 +573,11 @@ public sealed partial class MainWindow : Window
         {
             if (ctrlEnter)
             {
-                await pr.AddDossierCommentAsync().ConfigureAwait(true);
+                await pr.Dossier.AddDossierCommentAsync().ConfigureAwait(true);
             }
             else
             {
-                pr.CancelDossierComment();
+                pr.Dossier.CancelDossierComment();
             }
 
             Focus();

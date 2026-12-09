@@ -196,20 +196,20 @@ internal static class DevCapture
             // The Dossier and submitting.
             case "dossier" when pr is not null:
                 pr.ShowDossier();
-                for (int waited = 0; waited < 60 && (pr.DossierCallersStatus == "Looking for callers…" || pr.CurrentSymbols.Path != pr.ShownPath); waited++)
+                for (int waited = 0; waited < 60 && (pr.Dossier.DossierCallersStatus == "Looking for callers…" || pr.CurrentSymbols.Path != pr.ShownPath); waited++)
                 {
                     await Task.Delay(500).ConfigureAwait(true);
                 }
 
                 break;
             case "dossiercomment" when pr is not null:
-                pr.StartDossierComment();
+                pr.Dossier.StartDossierComment();
                 break;
-            case var s when s.StartsWith("label:", StringComparison.Ordinal) && pr?.DossierComposer is { } composer:
+            case var s when s.StartsWith("label:", StringComparison.Ordinal) && pr?.Dossier.DossierComposer is { } composer:
                 composer.SetLabel(s["label:".Length..]);
                 break;
             case "addcomment" when pr is not null:
-                await pr.AddDossierCommentAsync().ConfigureAwait(true);
+                await pr.Dossier.AddDossierCommentAsync().ConfigureAwait(true);
                 break;
             case var s when s.StartsWith("summary:", StringComparison.Ordinal) && pr is not null:
                 pr.ReviewSummary = s["summary:".Length..];

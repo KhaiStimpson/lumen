@@ -155,7 +155,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             items.Add(Action("Next change", "]", () => Do(pr.NextChange)));
             items.Add(Action("Previous change", "[", () => Do(pr.PreviousChange)));
             items.Add(Action("Dossier: what the member at the caret touches", "D", () => Do(pr.ShowDossier)));
-            items.Add(Action(pr.IsDossierPinned ? "Unpin the Dossier" : "Pin the Dossier to this member", "P", () => Do(pr.ToggleDossierPin)));
+            items.Add(Action(pr.Dossier.IsDossierPinned ? "Unpin the Dossier" : "Pin the Dossier to this member", "P", () => Do(pr.Dossier.ToggleDossierPin)));
             items.Add(Action("All keys", "?", () => Do(() => pr.IsKeysOpen = true)));
             if (pr.CanPost)
             {

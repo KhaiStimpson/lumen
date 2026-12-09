@@ -21,15 +21,15 @@
             </StackPanel>
           </Button>
         </Grid>
-        <WrapPanel Name="MemberKeys" IsVisible="{Binding HasDossierMember}">
-          <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3" IsVisible="{Binding HasDossierCallers}"><Border Classes="kbd"><TextBlock Text="{Binding DossierPeekKeysLabel}" /></Border><TextBlock Classes="caption" Text="peek caller" /></StackPanel>
+        <WrapPanel Name="MemberKeys" IsVisible="{Binding Dossier.HasDossierMember}">
+          <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3" IsVisible="{Binding Dossier.HasDossierCallers}"><Border Classes="kbd"><TextBlock Text="{Binding Dossier.DossierPeekKeysLabel}" /></Border><TextBlock Classes="caption" Text="peek caller" /></StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="C" /></Border><TextBlock Classes="caption" Text="comment" /></StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="P" /></Border><TextBlock Classes="caption" Text="pin" /></StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="⇧F12" /></Border><TextBlock Classes="caption" Text="all references" /></StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="Alt+←" /></Border><TextBlock Classes="caption" Text="back" /></StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3" IsVisible="{Binding CanPost}"><Border Classes="kbd"><TextBlock Text="R" /></Border><TextBlock Classes="caption" Text="review" /></StackPanel>
         </WrapPanel>
-        <WrapPanel Name="SliceKeys" IsVisible="{Binding IsDossierQuiet}">
+        <WrapPanel Name="SliceKeys" IsVisible="{Binding Dossier.IsDossierQuiet}">
           <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="J K" /></Border><TextBlock Classes="caption" Text="slice" /></StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text=". ," /></Border><TextBlock Classes="caption" Text="file" /></StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,12,3"><Border Classes="kbd"><TextBlock Text="G" /></Border><TextBlock Classes="caption" Text="flag" /></StackPanel>
@@ -43,31 +43,31 @@
       <StackPanel Margin="14,14,14,16" Spacing="16">
 
         <!-- ============ The member at the caret ============ -->
-        <StackPanel Name="DossierMember" Spacing="16" IsVisible="{Binding HasDossierMember}">
+        <StackPanel Name="DossierMember" Spacing="16" IsVisible="{Binding Dossier.HasDossierMember}">
           <StackPanel Spacing="3">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Classes="section" Text="At the caret" VerticalAlignment="Center" />
-              <ToggleButton Name="DossierPin" Grid.Column="1" Classes="chip" Focusable="False" IsChecked="{Binding IsDossierPinned, Mode=OneWay}"
-                            Command="{Binding ToggleDossierPinCommand}" ToolTip.Tip="Keep the Dossier on this member while the caret moves on (P)">
-                <TextBlock Text="{Binding PinLabel}" />
+              <ToggleButton Name="DossierPin" Grid.Column="1" Classes="chip" Focusable="False" IsChecked="{Binding Dossier.IsDossierPinned, Mode=OneWay}"
+                            Command="{Binding Dossier.ToggleDossierPinCommand}" ToolTip.Tip="Keep the Dossier on this member while the caret moves on (P)">
+                <TextBlock Text="{Binding Dossier.PinLabel}" />
               </ToggleButton>
             </Grid>
             <TextBlock Name="DossierTitle" FontFamily="{StaticResource CodeFont}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}"
-                       Text="{Binding DossierTitle}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DossierHeadSignature}" />
-            <TextBlock Classes="caption tertiary" Text="{Binding DossierSubtitle}" TextTrimming="CharacterEllipsis" />
+                       Text="{Binding Dossier.DossierTitle}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Dossier.DossierHeadSignature}" />
+            <TextBlock Classes="caption tertiary" Text="{Binding Dossier.DossierSubtitle}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
 
           <!-- The finding: a plain verdict, then the evidence, then a comment that quotes it -->
-          <Border Name="DossierFinding" Classes="card" Padding="12,10" IsVisible="{Binding HasDossierFinding}">
+          <Border Name="DossierFinding" Classes="card" Padding="12,10" IsVisible="{Binding Dossier.HasDossierFinding}">
             <StackPanel Spacing="6">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <Border Classes="tag" Classes.warn="{Binding DossierFinding.IsCheck, FallbackValue=False}" Classes.ok="{Binding DossierFinding.IsOk, FallbackValue=False}">
-                  <TextBlock Text="{Binding DossierFinding.Label, FallbackValue=''}" />
+                <Border Classes="tag" Classes.warn="{Binding Dossier.DossierFinding.IsCheck, FallbackValue=False}" Classes.ok="{Binding Dossier.DossierFinding.IsOk, FallbackValue=False}">
+                  <TextBlock Text="{Binding Dossier.DossierFinding.Label, FallbackValue=''}" />
                 </Border>
               </StackPanel>
-              <TextBlock Name="DossierFindingText" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" Text="{Binding DossierFinding.Text, FallbackValue=''}" />
-              <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding DossierFinding.Detail, FallbackValue=''}" />
-              <Button Name="DossierFindingComment" Classes="link" HorizontalAlignment="Left" Command="{Binding StartDossierCommentCommand}"
+              <TextBlock Name="DossierFindingText" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" Text="{Binding Dossier.DossierFinding.Text, FallbackValue=''}" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Dossier.DossierFinding.Detail, FallbackValue=''}" />
+              <Button Name="DossierFindingComment" Classes="link" HorizontalAlignment="Left" Command="{Binding Dossier.StartDossierCommentCommand}"
                       IsVisible="{Binding CanPost}" ToolTip.Tip="A comment on this member that quotes the call sites">
                 <TextBlock Text="+ Comment with this evidence" />
               </Button>
@@ -76,34 +76,34 @@
 
           <!-- The composer: written here, added to the review like any line comment -->
           <Border Name="DossierComposerCard" Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
-                  CornerRadius="{StaticResource Radius.Card}" Padding="10,8,10,10" IsVisible="{Binding HasDossierComposer}">
+                  CornerRadius="{StaticResource Radius.Card}" Padding="10,8,10,10" IsVisible="{Binding Dossier.HasDossierComposer}">
             <StackPanel Spacing="7">
               <TextBlock Classes="caption">
-                <Run Text="Comment on " /><Run Text="{Binding DossierComposer.RangeLabel, FallbackValue='', Mode=OneWay}" FontWeight="SemiBold" />
+                <Run Text="Comment on " /><Run Text="{Binding Dossier.DossierComposer.RangeLabel, FallbackValue='', Mode=OneWay}" FontWeight="SemiBold" />
               </TextBlock>
-              <TextBox Name="DossierComposer" Classes="composer" Text="{Binding DossierComposer.Body, FallbackValue=''}" AcceptsReturn="True" TextWrapping="Wrap"
+              <TextBox Name="DossierComposer" Classes="composer" Text="{Binding Dossier.DossierComposer.Body, FallbackValue=''}" AcceptsReturn="True" TextWrapping="Wrap"
                        MinHeight="76" MaxHeight="220" FontSize="12.5" PlaceholderText="Leave a comment (Markdown)" />
               <WrapPanel>
-                <ToggleButton Classes="chip" Focusable="False" Click="OnLabelChipClick" Margin="0,0,6,4" IsChecked="{Binding DossierComposer.IsNit, Mode=OneWay, FallbackValue=False}"
-                              Command="{Binding DossierComposer.SetLabelCommand, FallbackValue={x:Null}}" CommandParameter="Nit">
+                <ToggleButton Classes="chip" Focusable="False" Click="OnLabelChipClick" Margin="0,0,6,4" IsChecked="{Binding Dossier.DossierComposer.IsNit, Mode=OneWay, FallbackValue=False}"
+                              Command="{Binding Dossier.DossierComposer.SetLabelCommand, FallbackValue={x:Null}}" CommandParameter="Nit">
                   <TextBlock Text="Nit" />
                 </ToggleButton>
-                <ToggleButton Classes="chip" Focusable="False" Click="OnLabelChipClick" Margin="0,0,6,4" IsChecked="{Binding DossierComposer.IsQuestion, Mode=OneWay, FallbackValue=False}"
-                              Command="{Binding DossierComposer.SetLabelCommand, FallbackValue={x:Null}}" CommandParameter="Question">
+                <ToggleButton Classes="chip" Focusable="False" Click="OnLabelChipClick" Margin="0,0,6,4" IsChecked="{Binding Dossier.DossierComposer.IsQuestion, Mode=OneWay, FallbackValue=False}"
+                              Command="{Binding Dossier.DossierComposer.SetLabelCommand, FallbackValue={x:Null}}" CommandParameter="Question">
                   <TextBlock Text="Question" />
                 </ToggleButton>
-                <ToggleButton Name="DossierMustFix" Classes="chip" Focusable="False" Click="OnLabelChipClick" Margin="0,0,6,4" IsChecked="{Binding DossierComposer.IsMustFix, Mode=OneWay, FallbackValue=False}"
-                              Command="{Binding DossierComposer.SetLabelCommand, FallbackValue={x:Null}}" CommandParameter="MustFix">
+                <ToggleButton Name="DossierMustFix" Classes="chip" Focusable="False" Click="OnLabelChipClick" Margin="0,0,6,4" IsChecked="{Binding Dossier.DossierComposer.IsMustFix, Mode=OneWay, FallbackValue=False}"
+                              Command="{Binding Dossier.DossierComposer.SetLabelCommand, FallbackValue={x:Null}}" CommandParameter="MustFix">
                   <TextBlock Text="Must fix" />
                 </ToggleButton>
               </WrapPanel>
-              <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding DossierComposer.Error, FallbackValue=''}"
-                         IsVisible="{Binding DossierComposer.Error, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+              <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding Dossier.DossierComposer.Error, FallbackValue=''}"
+                         IsVisible="{Binding Dossier.DossierComposer.Error, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <TextBlock Classes="caption tertiary" VerticalAlignment="Center" Text="Esc discards" />
-                <Button Grid.Column="1" Classes="ghost" Content="Cancel" Command="{Binding CancelDossierCommentCommand}" />
-                <Button Name="DossierAddToReview" Grid.Column="2" Classes="primary" Command="{Binding AddDossierCommentCommand}"
-                        IsEnabled="{Binding !DossierComposer.IsBusy, FallbackValue=True}" ToolTip.Tip="Add to your pending review (Ctrl+Enter)">
+                <Button Grid.Column="1" Classes="ghost" Content="Cancel" Command="{Binding Dossier.CancelDossierCommentCommand}" />
+                <Button Name="DossierAddToReview" Grid.Column="2" Classes="primary" Command="{Binding Dossier.AddDossierCommentCommand}"
+                        IsEnabled="{Binding !Dossier.DossierComposer.IsBusy, FallbackValue=True}" ToolTip.Tip="Add to your pending review (Ctrl+Enter)">
                   <StackPanel Orientation="Horizontal" Spacing="7">
                     <TextBlock Text="Add to review" Foreground="{DynamicResource Accent.OnAccent}" />
                     <TextBlock Text="Ctrl ↵" FontSize="10.5" Opacity="0.75" Foreground="{DynamicResource Accent.OnAccent}" VerticalAlignment="Center" />
@@ -114,13 +114,13 @@
           </Border>
 
           <!-- Callers, the ones to look at first -->
-          <StackPanel Name="DossierCallersSection" Spacing="4" IsVisible="{Binding DossierShowsCallers}">
+          <StackPanel Name="DossierCallersSection" Spacing="4" IsVisible="{Binding Dossier.DossierShowsCallers}">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Classes="section" Text="Callers" />
-              <TextBlock Grid.Column="1" Classes="caption tertiary" Text="{Binding DossierCallersHeading}" />
+              <TextBlock Grid.Column="1" Classes="caption tertiary" Text="{Binding Dossier.DossierCallersHeading}" />
             </Grid>
-            <TextBlock Name="DossierCallersStatus" Classes="caption tertiary" TextWrapping="Wrap" Text="{Binding DossierCallersStatus}" IsVisible="{Binding HasDossierCallersStatus}" />
-            <ItemsControl Name="DossierCallers" ItemsSource="{Binding DossierCallers}">
+            <TextBlock Name="DossierCallersStatus" Classes="caption tertiary" TextWrapping="Wrap" Text="{Binding Dossier.DossierCallersStatus}" IsVisible="{Binding Dossier.HasDossierCallersStatus}" />
+            <ItemsControl Name="DossierCallers" ItemsSource="{Binding Dossier.DossierCallers}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:DossierCallerViewModel">
                   <Button Classes="row" Margin="-8,0" Padding="8,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
@@ -151,9 +151,9 @@
           </StackPanel>
 
           <!-- Your comments on this member -->
-          <StackPanel Name="DossierDraftsSection" Spacing="6" IsVisible="{Binding HasDossierDrafts}">
+          <StackPanel Name="DossierDraftsSection" Spacing="6" IsVisible="{Binding Dossier.HasDossierDrafts}">
             <TextBlock Classes="section" Text="Your comments on this member" />
-            <ItemsControl ItemsSource="{Binding DossierDrafts}">
+            <ItemsControl ItemsSource="{Binding Dossier.DossierDrafts}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:PendingCommentViewModel">
                   <Button Classes="row" Margin="-8,0,-8,4" Padding="8,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
@@ -177,35 +177,35 @@
           <StackPanel Name="DossierSignatureSection" Spacing="5">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
               <TextBlock Classes="section" Text="Signature" />
-              <TextBlock Name="DossierSignatureLabel" Grid.Column="1" Classes="caption tertiary" HorizontalAlignment="Right" Text="{Binding DossierSignatureLabel}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Name="DossierSignatureLabel" Grid.Column="1" Classes="caption tertiary" HorizontalAlignment="Right" Text="{Binding Dossier.DossierSignatureLabel}" TextTrimming="CharacterEllipsis" />
             </Grid>
             <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" CornerRadius="3" ClipToBounds="True">
               <StackPanel>
-                <Border Background="{DynamicResource Diff.Removed.Bg}" Padding="8,3" IsVisible="{Binding DossierShowsBaseSignature}">
+                <Border Background="{DynamicResource Diff.Removed.Bg}" Padding="8,3" IsVisible="{Binding Dossier.DossierShowsBaseSignature}">
                   <TextBlock FontFamily="{StaticResource CodeFont}" FontSize="11.5" TextWrapping="Wrap">
-                    <Run Text="− " Foreground="{DynamicResource Diff.Removed.Sign}" /><Run Text="{Binding DossierBaseSignature, Mode=OneWay}" />
+                    <Run Text="− " Foreground="{DynamicResource Diff.Removed.Sign}" /><Run Text="{Binding Dossier.DossierBaseSignature, Mode=OneWay}" />
                   </TextBlock>
                 </Border>
-                <Border Background="{DynamicResource Diff.Added.Bg}" Padding="8,3" IsVisible="{Binding DossierSignatureChanged}">
+                <Border Background="{DynamicResource Diff.Added.Bg}" Padding="8,3" IsVisible="{Binding Dossier.DossierSignatureChanged}">
                   <TextBlock FontFamily="{StaticResource CodeFont}" FontSize="11.5" TextWrapping="Wrap">
-                    <Run Text="+ " Foreground="{DynamicResource Diff.Added.Sign}" /><Run Text="{Binding DossierHeadSignature, Mode=OneWay}" />
+                    <Run Text="+ " Foreground="{DynamicResource Diff.Added.Sign}" /><Run Text="{Binding Dossier.DossierHeadSignature, Mode=OneWay}" />
                   </TextBlock>
                 </Border>
-                <Border Padding="8,3" IsVisible="{Binding !DossierSignatureChanged}">
-                  <TextBlock FontFamily="{StaticResource CodeFont}" FontSize="11.5" TextWrapping="Wrap" Text="{Binding DossierHeadSignature}" />
+                <Border Padding="8,3" IsVisible="{Binding !Dossier.DossierSignatureChanged}">
+                  <TextBlock FontFamily="{StaticResource CodeFont}" FontSize="11.5" TextWrapping="Wrap" Text="{Binding Dossier.DossierHeadSignature}" />
                 </Border>
               </StackPanel>
             </Border>
           </StackPanel>
 
-          <Button Name="DossierComment" Classes="subtle" HorizontalAlignment="Left" Command="{Binding StartDossierCommentCommand}"
+          <Button Name="DossierComment" Classes="subtle" HorizontalAlignment="Left" Command="{Binding Dossier.StartDossierCommentCommand}"
                   IsVisible="{Binding CanPost}" ToolTip.Tip="Write a comment on this member here in the pane">
             <TextBlock Text="Comment on this member" />
           </Button>
         </StackPanel>
 
         <!-- ============ Off a member: the slice ============ -->
-        <StackPanel Name="DossierSlice" Spacing="18" IsVisible="{Binding IsDossierQuiet}">
+        <StackPanel Name="DossierSlice" Spacing="18" IsVisible="{Binding Dossier.IsDossierQuiet}">
           <StackPanel Spacing="8" IsVisible="{Binding Slices.HasCurrentSlice}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBlock Classes="h3" FontSize="14" Text="{Binding Slices.CurrentSlice.Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
