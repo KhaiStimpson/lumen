@@ -16,7 +16,7 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
     private const string FixedDate = "1970-01-01T00:00:00Z";
     private static readonly string[] DefaultBases = ["origin/HEAD", "main", "master", "develop", "origin/main", "origin/master"];
 
-    private readonly GitRunner git = new();
+    private readonly GitRunner _git = new();
 
     public async Task<LocalReview> OpenAsync(LocalBranchTarget target, CancellationToken cancellationToken)
     {
@@ -42,17 +42,17 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
                 : "working tree";
         }
 
-        string mergeBase = (await git.RunAsync(root, ["merge-base", baseSha, headSha], cancellationToken, throwOnError: false).ConfigureAwait(false))
+        string mergeBase = (await _git.RunAsync(root, ["merge-base", baseSha, headSha], cancellationToken, throwOnError: false).ConfigureAwait(false))
             .StandardOutput.Trim();
         if (mergeBase.Length == 0)
         {
             throw new ArgumentException($"'{target.BaseRef}' and the head share no history.");
         }
 
-        string author = (await git.RunAsync(root, ["log", "-1", "--format=%an", headSha], cancellationToken, throwOnError: false).ConfigureAwait(false))
+        string author = (await _git.RunAsync(root, ["log", "-1", "--format=%an", headSha], cancellationToken, throwOnError: false).ConfigureAwait(false))
             .StandardOutput.Trim();
         return new LocalReview(
-            new GitLocalCheckout(git, root, baseSha, headSha, mergeBase),
+            new GitLocalCheckout(_git, root, baseSha, headSha, mergeBase),
             target.BaseRef,
             headLabel,
             author.Length > 0 ? author : "you",
@@ -67,7 +67,7 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
             if (await RevParseCommitAsync(root, candidate, cancellationToken).ConfigureAwait(false) is not null)
             {
                 return candidate == "origin/HEAD"
-                    ? (await git.RunAsync(root, ["rev-parse", "--abbrev-ref", "origin/HEAD"], cancellationToken, throwOnError: false).ConfigureAwait(false)).StandardOutput.Trim() is { Length: > 0 } name ? name : candidate
+                    ? (await _git.RunAsync(root, ["rev-parse", "--abbrev-ref", "origin/HEAD"], cancellationToken, throwOnError: false).ConfigureAwait(false)).StandardOutput.Trim() is { Length: > 0 } name ? name : candidate
                     : candidate;
             }
         }
@@ -101,16 +101,16 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
         string? head = await RevParseCommitAsync(root, "HEAD", ct).ConfigureAwait(false);
         if (head is not null)
         {
-            await git.RunAsync(root, ["read-tree", head], ct, env).ConfigureAwait(false);
+            await _git.RunAsync(root, ["read-tree", head], ct, env).ConfigureAwait(false);
         }
 
         // -A: modified, deleted and untracked files, honouring .gitignore. Only the private index and new objects change.
-        await git.RunAsync(root, ["-c", "core.fsmonitor=false", "add", "-A", "--", "."], ct, env).ConfigureAwait(false);
-        string tree = (await git.RunAsync(root, ["write-tree"], ct, env).ConfigureAwait(false)).StandardOutput.Trim();
+        await _git.RunAsync(root, ["-c", "core.fsmonitor=false", "add", "-A", "--", "."], ct, env).ConfigureAwait(false);
+        string tree = (await _git.RunAsync(root, ["write-tree"], ct, env).ConfigureAwait(false)).StandardOutput.Trim();
         File.Delete(index);
 
         string? headTree = head is null ? null
-            : (await git.RunAsync(root, ["rev-parse", head + "^{tree}"], ct).ConfigureAwait(false)).StandardOutput.Trim();
+            : (await _git.RunAsync(root, ["rev-parse", head + "^{tree}"], ct).ConfigureAwait(false)).StandardOutput.Trim();
         if (head is not null && tree == headTree)
         {
             return (head, false);
@@ -122,7 +122,7 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
             args.InsertRange(2, ["-p", head]);
         }
 
-        string commit = (await git.RunAsync(root, args, ct, env).ConfigureAwait(false)).StandardOutput.Trim();
+        string commit = (await _git.RunAsync(root, args, ct, env).ConfigureAwait(false)).StandardOutput.Trim();
         return (commit, true);
     }
 
@@ -134,7 +134,7 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
             throw new ArgumentException($"'{clonePath}' isn't a folder on this machine.");
         }
 
-        GitResult result = await git.RunAsync(path, ["rev-parse", "--show-toplevel"], ct, throwOnError: false).ConfigureAwait(false);
+        GitResult result = await _git.RunAsync(path, ["rev-parse", "--show-toplevel"], ct, throwOnError: false).ConfigureAwait(false);
         return result.Succeeded
             ? Path.GetFullPath(result.StandardOutput.Trim())
             : throw new ArgumentException($"'{clonePath}' isn't a git clone.");
@@ -147,13 +147,13 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
             return null;
         }
 
-        GitResult result = await git.RunAsync(root, ["rev-parse", "--verify", "--quiet", reference + "^{commit}"], ct, throwOnError: false).ConfigureAwait(false);
+        GitResult result = await _git.RunAsync(root, ["rev-parse", "--verify", "--quiet", reference + "^{commit}"], ct, throwOnError: false).ConfigureAwait(false);
         return result.Succeeded ? result.StandardOutput.Trim() : null;
     }
 
     private async Task<string?> CurrentBranchAsync(string root, CancellationToken ct)
     {
-        GitResult result = await git.RunAsync(root, ["symbolic-ref", "--quiet", "--short", "HEAD"], ct, throwOnError: false).ConfigureAwait(false);
+        GitResult result = await _git.RunAsync(root, ["symbolic-ref", "--quiet", "--short", "HEAD"], ct, throwOnError: false).ConfigureAwait(false);
         return result.Succeeded ? result.StandardOutput.Trim() : null;
     }
 }

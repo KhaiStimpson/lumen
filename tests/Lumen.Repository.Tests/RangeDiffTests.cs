@@ -5,22 +5,22 @@ namespace Lumen.Repository.Tests;
 /// <summary>"Since last review" and commit ranges against a real local repository.</summary>
 public sealed class RangeDiffTests : IAsyncLifetime
 {
-    private TestRemote remote = null!;
+    private TestRemote _remote = null!;
 
-    public async Task InitializeAsync() => remote = await TestRemote.CreateAsync();
+    public async Task InitializeAsync() => _remote = await TestRemote.CreateAsync();
 
     public Task DisposeAsync()
     {
-        remote.Dispose();
+        _remote.Dispose();
         return Task.CompletedTask;
     }
 
     [Fact]
     public async Task RangeDiffShowsOnlyTheNewCommitsChanges()
     {
-        string reviewed = remote.HeadSha;
-        string head = await remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n    int Size => 3;\n}\n");
-        IPullRequestCheckout checkout = await new GitRepositoryWorkspace(remote.Options()).CheckoutAsync(TestRemote.Key, remote.BaseSha, head, null, CancellationToken.None);
+        string reviewed = _remote.HeadSha;
+        string head = await _remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n    int Size => 3;\n}\n");
+        IPullRequestCheckout checkout = await new GitRepositoryWorkspace(_remote.Options()).CheckoutAsync(TestRemote.Key, _remote.BaseSha, head, null, CancellationToken.None);
 
         string diff = await checkout.GetRangeDiffAsync(reviewed, head, false, null, CancellationToken.None);
 
@@ -36,9 +36,9 @@ public sealed class RangeDiffTests : IAsyncLifetime
     [Fact]
     public async Task WhitespaceOnlyChangesDisappearWithIgnoreWhitespace()
     {
-        string reviewed = remote.HeadSha;
-        string head = await remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n        int Size => 2;\n}\n");
-        IPullRequestCheckout checkout = await new GitRepositoryWorkspace(remote.Options()).CheckoutAsync(TestRemote.Key, remote.BaseSha, head, null, CancellationToken.None);
+        string reviewed = _remote.HeadSha;
+        string head = await _remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n        int Size => 2;\n}\n");
+        IPullRequestCheckout checkout = await new GitRepositoryWorkspace(_remote.Options()).CheckoutAsync(TestRemote.Key, _remote.BaseSha, head, null, CancellationToken.None);
 
         Assert.Contains("Size", await checkout.GetRangeDiffAsync(reviewed, head, false, null, CancellationToken.None), StringComparison.Ordinal);
         Assert.Equal("", (await checkout.GetRangeDiffAsync(reviewed, head, true, null, CancellationToken.None)).Trim());
@@ -47,18 +47,18 @@ public sealed class RangeDiffTests : IAsyncLifetime
     [Fact]
     public async Task AForcePushedAwayHeadIsNotAnAncestorButCanStillBeCompared()
     {
-        string reviewed = remote.HeadSha;
+        string reviewed = _remote.HeadSha;
 
         // Rewrite history: a new commit on the fork point replaces the reviewed head.
-        await remote.RunAsync("checkout", "-q", "--detach", remote.ForkPointSha);
-        await File.WriteAllTextAsync(Path.Combine(remote.RepoPath, "src", "Widget.cs"), "class Widget\n{\n    int Size => 5;\n}\n");
-        await remote.RunAsync("commit", "-q", "-am", "rewritten");
-        string rewritten = (await remote.RunAsync("rev-parse", "HEAD")).StandardOutput.Trim();
-        await remote.RunAsync("update-ref", $"refs/pull/{TestRemote.PullNumber}/head", rewritten);
-        await remote.RunAsync("checkout", "-q", "main");
+        await _remote.RunAsync("checkout", "-q", "--detach", _remote.ForkPointSha);
+        await File.WriteAllTextAsync(Path.Combine(_remote.RepoPath, "src", "Widget.cs"), "class Widget\n{\n    int Size => 5;\n}\n");
+        await _remote.RunAsync("commit", "-q", "-am", "rewritten");
+        string rewritten = (await _remote.RunAsync("rev-parse", "HEAD")).StandardOutput.Trim();
+        await _remote.RunAsync("update-ref", $"refs/pull/{TestRemote.PullNumber}/head", rewritten);
+        await _remote.RunAsync("checkout", "-q", "main");
 
-        GitRepositoryWorkspace workspace = new(remote.Options());
-        IPullRequestCheckout checkout = await workspace.CheckoutAsync(TestRemote.Key, remote.BaseSha, rewritten, null, CancellationToken.None);
+        GitRepositoryWorkspace workspace = new(_remote.Options());
+        IPullRequestCheckout checkout = await workspace.CheckoutAsync(TestRemote.Key, _remote.BaseSha, rewritten, null, CancellationToken.None);
 
         Assert.True(await checkout.EnsureCommitAsync(reviewed, CancellationToken.None));
         Assert.False(await checkout.IsAncestorAsync(reviewed, rewritten, CancellationToken.None));
@@ -73,15 +73,15 @@ public sealed class RangeDiffTests : IAsyncLifetime
     public async Task ARenamedFileStaysARenameOnlyWhenBothPathsAreGiven()
     {
         // A new commit moves Widget.cs into a folder untouched.
-        string reviewed = remote.HeadSha;
-        await remote.RunAsync("checkout", "-q", "--detach", $"refs/pull/{TestRemote.PullNumber}/head");
-        Directory.CreateDirectory(Path.Combine(remote.RepoPath, "src", "Parts"));
-        await remote.RunAsync("mv", "src/Widget.cs", "src/Parts/Widget.cs");
-        await remote.RunAsync("commit", "-q", "-m", "move the widget");
-        string head = (await remote.RunAsync("rev-parse", "HEAD")).StandardOutput.Trim();
-        await remote.RunAsync("update-ref", $"refs/pull/{TestRemote.PullNumber}/head", head);
-        await remote.RunAsync("checkout", "-q", "main");
-        IPullRequestCheckout checkout = await new GitRepositoryWorkspace(remote.Options()).CheckoutAsync(TestRemote.Key, remote.BaseSha, head, null, CancellationToken.None);
+        string reviewed = _remote.HeadSha;
+        await _remote.RunAsync("checkout", "-q", "--detach", $"refs/pull/{TestRemote.PullNumber}/head");
+        Directory.CreateDirectory(Path.Combine(_remote.RepoPath, "src", "Parts"));
+        await _remote.RunAsync("mv", "src/Widget.cs", "src/Parts/Widget.cs");
+        await _remote.RunAsync("commit", "-q", "-m", "move the widget");
+        string head = (await _remote.RunAsync("rev-parse", "HEAD")).StandardOutput.Trim();
+        await _remote.RunAsync("update-ref", $"refs/pull/{TestRemote.PullNumber}/head", head);
+        await _remote.RunAsync("checkout", "-q", "main");
+        IPullRequestCheckout checkout = await new GitRepositoryWorkspace(_remote.Options()).CheckoutAsync(TestRemote.Key, _remote.BaseSha, head, null, CancellationToken.None);
 
         // Limited to the new path git can't see where the file came from, so the whole file looks added.
         string newPathOnly = await checkout.GetRangeDiffAsync(reviewed, head, true, ["src/Parts/Widget.cs"], CancellationToken.None);
@@ -97,10 +97,10 @@ public sealed class RangeDiffTests : IAsyncLifetime
     [Fact]
     public async Task CommitsAfterAReviewedHeadListOldestFirstAndFilesReadAtAnyOfThem()
     {
-        string reviewed = remote.HeadSha;
-        string second = await remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n    int Size => 3;\n}\n");
-        string head = await remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n    int Size => 4;\n}\n");
-        IPullRequestCheckout checkout = await new GitRepositoryWorkspace(remote.Options()).CheckoutAsync(TestRemote.Key, remote.BaseSha, head, null, CancellationToken.None);
+        string reviewed = _remote.HeadSha;
+        string second = await _remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n    int Size => 3;\n}\n");
+        string head = await _remote.AddFeatureCommitAsync("src/Widget.cs", "class Widget\n{\n    int Size => 4;\n}\n");
+        IPullRequestCheckout checkout = await new GitRepositoryWorkspace(_remote.Options()).CheckoutAsync(TestRemote.Key, _remote.BaseSha, head, null, CancellationToken.None);
 
         IReadOnlyList<CommitHeadline> commits = await checkout.ListCommitsAsync(reviewed, head, CancellationToken.None);
 

@@ -81,8 +81,8 @@ internal sealed class MoveIndex
 {
     private const double EditedMoveSimilarity = 0.5;
 
-    private readonly Dictionary<(string Path, int Line), MoveLabel> baseLabels = [];
-    private readonly Dictionary<(string Path, int Line), MoveLabel> headLabels = [];
+    private readonly Dictionary<(string Path, int Line), MoveLabel> _baseLabels = [];
+    private readonly Dictionary<(string Path, int Line), MoveLabel> _headLabels = [];
 
     private MoveIndex(HunkContext context)
     {
@@ -143,9 +143,9 @@ internal sealed class MoveIndex
 
     public static MoveIndex For(HunkContext context) => context.Workspace.GetOrAdd("move-index", () => new MoveIndex(context));
 
-    public MoveLabel? BaseLabel(string path, int? line) => line is { } n && baseLabels.TryGetValue((path, n), out MoveLabel? l) ? l : null;
+    public MoveLabel? BaseLabel(string path, int? line) => line is { } n && _baseLabels.TryGetValue((path, n), out MoveLabel? l) ? l : null;
 
-    public MoveLabel? HeadLabel(string path, int? line) => line is { } n && headLabels.TryGetValue((path, n), out MoveLabel? l) ? l : null;
+    public MoveLabel? HeadLabel(string path, int? line) => line is { } n && _headLabels.TryGetValue((path, n), out MoveLabel? l) ? l : null;
 
     private void Label(Member r, Member d, bool edited, List<(int A, int B)>? matches = null)
     {
@@ -173,12 +173,12 @@ internal sealed class MoveIndex
         HashSet<int>? matchedB = matches?.Select(m => m.B).ToHashSet();
         for (int i = 0; i < r.Lines.Count; i++)
         {
-            baseLabels[(r.Path, r.Lines[i].Number)] = new MoveLabel(pair, edited && !matchedA!.Contains(i));
+            _baseLabels[(r.Path, r.Lines[i].Number)] = new MoveLabel(pair, edited && !matchedA!.Contains(i));
         }
 
         for (int i = 0; i < d.Lines.Count; i++)
         {
-            headLabels[(d.Path, d.Lines[i].Number)] = new MoveLabel(pair, edited && !matchedB!.Contains(i));
+            _headLabels[(d.Path, d.Lines[i].Number)] = new MoveLabel(pair, edited && !matchedB!.Contains(i));
         }
     }
 

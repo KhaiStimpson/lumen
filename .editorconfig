@@ -186,10 +186,8 @@ file_header_template = unset
 
 # Types, members, constants and static readonly fields: PascalCase. Interfaces IPascalCase, type parameters
 # TPascalCase. Private and protected fields: _camelCase. Locals (const too) and parameters: camelCase.
-# Async methods end in Async.
-#
-# The build applies one severity to every naming rule (dotnet_diagnostic.IDE1006.severity), so naming is checked
-# in the IDE only until the code follows every rule below; then that line goes in at `warning`.
+# Async methods end in Async (AGENTS.md; not an editorconfig rule, which cannot tell async void handlers apart).
+dotnet_diagnostic.IDE1006.severity = warning
 
 dotnet_naming_style.pascal_case.capitalization = pascal_case
 dotnet_naming_style.camel_case.capitalization = camel_case
@@ -199,15 +197,11 @@ dotnet_naming_style.i_pascal_case.capitalization = pascal_case
 dotnet_naming_style.i_pascal_case.required_prefix = I
 dotnet_naming_style.t_pascal_case.capitalization = pascal_case
 dotnet_naming_style.t_pascal_case.required_prefix = T
-dotnet_naming_style.async_suffix.capitalization = pascal_case
-dotnet_naming_style.async_suffix.required_suffix = Async
 
 dotnet_naming_symbols.interfaces.applicable_kinds = interface
 dotnet_naming_symbols.type_parameters.applicable_kinds = type_parameter
 dotnet_naming_symbols.types.applicable_kinds = namespace, class, struct, interface, enum, delegate
 dotnet_naming_symbols.members.applicable_kinds = property, event, method, local_function
-dotnet_naming_symbols.async_methods.applicable_kinds = method, local_function
-dotnet_naming_symbols.async_methods.required_modifiers = async
 dotnet_naming_symbols.constant_fields.applicable_kinds = field
 dotnet_naming_symbols.constant_fields.applicable_accessibilities = *
 dotnet_naming_symbols.constant_fields.required_modifiers = const
@@ -234,10 +228,6 @@ dotnet_naming_rule.types_are_pascal_case.symbols = types
 dotnet_naming_rule.types_are_pascal_case.style = pascal_case
 dotnet_naming_rule.types_are_pascal_case.severity = warning
 
-dotnet_naming_rule.async_methods_end_in_async.symbols = async_methods
-dotnet_naming_rule.async_methods_end_in_async.style = async_suffix
-dotnet_naming_rule.async_methods_end_in_async.severity = suggestion
-
 dotnet_naming_rule.members_are_pascal_case.symbols = members
 dotnet_naming_rule.members_are_pascal_case.style = pascal_case
 dotnet_naming_rule.members_are_pascal_case.severity = warning
@@ -256,11 +246,11 @@ dotnet_naming_rule.public_fields_are_pascal_case.severity = warning
 
 dotnet_naming_rule.private_fields_are_underscore_camel_case.symbols = private_fields
 dotnet_naming_rule.private_fields_are_underscore_camel_case.style = underscore_camel_case
-dotnet_naming_rule.private_fields_are_underscore_camel_case.severity = suggestion
+dotnet_naming_rule.private_fields_are_underscore_camel_case.severity = warning
 
 dotnet_naming_rule.local_constants_are_camel_case.symbols = local_constants
 dotnet_naming_rule.local_constants_are_camel_case.style = camel_case
-dotnet_naming_rule.local_constants_are_camel_case.severity = suggestion
+dotnet_naming_rule.local_constants_are_camel_case.severity = warning
 
 dotnet_naming_rule.locals_and_parameters_are_camel_case.symbols = locals_and_parameters
 dotnet_naming_rule.locals_and_parameters_are_camel_case.style = camel_case
@@ -283,7 +273,3 @@ dotnet_diagnostic.RS0030.severity = suggestion
 dotnet_diagnostic.CA2000.severity = suggestion
 dotnet_diagnostic.CA2213.severity = suggestion
 dotnet_diagnostic.CA1849.severity = suggestion
-
-# Tests have sentence-style names: an async test does not end in Async.
-[tests/**.cs]
-dotnet_naming_rule.async_methods_end_in_async.severity = none

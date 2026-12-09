@@ -220,8 +220,8 @@ internal sealed record ParameterChange(string Name, bool IsConstructor, Paramete
 /// <summary>Signature changes across the pull request: leaky member renames and single-parameter changes.</summary>
 internal sealed class SignatureIndex
 {
-    private readonly Dictionary<string, HashSet<string>> headIdentifiers = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, HashSet<string>> baseIdentifiers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _headIdentifiers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _baseIdentifiers = new(StringComparer.Ordinal);
 
     private SignatureIndex(HunkContext context)
     {
@@ -233,7 +233,7 @@ internal sealed class SignatureIndex
             if (context.Sources.Base(path) is { } b && context.Workspace.GetOrAdd("fingerprint:base:" + path, () => CodeFingerprint.Of(b)) is { } before)
             {
                 bases[path] = before;
-                baseIdentifiers[path] = before.Tokens.Where(t => t.IsKind(SyntaxKind.IdentifierToken)).Select(t => t.ValueText).ToHashSet(StringComparer.Ordinal);
+                _baseIdentifiers[path] = before.Tokens.Where(t => t.IsKind(SyntaxKind.IdentifierToken)).Select(t => t.ValueText).ToHashSet(StringComparer.Ordinal);
                 foreach (BaseMethodDeclarationSyntax m in before.Root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>())
                 {
                     if (NameOf(m) is { } n)
@@ -246,7 +246,7 @@ internal sealed class SignatureIndex
             if (context.Sources.Head(path) is { } h && context.Workspace.GetOrAdd("fingerprint:head:" + path, () => CodeFingerprint.Of(h)) is { } after)
             {
                 heads[path] = after;
-                headIdentifiers[path] = after.Tokens.Where(t => t.IsKind(SyntaxKind.IdentifierToken)).Select(t => t.ValueText).ToHashSet(StringComparer.Ordinal);
+                _headIdentifiers[path] = after.Tokens.Where(t => t.IsKind(SyntaxKind.IdentifierToken)).Select(t => t.ValueText).ToHashSet(StringComparer.Ordinal);
             }
         }
 
@@ -299,9 +299,9 @@ internal sealed class SignatureIndex
 
     public static SignatureIndex For(HunkContext context) => context.Workspace.GetOrAdd("signature-index", () => new SignatureIndex(context));
 
-    public bool StillUsed(string name) => headIdentifiers.Values.Any(ids => ids.Contains(name));
+    public bool StillUsed(string name) => _headIdentifiers.Values.Any(ids => ids.Contains(name));
 
-    public bool UsedInBase(string path, string name) => baseIdentifiers.TryGetValue(path, out HashSet<string>? ids) && ids.Contains(name);
+    public bool UsedInBase(string path, string name) => _baseIdentifiers.TryGetValue(path, out HashSet<string>? ids) && ids.Contains(name);
 
     public static bool IsDeclarationIdentifier(SyntaxToken token) => token.Parent switch
     {

@@ -95,10 +95,10 @@ public static class IdentifierMap
 /// <summary>Every declaration and identifier in the pull request's changed C# files, on both sides.</summary>
 internal sealed class RenameIndex
 {
-    private readonly Dictionary<string, List<DeclarationKind>> declarations = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, HashSet<string>> baseIdentifiers = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, HashSet<string>> headIdentifiers = new(StringComparer.Ordinal);
-    private readonly HashSet<string> observedNames = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<DeclarationKind>> _declarations = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _baseIdentifiers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _headIdentifiers = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _observedNames = new(StringComparer.Ordinal);
 
     private enum DeclarationKind
     {
@@ -118,15 +118,15 @@ internal sealed class RenameIndex
             if (context.Sources.Base(path) is { } baseText &&
                 context.Workspace.GetOrAdd("fingerprint:base:" + path, () => CodeFingerprint.Of(baseText)) is { } before)
             {
-                baseIdentifiers[path] = Identifiers(before);
+                _baseIdentifiers[path] = Identifiers(before);
                 ObserveNames(before);
                 foreach (SyntaxToken token in before.Root.DescendantTokens().Where(t => t.IsKind(SyntaxKind.IdentifierToken)))
                 {
                     if (KindOf(token) is { } kind)
                     {
-                        if (!declarations.TryGetValue(token.ValueText, out List<DeclarationKind>? list))
+                        if (!_declarations.TryGetValue(token.ValueText, out List<DeclarationKind>? list))
                         {
-                            declarations[token.ValueText] = list = [];
+                            _declarations[token.ValueText] = list = [];
                         }
 
                         list.Add(kind);
@@ -137,7 +137,7 @@ internal sealed class RenameIndex
             if (context.Sources.Head(path) is { } headText &&
                 context.Workspace.GetOrAdd("fingerprint:head:" + path, () => CodeFingerprint.Of(headText)) is { } after)
             {
-                headIdentifiers[path] = Identifiers(after);
+                _headIdentifiers[path] = Identifiers(after);
                 ObserveNames(after);
             }
         }
@@ -145,21 +145,21 @@ internal sealed class RenameIndex
 
     public bool IsSafeRename(string path, string from, string to)
     {
-        if (observedNames.Contains(from) || observedNames.Contains(to) ||
-            !declarations.TryGetValue(from, out List<DeclarationKind>? kinds) || kinds.Any(k => k == DeclarationKind.Leaky))
+        if (_observedNames.Contains(from) || _observedNames.Contains(to) ||
+            !_declarations.TryGetValue(from, out List<DeclarationKind>? kinds) || kinds.Any(k => k == DeclarationKind.Leaky))
         {
             return false;
         }
 
-        if (!headIdentifiers.TryGetValue(path, out HashSet<string>? head) || head.Contains(from) ||
-            !baseIdentifiers.TryGetValue(path, out HashSet<string>? @base) || @base.Contains(to))
+        if (!_headIdentifiers.TryGetValue(path, out HashSet<string>? head) || head.Contains(from) ||
+            !_baseIdentifiers.TryGetValue(path, out HashSet<string>? @base) || @base.Contains(to))
         {
             return false;
         }
 
         // A type is visible everywhere: no changed file may still use the old name or already use the new one.
         return !kinds.Contains(DeclarationKind.Type) ||
-               (!headIdentifiers.Values.Any(ids => ids.Contains(from)) && !baseIdentifiers.Values.Any(ids => ids.Contains(to)));
+               (!_headIdentifiers.Values.Any(ids => ids.Contains(from)) && !_baseIdentifiers.Values.Any(ids => ids.Contains(to)));
     }
 
     private static HashSet<string> Identifiers(CodeFingerprint fingerprint) =>
@@ -172,7 +172,7 @@ internal sealed class RenameIndex
                      node is TypeOfExpressionSyntax ||
                      node is InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" } }))
         {
-            observedNames.UnionWith(node.DescendantTokens().Where(t => t.IsKind(SyntaxKind.IdentifierToken)).Select(t => t.ValueText));
+            _observedNames.UnionWith(node.DescendantTokens().Where(t => t.IsKind(SyntaxKind.IdentifierToken)).Select(t => t.ValueText));
         }
     }
 

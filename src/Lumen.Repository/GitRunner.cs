@@ -15,11 +15,11 @@ internal sealed class GitRunner
 
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
-    private readonly string executable;
+    private readonly string _executable;
 
     public GitRunner(string executable = "git")
     {
-        this.executable = executable;
+        _executable = executable;
     }
 
     public async Task<GitResult> RunAsync(
@@ -34,7 +34,7 @@ internal sealed class GitRunner
         List<string> args = new() { "-c", "core.quotepath=false" };
         args.AddRange(arguments);
 
-        ProcessStartInfo startInfo = new(executable)
+        ProcessStartInfo startInfo = new(_executable)
         {
             WorkingDirectory = workingDirectory,
             UseShellExecute = false,
@@ -118,7 +118,7 @@ internal sealed class GitRunner
     }
 
     private string Describe(IEnumerable<string> args) =>
-        executable + " " + string.Join(' ', args.Select(a => a.Contains(' ', StringComparison.Ordinal) ? $"\"{a}\"" : a));
+        _executable + " " + string.Join(' ', args.Select(a => a.Contains(' ', StringComparison.Ordinal) ? $"\"{a}\"" : a));
 
     private static void Kill(Process process)
     {

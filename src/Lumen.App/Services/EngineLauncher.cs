@@ -106,7 +106,7 @@ public sealed class EngineLauncher(string pipeName)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
             await using StreamWriter log = new(new FileStream(LogPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };
-            async Task Pump(StreamReader reader)
+            async Task PumpAsync(StreamReader reader)
             {
                 while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
                 {
@@ -114,7 +114,7 @@ public sealed class EngineLauncher(string pipeName)
                 }
             }
 
-            await Task.WhenAll(Pump(process.StandardOutput), Pump(process.StandardError)).ConfigureAwait(false);
+            await Task.WhenAll(PumpAsync(process.StandardOutput), PumpAsync(process.StandardError)).ConfigureAwait(false);
         }
         catch (IOException)
         {

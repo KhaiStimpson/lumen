@@ -1987,13 +1987,13 @@ public static partial class LinkResolver
 
         private static Dictionary<string, List<string>> BuildWwwroot(RepositoryIndex index)
         {
-            const string Root = "wwwroot/";
+            const string root = "wwwroot/";
             Dictionary<string, List<string>> map = new(StringComparer.OrdinalIgnoreCase);
             foreach (string path in index.AllPaths)
             {
-                for (int at = path.IndexOf(Root, StringComparison.OrdinalIgnoreCase); at >= 0; at = path.IndexOf(Root, at + 1, StringComparison.OrdinalIgnoreCase))
+                for (int at = path.IndexOf(root, StringComparison.OrdinalIgnoreCase); at >= 0; at = path.IndexOf(root, at + 1, StringComparison.OrdinalIgnoreCase))
                 {
-                    string key = path[(at + Root.Length)..];
+                    string key = path[(at + root.Length)..];
                     if (!map.TryGetValue(key, out List<string>? list))
                     {
                         map[key] = list = [];

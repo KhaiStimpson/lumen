@@ -4,13 +4,13 @@ namespace Lumen.Repository.Tests;
 
 public sealed class GitRunnerTests
 {
-    private readonly GitRunner git = new();
+    private readonly GitRunner _git = new();
 
     [Fact]
     public async Task NonZeroExitThrowsWithCommandAndStandardError()
     {
         GitCommandException error = await Assert.ThrowsAsync<GitCommandException>(() =>
-            git.RunAsync(Path.GetTempPath(), ["rev-parse", "--verify", "definitely-not-a-ref"], CancellationToken.None));
+            _git.RunAsync(Path.GetTempPath(), ["rev-parse", "--verify", "definitely-not-a-ref"], CancellationToken.None));
 
         Assert.Equal(128, error.ExitCode);
         Assert.Contains("rev-parse --verify definitely-not-a-ref", error.Command, StringComparison.Ordinal);
@@ -21,7 +21,7 @@ public sealed class GitRunnerTests
     [Fact]
     public async Task ThrowOnErrorFalseReturnsResult()
     {
-        GitResult result = await git.RunAsync(Path.GetTempPath(), ["rev-parse", "--verify", "nope"], CancellationToken.None, throwOnError: false);
+        GitResult result = await _git.RunAsync(Path.GetTempPath(), ["rev-parse", "--verify", "nope"], CancellationToken.None, throwOnError: false);
 
         Assert.False(result.Succeeded);
         Assert.NotEmpty(result.StandardError);
@@ -37,7 +37,7 @@ public sealed class GitRunnerTests
             ["GIT_CONFIG_VALUE_0"] = "hello",
         };
 
-        GitResult result = await git.RunAsync(Path.GetTempPath(), ["config", "--get", "lumen.probe"], CancellationToken.None, env);
+        GitResult result = await _git.RunAsync(Path.GetTempPath(), ["config", "--get", "lumen.probe"], CancellationToken.None, env);
 
         Assert.Equal("hello", result.StandardOutput.Trim());
     }
@@ -45,7 +45,7 @@ public sealed class GitRunnerTests
     [Fact]
     public async Task StandardInputReachesGit()
     {
-        GitResult result = await git.RunAsync(Path.GetTempPath(), ["hash-object", "--stdin"], CancellationToken.None, standardInput: "hello\n");
+        GitResult result = await _git.RunAsync(Path.GetTempPath(), ["hash-object", "--stdin"], CancellationToken.None, standardInput: "hello\n");
 
         Assert.Equal("ce013625030ba8dba906f756967f9e9ca394464a", result.StandardOutput.Trim());
     }
@@ -54,7 +54,7 @@ public sealed class GitRunnerTests
     public async Task GitLfsIsToldNotToDownloadAnything()
     {
         // An alias that starts with "!" runs in git's shell, with the environment git itself was given.
-        GitResult result = await git.RunAsync(Path.GetTempPath(), ["-c", "alias.lfs-setting=!echo $GIT_LFS_SKIP_SMUDGE", "lfs-setting"], CancellationToken.None);
+        GitResult result = await _git.RunAsync(Path.GetTempPath(), ["-c", "alias.lfs-setting=!echo $GIT_LFS_SKIP_SMUDGE", "lfs-setting"], CancellationToken.None);
 
         Assert.Equal("1", result.StandardOutput.Trim());
     }
@@ -64,7 +64,7 @@ public sealed class GitRunnerTests
     {
         using TestRemote remote = await TestRemote.CreateAsync();
 
-        GitResult result = await git.RunAsync(
+        GitResult result = await _git.RunAsync(
             remote.RepoPath,
             ["log", "-p", "--all", "--stat", "-U100000"],
             CancellationToken.None,
@@ -80,7 +80,7 @@ public sealed class GitRunnerTests
         Stopwatch stopwatch = Stopwatch.StartNew();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            git.RunAsync(Path.GetTempPath(), ["-c", "alias.wait=!sleep 30", "wait"], cts.Token));
+            _git.RunAsync(Path.GetTempPath(), ["-c", "alias.wait=!sleep 30", "wait"], cts.Token));
 
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15));
     }
@@ -89,6 +89,6 @@ public sealed class GitRunnerTests
     public async Task TimeoutThrowsTimeoutException()
     {
         await Assert.ThrowsAsync<TimeoutException>(() =>
-            git.RunAsync(Path.GetTempPath(), ["-c", "alias.wait=!sleep 30", "wait"], CancellationToken.None, timeout: TimeSpan.FromMilliseconds(300)));
+            _git.RunAsync(Path.GetTempPath(), ["-c", "alias.wait=!sleep 30", "wait"], CancellationToken.None, timeout: TimeSpan.FromMilliseconds(300)));
     }
 }

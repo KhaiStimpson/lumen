@@ -55,7 +55,7 @@ it in new and changed code anyway.
 - Guard clauses and early returns rather than nesting.
 - Names: types and members `PascalCase`; private fields `_camelCase`; constants and static readonly fields
   `PascalCase`; locals and parameters `camelCase`; interfaces `IName`.
-- Async methods end in `Async`; a `CancellationToken` parameter comes last.
+- Async methods end in `Async` (async void event handlers excepted); a `CancellationToken` parameter comes last.
 - One public type per file. A closed family of small records may share a file.
 - Comments: name things well and comment only the why that the code cannot say. XML doc comments are not required.
   No commented-out code. A TODO names an issue: `// TODO(#14): ...`.
