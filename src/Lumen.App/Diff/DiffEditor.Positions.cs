@@ -23,7 +23,6 @@ public sealed partial class DiffEditor
         return position is { } p ? new DocumentPosition(p.Line, Math.Max(0, p.Column - 1)) : null;
     }
 
-    /// <summary>Where the caret is.</summary>
     public DocumentPosition CaretPosition =>
         new(_editor.TextArea.Caret.Line, Math.Max(0, _editor.TextArea.Caret.Column - 1));
 

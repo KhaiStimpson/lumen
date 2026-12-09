@@ -38,8 +38,6 @@ public sealed partial class FeedbackGroupViewModel : ObservableObject
 
     public bool IsEmpty => Count == 0 && ResolvedItems.Count == 0;
 
-    // By reviewer: the review as a whole ----------------------------------------------------------------------
-
     public bool IsReviewer { get; init; }
 
     public bool IsPlain => !IsReviewer;

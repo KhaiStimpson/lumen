@@ -185,7 +185,6 @@ public sealed partial class DiffEditor : UserControl
         return RevealDocumentLineAsync(Math.Max(1, line - 1), motion).ContinueWith(_ => true, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
-    /// <summary>Scrolls to a line on either side of the diff.</summary>
     public Task RevealLineAsync(LineSide side, int line, IMotionService? motion) =>
         side == LineSide.Left && Diff?.DocumentLineForOldLine(line) is { } documentLine
             ? RevealDocumentLineAsync(documentLine, motion)

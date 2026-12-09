@@ -24,7 +24,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>The panel asks the view to put the keyboard in its list (after Shift+F12, or a search opening it).</summary>
     public event EventHandler? ReferencesFocusRequested;
 
-    /// <summary>Registers part 4's commands in the code menu (called once, from the constructor).</summary>
+    /// <summary>Registers the references commands in the code menu (called once, from the constructor).</summary>
     private void InitialiseReferences()
     {
         CodeMenuExtensions.Add(new CodeMenuExtension("Find all references", "Shift+F12", r => FindUsagesAsync(r, UsageSearch.References)));

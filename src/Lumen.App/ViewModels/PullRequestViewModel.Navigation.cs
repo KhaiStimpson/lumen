@@ -9,7 +9,7 @@
 //   preferPointer, the last pointer position); SymbolRequestAt(path, position) builds one for any file position.
 // - The code menu (right-click, Menu key, Shift+F10): add commands to CodeMenuExtensions (Find all references,
 //   Go to implementation, Callers…). Each gets the SymbolAtRequest the menu was opened on; they show under a rule,
-//   after this part's own commands, with their shortcut.
+//   after the built-in commands, with their shortcut.
 // - Keys: MainWindow.OnNavigationKey routes F12, Alt+F12, Alt+Left / Alt+Right, Ctrl+K Ctrl+I and the menu keys here.
 
 using System.Globalization;
@@ -32,8 +32,6 @@ public sealed partial class PullRequestViewModel
     private bool _replaying;
     private CancellationTokenSource? _hoverLoad;
 
-    // Positions ------------------------------------------------------------------------------------------
-
     /// <summary>The view tells the view model where the caret (or the pointer, when asked) is, as a <see cref="SymbolPointer"/>.</summary>
     public Func<bool, SymbolPointer?>? CodePositionProvider { get; set; }
 
@@ -53,8 +51,6 @@ public sealed partial class PullRequestViewModel
     /// <summary>The request for the symbol at the caret (or the last pointer position), or null when neither is on code.</summary>
     public SymbolAtRequest? CurrentSymbolRequest(bool preferPointer = false) =>
         CodePositionProvider?.Invoke(preferPointer) is { } at ? SymbolRequestAt(at.Path, at.Position) : null;
-
-    // Source view: a file outside the change ------------------------------------------------------------
 
     /// <summary>A file outside the change shown read-only in the centre, or null when a changed file is shown.</summary>
     [ObservableProperty]
@@ -139,8 +135,6 @@ public sealed partial class PullRequestViewModel
         }
     }
 
-    // Where a definition opens ---------------------------------------------------------------------------
-
     /// <summary>"GetInvoicesForPeriodAsync is changed in this change (line 28)." after landing on such a definition; null otherwise.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDefinitionNote))]
@@ -209,8 +203,6 @@ public sealed partial class PullRequestViewModel
     }
 
     private static string Describe(string name) => name.Length > 0 ? name : "This symbol";
-
-    // Go to definition (F12, Ctrl+click) ------------------------------------------------------------------
 
     /// <summary>Several definitions (partial types, ambiguous calls) to choose from, or null.</summary>
     [ObservableProperty]
@@ -330,8 +322,6 @@ public sealed partial class PullRequestViewModel
         return Task.CompletedTask;
     }
 
-    // Back and forward (Alt+Left / Alt+Right, mouse buttons, toolbar arrows) ----------------------------
-
     public NavigationHistory History { get; } = new();
 
     /// <summary>Asks the view to put the reader back exactly where a place says (file already shown).</summary>
@@ -431,8 +421,6 @@ public sealed partial class PullRequestViewModel
         DefinitionNote = null;
         PlaceRestoreRequested?.Invoke(this, place);
     }
-
-    // Peek definition (Alt+F12) ---------------------------------------------------------------------------
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPeekOpen))]
@@ -547,8 +535,6 @@ public sealed partial class PullRequestViewModel
         RebuildCurrentDiff();
     }
 
-    // Hover (resting pointer, Ctrl+K Ctrl+I) ---------------------------------------------------------------
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsHoverOpen))]
     public partial HoverCardViewModel? Hover { get; private set; }
@@ -611,8 +597,6 @@ public sealed partial class PullRequestViewModel
         _hoverLoad?.Cancel();
         Hover = null;
     }
-
-    // The code menu (right-click, Menu key, Shift+F10) --------------------------------------------------
 
     /// <summary>
     /// Commands the next part adds to the code menu (Find all references, Go to implementation, Callers). They show

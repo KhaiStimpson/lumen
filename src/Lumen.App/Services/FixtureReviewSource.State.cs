@@ -132,8 +132,6 @@ public sealed partial class FixtureReviewSource
 
     private ThreadsUpdated ThreadsEvent() => new() { Threads = { _threads.Select(t => t.Clone()) } };
 
-    // ---------------------------------------------------------------- Inbox
-
     private Inbox SynthesizedInbox()
     {
         Inbox inbox = new() { FetchedAt = Timestamp.FromDateTime(_time.GetUtcNow().UtcDateTime) };
@@ -221,8 +219,6 @@ public sealed partial class FixtureReviewSource
         return Task.FromResult(_inboxSettings.Clone());
     }
 
-    // ---------------------------------------------------------------- Context
-
     public Task<PullRequestDetails> GetPullRequestDetailsAsync(PullRequestRef pullRequest, bool refresh, CancellationToken cancellationToken) =>
         Task.FromResult(_details.Clone());
 
@@ -273,8 +269,6 @@ public sealed partial class FixtureReviewSource
         Broadcast(new PullRequestEvent { TimelineUpdated = new TimelineUpdated { Timeline = { _details.Timeline } } });
         return Task.FromResult(item);
     }
-
-    // ---------------------------------------------------------------- Threads
 
     private ReviewThread AddThread(string path, DiffSide side, int line, int startLine, string body, bool pending)
     {
@@ -347,8 +341,6 @@ public sealed partial class FixtureReviewSource
         Broadcast(new PullRequestEvent { ThreadsUpdated = ThreadsEvent() });
         return Task.FromResult(thread.Clone());
     }
-
-    // ---------------------------------------------------------------- Pending review
 
     public Task<PendingReview> GetPendingReviewAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) => Task.FromResult(_pending.Clone());
 
@@ -508,8 +500,6 @@ public sealed partial class FixtureReviewSource
         Broadcast(new PullRequestEvent { TimelineUpdated = new TimelineUpdated { Timeline = { _details.Timeline } } });
         return Task.FromResult(new SubmitReviewReply { Url = "https://example.invalid/fixture-review", HeadSha = _details.HeadSha, FollowUpError = followUp });
     }
-
-    // ---------------------------------------------------------------- Local branches and tracking
 
     private readonly Dictionary<string, string> _marks = new(StringComparer.Ordinal);
 

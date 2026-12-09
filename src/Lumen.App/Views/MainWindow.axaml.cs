@@ -127,7 +127,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        // Part 4's keys (MainWindow.References.cs): Ctrl+T, Ctrl+K Ctrl+T, the outline box, Shift+F12, Ctrl+F12, F8…
+        // The references keys (MainWindow.References.cs): Ctrl+T, Ctrl+K Ctrl+T, the outline box, Shift+F12, Ctrl+F12, F8…
         if (await OnStructureKeyAsync(vm, focused, e).ConfigureAwait(true))
         {
             e.Handled = true;
@@ -296,9 +296,8 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        // Keys, rechecked against the bindings that existed: F (palette), L, K and Space stay
-        // as they were; J/K now walk slices. New: . and , for files in reading order, G for flags, O for folds,
-        // M to mark reviewed, U for since my last look, T for slices or files, I for the right pane, C to comment.
+        // J/K walk slices; . and , walk files in reading order; G flags, O folds, M marks reviewed, U since my last look,
+        // T switches slices or files, I the right pane, C comments.
         e.Handled = true;
         switch (e.Key)
         {

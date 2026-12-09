@@ -50,7 +50,6 @@ public sealed partial class DiffEditor
     /// <summary>The hover should go: the pointer moved off, left, the view scrolled or the document changed.</summary>
     public event EventHandler? SymbolHoverEnded;
 
-    /// <summary>Right-click on the code.</summary>
     public event EventHandler<CodeMenuRequest>? CodeMenuRequested;
 
     /// <summary>The Ctrl-hover link shown now: document line, column and length (tests and capture).</summary>
@@ -314,7 +313,6 @@ public sealed partial class DiffEditor
         return new SymbolPointer(diff.Path, position, span, TokenRect(at.Line, column, length));
     }
 
-    /// <summary>The first document line at the top of the view.</summary>
     public int TopDocumentLine
     {
         get
@@ -324,7 +322,6 @@ public sealed partial class DiffEditor
         }
     }
 
-    /// <summary>The caret's line is on screen.</summary>
     public bool IsCaretOnScreen
     {
         get

@@ -171,8 +171,6 @@ public sealed partial class PullRequestViewModel
         return NavigateToAsync(new SymbolLocation { Path = check.Path, Side = CodeSide.Head, Line = check.Line, Column = check.Column, InChange = true });
     }
 
-    // The submit dialog ---------------------------------------------------------------------------------------
-
     /// <summary>The submit dialog is open (Ctrl+Enter, or Submit… in the Review tab).</summary>
     [ObservableProperty]
     public partial bool IsSubmitOpen { get; private set; }
@@ -303,8 +301,6 @@ public sealed partial class PullRequestViewModel
     }
 
     private static string Shorten(string text, int max) => text.Length <= max ? text : text[..(max - 1)].TrimEnd() + "…";
-
-    // The keys --------------------------------------------------------------------------------------------------
 
     /// <summary>Every key, grouped (?); the pane keeps only the ones that work where the caret is.</summary>
     [ObservableProperty]

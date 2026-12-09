@@ -48,14 +48,11 @@ public sealed partial class DossierViewModel : ObservableObject
         };
     }
 
-    // The member -------------------------------------------------------------------------------------
-
     /// <summary>The member the Dossier is on, or null when it shows the slice.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDossierMember), nameof(IsDossierQuiet), nameof(DossierTitle), nameof(DossierSubtitle), nameof(DossierShowsCallers))]
     public partial OutlineItem? DossierMember { get; private set; }
 
-    /// <summary>The file the Dossier's member is in.</summary>
     public string? DossierPath { get; private set; }
 
     public bool HasDossierMember => DossierMember is not null;
@@ -154,8 +151,6 @@ public sealed partial class DossierViewModel : ObservableObject
         RefreshDossierDrafts();
     }
 
-    // The signature --------------------------------------------------------------------------------------
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DossierSignatureLabel), nameof(DossierSignatureChanged), nameof(DossierShowsBaseSignature))]
     public partial SignatureState DossierSignature { get; private set; }
@@ -196,8 +191,6 @@ public sealed partial class DossierViewModel : ObservableObject
         DossierSignature = state;
         ReassessDossier();
     }
-
-    // Callers ------------------------------------------------------------------------------------------------
 
     public ObservableCollection<DossierCallerViewModel> DossierCallers { get; } = [];
 
@@ -433,8 +426,6 @@ public sealed partial class DossierViewModel : ObservableObject
 
         _review.RefreshReviewPane();
     }
-
-    // Comments on the member ------------------------------------------------------------------------
 
     /// <summary>Your pending comments inside the member's lines.</summary>
     public ObservableCollection<PendingCommentViewModel> DossierDrafts { get; } = [];

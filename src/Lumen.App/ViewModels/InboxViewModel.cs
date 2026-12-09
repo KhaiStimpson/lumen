@@ -40,8 +40,6 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
         RefreshRail();
     }
 
-    // Open by reference -----------------------------------------------------------------------------
-
     public ObservableCollection<string> Recent { get; } = [];
 
     [ObservableProperty]
@@ -68,8 +66,6 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
         Reference = reference;
         return _open(reference);
     }
-
-    // Local branches -------------------------------------------------------------------------------
 
     /// <summary>Local clones reviewed before, newest first.</summary>
     public ObservableCollection<LocalBranchItemViewModel> LocalBranches { get; } = [];
@@ -134,8 +130,6 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(LocalCountLabel));
         RebuildRows();
     }
-
-    // Inbox ----------------------------------------------------------------------------------------
 
     public ObservableCollection<InboxSectionViewModel> Sections { get; } = [];
 

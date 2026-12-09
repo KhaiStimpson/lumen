@@ -68,8 +68,6 @@ public sealed partial class PullRequestViewModel
     [RelayCommand]
     public void ShowTab(PullRequestTab tab) => Tab = tab;
 
-    // Header ---------------------------------------------------------------------------------------
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDetails), nameof(Description), nameof(HasDescription), nameof(MergeabilityLabel),
         nameof(MergeabilityKind), nameof(BaseRef), nameof(HeadRef), nameof(LastReviewedLabel), nameof(CanShowSinceLastReview))]
@@ -108,8 +106,6 @@ public sealed partial class PullRequestViewModel
         Mergeability.Mergeable => "success",
         _ => "",
     };
-
-    // Conversation ---------------------------------------------------------------------------------
 
     public ObservableCollection<TimelineItemViewModel> Timeline { get; } = [];
 
@@ -175,8 +171,6 @@ public sealed partial class PullRequestViewModel
 
     public string ConversationLabel => Timeline.Count == 0 ? "Conversation" : string.Create(CultureInfo.InvariantCulture, $"Conversation · {Timeline.Count}");
 
-    // Commits --------------------------------------------------------------------------------------
-
     public ObservableCollection<CommitViewModel> Commits { get; } = [];
 
     /// <summary>Nav rail count: the number of commits, or nothing.</summary>
@@ -214,8 +208,6 @@ public sealed partial class PullRequestViewModel
     [RelayCommand]
     private Task SelectCommitCommandAsync(CommitViewModel? commit) => commit is null ? Task.CompletedTask : SelectCommitAsync(commit, extend: false);
 
-    // Since last review ----------------------------------------------------------------------------
-
     public string LastReviewedLabel => Details?.LastReviewedSha is not { Length: > 0 } sha
         ? "You haven't reviewed this pull request yet"
         : Details.LastReviewedIsOpen
@@ -244,8 +236,6 @@ public sealed partial class PullRequestViewModel
             _ = ClearScopeAsync();
         }
     }
-
-    // Scope ----------------------------------------------------------------------------------------
 
     private bool _applyingScope;
 
@@ -378,8 +368,6 @@ public sealed partial class PullRequestViewModel
         }
     }
 
-    // Checks ---------------------------------------------------------------------------------------
-
     public ObservableCollection<CheckViewModel> Checks { get; } = [];
 
     public string ChecksLabel => Checks.Count == 0 ? "Checks" : string.Create(CultureInfo.InvariantCulture, $"Checks · {Checks.Count(c => c.Model.State == CheckState.Success)}/{Checks.Count}");
@@ -412,8 +400,6 @@ public sealed partial class PullRequestViewModel
         Feedback.Raise(nameof(FeedbackViewModel.ChecksSummaryLabel));
     }
 
-    // New commits ----------------------------------------------------------------------------------
-
     [ObservableProperty]
     public partial string? NewHeadLabel { get; private set; }
 
@@ -422,8 +408,6 @@ public sealed partial class PullRequestViewModel
         NewHeadLabel = $"New commits were pushed ({Short(changed.OldSha)} → {Short(changed.NewSha)}). Reload to review them.";
         Feedback.RecheckThreadChanges();
     }
-
-    // Loading --------------------------------------------------------------------------------------
 
     private string _headSha = "";
     private string _mergeBaseSha = "";

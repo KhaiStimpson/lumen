@@ -42,8 +42,6 @@ public sealed partial class InboxViewModel
     /// <summary>Raised when the query, grouping or sort changes, so the window can remember them.</summary>
     public event EventHandler? StateChanged;
 
-    // ------------------------------------------------------------------ the query field
-
     /// <summary>Finished <c>key:value</c> terms, shown as chips before the text.</summary>
     public ObservableCollection<QueryChipViewModel> Chips { get; } = [];
 
@@ -215,8 +213,6 @@ public sealed partial class InboxViewModel
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    // ------------------------------------------------------------------ suggestions
-
     public ObservableCollection<SuggestionViewModel> Suggestions { get; } = [];
 
     [ObservableProperty]
@@ -313,8 +309,6 @@ public sealed partial class InboxViewModel
         _suggestionsDismissed = false;
         QueryChanged();
     }
-
-    // ------------------------------------------------------------------ the list
 
     /// <summary>Group headers and rows, flattened, in display order.</summary>
     public ObservableCollection<object> Entries { get; } = [];
@@ -623,8 +617,6 @@ public sealed partial class InboxViewModel
         return row.Local is { } local ? _openLocal?.Invoke(local.Ref) ?? Task.CompletedTask : _open(row.Reference);
     }
 
-    // ------------------------------------------------------------------ the rail
-
     public ObservableCollection<RailItemViewModel> BuiltInViews { get; } = [];
 
     public ObservableCollection<RailItemViewModel> SavedViews { get; } = [];
@@ -662,8 +654,6 @@ public sealed partial class InboxViewModel
     }
 
     public bool HasSavedViews => SavedViews.Count > 0;
-
-    // ------------------------------------------------------------------ facets and toggles
 
     public ObservableCollection<FacetViewModel> Facets { get; } = [];
 
@@ -721,8 +711,6 @@ public sealed partial class InboxViewModel
             SetQuery(ParsedQuery.ToggleToken(token).ToString());
         }
     }
-
-    // ------------------------------------------------------------------ saved views
 
     [ObservableProperty]
     public partial bool IsSaveViewOpen { get; private set; }

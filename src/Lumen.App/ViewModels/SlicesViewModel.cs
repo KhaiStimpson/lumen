@@ -35,8 +35,6 @@ public sealed partial class SlicesViewModel : ObservableObject
         _lifetime = lifetime;
     }
 
-    // Slices ---------------------------------------------------------------------------------------
-
     public ObservableCollection<SliceGroupViewModel> SliceGroups { get; } = [];
 
     public IReadOnlyList<SliceViewModel> All => _slices;
@@ -523,8 +521,6 @@ public sealed partial class SlicesViewModel : ObservableObject
     /// <summary>The selected file as a member of the current slice: its place in the reading order and why it is there.</summary>
     public SliceFileViewModel? CurrentSliceFile => CurrentSlice?.Files.FirstOrDefault(f => f.Path == _review.SelectedFile?.Path);
 
-    // Red flags ------------------------------------------------------------------------------------
-
     public ObservableCollection<FlagViewModel> Flags { get; } = [];
 
     /// <summary>Flags fixed since the last look: no longer in the code, listed so the reviewer sees what went.</summary>
@@ -616,8 +612,6 @@ public sealed partial class SlicesViewModel : ObservableObject
         int next = index < 0 ? (direction > 0 ? 0 : order.Count - 1) : (index + direction + order.Count) % order.Count;
         return GoToFlagAsync(order[next].Id);
     }
-
-    // Marks ----------------------------------------------------------------------------------------
 
     internal void ApplyMarks(MarksUpdated marks)
     {
@@ -741,8 +735,6 @@ public sealed partial class SlicesViewModel : ObservableObject
             _review.Toast = $"Couldn't save the mark: {ex.Message}";
         }
     }
-
-    // Since my last look ---------------------------------------------------------------------------
 
     /// <summary>The slice list shows only slices that changed since the last look, each cut down to the range diff.</summary>
     [ObservableProperty]

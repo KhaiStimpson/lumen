@@ -73,7 +73,7 @@
 
   <Grid ColumnDefinitions="200,*,344" RowDefinitions="*,Auto">
 
-    <!-- ======================================================== rail -->
+    <!-- rail -->
     <Border Grid.Row="0" Background="{DynamicResource Surface.Pane}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,1,0">
       <ScrollViewer Name="Rail">
         <StackPanel Margin="8,12" Spacing="1">
@@ -143,7 +143,7 @@
       </ScrollViewer>
     </Border>
 
-    <!-- ======================================================== centre -->
+    <!-- centre -->
     <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto">
       <!-- The query: chips, then the text being typed -->
       <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="12,10,12,8">
@@ -465,7 +465,7 @@
       </Border>
     </Grid>
 
-    <!-- ======================================================== inspector -->
+    <!-- inspector -->
     <Border Grid.Column="2" Background="{DynamicResource Surface.Pane}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1,0,0,0">
       <Panel>
         <TextBlock Classes="caption tertiary" Text="Select a pull request to see what is inside it." Margin="16" TextWrapping="Wrap" IsVisible="{Binding !HasSelection}" />
@@ -583,7 +583,7 @@
       </Panel>
     </Border>
 
-    <!-- ======================================================== status bar -->
+    <!-- status bar -->
     <Border Grid.Row="1" Grid.ColumnSpan="3" Classes="statusbar">
       <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="18">
         <TextBlock Text="{Binding FooterLabel}" />

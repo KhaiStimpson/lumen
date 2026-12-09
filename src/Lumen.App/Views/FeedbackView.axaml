@@ -227,7 +227,7 @@
     </Border>
 
     <Panel>
-      <!-- ===================== Comments ===================== -->
+      <!-- Comments -->
       <Grid Name="CommentsPage" ColumnDefinitions="*,Auto,380" IsVisible="{Binding Feedback.IsFeedbackComments}">
         <DockPanel Background="{DynamicResource Surface.Window}">
           <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="14,9">
@@ -437,7 +437,7 @@
         </Border>
       </Grid>
 
-      <!-- ===================== Since review ===================== -->
+      <!-- Since review -->
       <Grid Name="SincePage" ColumnDefinitions="*,Auto,380" IsVisible="{Binding Feedback.IsFeedbackSince}">
         <DockPanel Background="{DynamicResource Surface.Window}">
           <!-- When things happened: opened, pushes, each review, now -->

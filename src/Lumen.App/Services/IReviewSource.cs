@@ -32,11 +32,9 @@ public interface IReviewSource : IAsyncDisposable
     /// <summary>Replaces one layer: the global settings, or the named repository's overrides.</summary>
     Task<ReviewSettingsReply> UpdateReviewSettingsAsync(UpdateReviewSettingsRequest request, CancellationToken cancellationToken);
 
-    // ---- v2 ----
-
     Task<Inbox> ListInboxAsync(bool refresh, CancellationToken cancellationToken);
 
-    /// <summary>The inbox now, then each refresh, until cancelled.</summary>
+    /// <summary>The inbox as it stands, then each refresh, until cancelled.</summary>
     IAsyncEnumerable<Inbox> WatchInboxAsync(CancellationToken cancellationToken);
 
     Task<InboxSettings> GetInboxSettingsAsync(CancellationToken cancellationToken);
@@ -63,8 +61,6 @@ public interface IReviewSource : IAsyncDisposable
 
     Task<SubmitReviewReply> SubmitReviewAsync(SubmitReviewRequest request, CancellationToken cancellationToken);
 
-    // ---- Feedback view ----
-
     /// <summary>
     /// For each review thread: whether a later commit changed its lines, which one, and the lines then and now.
     /// Worked out from git, so it can arrive after the threads; ask again when the threads or the head change.
@@ -73,8 +69,6 @@ public interface IReviewSource : IAsyncDisposable
 
     /// <summary>Asks people to review (again). Fails with PermissionDenied when the viewer may not request reviewers.</summary>
     Task<RequestReviewersReply> RequestReviewersAsync(PullRequestRef pullRequest, IReadOnlyList<string> logins, CancellationToken cancellationToken);
-
-    // ---- Local branches, tracking and slices ----
 
     /// <summary>Opens (or re-attaches to) a pull request or a local branch, as the request says.</summary>
     IAsyncEnumerable<PullRequestEvent> WatchAsync(WatchPullRequestRequest request, CancellationToken cancellationToken);
@@ -91,7 +85,6 @@ public interface IReviewSource : IAsyncDisposable
     Task<SlicingReportReply> GetSlicingReportAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) =>
         Task.FromException<SlicingReportReply>(new NotSupportedException("This source has no slicing report."));
 
-    // ---- code area: symbols ----
     // Each reply carries a SymbolStatus; anything but READY comes with a status_message in words. A source that can't
     // answer (fixtures) says SYMBOL_STATUS_NOT_AVAILABLE rather than failing, so the editor degrades quietly.
 

@@ -44,8 +44,6 @@ public sealed partial class FeedbackViewModel : ObservableObject
     /// <summary>Where the reader was in Review when they went to Feedback, so Shift+F brings them back there.</summary>
     private sealed record ReviewPosition(PullRequestTab Tab, bool FileList, string? SliceId, string? FilePath, NavigationPlace? Place);
 
-    // The mode -------------------------------------------------------------------------------------------------
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFeedbackMode), nameof(IsReviewMode))]
     public partial ReviewMode Mode { get; private set; }
@@ -231,8 +229,6 @@ public sealed partial class FeedbackViewModel : ObservableObject
         }
     }
 
-    // Pages, grouping, filter -------------------------------------------------------------------------------------
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFeedbackComments), nameof(IsFeedbackSince), nameof(IsFeedbackConversation), nameof(IsFeedbackChecks))]
     public partial FeedbackPage FeedbackPage { get; set; }
@@ -306,8 +302,6 @@ public sealed partial class FeedbackViewModel : ObservableObject
             FeedbackRevealRequested?.Invoke(this, key);
         }
     }
-
-    // The list ----------------------------------------------------------------------------------------------------
 
     public ObservableCollection<FeedbackGroupViewModel> FeedbackGroups { get; } = [];
 
@@ -635,8 +629,6 @@ public sealed partial class FeedbackViewModel : ObservableObject
             .Concat(botReviews.Select(b => new FeedbackReviewerViewModel(b.Login, b.HasVerdict ? b.Verdict : null, b.IsRequested, 0, isBot: true))));
     }
 
-    // Selection and keys -------------------------------------------------------------------------------------------
-
     /// <summary>What J / K walk: the rows on screen, in order (collapsed groups skipped).</summary>
     public List<FeedbackItemViewModel> VisibleFeedback() =>
         [.. FeedbackGroups.Where(g => !g.IsCollapsed).SelectMany(g => g.IsResolvedShown ? g.Items.Concat(g.ResolvedItems) : g.Items)];
@@ -725,8 +717,6 @@ public sealed partial class FeedbackViewModel : ObservableObject
         SetMode(ReviewMode.Review, chosen: false);
         await _review.GoToThreadAsync(item.Thread).ConfigureAwait(true);
     }
-
-    // Replying -----------------------------------------------------------------------------------------------------
 
     /// <summary>The selected thread's reply, shared with its card in the diff.</summary>
     public string FeedbackPrimaryLabel => _review.ViewerIsAuthor ? "Queue reply and resolve" : "Reply";
@@ -887,8 +877,6 @@ public sealed partial class FeedbackViewModel : ObservableObject
     internal List<string> QueuedResolves() =>
         [.. _resolveIntents.Where(id => _review.PendingComments.Any(c => c.Model.IsReply && c.Model.ThreadId == id))];
 
-    // Re-requesting ------------------------------------------------------------------------------------------------
-
     /// <summary>People who already reviewed (bots can't be asked).</summary>
     public IReadOnlyList<string> RerequestCandidates => [.. FeedbackRules.PeopleReviews(_review.Timeline.Select(t => t.Model), _review.Author)
         .Select(r => r.Author).Distinct(StringComparer.OrdinalIgnoreCase)];
@@ -937,8 +925,6 @@ public sealed partial class FeedbackViewModel : ObservableObject
         2 => $"{logins[0]} and {logins[1]}",
         _ => string.Join(", ", logins.Take(logins.Count - 1)) + " and " + logins[^1],
     };
-
-    // The readiness bar -----------------------------------------------------------------------------------------------
 
     public ObservableCollection<FeedbackReviewerViewModel> ReadinessReviewers { get; } = [];
 
@@ -1003,8 +989,6 @@ public sealed partial class FeedbackViewModel : ObservableObject
     private bool OtherPeopleReviewed() =>
         FeedbackRules.PeopleReviews(_review.Timeline.Select(t => t.Model), _review.Author).Any(r => !FeedbackRules.SameLogin(r.Author, _review.ViewerLogin));
 
-    // Review mode's entry points ---------------------------------------------------------------------------------------
-
     /// <summary>On the author's own pull request the Review tab is about replies.</summary>
     public string ReviewTabTitle => _review.ViewerIsAuthor ? "Replies" : "Review";
 
@@ -1041,8 +1025,6 @@ public sealed partial class FeedbackViewModel : ObservableObject
                 : $"{count} waiting on {_review.Author}{looks}. Reading them first avoids saying the same thing twice.";
         }
     }
-
-    // Since review ------------------------------------------------------------------------------------------------------
 
     public ObservableCollection<SinceChipViewModel> SinceChips { get; } = [];
 
@@ -1431,8 +1413,6 @@ public sealed partial class FeedbackViewModel : ObservableObject
     /// <summary>"Queue reply" (without resolving) is the author's second button.</summary>
     public bool ShowsQueueReply => _review.ViewerIsAuthor && ShowsFeedbackReplyBox;
 
-    // Posting replies --------------------------------------------------------------------------------------------------
-
     public int QueuedReplyCount => _review.PendingComments.Count(c => c.Model.IsReply);
 
     public bool HasQueuedReplies => QueuedReplyCount > 0;
@@ -1526,8 +1506,6 @@ public sealed partial class FeedbackViewModel : ObservableObject
 
         return await _review.SubmitAsync(ReviewEvent.Comment, reviewers).ConfigureAwait(true);
     }
-
-    // Thread changes ----------------------------------------------------------------------------------------------------
 
     /// <summary>New commits: what changed since each comment is worked out against the head, so ask again.</summary>
     internal void RecheckThreadChanges()

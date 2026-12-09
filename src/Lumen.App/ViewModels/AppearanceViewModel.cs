@@ -73,7 +73,6 @@ public sealed partial class AppearanceViewModel : ObservableObject
         }
     }
 
-    /// <summary>Columns per tab stop.</summary>
     public int TabSize
     {
         get => Diff.CodeAreaSettings.Current.TabSize;

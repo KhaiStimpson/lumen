@@ -8,7 +8,6 @@ namespace Lumen.App.ViewModels;
 /// <summary>Reading comfort: word wrap and go to line.</summary>
 public sealed partial class PullRequestViewModel
 {
-    // Word wrap (Ctrl+E, W) ---------------------------------------------------------------------------
 
     /// <summary>Wrap long lines in the unified diff. The shell persists it per user; the split view stays unwrapped.</summary>
     [ObservableProperty]
@@ -31,8 +30,6 @@ public sealed partial class PullRequestViewModel
 
     [RelayCommand]
     public void ToggleWordWrap() => WordWrap = !WordWrap;
-
-    // Go to line (Ctrl+G) -----------------------------------------------------------------------------
 
     [ObservableProperty]
     public partial bool IsGoToLineOpen { get; set; }

@@ -98,8 +98,6 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     /// <summary>"Pull request" or "Local branch", over the details in the file list.</summary>
     public string ReviewKindLabel => IsLocal ? "Local branch" : "Pull request";
 
-    // Header ---------------------------------------------------------------------------------------
-
     [ObservableProperty]
     public partial string Title { get; set; }
 
@@ -147,8 +145,6 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     public string HeadSha => _headSha;
 
     public string HeadShort => _headSha.Length > 7 ? _headSha[..7] : _headSha;
-
-    // Folds ----------------------------------------------------------------------------------------
 
     /// <summary>What folds, per hunk; null until the engine sends it (or when it could not compute it).</summary>
     [ObservableProperty]
@@ -303,8 +299,6 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         Slices.RecountSlices();
     }
 
-    // Files ----------------------------------------------------------------------------------------
-
     public ObservableCollection<FileEntryViewModel> Files { get; } = [];
 
     public ObservableCollection<FileTreeNode> Tree { get; } = [];
@@ -352,8 +346,6 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     [ObservableProperty]
     public partial string? Toast { get; set; }
-
-    // Loading --------------------------------------------------------------------------------------
 
     public void Start() => _watch ??= WatchAsync(refresh: false);
 
@@ -657,8 +649,6 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         }
     }
 
-    // Files and diff -------------------------------------------------------------------------------
-
     [RelayCommand]
     public async Task SelectFileAsync(FileEntryViewModel? file)
     {
@@ -883,8 +873,6 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
         Markers = !ScopeEndsAtHead ? [] : [.. Slices.FlagMarkers(SelectedFile.Path)];
     }
-
-    // Navigation -----------------------------------------------------------------------------------
 
     /// <summary>The files J/K and N/P step through: the current slice's in reading order, else the tree's order.</summary>
     private List<FileEntryViewModel> NavigableFiles()

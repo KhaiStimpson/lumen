@@ -50,8 +50,6 @@ public sealed partial class PullRequestViewModel
         Find.OnDocumentChanged(value);
     }
 
-    // Change navigation ([ and ], the overview ruler) ---------------------------------------------
-
     private int _currentChange = -1;
 
     /// <summary>The view asks its editor to step; +1 for the next change, -1 for the previous one.</summary>

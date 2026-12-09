@@ -95,7 +95,6 @@ public sealed partial class FileEntryViewModel(ChangedFileSummary file) : Observ
 
     public string OpenLinesLabel => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{OpenLines:N0} to read");
 
-    /// <summary>Red flags on this file.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFlags), nameof(FlagCountLabel))]
     public partial int FlagCount { get; set; }

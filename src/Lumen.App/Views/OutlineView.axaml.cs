@@ -16,7 +16,6 @@ public partial class OutlineView : UserControl
         InitializeComponent();
     }
 
-    /// <summary>Puts the keyboard in the filter box.</summary>
     public void FocusFilter() => this.FindControl<TextBox>("OutlineFilter")?.Focus();
 
     protected override void OnDataContextChanged(EventArgs e)

@@ -18,7 +18,6 @@ public partial class ReferencesView : UserControl
         AddHandler(KeyDownEvent, OnListKeyDown, Avalonia.Interactivity.RoutingStrategies.Bubble);
     }
 
-    /// <summary>Puts the keyboard in the list.</summary>
     public void FocusList() => this.FindControl<Border>("ReferencesPanel")?.Focus();
 
     protected override void OnDataContextChanged(EventArgs e)

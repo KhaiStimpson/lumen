@@ -170,7 +170,7 @@
         <ColumnDefinition Width="344" />
       </Grid.ColumnDefinitions>
 
-      <!-- ===================== Left: pull request + files ===================== -->
+      <!-- Left: pull request + files -->
       <Border Classes="pane" Background="{DynamicResource Surface.Window}" BorderThickness="0,0,1,0">
         <Panel>
         <views:SliceListView Name="SliceList" IsVisible="{Binding !ShowsFileTree}" />
@@ -336,7 +336,7 @@
         </Panel>
       </Border>
 
-      <!-- ===================== Center: code ===================== -->
+      <!-- Center: code -->
       <Grid Grid.Column="2" Name="Center" RowDefinitions="Auto,Auto,*">
         <!-- New commits were pushed while open -->
         <Border Name="NewHeadBanner" Grid.Row="1" Background="{DynamicResource Accent.Soft}" CornerRadius="{StaticResource Radius.Card}"
@@ -769,7 +769,7 @@
         </Grid>
       </Grid>
 
-      <!-- ===================== Right: the Dossier and the Review tab (I closes it) ===================== -->
+      <!-- Right: the Dossier and the Review tab (I closes it) -->
       <Border Grid.Column="4" Name="RightPane" Classes="pane" BorderThickness="1,0,0,0" IsVisible="{Binding IsRightPaneOpen}">
         <DockPanel>
           <Border DockPanel.Dock="Top" Name="PaneTabs" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1"

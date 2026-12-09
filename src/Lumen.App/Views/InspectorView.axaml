@@ -42,7 +42,7 @@
     <ScrollViewer>
       <StackPanel Margin="14,14,14,16" Spacing="16">
 
-        <!-- ============ The member at the caret ============ -->
+        <!-- The member at the caret -->
         <StackPanel Name="DossierMember" Spacing="16" IsVisible="{Binding Dossier.HasDossierMember}">
           <StackPanel Spacing="3">
             <Grid ColumnDefinitions="*,Auto">
@@ -204,7 +204,7 @@
           </Button>
         </StackPanel>
 
-        <!-- ============ Off a member: the slice ============ -->
+        <!-- Off a member: the slice -->
         <StackPanel Name="DossierSlice" Spacing="18" IsVisible="{Binding Dossier.IsDossierQuiet}">
           <StackPanel Spacing="8" IsVisible="{Binding Slices.HasCurrentSlice}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">

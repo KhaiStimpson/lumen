@@ -200,8 +200,6 @@ public sealed partial class FeedbackItemViewModel : ObservableObject
         _ => "open",
     };
 
-    // The inspector -------------------------------------------------------------------------------------------
-
     /// <summary>"What priya-n saw (3f2a1c0)".</summary>
     public string SawLabel => $"What {Reviewer} saw ({FeedbackRules.ShortSha(Model.OriginalCommitSha)})";
 

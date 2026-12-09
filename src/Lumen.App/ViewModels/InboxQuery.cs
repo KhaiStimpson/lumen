@@ -102,8 +102,6 @@ public sealed class InboxQuery
         a.Key == b.Key && a.Negated == b.Negated && a.Values.Count == b.Values.Count
         && a.Values.Zip(b.Values).All(p => p.First.Equals(p.Second, StringComparison.OrdinalIgnoreCase));
 
-    // ------------------------------------------------------------------ matching
-
     public QueryMatch Match(InboxRow row, QueryContext context)
     {
         bool unknown = false;
@@ -306,8 +304,6 @@ public sealed class InboxQuery
         return span is { } s && (older ? age > s : age <= s);
     }
 
-    // ------------------------------------------------------------------ explanation
-
     /// <summary>Why a matching row matched, in words: "title “contact”, repo shop, checks pending".</summary>
     public string Explain(InboxRow row, QueryContext context) => string.Join(", ", Terms
         .Where(t => !t.IsEmpty && Match(t, row, context) == QueryMatch.Yes)
@@ -341,8 +337,6 @@ public sealed class InboxQuery
 
         return parts;
     }
-
-    // ------------------------------------------------------------------ suggestions
 
     /// <summary>
     /// Suggestions for the last word of <paramref name="text"/>, evaluated within the rest of the query: keys while the
@@ -422,8 +416,6 @@ public sealed class InboxQuery
     /// <summary>For an empty result: each term with the number of rows dropping it alone would bring back.</summary>
     public IReadOnlyList<(QueryTerm Term, int Count)> Relaxations(IReadOnlyList<InboxRow> rows, QueryContext context) =>
         [.. Terms.Where(t => !t.IsEmpty).Select(t => (t, rows.Count(r => Without(t).Match(r, context) == QueryMatch.Yes))).Where(x => x.Item2 > 0)];
-
-    // ------------------------------------------------------------------ tokens
 
     /// <summary>Space-separated words; a double-quoted run is one word.</summary>
     public static IEnumerable<string> Tokens(string text)
