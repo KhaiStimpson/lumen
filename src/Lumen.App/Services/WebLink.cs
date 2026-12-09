@@ -12,7 +12,7 @@ public static class WebLink
     /// <summary>The link as a web address (http or https); false for anything else, which is never opened.</summary>
     public static bool TryParse(string? url, [NotNullWhen(true)] out Uri? uri)
     {
-        if (Uri.TryCreate(url, UriKind.Absolute, out var parsed) && (parsed.Scheme == Uri.UriSchemeHttps || parsed.Scheme == Uri.UriSchemeHttp))
+        if (Uri.TryCreate(url, UriKind.Absolute, out Uri? parsed) && (parsed.Scheme == Uri.UriSchemeHttps || parsed.Scheme == Uri.UriSchemeHttp))
         {
             uri = parsed;
             return true;

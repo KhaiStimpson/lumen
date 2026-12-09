@@ -27,15 +27,15 @@ public sealed class EngineReviewSource : IReviewSource
         WatchPullRequestRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        for (var attempt = 0; ; attempt++)
+        for (int attempt = 0; ; attempt++)
         {
-            var client = await ClientAsync(cancellationToken).ConfigureAwait(false);
-            var attemptRequest = request.Clone();
+            ReviewEngine.ReviewEngineClient client = await ClientAsync(cancellationToken).ConfigureAwait(false);
+            WatchPullRequestRequest attemptRequest = request.Clone();
             attemptRequest.Refresh = request.Refresh || attempt > 0;
-            using var call = client.WatchPullRequest(attemptRequest, cancellationToken: cancellationToken);
+            using AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(attemptRequest, cancellationToken: cancellationToken);
 
-            var enumerator = call.ResponseStream.ReadAllAsync(cancellationToken).GetAsyncEnumerator(cancellationToken);
-            var lost = false;
+            IAsyncEnumerator<PullRequestEvent> enumerator = call.ResponseStream.ReadAllAsync(cancellationToken).GetAsyncEnumerator(cancellationToken);
+            bool lost = false;
             await using (enumerator.ConfigureAwait(false))
             {
                 while (true)
@@ -110,9 +110,9 @@ public sealed class EngineReviewSource : IReviewSource
 
     public async IAsyncEnumerable<Inbox> WatchInboxAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var client = await ClientAsync(cancellationToken).ConfigureAwait(false);
-        using var call = client.WatchInbox(new WatchInboxRequest(), cancellationToken: cancellationToken);
-        await foreach (var inbox in call.ResponseStream.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        ReviewEngine.ReviewEngineClient client = await ClientAsync(cancellationToken).ConfigureAwait(false);
+        using AsyncServerStreamingCall<Inbox> call = client.WatchInbox(new WatchInboxRequest(), cancellationToken: cancellationToken);
+        await foreach (Inbox inbox in call.ResponseStream.ReadAllAsync(cancellationToken).ConfigureAwait(false))
         {
             yield return inbox;
         }
@@ -226,9 +226,9 @@ public sealed class EngineReviewSource : IReviewSource
     public async IAsyncEnumerable<UsagesUpdate> FindUsagesAsync(FindUsagesRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         // Disposing the call (the caller stops reading or cancels) cancels the search in the engine.
-        var client = await ClientAsync(cancellationToken).ConfigureAwait(false);
-        using var call = client.FindUsages(request, cancellationToken: cancellationToken);
-        await foreach (var update in call.ResponseStream.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        ReviewEngine.ReviewEngineClient client = await ClientAsync(cancellationToken).ConfigureAwait(false);
+        using AsyncServerStreamingCall<UsagesUpdate> call = client.FindUsages(request, cancellationToken: cancellationToken);
+        await foreach (UsagesUpdate update in call.ResponseStream.ReadAllAsync(cancellationToken).ConfigureAwait(false))
         {
             yield return update;
         }

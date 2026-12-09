@@ -1,11 +1,11 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
-using Lumen.Analysis;
 using Lumen.Contracts;
 using Lumen.Domain;
 using Lumen.Engine.Mapping;
 using Lumen.GitHub;
+using Lumen.Triage;
 
 namespace Lumen.Engine.Sessions;
 
@@ -18,7 +18,7 @@ public sealed partial class PullRequestSessionManager(
     TriageRunner triage,
     IPullRequestVisitStore visits,
     ILocalRepositories localRepositories,
-    Overhaul.OverhaulAnalysis overhaul,
+    Review.ReviewAnalysis analysis,
     Symbols.SymbolLoader symbols,
     PullRequestPrefetcher prefetcher,
     EngineOptions options,
@@ -37,15 +37,16 @@ public sealed partial class PullRequestSessionManager(
     {
         lock (_startGate)
         {
-            var key = new PullRequestSession(target).Key;
-            if (_sessions.TryGetValue(key, out var existing) && !(refresh && existing.IsFinished) && !existing.HasFailed)
+            using PullRequestSession probe = new(target);
+            PullRequestKey key = probe.Key;
+            if (_sessions.TryGetValue(key, out PullRequestSession? existing) && !(refresh && existing.IsFinished) && !existing.HasFailed)
             {
                 return existing;
             }
 
             existing?.Cancel();
             existing?.Symbols?.Dispose();
-            var session = new PullRequestSession(target);
+            PullRequestSession session = new(target);
             _sessions[key] = session;
             session.Completion = Task.Run(() => RunAsync(session));
             return session;
@@ -54,18 +55,18 @@ public sealed partial class PullRequestSessionManager(
 
     private async Task RunAsync(PullRequestSession session)
     {
-        var key = session.Key;
-        var ct = session.Cancellation;
-        var stopwatch = Stopwatch.StartNew();
+        PullRequestKey key = session.Key;
+        CancellationToken ct = session.Cancellation;
+        Stopwatch stopwatch = Stopwatch.StartNew();
 
         try
         {
-            var (snapshot, checkout, _, viewed) = session.Target is LocalBranchTarget local
+            (Domain.PullRequestSnapshot snapshot, IPullRequestCheckout checkout, string _, IReadOnlySet<string> viewed) = session.Target is LocalBranchTarget local
                 ? await LoadLocalAsync(session, local, ct).ConfigureAwait(false)
                 : await LoadPullRequestAsync(session, ct).ConfigureAwait(false);
 
             // Resolved once, so this run never sees a settings change half-applied; Re-analyse picks up the next one.
-            var settings = reviewSettings.Resolve(key.Repository);
+            ReviewSettings settings = reviewSettings.Resolve(key.Repository);
             LogSnapshotReady(logger, key, snapshot.Files.Count, stopwatch.ElapsedMilliseconds);
             await RecordOpenedAsync(session, snapshot.HeadSha, ct).ConfigureAwait(false);
             SessionReady?.Invoke(session);
@@ -79,7 +80,7 @@ public sealed partial class PullRequestSessionManager(
             Progress(session, "triage", "Separating mechanical changes from real ones…");
             async Task<TriageResult?> TriageAsync()
             {
-                var triageResult = await triage.RunAsync(snapshot, checkout, settings, ct).ConfigureAwait(false);
+                TriageResult? triageResult = await triage.RunAsync(snapshot, checkout, settings, ct).ConfigureAwait(false);
                 session.SetTriage(triageResult);
                 if (triageResult is not null)
                 {
@@ -91,7 +92,7 @@ public sealed partial class PullRequestSessionManager(
 
             // Slices, red flags and reviewed marks. Each degrades on its own: the review never waits on them. Slicing
             // reads and links the repository while triage runs; only grouping the changes waits for triage.
-            await overhaul.RunAsync(session, snapshot, checkout, settings, TriageAsync(), ct).ConfigureAwait(false);
+            await analysis.RunAsync(session, snapshot, checkout, settings, TriageAsync(), ct).ConfigureAwait(false);
 
             session.Publish(new PullRequestEvent { Complete = new AnalysisComplete { DurationMs = stopwatch.ElapsedMilliseconds } });
             LogAnalysisComplete(logger, key, stopwatch.ElapsedMilliseconds);
@@ -101,10 +102,12 @@ public sealed partial class PullRequestSessionManager(
         {
             session.MarkFinished(failed: true);
         }
+#pragma warning disable CA1031 // Any failure of the analysis is logged and published to the app as a failed review.
         catch (Exception ex)
+#pragma warning restore CA1031
         {
             LogAnalysisFailed(logger, ex, key);
-            var isAuth = ex is GitHubAuthenticationException or GitHubApiException { StatusCode: System.Net.HttpStatusCode.Unauthorized };
+            bool isAuth = ex is GitHubAuthenticationException or GitHubApiException { StatusCode: System.Net.HttpStatusCode.Unauthorized };
             session.Publish(new PullRequestEvent
             {
                 Failed = new AnalysisFailed
@@ -124,7 +127,7 @@ public sealed partial class PullRequestSessionManager(
         PullRequestSession session,
         CancellationToken ct)
     {
-        var key = session.Key;
+        PullRequestKey key = session.Key;
         Progress(session, "github", "Fetching pull request…");
 
         // The fetch starts as soon as the head and base are known, beside the threads, Viewed ticks and viewer calls; a
@@ -169,12 +172,12 @@ public sealed partial class PullRequestSessionManager(
         }
 
         StartCheckout(info);
-        var checkout = await checkoutTask!.ConfigureAwait(false);
+        IPullRequestCheckout checkout = await checkoutTask!.ConfigureAwait(false);
 
         Progress(session, "diff", "Reading changes…");
-        var settings = reviewSettings.Resolve(key.Repository);
-        var files = ChangedFiles.FromUnifiedDiff(await checkout.GetDiffAsync(ct).ConfigureAwait(false), settings.MechanicalPaths);
-        var snapshot = new Domain.PullRequestSnapshot(key, info.BaseSha, info.HeadSha, checkout.MergeBaseSha, info.Metadata, files, reviewState.Threads);
+        ReviewSettings settings = reviewSettings.Resolve(key.Repository);
+        IReadOnlyList<ChangedFile> files = ChangedFiles.FromUnifiedDiff(await checkout.GetDiffAsync(ct).ConfigureAwait(false), settings.MechanicalPaths);
+        Domain.PullRequestSnapshot snapshot = new(key, info.BaseSha, info.HeadSha, checkout.MergeBaseSha, info.Metadata, files, reviewState.Threads);
         session.SetSnapshot(snapshot, checkout);
         session.ViewerLogin = viewer;
         session.Publish(new PullRequestEvent { Snapshot = ProtoMapper.ToProto(snapshot, viewer, viewed) });
@@ -192,13 +195,13 @@ public sealed partial class PullRequestSessionManager(
         CancellationToken ct)
     {
         Progress(session, "repository", target.HeadKind == LocalHeadKind.WorkingTree ? "Snapshotting the working tree…" : "Reading the branch…");
-        var local = await localRepositories.OpenAsync(target, ct).ConfigureAwait(false);
-        var checkout = local.Checkout;
+        LocalReview local = await localRepositories.OpenAsync(target, ct).ConfigureAwait(false);
+        IPullRequestCheckout checkout = local.Checkout;
 
         Progress(session, "diff", "Reading changes…");
-        var settings = reviewSettings.Resolve(session.Key.Repository);
-        var files = ChangedFiles.FromUnifiedDiff(await checkout.GetDiffAsync(ct).ConfigureAwait(false), settings.MechanicalPaths);
-        var metadata = new PullRequestMetadata(
+        ReviewSettings settings = reviewSettings.Resolve(session.Key.Repository);
+        IReadOnlyList<ChangedFile> files = ChangedFiles.FromUnifiedDiff(await checkout.GetDiffAsync(ct).ConfigureAwait(false), settings.MechanicalPaths);
+        PullRequestMetadata metadata = new(
             $"{local.HeadLabel} vs {target.BaseRef}",
             local.Author,
             "local",
@@ -208,7 +211,7 @@ public sealed partial class PullRequestSessionManager(
             "",
             local.HasUncommittedChanges ? "Includes uncommitted changes in the working tree." : null,
             time.GetUtcNow());
-        var snapshot = new Domain.PullRequestSnapshot(session.Key, checkout.BaseSha, checkout.HeadSha, checkout.MergeBaseSha, metadata, files, [])
+        Domain.PullRequestSnapshot snapshot = new(session.Key, checkout.BaseSha, checkout.HeadSha, checkout.MergeBaseSha, metadata, files, [])
         {
             Target = target,
         };
@@ -241,7 +244,7 @@ public sealed partial class PullRequestSessionManager(
     /// </summary>
     private async Task FollowAsync(PullRequestSession session)
     {
-        var ct = session.Cancellation;
+        CancellationToken ct = session.Cancellation;
         await RefreshDetailsAsync(session, ct).ConfigureAwait(false);
         while (!ct.IsCancellationRequested)
         {
@@ -306,15 +309,15 @@ public sealed partial class PullRequestSessionManager(
         Action<PullRequestInfo> infoKnown,
         CancellationToken ct)
     {
-        var cacheKey = $"pr:{key}";
+        string cacheKey = $"pr:{key}";
         PullRequestInfo? live = null;
         try
         {
-            var infoTask = gitHub.GetPullRequestAsync(key, ct);
-            var viewerTask = gitHub.GetViewerLoginAsync(ct);
-            var threadsTask = GetReviewStateAsync(key, ct);
-            var viewedTask = GetViewedFilesAsync(key, ct);
-            var all = Task.WhenAll(infoTask, viewerTask, threadsTask, viewedTask);
+            Task<PullRequestInfo> infoTask = gitHub.GetPullRequestAsync(key, ct);
+            Task<string> viewerTask = gitHub.GetViewerLoginAsync(ct);
+            Task<ReviewThreadsResult> threadsTask = GetReviewStateAsync(key, ct);
+            Task<IReadOnlySet<string>> viewedTask = GetViewedFilesAsync(key, ct);
+            Task all = Task.WhenAll(infoTask, viewerTask, threadsTask, viewedTask);
             try
             {
                 live = await infoTask.ConfigureAwait(false);
@@ -327,8 +330,8 @@ public sealed partial class PullRequestSessionManager(
             }
 
             await all.ConfigureAwait(false);
-            var (info, viewer, state) = (live, await viewerTask.ConfigureAwait(false), await threadsTask.ConfigureAwait(false));
-            var cached = new CachedPullRequest(info, viewer, [.. state.Threads]);
+            (PullRequestInfo info, string viewer, ReviewThreadsResult state) = (live, await viewerTask.ConfigureAwait(false), await threadsTask.ConfigureAwait(false));
+            CachedPullRequest cached = new(info, viewer, [.. state.Threads]);
             await store.SetCacheAsync(cacheKey, JsonSerializer.Serialize(cached), ct).ConfigureAwait(false);
             return (info, viewer, state, await viewedTask.ConfigureAwait(false));
         }
@@ -336,7 +339,7 @@ public sealed partial class PullRequestSessionManager(
             || ex is GitHubApiException { StatusCode: { } status } && (int)status >= 500
             || ex is OperationCanceledException && !ct.IsCancellationRequested)
         {
-            var json = await store.GetCacheAsync(cacheKey, ct).ConfigureAwait(false);
+            string? json = await store.GetCacheAsync(cacheKey, ct).ConfigureAwait(false);
             if (json is null || JsonSerializer.Deserialize<CachedPullRequest>(json) is not { } cached)
             {
                 throw;
@@ -383,7 +386,7 @@ public sealed partial class PullRequestSessionManager(
 
     public void Dispose()
     {
-        foreach (var session in _sessions.Values)
+        foreach (PullRequestSession session in _sessions.Values)
         {
             session.Dispose();
         }

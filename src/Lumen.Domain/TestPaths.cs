@@ -5,7 +5,7 @@ public static class TestPaths
 {
     public static bool IsTest(string path)
     {
-        var segments = path.Split('/');
+        string[] segments = path.Split('/');
         return segments.Any(s =>
                    s.Equals("tests", StringComparison.OrdinalIgnoreCase) ||
                    s.Equals("test", StringComparison.OrdinalIgnoreCase) ||

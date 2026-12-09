@@ -16,7 +16,7 @@ public sealed partial class InboxService(
     IGitHubClient gitHub,
     IPullRequestVisitStore visits,
     EngineSettingsStore settings,
-    Overhaul.ReviewProgressReader progress,
+    Review.ReviewProgressReader progress,
     TimeProvider time,
     ILogger<InboxService> logger) : IDisposable
 {
@@ -44,7 +44,7 @@ public sealed partial class InboxService(
             new(ReviewRequested, "is:open is:pr archived:false review-requested:@me"),
             new(Mine, "is:open is:pr archived:false author:@me"),
         ];
-        var repos = watched.Where(IsRepository).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        List<string> repos = watched.Where(IsRepository).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (repos.Count > 0)
         {
             queries.Add(new(Watched, "is:open is:pr archived:false " + string.Join(' ', repos.Select(r => $"repo:{r}"))));
@@ -55,7 +55,7 @@ public sealed partial class InboxService(
 
     public static bool IsRepository(string value)
     {
-        var parts = value.Trim().Split('/');
+        string[] parts = value.Trim().Split('/');
         return parts.Length == 2 && parts.All(p => p.Length > 0 && p.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'));
     }
 
@@ -75,7 +75,7 @@ public sealed partial class InboxService(
     /// <summary>The current inbox, then each refresh, until cancelled.</summary>
     public async IAsyncEnumerable<Contracts.Inbox> WatchAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var channel = Channel.CreateBounded<Contracts.Inbox>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
+        Channel<Contracts.Inbox> channel = Channel.CreateBounded<Contracts.Inbox>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
         lock (_gate)
         {
             _watchers.Add(channel);
@@ -85,7 +85,7 @@ public sealed partial class InboxService(
         try
         {
             yield return await GetAsync(refresh: false, cancellationToken).ConfigureAwait(false);
-            await foreach (var inbox in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            await foreach (Contracts.Inbox inbox in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
                 yield return inbox;
             }
@@ -101,7 +101,7 @@ public sealed partial class InboxService(
 
     public InboxSettings GetSettings()
     {
-        var reply = new InboxSettings();
+        InboxSettings reply = new();
         reply.WatchedRepositories.AddRange(settings.Current.Inbox.WatchedRepositories);
         reply.SavedViews.AddRange(settings.Current.Inbox.SavedViews.Select(v => new SavedInboxView { Name = v.Name, Query = v.Query }));
         return reply;
@@ -112,13 +112,13 @@ public sealed partial class InboxService(
     public InboxSettings UpdateSettings(InboxSettings changes)
     {
         ArgumentNullException.ThrowIfNull(changes);
-        var repos = changes.WatchedRepositories.Select(r => r.Trim()).Where(r => r.Length > 0).ToList();
+        List<string> repos = changes.WatchedRepositories.Select(r => r.Trim()).Where(r => r.Length > 0).ToList();
         if (repos.FirstOrDefault(r => !IsRepository(r)) is { } bad)
         {
             throw new ArgumentException($"'{bad}' isn't a repository; use owner/name.", nameof(changes));
         }
 
-        var views = changes.SavedViews.Select(v => new SavedInboxViewPreference(v.Name.Trim(), v.Query.Trim())).ToList();
+        List<SavedInboxViewPreference> views = changes.SavedViews.Select(v => new SavedInboxViewPreference(v.Name.Trim(), v.Query.Trim())).ToList();
         if (views.Any(v => v.Name.Length == 0))
         {
             throw new ArgumentException("A saved view needs a name.", nameof(changes));
@@ -129,7 +129,7 @@ public sealed partial class InboxService(
             throw new ArgumentException($"There is already a saved view called '{twice.Key}'.", nameof(changes));
         }
 
-        var watchedChanged = !repos.Distinct(StringComparer.OrdinalIgnoreCase).SequenceEqual(settings.Current.Inbox.WatchedRepositories, StringComparer.OrdinalIgnoreCase);
+        bool watchedChanged = !repos.Distinct(StringComparer.OrdinalIgnoreCase).SequenceEqual(settings.Current.Inbox.WatchedRepositories, StringComparer.OrdinalIgnoreCase);
         settings.Update(current => current with
         {
             Inbox = current.Inbox with { WatchedRepositories = [.. repos.Distinct(StringComparer.OrdinalIgnoreCase)], SavedViews = views },
@@ -149,7 +149,7 @@ public sealed partial class InboxService(
     {
         while (!cancellationToken.IsCancellationRequested)
         {
-            var interval = TimeSpan.FromSeconds(Math.Max(5, settings.Current.Inbox.PollSeconds));
+            TimeSpan interval = TimeSpan.FromSeconds(Math.Max(5, settings.Current.Inbox.PollSeconds));
             try
             {
                 await Task.Delay(interval, time, cancellationToken).ConfigureAwait(false);
@@ -176,7 +176,9 @@ public sealed partial class InboxService(
             {
                 return;
             }
+#pragma warning disable CA1031 // A failed poll is logged and retried on the next tick.
             catch (Exception ex)
+#pragma warning restore CA1031
             {
                 LogPollFailed(logger, ex);
             }
@@ -188,12 +190,12 @@ public sealed partial class InboxService(
         await _fetchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var watched = settings.Current.Inbox.WatchedRepositories;
+            IReadOnlyList<string> watched = settings.Current.Inbox.WatchedRepositories;
             Contracts.Inbox inbox;
             try
             {
-                var result = await gitHub.SearchInboxAsync(QueriesFor(watched), cancellationToken).ConfigureAwait(false);
-                var opened = (await visits.GetVisitsAsync(cancellationToken).ConfigureAwait(false)).Values
+                InboxSearchResult result = await gitHub.SearchInboxAsync(QueriesFor(watched), cancellationToken).ConfigureAwait(false);
+                Dictionary<PullRequestKey, PullRequestVisit> opened = (await visits.GetVisitsAsync(cancellationToken).ConfigureAwait(false)).Values
                     .Where(v => v.Target is PullRequestTarget)
                     .ToDictionary(v => ((PullRequestTarget)v.Target).PullRequest);
                 inbox = Build(result, opened, watched.Count > 0);
@@ -226,7 +228,7 @@ public sealed partial class InboxService(
                 _lastAt = time.GetUtcNow();
             }
 
-            foreach (var watcher in _watchers)
+            foreach (Channel<Contracts.Inbox> watcher in _watchers)
             {
                 watcher.Writer.TryWrite(inbox);
             }
@@ -235,7 +237,7 @@ public sealed partial class InboxService(
 
     private Contracts.Inbox EmptyInbox(bool watching)
     {
-        var inbox = new Contracts.Inbox { FetchedAt = Timestamp.FromDateTimeOffset(time.GetUtcNow()) };
+        Contracts.Inbox inbox = new() { FetchedAt = Timestamp.FromDateTimeOffset(time.GetUtcNow()) };
         inbox.Sections.Add(Section(ReviewRequested, [], new Dictionary<PullRequestKey, PullRequestVisit>(), []));
         inbox.Sections.Add(Section(Mine, [], new Dictionary<PullRequestKey, PullRequestVisit>(), []));
         inbox.Sections.Add(Section(Watched, [], new Dictionary<PullRequestKey, PullRequestVisit>(), [], watching));
@@ -244,17 +246,17 @@ public sealed partial class InboxService(
 
     private Contracts.Inbox Build(InboxSearchResult result, IReadOnlyDictionary<PullRequestKey, PullRequestVisit> opened, bool watching)
     {
-        var inbox = new Contracts.Inbox
+        Contracts.Inbox inbox = new()
         {
             ViewerLogin = result.ViewerLogin,
             FetchedAt = Timestamp.FromDateTimeOffset(time.GetUtcNow()),
         };
 
         // A pull request shows once: review requests first, then the viewer's own, then the rest of the watched repositories.
-        var shown = new HashSet<PullRequestKey>();
-        foreach (var id in new[] { ReviewRequested, Mine, Watched })
+        HashSet<PullRequestKey> shown = new();
+        foreach (string id in new[] { ReviewRequested, Mine, Watched })
         {
-            var items = result.Results.GetValueOrDefault(id) ?? [];
+            IReadOnlyList<Domain.InboxItem> items = result.Results.GetValueOrDefault(id) ?? [];
             inbox.Sections.Add(Section(id, items, opened, shown, watching));
         }
 
@@ -268,7 +270,7 @@ public sealed partial class InboxService(
         HashSet<PullRequestKey> shown,
         bool watching = true)
     {
-        var section = new InboxSection
+        InboxSection section = new()
         {
             Id = id,
             Title = id switch
@@ -279,15 +281,15 @@ public sealed partial class InboxService(
             },
         };
 
-        foreach (var item in items.OrderByDescending(i => i.UpdatedAt))
+        foreach (Domain.InboxItem item in items.OrderByDescending(i => i.UpdatedAt))
         {
             if (!shown.Add(item.Key))
             {
                 continue;
             }
 
-            var visit = opened.GetValueOrDefault(item.Key);
-            var proto = ProtoMapper.ToProto(item);
+            PullRequestVisit? visit = opened.GetValueOrDefault(item.Key);
+            Contracts.InboxItem proto = ProtoMapper.ToProto(item);
             proto.IsNew = visit?.LastOpenedAt is null;
             proto.Unread = visit?.LastOpenedAt is not { } at || item.UpdatedAt > at;
             section.Items.Add(proto);
@@ -310,11 +312,11 @@ public sealed partial class InboxService(
     /// <summary>"4,212 changed" alone until analysed; then the to-read figure (marked out of date if the head moved) and slices.</summary>
     private async Task AddProgressAsync(Contracts.Inbox inbox, CancellationToken cancellationToken)
     {
-        foreach (var item in inbox.Sections.SelectMany(s => s.Items))
+        foreach (Contracts.InboxItem item in inbox.Sections.SelectMany(s => s.Items))
         {
             try
             {
-                var key = ProtoMapper.ToKey(item.PullRequest);
+                PullRequestKey key = ProtoMapper.ToKey(item.PullRequest);
                 item.Progress = await progress.ReadAsync(new PullRequestTarget(key), item.HeadSha, item.Additions + item.Deletions, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

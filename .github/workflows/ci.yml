@@ -1,0 +1,47 @@
+# CI: every pull request, and every push to main. Builds with zero warnings (TreatWarningsAsErrors), runs every test
+# and checks formatting and code style against .editorconfig.
+#
+# Windows, like the release: the app is Windows-first, and the app tests render it headless with Avalonia.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request or branch cancels the run it supersedes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore Lumen.slnx
+
+      - name: Build
+        run: dotnet build Lumen.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test Lumen.slnx -c Release --no-build
+
+      # Whitespace, using order, and every style and analyzer rule at warning.
+      - name: Check formatting
+        shell: bash
+        run: |
+          dotnet format Lumen.slnx --verify-no-changes --no-restore

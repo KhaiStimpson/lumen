@@ -1,7 +1,8 @@
 using Grpc.Core;
+using Grpc.Net.Client;
 using Lumen.Contracts;
 using Lumen.Domain;
-using Xunit.Abstractions;
+using Microsoft.AspNetCore.Builder;
 
 namespace Lumen.Engine.Tests;
 
@@ -14,31 +15,31 @@ public sealed class LivePullRequestTests(ITestOutputHelper output)
     [Fact]
     public async Task LoadsAndAnalysesRealPullRequest()
     {
-        if (!PullRequestKey.TryParse(Environment.GetEnvironmentVariable("LUMEN_LIVE_PR"), out var key))
+        if (!PullRequestKey.TryParse(Environment.GetEnvironmentVariable("LUMEN_LIVE_PR"), out PullRequestKey? key))
         {
             return;
         }
 
-        var pipe = $"lumen-live-{Guid.NewGuid():N}";
-        var dataDir = Environment.GetEnvironmentVariable("LUMEN_LIVE_DATA_DIR") ?? Path.Combine(Path.GetTempPath(), "lumen-live");
-        await using var engine = EngineHost.Build(new EngineOptions { PipeName = pipe, DataDirectory = dataDir });
+        string pipe = $"lumen-live-{Guid.NewGuid():N}";
+        string dataDir = Environment.GetEnvironmentVariable("LUMEN_LIVE_DATA_DIR") ?? Path.Combine(Path.GetTempPath(), "lumen-live");
+        await using WebApplication engine = EngineHost.Build(new EngineOptions { PipeName = pipe, DataDirectory = dataDir });
         await engine.StartAsync();
 
-        using var channel = EngineEndpoint.CreateChannel(pipe);
-        var client = new ReviewEngine.ReviewEngineClient(channel);
-        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-        var started = DateTime.UtcNow;
+        using GrpcChannel channel = EngineEndpoint.CreateChannel(pipe);
+        ReviewEngine.ReviewEngineClient client = new(channel);
+        using CancellationTokenSource cts = new(TimeSpan.FromMinutes(10));
+        DateTime started = DateTime.UtcNow;
 
-        using var call = client.WatchPullRequest(
+        using AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(
             new WatchPullRequestRequest
             {
                 PullRequest = new PullRequestRef { Owner = key.Repository.Owner, Name = key.Repository.Name, Number = key.Number },
             },
             cancellationToken: cts.Token);
 
-        await foreach (var evt in call.ResponseStream.ReadAllAsync(cts.Token))
+        await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
-            var t = (DateTime.UtcNow - started).TotalMilliseconds;
+            double t = (DateTime.UtcNow - started).TotalMilliseconds;
             switch (evt.EventCase)
             {
                 case PullRequestEvent.EventOneofCase.Progress:

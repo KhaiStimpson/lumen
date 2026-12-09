@@ -3,9 +3,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
-using Avalonia.VisualTree;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Lumen.App.Diff;
+using Lumen.App.Motion;
 using Lumen.App.ViewModels;
 
 namespace Lumen.App.Views;
@@ -42,7 +43,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
         this.FindControl<TextBlock>("ZoomBadgeText")!.Text = $"Zoom {CodeAreaSettings.Current.ZoomLabel}";
         _zoomBadge?.Cancel();
         _zoomBadge = new CancellationTokenSource();
-        var token = _zoomBadge.Token;
+        CancellationToken token = _zoomBadge.Token;
         badge.IsVisible = true;
         try
         {
@@ -124,7 +125,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
     /// <summary>The right pane collapses to nothing; its width comes back when it opens.</summary>
     private void ApplyRightPane(bool open)
     {
-        var right = Layout.ColumnDefinitions[4];
+        ColumnDefinition right = Layout.ColumnDefinitions[4];
         if (!open && _rightWidth is null)
         {
             _rightWidth = right.Width;
@@ -141,7 +142,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
     {
         if (_viewModel is not null)
         {
-            await _viewModel.GoToFlagAsync(id).ConfigureAwait(true);
+            await _viewModel.Slices.GoToFlagAsync(id).ConfigureAwait(true);
         }
     }
 
@@ -158,14 +159,15 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             _viewModel.LineFocusRequested -= OnLineFocusRequested;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel.DraftOpened -= OnDraftOpened;
-            _viewModel.DossierComposerOpened -= OnDossierComposerOpened;
+            _viewModel.Dossier.DossierComposerOpened -= OnDossierComposerOpened;
             _viewModel.SubmitOpened -= OnSubmitOpened;
             _viewModel.LineRevealRequested -= OnLineRevealRequested;
-            _viewModel.FindMatchRequested -= OnFindMatchRequested;
+            _viewModel.Find.FindMatchRequested -= OnFindMatchRequested;
             _viewModel.ChangeStepRequested -= OnChangeStepRequested;
             _viewModel.GoToLineRequested -= OnGoToLineRequested;
             _viewModel.GoToLineFocusRequested -= OnGoToLineFocusRequested;
-            _viewModel.FindFocusRequested -= OnFindFocusRequested;
+            _viewModel.Find.FindFocusRequested -= OnFindFocusRequested;
+            _viewModel.Find.PropertyChanged -= OnFindPropertyChanged;
             DetachNavigation(_viewModel);
             DetachReferences(_viewModel);
         }
@@ -176,14 +178,15 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             _viewModel.LineFocusRequested += OnLineFocusRequested;
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
             _viewModel.DraftOpened += OnDraftOpened;
-            _viewModel.DossierComposerOpened += OnDossierComposerOpened;
+            _viewModel.Dossier.DossierComposerOpened += OnDossierComposerOpened;
             _viewModel.SubmitOpened += OnSubmitOpened;
             _viewModel.LineRevealRequested += OnLineRevealRequested;
-            _viewModel.FindMatchRequested += OnFindMatchRequested;
+            _viewModel.Find.FindMatchRequested += OnFindMatchRequested;
             _viewModel.ChangeStepRequested += OnChangeStepRequested;
             _viewModel.GoToLineRequested += OnGoToLineRequested;
             _viewModel.GoToLineFocusRequested += OnGoToLineFocusRequested;
-            _viewModel.FindFocusRequested += OnFindFocusRequested;
+            _viewModel.Find.FindFocusRequested += OnFindFocusRequested;
+            _viewModel.Find.PropertyChanged += OnFindPropertyChanged;
             AttachNavigation(_viewModel);
             AttachReferences(_viewModel);
             ApplyRightPane(_viewModel.IsRightPaneOpen);
@@ -223,7 +226,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             return new ThreadCardView { DataContext = new ThreadCardContext(_viewModel, thread) };
         }
 
-        return _viewModel.ResolveFlagCard(cardId) is { } flag ? new FlagCardView { DataContext = flag } : null;
+        return _viewModel.Slices.ResolveFlagCard(cardId) is { } flag ? new FlagCardView { DataContext = flag } : null;
     }
 
     /// <summary>Focuses a new comment draft's composer once its card is on screen.</summary>
@@ -237,7 +240,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
     private async void FocusWhenShown(string name, bool caretToEnd)
     {
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
-        for (var attempt = 0; attempt < 10; attempt++)
+        for (int attempt = 0; attempt < 10; attempt++)
         {
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             if (this.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.Name == name && t.IsEffectivelyVisible) is { } box && box.Focus())
@@ -264,7 +267,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             await Editor.RevealCardAsync(draft.Id, null).ConfigureAwait(true);
         }
 
-        for (var attempt = 0; attempt < 10; attempt++)
+        for (int attempt = 0; attempt < 10; attempt++)
         {
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             if (ExistingCard(draft.Id) is DraftCardView card && card.IsEffectivelyVisible)
@@ -278,10 +281,10 @@ public sealed partial class PullRequestView : UserControl, IDisposable
     private async void OnLineRevealRequested(object? sender, LineRevealRequest request)
     {
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
-        var motion = App.Motion;
+        IMotionService motion = App.Motion;
         if (request.CardId is { } card)
         {
-            var found = _viewModel?.ShowsSplit == true
+            bool found = _viewModel?.ShowsSplit == true
                 ? await SplitEditor.RevealCardAsync(card, motion).ConfigureAwait(true)
                 : await Editor.RevealCardAsync(card, motion).ConfigureAwait(true);
             if (found)
@@ -317,7 +320,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
         if (ActiveEditor.Diff is { Changes.Count: > 0 } diff)
         {
-            var index = direction > 0 ? 0 : diff.Changes.Count - 1;
+            int index = direction > 0 ? 0 : diff.Changes.Count - 1;
             ActiveEditor.JumpTo(diff.Changes[index].StartLine, index);
         }
     }
@@ -371,7 +374,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
         _navigation?.Cancel();
         _navigation?.Dispose();
         _navigation = new CancellationTokenSource();
-        var token = _navigation.Token;
+        CancellationToken token = _navigation.Token;
         try
         {
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render, token);
@@ -380,7 +383,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
                 return;
             }
 
-            var documentLine = target.OldSide
+            int? documentLine = target.OldSide
                 ? diff.Rows.Select((row, index) => (row, index)).Where(x => x.row.OldNumber >= target.Line).Select(x => (int?)(x.index + 1)).FirstOrDefault()
                 : diff.DocumentLineForNewLine(target.Line);
             if (documentLine is { } line)
@@ -416,7 +419,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             case nameof(PullRequestViewModel.Toast) when _viewModel.Toast is not null:
                 _toast?.Cancel();
                 _toast = new CancellationTokenSource();
-                var token = _toast.Token;
+                CancellationToken token = _toast.Token;
                 await App.Motion.RevealAsync(this.FindControl<Border>("ToastHost")!, Motion.MotionPreset.Reveal, token).ConfigureAwait(true);
                 try
                 {
@@ -428,11 +431,15 @@ public sealed partial class PullRequestView : UserControl, IDisposable
                 }
 
                 break;
+        }
+    }
 
-            case nameof(PullRequestViewModel.IsFindOpen) when _viewModel.IsFindOpen:
-                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
-                this.FindControl<TextBox>("FindBox")?.Focus();
-                break;
+    private async void OnFindPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(FindInFileViewModel.IsFindOpen) && _viewModel?.Find.IsFindOpen == true)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
+            this.FindControl<TextBox>("FindBox")?.Focus();
         }
     }
 

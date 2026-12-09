@@ -1,0 +1,26 @@
+namespace Lumen.Code.Slicing;
+
+/// <summary>A member declared in a type: its name and the 1-based head lines it spans.</summary>
+public sealed record MemberInfo(string Name, string Kind, int StartLine, int EndLine)
+{
+    /// <summary>Declared <c>public</c>: a controller's public methods are its actions.</summary>
+    public bool IsPublic { get; init; }
+
+    /// <summary>
+    /// Simple names in this member that can name a type (see <see cref="TypeInfo.Names"/>), and the type's own fields,
+    /// properties and constructor parameters it uses (<c>_orders</c> in <c>_orders.Save()</c>).
+    /// </summary>
+    public IReadOnlySet<string> Names { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>Attribute names on the member, without the "Attribute" suffix.</summary>
+    public IReadOnlyList<string> Attributes { get; init; } = [];
+
+    /// <summary>Types of parameters marked [FromServices] (handler injection).</summary>
+    public IReadOnlyList<TypeRef> FromServices { get; init; } = [];
+
+    /// <summary>Types constructed with <c>new</c> in this member.</summary>
+    public IReadOnlySet<string> Constructed { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>Member-access names (<c>x.Orders</c> gives "Orders"), for DbSet use.</summary>
+    public IReadOnlySet<string> Accessed { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+}

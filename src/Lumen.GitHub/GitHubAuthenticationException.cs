@@ -1,6 +1,5 @@
 namespace Lumen.GitHub;
 
-/// <summary>No usable GitHub token could be obtained.</summary>
 public sealed class GitHubAuthenticationException : Exception
 {
     public GitHubAuthenticationException()

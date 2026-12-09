@@ -1,21 +1,9 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Lumen.Analysis;
 using Lumen.Domain;
+using Lumen.Triage;
 
 namespace Lumen.Engine;
-
-/// <summary>
-/// One repository's own review settings. The lists add to the global lists rather than replacing them.
-/// </summary>
-public sealed record RepositoryReviewSettings
-{
-    public IReadOnlyList<string> MechanicalPaths { get; init; } = [];
-
-    public IReadOnlyList<string> SkippedPaths { get; init; } = [];
-
-    public bool IsEmpty => MechanicalPaths.Count == 0 && SkippedPaths.Count == 0;
-}
 
 /// <summary>
 /// Review settings. The global defaults live in <c>settings.json</c> under
@@ -49,7 +37,7 @@ public sealed partial class ReviewSettingsStore(EngineSettingsStore engine, stri
     /// <summary>Missing or unreadable files mean "no overrides" rather than a failed analysis.</summary>
     public RepositoryReviewSettings Get(RepositoryRef repository)
     {
-        var path = PathFor(repository);
+        string path = PathFor(repository);
         lock (_gate)
         {
             try
@@ -68,7 +56,7 @@ public sealed partial class ReviewSettingsStore(EngineSettingsStore engine, stri
     /// <summary>The settings an analysis of <paramref name="repository"/> runs with.</summary>
     public ReviewSettings Resolve(RepositoryRef repository)
     {
-        var global = Normalise(Global);
+        ReviewSettings global = Normalise(Global);
         // Local clones have no GitHub owner/name and so no repository file: they run with the global settings.
         RepositoryReviewSettings own;
         try
@@ -97,8 +85,8 @@ public sealed partial class ReviewSettingsStore(EngineSettingsStore engine, stri
     public void Update(RepositoryRef repository, RepositoryReviewSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var path = PathFor(repository);
-        var normalised = Normalise(settings);
+        string path = PathFor(repository);
+        RepositoryReviewSettings normalised = Normalise(settings);
         lock (_gate)
         {
             if (normalised.IsEmpty)

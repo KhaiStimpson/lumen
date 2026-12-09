@@ -53,7 +53,7 @@ public sealed partial class SlicingReportViewModel : ObservableObject
         IsLoading = true;
         try
         {
-            var reply = await _source.GetSlicingReportAsync(_pullRequest, cancellationToken).ConfigureAwait(true);
+            SlicingReportReply reply = await _source.GetSlicingReportAsync(_pullRequest, cancellationToken).ConfigureAwait(true);
             if (reply.SuggestedFileName.Length > 0)
             {
                 _suggestedFileName = reply.SuggestedFileName;
@@ -97,7 +97,7 @@ public sealed partial class SlicingReportViewModel : ObservableObject
 
         try
         {
-            var saved = await saver.SaveAsync(_suggestedFileName, Text, CancellationToken.None).ConfigureAwait(true);
+            string? saved = await saver.SaveAsync(_suggestedFileName, Text, CancellationToken.None).ConfigureAwait(true);
             Status = saved is null ? null : $"Saved to {saved}.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

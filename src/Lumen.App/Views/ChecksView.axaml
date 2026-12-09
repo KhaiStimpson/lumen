@@ -4,7 +4,7 @@
              xmlns:views="using:Lumen.App.Views"
              x:Class="Lumen.App.Views.ChecksView"
              x:DataType="vm:PullRequestViewModel">
-  <!-- Checks: check runs and statuses for the head commit, with a link out. No log viewer in v2. -->
+  <!-- Checks: check runs and statuses for the head commit, with a link out; no log viewer. -->
   <ScrollViewer>
     <StackPanel Margin="22,16,22,24" Spacing="10" MaxWidth="860" HorizontalAlignment="Left">
       <StackPanel Orientation="Horizontal" Spacing="8">

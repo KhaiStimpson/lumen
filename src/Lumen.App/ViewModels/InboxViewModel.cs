@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Grpc.Core;
@@ -41,8 +40,6 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
         RefreshRail();
     }
 
-    // Open by reference -----------------------------------------------------------------------------
-
     public ObservableCollection<string> Recent { get; } = [];
 
     [ObservableProperty]
@@ -54,7 +51,7 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
     public void SetRecent(IEnumerable<string> recent)
     {
         Recent.Clear();
-        foreach (var item in recent)
+        foreach (string item in recent)
         {
             Recent.Add(item);
         }
@@ -69,8 +66,6 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
         Reference = reference;
         return _open(reference);
     }
-
-    // Local branches -------------------------------------------------------------------------------
 
     /// <summary>Local clones reviewed before, newest first.</summary>
     public ObservableCollection<LocalBranchItemViewModel> LocalBranches { get; } = [];
@@ -119,8 +114,8 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var reply = await _source.ListLocalBranchesAsync(CancellationToken.None).ConfigureAwait(true);
-            var now = _time.GetUtcNow();
+            LocalBranches reply = await _source.ListLocalBranchesAsync(CancellationToken.None).ConfigureAwait(true);
+            DateTimeOffset now = _time.GetUtcNow();
             LocalBranches.ReplaceWith(reply.Items.Select(i => new LocalBranchItemViewModel(i, r => _openLocal?.Invoke(r) ?? Task.CompletedTask, now)));
         }
         catch (RpcException)
@@ -135,8 +130,6 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(LocalCountLabel));
         RebuildRows();
     }
-
-    // Inbox ----------------------------------------------------------------------------------------
 
     public ObservableCollection<InboxSectionViewModel> Sections { get; } = [];
 
@@ -191,7 +184,7 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
     {
         try
         {
-            await foreach (var inbox in _source.WatchInboxAsync(cancellationToken).ConfigureAwait(true))
+            await foreach (Inbox inbox in _source.WatchInboxAsync(cancellationToken).ConfigureAwait(true))
             {
                 Apply(inbox);
             }
@@ -259,11 +252,11 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
             ViewerLogin = inbox.ViewerLogin;
         }
 
-        var now = _time.GetUtcNow();
+        DateTimeOffset now = _time.GetUtcNow();
         if (inbox.Sections.Count > 0)
         {
             Sections.Clear();
-            foreach (var section in inbox.Sections)
+            foreach (InboxSection section in inbox.Sections)
             {
                 Sections.Add(new InboxSectionViewModel(section, now));
             }
@@ -277,121 +270,11 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(UnreadCount));
     }
 
-    public void Dispose() => Stop();
-}
-
-public sealed class InboxSectionViewModel(InboxSection section, DateTimeOffset now)
-{
-    public string Id => section.Id;
-
-    public string Title => section.Title;
-
-    public string Detail => section.Detail;
-
-    public IReadOnlyList<InboxItemViewModel> Items { get; } = [.. section.Items.Select(i => new InboxItemViewModel(i, now))];
-
-    public string CountLabel => Items.Count == 0 ? "" : Items.Count.ToString(CultureInfo.InvariantCulture);
-
-    public bool IsEmpty => Items.Count == 0;
-}
-
-public sealed class InboxItemViewModel(InboxItem item, DateTimeOffset now)
-{
-    public InboxItem Model { get; } = item;
-
-    public string Reference => $"{Model.PullRequest.Owner}/{Model.PullRequest.Name}#{Model.PullRequest.Number}";
-
-    public string RepositoryLabel => $"{Model.PullRequest.Owner}/{Model.PullRequest.Name}";
-
-    public string NumberLabel => $"#{Model.PullRequest.Number}";
-
-    public string Title => Model.Title;
-
-    public string Author => Model.Author;
-
-    public string AgeLabel => Age(Model.UpdatedAt?.ToDateTimeOffset() ?? now, now);
-
-    public ReviewProgress Progress => Model.Progress ?? new ReviewProgress { ChangedLines = Model.Additions + Model.Deletions };
-
-    /// <summary>"4,212 changed" alone until the change has been analysed, then "4,212 changed → 1,180 to read".</summary>
-    public string ShrinkLabel => ProgressText.Shrink(Progress);
-
-    /// <summary>The head moved since the analysis, so the to-read figure is out of date.</summary>
-    public bool IsOutOfDate => Progress is { Analysed: true, OutOfDate: true };
-
-    /// <summary>"3 of 8 slices reviewed"; empty until analysed.</summary>
-    public string SlicesLabel => ProgressText.Slices(Progress);
-
-    public bool HasSlices => SlicesLabel.Length > 0;
-
-    public string SizeLabel => string.Create(
-        CultureInfo.InvariantCulture,
-        $"+{Model.Additions:N0} −{Model.Deletions:N0} · {Model.ChangedFiles} file{(Model.ChangedFiles == 1 ? "" : "s")}");
-
-    public bool IsDraft => Model.IsDraft;
-
-    public bool IsUnread => Model.Unread;
-
-    public bool IsNew => Model.IsNew;
-
-    /// <summary>"success", "failure", "pending" or "" (none), for the check glyph.</summary>
-    public string ChecksKind => Model.Checks switch
+    public void Dispose()
     {
-        InboxCheckState.Success => "success",
-        InboxCheckState.Failure => "failure",
-        InboxCheckState.Pending => "pending",
-        _ => "",
-    };
-
-    public string ChecksLabel => Model.Checks switch
-    {
-        InboxCheckState.Success => "Checks passed",
-        InboxCheckState.Failure => "Checks failing",
-        InboxCheckState.Pending => "Checks running",
-        _ => "No checks",
-    };
-
-    public bool HasChecks => Model.Checks != InboxCheckState.None;
-
-    public string ReviewLabel => Model.Review switch
-    {
-        InboxReviewState.Approved => "Approved",
-        InboxReviewState.ChangesRequested => "Changes requested",
-        InboxReviewState.Awaiting => "Awaiting review",
-        _ => "",
-    };
-
-    /// <summary>"approved", "changes" or "awaiting", for the pill colour.</summary>
-    public string ReviewKind => Model.Review switch
-    {
-        InboxReviewState.Approved => "approved",
-        InboxReviewState.ChangesRequested => "changes",
-        InboxReviewState.Awaiting => "awaiting",
-        _ => "",
-    };
-
-    public bool HasReviewState => ReviewLabel.Length > 0;
-
-    /// <summary>"now", "5m", "3h", "2d", "Oct 3".</summary>
-    public static string Age(DateTimeOffset at, DateTimeOffset now)
-    {
-        var age = now - at;
-        return age.TotalMinutes < 1 ? "just now"
-            : age.TotalHours < 1 ? string.Create(CultureInfo.InvariantCulture, $"{(int)age.TotalMinutes}m ago")
-            : age.TotalDays < 1 ? string.Create(CultureInfo.InvariantCulture, $"{(int)age.TotalHours}h ago")
-            : age.TotalDays < 30 ? string.Create(CultureInfo.InvariantCulture, $"{(int)age.TotalDays}d ago")
-            : at.ToLocalTime().ToString("MMM d", CultureInfo.InvariantCulture);
+        Stop();
+        _prepare?.Cancel();
+        _prepare?.Dispose();
+        _prepare = null;
     }
-}
-
-/// <summary>The inbox's progress figures in words, shared by pull requests and local branches.</summary>
-public static class ProgressText
-{
-    public static string Shrink(ReviewProgress progress) => progress.Analysed
-        ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{progress.ChangedLines:N0} changed → {progress.ToReadLines:N0} to read")
-        : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{progress.ChangedLines:N0} changed");
-
-    public static string Slices(ReviewProgress progress) => progress is { Analysed: true, SlicesTotal: > 0 }
-        ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(progress.SlicesReviewed == progress.SlicesTotal ? "✓ " : "")}{progress.SlicesReviewed} of {progress.SlicesTotal} slices reviewed")
-        : "";
 }

@@ -1,7 +1,9 @@
 using Google.Protobuf;
 using Grpc.Core;
+using Grpc.Net.Client;
 using Lumen.Contracts;
 using Lumen.Domain;
+using Microsoft.AspNetCore.Builder;
 
 namespace Lumen.Engine.Tests;
 
@@ -17,28 +19,28 @@ public sealed class FixtureRecorder
     [Fact]
     public async Task RecordLivePullRequest()
     {
-        var output = Environment.GetEnvironmentVariable("LUMEN_RECORD_FIXTURE");
-        if (string.IsNullOrEmpty(output) || !PullRequestKey.TryParse(Environment.GetEnvironmentVariable("LUMEN_LIVE_PR"), out var key))
+        string? output = Environment.GetEnvironmentVariable("LUMEN_RECORD_FIXTURE");
+        if (string.IsNullOrEmpty(output) || !PullRequestKey.TryParse(Environment.GetEnvironmentVariable("LUMEN_LIVE_PR"), out PullRequestKey? key))
         {
             return;
         }
 
-        var pipe = $"lumen-record-{Guid.NewGuid():N}";
-        var dataDir = Environment.GetEnvironmentVariable("LUMEN_LIVE_DATA_DIR") ?? Path.Combine(Path.GetTempPath(), "lumen-live");
-        await using var engine = EngineHost.Build(new EngineOptions { PipeName = pipe, DataDirectory = dataDir });
+        string pipe = $"lumen-record-{Guid.NewGuid():N}";
+        string dataDir = Environment.GetEnvironmentVariable("LUMEN_LIVE_DATA_DIR") ?? Path.Combine(Path.GetTempPath(), "lumen-live");
+        await using WebApplication engine = EngineHost.Build(new EngineOptions { PipeName = pipe, DataDirectory = dataDir });
         await engine.StartAsync();
 
-        using var channel = EngineEndpoint.CreateChannel(pipe);
-        var client = new ReviewEngine.ReviewEngineClient(channel);
-        var pr = new PullRequestRef { Owner = key.Repository.Owner, Name = key.Repository.Name, Number = key.Number };
-        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        using GrpcChannel channel = EngineEndpoint.CreateChannel(pipe);
+        ReviewEngine.ReviewEngineClient client = new(channel);
+        PullRequestRef pr = new() { Owner = key.Repository.Owner, Name = key.Repository.Name, Number = key.Number };
+        using CancellationTokenSource cts = new(TimeSpan.FromMinutes(10));
 
-        var events = new List<PullRequestEvent>();
-        var v2 = new Dictionary<PullRequestEvent.EventOneofCase, PullRequestEvent>();
-        using (var call = client.WatchPullRequest(new WatchPullRequestRequest { PullRequest = pr }, cancellationToken: cts.Token))
+        List<PullRequestEvent> events = new();
+        Dictionary<PullRequestEvent.EventOneofCase, PullRequestEvent> v2 = new();
+        using (AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(new WatchPullRequestRequest { PullRequest = pr }, cancellationToken: cts.Token))
         {
-            var complete = false;
-            await foreach (var evt in call.ResponseStream.ReadAllAsync(cts.Token))
+            bool complete = false;
+            await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
             {
                 switch (evt.EventCase)
                 {
@@ -60,19 +62,19 @@ public sealed class FixtureRecorder
             }
         }
 
-        var snapshot = events.First(e => e.Snapshot is not null).Snapshot;
-        var diffs = new List<FileDiff>();
-        foreach (var file in snapshot.Files.Where(f => !f.IsMechanical))
+        Contracts.PullRequestSnapshot snapshot = events.First(e => e.Snapshot is not null).Snapshot;
+        List<FileDiff> diffs = new();
+        foreach (ChangedFileSummary file in snapshot.Files.Where(f => !f.IsMechanical))
         {
             diffs.Add(await client.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = pr, Path = file.Path }));
         }
 
-        var details = await client.GetPullRequestDetailsAsync(new GetPullRequestDetailsRequest { PullRequest = pr });
-        var commits = new Dictionary<string, List<string>>();
-        var previous = snapshot.MergeBaseSha;
-        foreach (var commit in details.Commits)
+        Contracts.PullRequestDetails details = await client.GetPullRequestDetailsAsync(new GetPullRequestDetailsRequest { PullRequest = pr });
+        Dictionary<string, List<string>> commits = new();
+        string previous = snapshot.MergeBaseSha;
+        foreach (Contracts.CommitInfo commit in details.Commits)
         {
-            var range = await client.GetDiffRangeAsync(new GetDiffRangeRequest
+            DiffRange range = await client.GetDiffRangeAsync(new GetDiffRangeRequest
             {
                 PullRequest = pr,
                 Range = new CommitRange { FromSha = previous, ToSha = commit.Sha },
@@ -81,16 +83,16 @@ public sealed class FixtureRecorder
             previous = commit.Sha;
         }
 
-        var inbox = await client.ListInboxAsync(new ListInboxRequest { Refresh = true });
+        Contracts.Inbox inbox = await client.ListInboxAsync(new ListInboxRequest { Refresh = true });
 
         Directory.CreateDirectory(output);
-        var formatter = new JsonFormatter(JsonFormatter.Settings.Default);
+        JsonFormatter formatter = new(JsonFormatter.Settings.Default);
         await File.WriteAllLinesAsync(Path.Combine(output, "events.jsonl"), events.Select(e => formatter.Format(e)));
         await File.WriteAllLinesAsync(Path.Combine(output, "diffs.jsonl"), diffs.Select(d => formatter.Format(d)));
         await File.WriteAllLinesAsync(Path.Combine(output, "v2-events.jsonl"), v2.Values.Select(e => formatter.Format(e)));
         await File.WriteAllTextAsync(Path.Combine(output, "details.json"), formatter.Format(details));
         await File.WriteAllTextAsync(Path.Combine(output, "commits.json"), System.Text.Json.JsonSerializer.Serialize(commits));
-        var inboxDirectory = Path.Combine(output, "..", "inbox");
+        string inboxDirectory = Path.Combine(output, "..", "inbox");
         Directory.CreateDirectory(inboxDirectory);
         await File.WriteAllTextAsync(Path.Combine(inboxDirectory, "inbox.json"), formatter.Format(inbox));
         await engine.StopAsync();

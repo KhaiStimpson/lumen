@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using Google.Protobuf;
 using Lumen.Contracts;
 
@@ -13,10 +14,12 @@ public sealed partial class FixtureReviewSource : IReviewSource
     private readonly List<PullRequestEvent> _events;
     private readonly Dictionary<string, FileDiff> _diffs;
     private readonly List<System.Threading.Channels.Channel<PullRequestEvent>> _live = [];
+    private readonly TimeProvider _time;
 
-    public FixtureReviewSource(string directory, TimeSpan? eventDelay = null, string? viewerLogin = null)
+    public FixtureReviewSource(string directory, TimeSpan? eventDelay = null, string? viewerLogin = null, TimeProvider? time = null)
     {
-        var parser = new JsonParser(JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
+        _time = time ?? TimeProvider.System;
+        JsonParser parser = new(JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
         _events = [.. File.ReadAllLines(Path.Combine(directory, "events.jsonl")).Where(l => l.Length > 0).Select(parser.Parse<PullRequestEvent>)];
         _diffs = File.ReadAllLines(Path.Combine(directory, "diffs.jsonl"))
             .Where(l => l.Length > 0)
@@ -26,13 +29,13 @@ public sealed partial class FixtureReviewSource : IReviewSource
 
         if (viewerLogin is not null)
         {
-            foreach (var evt in _events.Where(e => e.Snapshot is not null))
+            foreach (PullRequestEvent evt in _events.Where(e => e.Snapshot is not null))
             {
                 evt.Snapshot.ViewerLogin = viewerLogin;
             }
         }
 
-        LoadV2(directory, parser, viewerLogin);
+        LoadState(directory, parser, viewerLogin);
         LoadFeedback(directory, parser);
     }
 
@@ -47,13 +50,13 @@ public sealed partial class FixtureReviewSource : IReviewSource
         bool refresh,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var live = System.Threading.Channels.Channel.CreateUnbounded<PullRequestEvent>();
+        Channel<PullRequestEvent> live = System.Threading.Channels.Channel.CreateUnbounded<PullRequestEvent>();
         lock (_live)
         {
             _live.Add(live);
         }
 
-        foreach (var evt in _events.Concat(CurrentState()))
+        foreach (PullRequestEvent evt in _events.Concat(CurrentState()))
         {
             if (EventDelay > TimeSpan.Zero)
             {
@@ -63,7 +66,7 @@ public sealed partial class FixtureReviewSource : IReviewSource
             yield return evt;
         }
 
-        await foreach (var evt in live.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        await foreach (PullRequestEvent evt in live.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
         {
             yield return evt;
         }
@@ -90,12 +93,12 @@ public sealed partial class FixtureReviewSource : IReviewSource
 
         // A recording with range-diffs.jsonl has each file's diff since the latest review, for a request with a range;
         // otherwise a range or whitespace-insensitive request gets the whole pull request's hunks.
-        if (request.Range is { ToSha.Length: > 0 } && _rangeDiffs.TryGetValue(request.Path, out var since))
+        if (request.Range is { ToSha.Length: > 0 } && _rangeDiffs.TryGetValue(request.Path, out FileDiff? since))
         {
             return Task.FromResult(since);
         }
 
-        return Task.FromResult(_diffs.TryGetValue(request.Path, out var diff) ? diff : new FileDiff { Path = request.Path });
+        return Task.FromResult(_diffs.TryGetValue(request.Path, out FileDiff? diff) ? diff : new FileDiff { Path = request.Path });
     }
 
     public Task<SourceFile> GetSourceFileAsync(PullRequestRef pullRequest, string path, CancellationToken cancellationToken, bool fromBase = false)
@@ -107,11 +110,11 @@ public sealed partial class FixtureReviewSource : IReviewSource
         }
 
         // Reconstruct head-side text from the diff when available; precedent files usually aren't in the diff.
-        if (_diffs.TryGetValue(path, out var diff))
+        if (_diffs.TryGetValue(path, out FileDiff? diff))
         {
             // Lines outside the hunks weren't recorded: leave them blank so line numbers still match the head.
-            var known = diff.Hunks.SelectMany(h => h.Lines).Where(l => l.NewNumber > 0).DistinctBy(l => l.NewNumber).ToDictionary(l => l.NewNumber, l => l.Text);
-            var lines = Enumerable.Range(1, known.Keys.DefaultIfEmpty(0).Max()).Select(n => known.GetValueOrDefault(n, ""));
+            Dictionary<int, string> known = diff.Hunks.SelectMany(h => h.Lines).Where(l => l.NewNumber > 0).DistinctBy(l => l.NewNumber).ToDictionary(l => l.NewNumber, l => l.Text);
+            IEnumerable<string> lines = Enumerable.Range(1, known.Keys.DefaultIfEmpty(0).Max()).Select(n => known.GetValueOrDefault(n, ""));
             return Task.FromResult(new SourceFile { Path = path, Text = string.Join('\n', lines), Exists = true });
         }
 
@@ -124,7 +127,7 @@ public sealed partial class FixtureReviewSource : IReviewSource
         // Like GitHub: no single comments while a pending review exists, so it joins the review instead.
         if (_pending.Id.Length > 0)
         {
-            var pending = AddPending(request.Path, request.Side, request.Line, request.StartLine, request.Body, null);
+            PendingReview pending = AddPending(request.Path, request.Side, request.Line, request.StartLine, request.Body, null);
             return Task.FromResult(new PostReviewCommentReply { AddedToPendingReview = true, PendingReview = pending });
         }
 
@@ -150,7 +153,7 @@ public sealed partial class FixtureReviewSource : IReviewSource
 
     public Task<ReviewSettingsReply> UpdateReviewSettingsAsync(UpdateReviewSettingsRequest request, CancellationToken cancellationToken)
     {
-        var rules = request.Rules?.Clone() ?? new ReviewRules();
+        ReviewRules rules = request.Rules?.Clone() ?? new ReviewRules();
         if (request.Owner.Length == 0)
         {
             GlobalReviewRules = rules;
@@ -165,7 +168,7 @@ public sealed partial class FixtureReviewSource : IReviewSource
 
     private ReviewSettingsReply FixtureReviewSettings(string owner, string name)
     {
-        var reply = new ReviewSettingsReply
+        ReviewSettingsReply reply = new()
         {
             Global = GlobalReviewRules.Clone(),
             SettingsPath = @"%LOCALAPPDATA%\Lumen\settings.json",
@@ -173,7 +176,7 @@ public sealed partial class FixtureReviewSource : IReviewSource
         reply.BuiltInMechanicalPaths.AddRange(["*.Designer.cs", "*.g.cs", "*.generated.cs", "*ModelSnapshot.cs", "Migrations/*.cs", "lock files", "<auto-generated> headers"]);
         if (owner.Length > 0)
         {
-            reply.Repository = RepositoryReviewRules.TryGetValue($"{owner}/{name}", out var own) ? own.Clone() : new ReviewRules();
+            reply.Repository = RepositoryReviewRules.TryGetValue($"{owner}/{name}", out ReviewRules? own) ? own.Clone() : new ReviewRules();
             reply.RepositorySettingsPath = $@"%LOCALAPPDATA%\Lumen\review\{owner}\{name}.json";
         }
 
@@ -184,7 +187,7 @@ public sealed partial class FixtureReviewSource : IReviewSource
     {
         lock (_live)
         {
-            foreach (var channel in _live)
+            foreach (Channel<PullRequestEvent> channel in _live)
             {
                 channel.Writer.TryWrite(evt);
             }

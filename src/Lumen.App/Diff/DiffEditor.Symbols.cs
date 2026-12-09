@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using AvaloniaEdit.Document;
+using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
 using Lumen.App.Diff.Outline;
 using Lumen.App.Diff.Symbols;
@@ -12,13 +13,6 @@ using Lumen.App.Motion;
 using Lumen.Contracts;
 
 namespace Lumen.App.Diff;
-
-/// <summary>A pointer or caret on code that has symbols: where, the navigable name there (if any) and its box on screen.</summary>
-/// <param name="Anchor">The name's (or token's) box, relative to the editor that raised the event.</param>
-public sealed record SymbolPointer(string Path, FilePosition Position, NavigableSpan? Span, Rect Anchor);
-
-/// <summary>Right-click or the Menu key on code: where (null off the code) and the point to open the menu at.</summary>
-public sealed record CodeMenuRequest(string Path, FilePosition? Position, Point At);
 
 /// <summary>
 /// Symbols in the editor: semantic colours, the Ctrl-hover link, Ctrl+click, the resting
@@ -56,7 +50,6 @@ public sealed partial class DiffEditor
     /// <summary>The hover should go: the pointer moved off, left, the view scrolled or the document changed.</summary>
     public event EventHandler? SymbolHoverEnded;
 
-    /// <summary>Right-click on the code.</summary>
     public event EventHandler<CodeMenuRequest>? CodeMenuRequested;
 
     /// <summary>The Ctrl-hover link shown now: document line, column and length (tests and capture).</summary>
@@ -67,7 +60,7 @@ public sealed partial class DiffEditor
 
     private void InitialiseSymbols()
     {
-        var view = _editor.TextArea.TextView;
+        TextView view = _editor.TextArea.TextView;
         view.LineTransformers.Add(new SemanticColorizer(this));
         view.LineTransformers.Add(new LinkColorizer(this));
         StructureProvider = new SymbolStructureProvider(() => Symbols, BraceStructureProvider.Instance);
@@ -97,8 +90,8 @@ public sealed partial class DiffEditor
             return;
         }
 
-        var old = change.OldValue as CodeSymbols;
-        var now = Symbols;
+        CodeSymbols? old = change.OldValue as CodeSymbols;
+        CodeSymbols now = Symbols;
         SetLink(null);
         TextView.Redraw();
 
@@ -145,9 +138,9 @@ public sealed partial class DiffEditor
 
     private void OnCodePointerMoved(object? sender, PointerEventArgs e)
     {
-        var point = e.GetPosition(this);
+        Point point = e.GetPosition(this);
         _pointer = point;
-        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         UpdateLink(point, ctrl);
         if (ctrl || e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
@@ -155,7 +148,7 @@ public sealed partial class DiffEditor
             return;
         }
 
-        var hit = PointerAt(point, forHover: true);
+        SymbolPointer? hit = PointerAt(point, forHover: true);
         if (hit is null)
         {
             EndHover();
@@ -183,8 +176,8 @@ public sealed partial class DiffEditor
 
     private void OnCodePointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        var point = e.GetPosition(this);
-        var properties = e.GetCurrentPoint(this).Properties;
+        Point point = e.GetPosition(this);
+        PointerPointProperties properties = e.GetCurrentPoint(this).Properties;
         EndHover();
         if (properties.IsLeftButtonPressed && e.KeyModifiers.HasFlag(KeyModifiers.Control) && PointerAt(point, forHover: false) is { } hit)
         {
@@ -196,7 +189,7 @@ public sealed partial class DiffEditor
         if (properties.IsRightButtonPressed && Diff is { } diff)
         {
             // Visual Studio moves the caret to a right-click outside the selection, so the menu acts on what was clicked.
-            var position = DocumentPositionAt(point);
+            DocumentPosition? position = DocumentPositionAt(point);
             if (position is { } p && !SelectionContains(p))
             {
                 _editor.TextArea.Caret.Line = p.Line;
@@ -211,13 +204,13 @@ public sealed partial class DiffEditor
 
     private bool SelectionContains(DocumentPosition position)
     {
-        var selection = _editor.TextArea.Selection;
+        Selection selection = _editor.TextArea.Selection;
         if (selection.IsEmpty || _editor.Document is not { } document || position.Line > document.LineCount)
         {
             return false;
         }
 
-        var offset = document.GetLineByNumber(position.Line).Offset + position.Column;
+        int offset = document.GetLineByNumber(position.Line).Offset + position.Column;
         return selection.Segments.Any(s => offset >= s.StartOffset && offset <= s.EndOffset);
     }
 
@@ -231,8 +224,8 @@ public sealed partial class DiffEditor
         }
 
         LastPointerPosition = file;
-        var symbols = Symbols.Path == diff.Path ? Symbols : CodeSymbols.None;
-        var span = symbols.NavigableAt(file);
+        CodeSymbols symbols = Symbols.Path == diff.Path ? Symbols : CodeSymbols.None;
+        NavigableSpan? span = symbols.NavigableAt(file);
         if (span is not null)
         {
             return new SymbolPointer(diff.Path, file, span, TokenRect(position.Line, span.Column, span.Length));
@@ -265,7 +258,7 @@ public sealed partial class DiffEditor
             return;
         }
 
-        var old = _link;
+        (int DocumentLine, int Column, int Length)? old = _link;
         _link = link;
         _editor.TextArea.Cursor = link is null ? _textCursor : new Cursor(StandardCursorType.Hand);
         RedrawDocumentLine(old?.DocumentLine);
@@ -312,15 +305,14 @@ public sealed partial class DiffEditor
             return null;
         }
 
-        var symbols = Symbols.Path == diff.Path ? Symbols : CodeSymbols.None;
-        var span = symbols.NavigableAt(position, inclusiveEnd);
-        var token = span is null ? symbols.TokenAt(position) : null;
-        var column = span?.Column ?? token?.Column ?? position.Column;
-        var length = span?.Length ?? token?.Length ?? 1;
+        CodeSymbols symbols = Symbols.Path == diff.Path ? Symbols : CodeSymbols.None;
+        NavigableSpan? span = symbols.NavigableAt(position, inclusiveEnd);
+        ClassifiedSpan? token = span is null ? symbols.TokenAt(position) : null;
+        int column = span?.Column ?? token?.Column ?? position.Column;
+        int length = span?.Length ?? token?.Length ?? 1;
         return new SymbolPointer(diff.Path, position, span, TokenRect(at.Line, column, length));
     }
 
-    /// <summary>The first document line at the top of the view.</summary>
     public int TopDocumentLine
     {
         get
@@ -330,12 +322,11 @@ public sealed partial class DiffEditor
         }
     }
 
-    /// <summary>The caret's line is on screen.</summary>
     public bool IsCaretOnScreen
     {
         get
         {
-            var top = TextView.GetVisualTopByDocumentLine(Math.Max(1, CaretPosition.Line));
+            double top = TextView.GetVisualTopByDocumentLine(Math.Max(1, CaretPosition.Line));
             return top >= _editor.VerticalOffset - 1 && top <= _editor.VerticalOffset + TextView.Bounds.Height;
         }
     }
@@ -346,19 +337,19 @@ public sealed partial class DiffEditor
     /// <summary>A box around columns of a document line, relative to this editor (for cards and menus to stand by).</summary>
     public Rect TokenRect(int documentLine, int column, int length)
     {
-        var view = TextView;
+        TextView view = TextView;
         if (_editor.Document is not { } document || documentLine < 1 || documentLine > document.LineCount)
         {
             return default;
         }
 
         view.EnsureVisualLines();
-        var line = document.GetLineByNumber(documentLine);
-        var visual = view.GetOrConstructVisualLine(line);
-        var start = visual.GetVisualPosition(visual.GetVisualColumn(Math.Min(column, line.Length)), VisualYPosition.LineTop);
-        var end = visual.GetVisualPosition(visual.GetVisualColumn(Math.Min(column + length, line.Length)), VisualYPosition.LineBottom);
-        var topLeft = new Point(start.X, start.Y) - view.ScrollOffset;
-        var bottomRight = new Point(Math.Max(end.X, start.X + 4), end.Y) - view.ScrollOffset;
+        DocumentLine line = document.GetLineByNumber(documentLine);
+        VisualLine visual = view.GetOrConstructVisualLine(line);
+        Point start = visual.GetVisualPosition(visual.GetVisualColumn(Math.Min(column, line.Length)), VisualYPosition.LineTop);
+        Point end = visual.GetVisualPosition(visual.GetVisualColumn(Math.Min(column + length, line.Length)), VisualYPosition.LineBottom);
+        Point topLeft = new Point(start.X, start.Y) - view.ScrollOffset;
+        Point bottomRight = new Point(Math.Max(end.X, start.X + 4), end.Y) - view.ScrollOffset;
         return view.TranslatePoint(topLeft, this) is { } a && view.TranslatePoint(bottomRight, this) is { } b ? new Rect(a, b) : default;
     }
 
@@ -375,9 +366,9 @@ public sealed partial class DiffEditor
         }
 
         _outlining.Unfold(documentLine);
-        var line = document.GetLineByNumber(documentLine);
-        var start = Math.Min(column, line.Length);
-        var area = _editor.TextArea;
+        DocumentLine line = document.GetLineByNumber(documentLine);
+        int start = Math.Min(column, line.Length);
+        TextArea area = _editor.TextArea;
         area.Caret.Line = documentLine;
         area.Caret.Column = start + 1;
         area.ClearSelection();
@@ -411,8 +402,8 @@ public sealed partial class DiffEditor
     /// <summary>Copies the selection (or the caret's line, as Visual Studio does with nothing selected).</summary>
     public async Task CopyAsync()
     {
-        var area = _editor.TextArea;
-        var text = area.Selection.IsEmpty
+        TextArea area = _editor.TextArea;
+        string text = area.Selection.IsEmpty
             ? (_editor.Document is { } document && CaretPosition.Line <= document.LineCount ? document.GetText(document.GetLineByNumber(CaretPosition.Line)) + Environment.NewLine : "")
             : area.Selection.GetText();
         text = text.Replace(DiffDocument.CardPlaceholder.ToString(), "", StringComparison.Ordinal);
@@ -424,7 +415,7 @@ public sealed partial class DiffEditor
 
     private void Flash(int documentLine)
     {
-        _flash = (documentLine, DateTime.UtcNow + FlashDuration);
+        _flash = (documentLine, App.Time.GetUtcNow().UtcDateTime + FlashDuration);
         TextView.InvalidateLayer(KnownLayer.Background);
         DispatcherTimer.RunOnce(() => TextView.InvalidateLayer(KnownLayer.Background), FlashDuration + TimeSpan.FromMilliseconds(50));
     }
@@ -439,8 +430,8 @@ public sealed partial class DiffEditor
                 return;
             }
 
-            var brush = owner.Brush("Accent");
-            var start = line.Offset + link.Column;
+            IBrush brush = owner.Brush("Accent");
+            int start = line.Offset + link.Column;
             ChangeLinePart(start, Math.Min(line.EndOffset, start + link.Length), element =>
             {
                 element.TextRunProperties.SetForegroundBrush(brush);

@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using AvaloniaEdit.Rendering;
 
 namespace Lumen.App.Diff;
 
@@ -42,14 +43,14 @@ internal sealed class DiffOverviewRuler : Control
         context.FillRectangle(_owner.Brush("Surface.Sunken"), new Rect(Bounds.Size));
         context.FillRectangle(_owner.Brush("Border.Subtle"), new Rect(0, 0, 1, Bounds.Height));
 
-        var diff = _owner.Diff;
-        var view = _owner.TextView;
+        DiffDocument? diff = _owner.Diff;
+        TextView view = _owner.TextView;
         if (diff is null || diff.IsEmpty || Bounds.Height <= 0)
         {
             return;
         }
 
-        var scale = Scale();
+        double scale = Scale();
         if (scale <= 0)
         {
             return;
@@ -60,20 +61,20 @@ internal sealed class DiffOverviewRuler : Control
             ? view.DocumentHeight * scale
             : view.GetVisualTopByDocumentLine(documentLine + 1) * scale;
 
-        var added = _owner.Brush("Diff.Added.Sign");
-        var removed = _owner.Brush("Diff.Removed.Sign");
-        var outline = new Pen(_owner.Brush("Text.Primary"), 1.2);
+        IBrush added = _owner.Brush("Diff.Added.Sign");
+        IBrush removed = _owner.Brush("Diff.Removed.Sign");
+        Pen outline = new(_owner.Brush("Text.Primary"), 1.2);
 
         // In split view a filler row means the other side has the line: removed lines on the head side, added on the base side.
-        var fillerIsAdded = _owner.NumberSide == LineSide.Left;
-        for (var c = 0; c < diff.Changes.Count; c++)
+        bool fillerIsAdded = _owner.NumberSide == LineSide.Left;
+        for (int c = 0; c < diff.Changes.Count; c++)
         {
-            var change = diff.Changes[c];
-            var line = change.StartLine;
+            DiffChange change = diff.Changes[c];
+            int line = change.StartLine;
             while (line <= change.EndLine)
             {
-                var kind = Lane(diff.RowAt(line)!.Kind, fillerIsAdded);
-                var end = line;
+                bool? kind = Lane(diff.RowAt(line)!.Kind, fillerIsAdded);
+                int end = line;
                 while (end + 1 <= change.EndLine && Lane(diff.RowAt(end + 1)!.Kind, fillerIsAdded) is var next && (next == kind || next is null))
                 {
                     end++;
@@ -81,8 +82,8 @@ internal sealed class DiffOverviewRuler : Control
 
                 if (kind is { } isAdded)
                 {
-                    var top = Top(line);
-                    var rect = new Rect(isAdded ? AddedLane : RemovedLane, top, LaneWidth, Math.Max(MinMarkHeight, Bottom(end) - top));
+                    double top = Top(line);
+                    Rect rect = new(isAdded ? AddedLane : RemovedLane, top, LaneWidth, Math.Max(MinMarkHeight, Bottom(end) - top));
                     context.DrawRectangle(isAdded ? added : removed, c == CurrentChange ? outline : null, rect, 1, 1);
                     _hits.Add((rect.Inflate(new Thickness(2, HitSlop)), change.StartLine, c));
                 }
@@ -93,8 +94,8 @@ internal sealed class DiffOverviewRuler : Control
 
         if (_owner.FindMatches is { Count: > 0 } matches)
         {
-            var brush = _owner.Brush("Find.Current");
-            foreach (var match in matches)
+            IBrush brush = _owner.Brush("Find.Current");
+            foreach (FindMatch match in matches)
             {
                 context.FillRectangle(brush, new Rect(2, Top(match.DocumentLine), Bounds.Width - 3, 2));
             }
@@ -103,15 +104,15 @@ internal sealed class DiffOverviewRuler : Control
         // Other occurrences of the word at the caret: short ticks at the left edge, unlike find's full-width bars.
         if (_owner.Occurrences is { Count: > 1 } occurrences)
         {
-            var brush = _owner.Brush("Code.Occurrence.Mark");
-            foreach (var occurrence in occurrences)
+            IBrush brush = _owner.Brush("Code.Occurrence.Mark");
+            foreach (FindMatch occurrence in occurrences)
             {
                 context.FillRectangle(brush, new Rect(1, Top(occurrence.DocumentLine), 2, 3));
             }
         }
 
         // Threads and drafts sit on their card's line; review markers on the line they point at.
-        for (var i = 0; i < diff.Rows.Count; i++)
+        for (int i = 0; i < diff.Rows.Count; i++)
         {
             if (diff.Rows[i].CardId is { } id && Card(context, id, new Point(AddedLane + (LaneWidth / 2), Top(i + 1) + 4)))
             {
@@ -119,21 +120,21 @@ internal sealed class DiffOverviewRuler : Control
             }
         }
 
-        foreach (var marker in _owner.Markers)
+        foreach (GutterMarker marker in _owner.Markers)
         {
             if (diff.DocumentLineForNewLine(marker.NewLine) is not { } documentLine)
             {
                 continue;
             }
 
-            var center = new Point(AddedLane + (LaneWidth / 2), Top(documentLine) + 3);
+            Point center = new(AddedLane + (LaneWidth / 2), Top(documentLine) + 3);
             DiffGutterMargin.DrawMarkerShape(context, _owner, marker, center, marker.IsCurrent ? 9 : 7);
             _hits.Add((new Rect(center.X - 5, center.Y - 5, 10, 10), documentLine, -1));
         }
 
         // The visible part of the file.
-        var viewport = view.Bounds.Height;
-        var band = new Rect(0.5, view.VerticalOffset * scale, Bounds.Width - 0.5, Math.Max(12, viewport * scale));
+        double viewport = view.Bounds.Height;
+        Rect band = new(0.5, view.VerticalOffset * scale, Bounds.Width - 0.5, Math.Max(12, viewport * scale));
         context.DrawRectangle(_owner.Brush("Ruler.Thumb"), new Pen(_owner.Brush("Ruler.ThumbEdge"), 1), band, 2, 2);
     }
 
@@ -165,8 +166,8 @@ internal sealed class DiffOverviewRuler : Control
     /// <summary>Ruler pixels per document pixel. A file shorter than the viewport keeps its true positions.</summary>
     private double Scale()
     {
-        var view = _owner.TextView;
-        var height = Math.Max(view.DocumentHeight, view.Bounds.Height);
+        TextView view = _owner.TextView;
+        double height = Math.Max(view.DocumentHeight, view.Bounds.Height);
         return height > 0 ? Bounds.Height / height : 0;
     }
 
@@ -179,7 +180,7 @@ internal sealed class DiffOverviewRuler : Control
         }
 
         e.Handled = true;
-        var position = e.GetPosition(this);
+        Point position = e.GetPosition(this);
         if (HitAt(position) is { } hit)
         {
             _owner.JumpTo(hit.DocumentLine, hit.Change);
@@ -194,7 +195,7 @@ internal sealed class DiffOverviewRuler : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        var position = e.GetPosition(this);
+        Point position = e.GetPosition(this);
         if (_dragging)
         {
             ScrollTo(position.Y);
@@ -214,7 +215,7 @@ internal sealed class DiffOverviewRuler : Control
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
-        var view = _owner.TextView;
+        TextView view = _owner.TextView;
         _owner.ScrollTo(view.VerticalOffset - (e.Delta.Y * 50));
         e.Handled = true;
     }
@@ -222,7 +223,7 @@ internal sealed class DiffOverviewRuler : Control
     /// <summary>Centres the viewport on the clicked point of the map.</summary>
     private void ScrollTo(double y)
     {
-        var scale = Scale();
+        double scale = Scale();
         if (scale > 0)
         {
             _owner.ScrollTo((y / scale) - (_owner.TextView.Bounds.Height / 2));
@@ -232,7 +233,7 @@ internal sealed class DiffOverviewRuler : Control
     private (Rect Bounds, int DocumentLine, int Change)? HitAt(Point position)
     {
         // Markers were added last and sit on top.
-        for (var i = _hits.Count - 1; i >= 0; i--)
+        for (int i = _hits.Count - 1; i >= 0; i--)
         {
             if (_hits[i].Bounds.Contains(position))
             {
@@ -250,17 +251,17 @@ internal sealed class DiffOverviewRuler : Control
             return null;
         }
 
-        var change = diff.Changes[index];
-        var numbers = Enumerable.Range(change.StartLine, change.EndLine - change.StartLine + 1)
+        DiffChange change = diff.Changes[index];
+        List<int> numbers = Enumerable.Range(change.StartLine, change.EndLine - change.StartLine + 1)
             .Select(diff.RowAt)
             .Select(r => r is null ? 0 : _owner.NumberSide == LineSide.Left || r.Kind == DiffRowKind.Removed ? r.OldNumber : r.NewNumber)
             .Where(n => n > 0)
             .ToList();
-        var lines = numbers.Count == 0 ? "" : numbers.Min() == numbers.Max()
+        string lines = numbers.Count == 0 ? "" : numbers.Min() == numbers.Max()
             ? string.Create(CultureInfo.InvariantCulture, $"Line {numbers.Min()} · ")
             : string.Create(CultureInfo.InvariantCulture, $"Lines {numbers.Min()}–{numbers.Max()} · ");
-        var removed = change.Removed + (_owner.NumberSide == LineSide.Right ? change.Fillers : 0);
-        var added = change.Added + (_owner.NumberSide == LineSide.Left ? change.Fillers : 0);
+        int removed = change.Removed + (_owner.NumberSide == LineSide.Right ? change.Fillers : 0);
+        int added = change.Added + (_owner.NumberSide == LineSide.Left ? change.Fillers : 0);
         return string.Create(CultureInfo.InvariantCulture, $"Change {index + 1} of {diff.Changes.Count} · {lines}+{added} −{removed}");
     }
 }

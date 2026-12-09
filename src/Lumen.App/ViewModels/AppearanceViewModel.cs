@@ -1,23 +1,10 @@
 using Avalonia;
 using Avalonia.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Lumen.App.Diff;
 using Lumen.App.Services;
 
 namespace Lumen.App.ViewModels;
-
-public enum ThemeChoice
-{
-    System,
-    Light,
-    Dark,
-}
-
-public enum MotionChoice
-{
-    System,
-    Reduced,
-    Full,
-}
 
 /// <summary>App-only preferences (app.json, never the engine's settings.json). Each applies at once.</summary>
 public sealed partial class AppearanceViewModel : ObservableObject
@@ -44,7 +31,7 @@ public sealed partial class AppearanceViewModel : ObservableObject
         TestsInOneSlice = settings.TestsInOneSlice;
 
         // Code zoom and tab width are app-wide (every editor follows CodeAreaSettings); this view model saves them.
-        var code = Diff.CodeAreaSettings.Current;
+        CodeAreaSettings code = Diff.CodeAreaSettings.Current;
         code.Zoom = Math.Clamp(settings.CodeZoom, Diff.CodeAreaSettings.MinZoom, Diff.CodeAreaSettings.MaxZoom);
         code.TabSize = settings.TabSize is >= 1 and <= 16 ? settings.TabSize : Diff.CodeAreaSettings.DefaultTabSize;
         code.MemberLenses = settings.MemberLenses;
@@ -86,7 +73,6 @@ public sealed partial class AppearanceViewModel : ObservableObject
         }
     }
 
-    /// <summary>Columns per tab stop.</summary>
     public int TabSize
     {
         get => Diff.CodeAreaSettings.Current.TabSize;

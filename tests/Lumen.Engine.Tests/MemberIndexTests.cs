@@ -1,9 +1,10 @@
-using Lumen.Analysis;
+using Lumen.Code.Slicing;
 using Lumen.Domain;
 using Lumen.Engine.Mapping;
-using Lumen.Engine.Overhaul;
+using Lumen.Engine.Review;
 using Lumen.Repository;
 using Lumen.TestSupport;
+using Lumen.Triage;
 
 namespace Lumen.Engine.Tests;
 
@@ -22,18 +23,18 @@ public sealed class MemberIndexTests : IDisposable
     [InlineData(150)]
     public async Task TheLargeChangedFilesAloneGiveTheSameUnitsAsTheWholeRepository(int memberUnitLines)
     {
-        var target = ProtoMapper.FromProto(new Contracts.LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch });
-        var local = await new GitLocalRepositories(_data).OpenAsync(target, CancellationToken.None);
-        var checkout = local.Checkout;
-        var files = ChangedFiles.FromUnifiedDiff(await checkout.GetDiffAsync(CancellationToken.None), ReviewSettings.Default.MechanicalPaths);
-        var metadata = new PullRequestMetadata("t", "a", "local", false, "main", "head", "", null, DateTimeOffset.UnixEpoch);
-        var snapshot = new PullRequestSnapshot(new PullRequestKey(new RepositoryRef("local", "fixture"), 1), checkout.BaseSha, checkout.HeadSha, checkout.MergeBaseSha, metadata, files, []);
+        LocalBranchTarget target = ProtoMapper.FromProto(new Contracts.LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch });
+        LocalReview local = await new GitLocalRepositories(_data).OpenAsync(target, CancellationToken.None);
+        IPullRequestCheckout checkout = local.Checkout;
+        IReadOnlyList<ChangedFile> files = ChangedFiles.FromUnifiedDiff(await checkout.GetDiffAsync(CancellationToken.None), ReviewSettings.Default.MechanicalPaths);
+        PullRequestMetadata metadata = new("t", "a", "local", false, "main", "head", "", null, DateTimeOffset.UnixEpoch);
+        PullRequestSnapshot snapshot = new(new PullRequestKey(new RepositoryRef("local", "fixture"), 1), checkout.BaseSha, checkout.HeadSha, checkout.MergeBaseSha, metadata, files, []);
 
-        var whole = await OverhaulAnalysis.BuildIndexAsync(checkout, CancellationToken.None);
-        var members = await OverhaulAnalysis.MemberIndexAsync(snapshot, checkout, memberUnitLines, CancellationToken.None);
+        RepositoryIndex whole = await ReviewAnalysis.BuildIndexAsync(checkout, CancellationToken.None);
+        RepositoryIndex members = await ReviewAnalysis.MemberIndexAsync(snapshot, checkout, memberUnitLines, CancellationToken.None);
 
-        var expected = OverhaulAnalysis.Units(snapshot, null, whole, memberUnitLines);
-        var actual = OverhaulAnalysis.Units(snapshot, null, members, memberUnitLines);
+        Dictionary<string, UnitFingerprint> expected = ReviewAnalysis.Units(snapshot, null, whole, memberUnitLines);
+        Dictionary<string, UnitFingerprint> actual = ReviewAnalysis.Units(snapshot, null, members, memberUnitLines);
         Assert.Equal(expected.OrderBy(kv => kv.Key, StringComparer.Ordinal), actual.OrderBy(kv => kv.Key, StringComparer.Ordinal));
         if (memberUnitLines == 5)
         {

@@ -4,161 +4,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Grpc.Core;
 using Lumen.App.Diff;
-using Lumen.App.Markdown;
 using Lumen.Contracts;
 
 namespace Lumen.App.ViewModels;
-
-public sealed class ThreadCommentViewModel(ThreadComment comment, DateTimeOffset now, string? suggestionBase)
-{
-    public ThreadComment Model { get; } = comment;
-
-    public string Author => Model.Author;
-
-    public string Initial => Model.Author.Length == 0 ? "?" : Model.Author[..1].ToUpperInvariant();
-
-    public string Body => Model.Body;
-
-    public string AgeLabel => InboxItemViewModel.Age(Model.CreatedAt?.ToDateTimeOffset() ?? now, now);
-
-    public bool IsPending => Model.IsPending;
-
-    /// <summary>The lines a suggestion replaces, so it reads as a mini diff.</summary>
-    public string? SuggestionBase { get; } = suggestionBase;
-
-    public string Url => Model.Url;
-}
-
-/// <summary>An existing review thread, shown inline under its line.</summary>
-public sealed partial class ThreadViewModel : ObservableObject
-{
-    public ThreadViewModel(ReviewThread model, DateTimeOffset now, string? suggestionBase)
-    {
-        Model = model;
-        Comments = [.. model.Comments.Select(c => new ThreadCommentViewModel(c, now, suggestionBase))];
-        IsCollapsed = model.IsResolved;
-    }
-
-    public ReviewThread Model { get; private set; }
-
-    public IReadOnlyList<ThreadCommentViewModel> Comments { get; private set; }
-
-    public string Id => Model.Id;
-
-    public string CardId => $"thread:{Model.Id}";
-
-    public string Path => Model.Path;
-
-    public string FileName => System.IO.Path.GetFileName(Model.Path);
-
-    public LineSide Side => Model.Side == Contracts.DiffSide.Left ? LineSide.Left : LineSide.Right;
-
-    /// <summary>Where it shows at the head; for an outdated thread, where it was written.</summary>
-    public int Line => Model.Line > 0 ? Model.Line : Model.OriginalLine;
-
-    public bool IsResolved => Model.IsResolved;
-
-    public bool IsOutdated => Model.IsOutdated;
-
-    /// <summary>Part of the viewer's pending review: a draft only they can see until the review is submitted.</summary>
-    public bool IsPendingOnly => Model.Comments.Count > 0 && Model.Comments.All(c => c.IsPending);
-
-    /// <summary>Unresolved and visible to others (a pending draft isn't a conversation yet).</summary>
-    public bool IsOpen => !Model.IsResolved && !IsPendingOnly;
-
-    public bool CanResolve => Model.CanResolve && !Model.IsResolved;
-
-    public bool CanUnresolve => Model.CanUnresolve && Model.IsResolved;
-
-    public bool CanReply => Model.CanReply;
-
-    public string StatusLabel => IsPendingOnly ? "Pending" : (IsResolved, IsOutdated) switch
-    {
-        (true, true) => "Resolved · outdated",
-        (true, false) => "Resolved",
-        (false, true) => "Outdated",
-        _ => "",
-    };
-
-    public string LocationLabel => string.Create(CultureInfo.InvariantCulture, $"{FileName}:{Line}") + (Side == LineSide.Left ? " (before)" : "");
-
-    public string Summary => Comments.Count > 0 ? Excerpt(Comments[0].Body) : "";
-
-    public string? FirstSuggestionBase => Comments.Count > 0 ? Comments[0].SuggestionBase : null;
-
-    public string FirstAuthor => Comments.Count > 0 ? Comments[0].Author : "";
-
-    public string ReplyCountLabel => Comments.Count switch
-    {
-        <= 1 => "",
-        2 => "1 reply",
-        var n => string.Create(CultureInfo.InvariantCulture, $"{n - 1} replies"),
-    };
-
-    [ObservableProperty]
-    public partial bool IsCollapsed { get; set; }
-
-    [ObservableProperty]
-    public partial bool IsReplying { get; set; }
-
-    [ObservableProperty]
-    public partial string ReplyDraft { get; set; } = "";
-
-    [ObservableProperty]
-    public partial bool IsBusy { get; set; }
-
-    [ObservableProperty]
-    public partial string? Error { get; set; }
-
-    [ObservableProperty]
-    public partial bool IsCurrent { get; set; }
-
-    /// <summary>Where it stands in Feedback, for its card in the diff: "Needs you", "Waiting on the author"…; empty when resolved.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFeedbackState))]
-    public partial string FeedbackStateText { get; set; } = "";
-
-    /// <summary>"looks addressed" when a later commit changed its lines.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFeedbackHint))]
-    public partial string FeedbackHint { get; set; } = "";
-
-    /// <summary>It waits on the viewer (their own pull request): the state reads in the critical colour, and says so.</summary>
-    [ObservableProperty]
-    public partial bool FeedbackNeedsYou { get; set; }
-
-    public bool HasFeedbackState => FeedbackStateText.Length > 0;
-
-    public bool HasFeedbackHint => FeedbackHint.Length > 0;
-
-    /// <summary>A newer copy from GitHub; the reader's collapse state and reply draft are kept.</summary>
-    public void Update(ReviewThread model, DateTimeOffset now, string? suggestionBase)
-    {
-        var wasResolved = Model.IsResolved;
-        Model = model;
-        Comments = [.. model.Comments.Select(c => new ThreadCommentViewModel(c, now, suggestionBase))];
-        if (wasResolved != model.IsResolved)
-        {
-            IsCollapsed = model.IsResolved;
-        }
-
-        OnPropertyChanged(string.Empty);
-    }
-
-    private static string Excerpt(string body)
-    {
-        var text = MarkdownText.Plain(string.Join(' ', MarkdownParser.Parse(body).Select(b => b switch
-        {
-            ParagraphBlock p => p.Text,
-            HeadingBlock h => h.Text,
-            ListBlock l => string.Join(' ', l.Items),
-            QuoteBlock q => q.Text,
-            CodeBlock { Language: "suggestion" } => "(suggested change)",
-            _ => "",
-        }).Where(t => t.Length > 0)));
-        return text.Length > 140 ? text[..140] + "…" : text;
-    }
-}
 
 /// <summary>Existing review threads in the diff: read, reply, resolve, and N / Shift+N between them.</summary>
 public sealed partial class PullRequestViewModel
@@ -184,16 +32,16 @@ public sealed partial class PullRequestViewModel
 
     private void ApplyThreads(IEnumerable<ReviewThread> threads)
     {
-        var now = Now;
-        var incoming = threads.ToList();
-        var byId = Threads.ToDictionary(t => t.Id, StringComparer.Ordinal);
+        DateTimeOffset now = Now;
+        List<ReviewThread> incoming = threads.ToList();
+        Dictionary<string, ThreadViewModel> byId = Threads.ToDictionary(t => t.Id, StringComparer.Ordinal);
         Threads.Clear();
-        foreach (var thread in incoming)
+        foreach (ReviewThread thread in incoming)
         {
-            var suggestionBase = thread.Side == Contracts.DiffSide.Right && thread.Line > 0
+            string? suggestionBase = thread.Side == Contracts.DiffSide.Right && thread.Line > 0
                 ? LinesText(thread.Path, thread.StartLine > 0 ? thread.StartLine : thread.Line, thread.Line)
                 : null;
-            if (byId.TryGetValue(thread.Id, out var existing))
+            if (byId.TryGetValue(thread.Id, out ThreadViewModel? existing))
             {
                 existing.Update(thread, now, suggestionBase);
                 Threads.Add(existing);
@@ -204,15 +52,15 @@ public sealed partial class PullRequestViewModel
             }
         }
 
-        foreach (var file in Files.Concat(ScopeFiles))
+        foreach (FileEntryViewModel file in Files.Concat(ScopeFiles))
         {
             file.ThreadCount = Threads.Count(t => t.Path == file.Path && t.IsOpen);
         }
 
         OnPropertyChanged(nameof(OpenThreads));
         OnPropertyChanged(nameof(ThreadsLabel));
-        RefreshFeedback();
-        RequestThreadChanges();
+        Feedback.RefreshFeedback();
+        Feedback.RequestThreadChanges();
         if (SelectedFile is { } selected && (incoming.Any(t => t.Path == selected.Path) || byId.Values.Any(t => t.Path == selected.Path)))
         {
             RebuildCurrentDiff();
@@ -279,7 +127,7 @@ public sealed partial class PullRequestViewModel
         thread.Error = null;
         try
         {
-            var updated = await _source.ReplyToThreadAsync(Ref, thread.Id, thread.ReplyDraft.Trim(), _lifetime.Token).ConfigureAwait(true);
+            ReviewThread updated = await _source.ReplyToThreadAsync(Ref, thread.Id, thread.ReplyDraft.Trim(), _lifetime.Token).ConfigureAwait(true);
             thread.Update(updated, Now, thread.FirstSuggestionBase);
             thread.ReplyDraft = "";
             thread.IsReplying = false;
@@ -312,7 +160,7 @@ public sealed partial class PullRequestViewModel
         thread.Error = null;
         try
         {
-            var updated = await _source.SetThreadResolvedAsync(Ref, thread.Id, resolved, _lifetime.Token).ConfigureAwait(true);
+            ReviewThread updated = await _source.SetThreadResolvedAsync(Ref, thread.Id, resolved, _lifetime.Token).ConfigureAwait(true);
             thread.Update(updated, Now, thread.FirstSuggestionBase);
             ApplyThreads([.. Threads.Select(t => t.Model)]);
         }
@@ -335,8 +183,8 @@ public sealed partial class PullRequestViewModel
 
     private Task StepThreadAsync(int direction)
     {
-        var order = Files.Select((f, i) => (f.Path, i)).ToDictionary(x => x.Path, x => x.i, StringComparer.Ordinal);
-        var open = OpenThreads
+        Dictionary<string, int> order = Files.Select((f, i) => (f.Path, i)).ToDictionary(x => x.Path, x => x.i, StringComparer.Ordinal);
+        List<ThreadViewModel> open = OpenThreads
             .OrderBy(t => order.GetValueOrDefault(t.Path, int.MaxValue))
             .ThenBy(t => t.IsOutdated ? 0 : t.Line)
             .ToList();
@@ -346,8 +194,8 @@ public sealed partial class PullRequestViewModel
             return Task.CompletedTask;
         }
 
-        var index = CurrentThread is null ? -1 : open.IndexOf(CurrentThread);
-        var next = index < 0 ? (direction > 0 ? open[0] : open[^1]) : open[(index + direction + open.Count) % open.Count];
+        int index = CurrentThread is null ? -1 : open.IndexOf(CurrentThread);
+        ThreadViewModel next = index < 0 ? (direction > 0 ? open[0] : open[^1]) : open[(index + direction + open.Count) % open.Count];
         return GoToThreadAsync(next);
     }
 
@@ -380,7 +228,7 @@ public sealed partial class PullRequestViewModel
             await ClearScopeAsync().ConfigureAwait(true);
         }
 
-        var file = (Scope is null ? Files : ScopeFiles).FirstOrDefault(f => f.Path == path) ?? Files.FirstOrDefault(f => f.Path == path);
+        FileEntryViewModel? file = (Scope is null ? Files : ScopeFiles).FirstOrDefault(f => f.Path == path) ?? Files.FirstOrDefault(f => f.Path == path);
         if (file is null)
         {
             return;
@@ -394,6 +242,3 @@ public sealed partial class PullRequestViewModel
         LineRevealRequested?.Invoke(this, new LineRevealRequest(path, side, line, cardId));
     }
 }
-
-/// <summary>Bring a line, or the card under it, into view.</summary>
-public sealed record LineRevealRequest(string Path, LineSide Side, int Line, string? CardId);

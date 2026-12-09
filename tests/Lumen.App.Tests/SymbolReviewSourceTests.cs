@@ -13,12 +13,12 @@ public sealed class SymbolReviewSourceTests
     [Fact]
     public async Task AFixtureAloneHasNoSymbolsAndSaysSo()
     {
-        await using var source = new FixtureReviewSource(RazorFixture);
+        await using FixtureReviewSource source = new(RazorFixture);
         IReviewSource review = source;
 
-        var definition = await review.GetDefinitionAsync(new SymbolAtRequest { PullRequest = Pr, Path = "src/Shop.Web/Program.cs", Line = 1, Column = 0 }, CancellationToken.None);
-        var usages = new List<UsagesUpdate>();
-        await foreach (var update in review.FindUsagesAsync(new FindUsagesRequest { PullRequest = Pr, Path = "src/Shop.Web/Program.cs" }, CancellationToken.None))
+        SymbolDefinitions definition = await review.GetDefinitionAsync(new SymbolAtRequest { PullRequest = Pr, Path = "src/Shop.Web/Program.cs", Line = 1, Column = 0 }, CancellationToken.None);
+        List<UsagesUpdate> usages = new();
+        await foreach (UsagesUpdate update in review.FindUsagesAsync(new FindUsagesRequest { PullRequest = Pr, Path = "src/Shop.Web/Program.cs" }, CancellationToken.None))
         {
             usages.Add(update);
         }
@@ -31,46 +31,47 @@ public sealed class SymbolReviewSourceTests
     [Fact]
     public async Task TheDecoratorAnswersFromTheFixturesCode()
     {
-        await using var source = await SymbolReviewSource.CreateAsync(
+        await using SymbolReviewSource source = await SymbolReviewSource.CreateAsync(
             new FixtureReviewSource(RazorFixture),
             SymbolReviewSource.FixtureHead,
             new Dictionary<string, IEnumerable<int>> { ["src/Shop.Web/Services/InvoiceService.cs"] = [28] });
         IReviewSource review = source;
 
-        var definition = await review.GetDefinitionAsync(
+        SymbolDefinitions definition = await review.GetDefinitionAsync(
             new SymbolAtRequest { PullRequest = Pr, Path = "src/Shop.Web/Services/InvoiceExportService.cs", Line = 61, Column = 40 },
             CancellationToken.None);
 
-        var location = Assert.Single(definition.Definitions).Location;
+        SymbolLocation location = Assert.Single(definition.Definitions).Location;
         Assert.Equal(("src/Shop.Web/Services/InvoiceService.cs", 28), (location.Path, location.Line));
         Assert.True(location.OnChangedLine);
 
-        var hover = await review.GetHoverAsync(new SymbolAtRequest { PullRequest = Pr, Path = "src/Shop.Web/Services/InvoiceExportService.cs", Line = 61, Column = 40 }, CancellationToken.None);
+        SymbolHover hover = await review.GetHoverAsync(new SymbolAtRequest { PullRequest = Pr, Path = "src/Shop.Web/Services/InvoiceExportService.cs", Line = 61, Column = 40 }, CancellationToken.None);
         Assert.Contains("GetInvoicesForPeriodAsync", hover.Signature, StringComparison.Ordinal);
 
         // Everything else still comes from the fixture.
-        Assert.Equal(new FixtureReviewSource(RazorFixture).Description, review.Description);
+        await using FixtureReviewSource fixture = new(RazorFixture);
+        Assert.Equal(fixture.Description, review.Description);
     }
 
     [Fact]
     public async Task TheDecoratorAnswersViewsAndTheBaseSideWhenGivenOne()
     {
-        await using var source = await SymbolReviewSource.CreateAsync(
+        await using SymbolReviewSource source = await SymbolReviewSource.CreateAsync(
             new FixtureReviewSource(RazorFixture),
             SymbolReviewSource.FixtureHead,
             baseDirectory: SymbolReviewSource.FixtureBase,
             removedLines: new Dictionary<string, IEnumerable<int>> { ["src/Shop.Web/Pages/Orders/Edit.cshtml.cs"] = [28] });
         IReviewSource review = source;
 
-        var view = await review.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = Pr, Path = "src/Shop.Web/Pages/Orders/Edit.cshtml" }, CancellationToken.None);
+        FileSymbols view = await review.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = Pr, Path = "src/Shop.Web/Pages/Orders/Edit.cshtml" }, CancellationToken.None);
         Assert.Equal(SymbolStatus.Ready, view.Status);
         Assert.Contains(view.Navigable, n => n.Kind == NavigationKind.Link && n.Target.Path == "src/Shop.Web/Pages/Shared/_OrderLines.cshtml");
 
         // Base line 28 calls GetOrder, which the change renamed; the answer stays on the base side.
-        var definition = await review.GetDefinitionAsync(
+        SymbolDefinitions definition = await review.GetDefinitionAsync(
             new SymbolAtRequest { PullRequest = Pr, Path = "src/Shop.Web/Pages/Orders/Edit.cshtml.cs", Side = CodeSide.Base, Line = 28, Column = 42 },
             CancellationToken.None);
-        var location = Assert.Single(definition.Definitions).Location;
+        SymbolLocation location = Assert.Single(definition.Definitions).Location;
         Assert.Equal(("src/Shop.Web/Services/IOrderService.cs", CodeSide.Base), (location.Path, location.Side));
     }
 }

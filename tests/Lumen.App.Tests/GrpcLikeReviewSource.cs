@@ -20,7 +20,7 @@ internal sealed class GrpcLikeReviewSource(FixtureReviewSource inner) : IReviewS
     {
         if (refresh && RefreshEvents is { } refreshed)
         {
-            foreach (var evt in refreshed)
+            foreach (PullRequestEvent evt in refreshed)
             {
                 yield return evt;
             }
@@ -29,7 +29,7 @@ internal sealed class GrpcLikeReviewSource(FixtureReviewSource inner) : IReviewS
             yield break;
         }
 
-        var events = inner.WatchAsync(pullRequest, refresh, cancellationToken).GetAsyncEnumerator(cancellationToken);
+        IAsyncEnumerator<PullRequestEvent> events = inner.WatchAsync(pullRequest, refresh, cancellationToken).GetAsyncEnumerator(cancellationToken);
         await using (events.ConfigureAwait(false))
         {
             while (true)

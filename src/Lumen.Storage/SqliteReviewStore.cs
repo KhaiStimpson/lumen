@@ -18,13 +18,17 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
     private readonly SemaphoreSlim _initLock = new(1, 1);
     private volatile bool _initialized;
     private bool _disposed;
+    private readonly TimeProvider _time;
 
-    public SqliteReviewStore(string databasePath)
+    public SqliteReviewStore(string databasePath, TimeProvider time)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+        ArgumentNullException.ThrowIfNull(time);
+
+        _time = time;
 
         DatabasePath = Path.GetFullPath(databasePath);
-        var directory = Path.GetDirectoryName(DatabasePath);
+        string? directory = Path.GetDirectoryName(DatabasePath);
         if (!string.IsNullOrEmpty(directory))
         {
             Directory.CreateDirectory(directory);
@@ -45,20 +49,20 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
     /// <summary>%LOCALAPPDATA%/Lumen/lumen.db; the directory is created if needed.</summary>
     public static string GetDefaultDatabasePath()
     {
-        var directory = Path.Combine(
+        string directory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
             "Lumen");
         Directory.CreateDirectory(directory);
         return Path.Combine(directory, "lumen.db");
     }
 
-    public static SqliteReviewStore CreateDefault() => new(GetDefaultDatabasePath());
+    public static SqliteReviewStore CreateDefault(TimeProvider time) => new(GetDefaultDatabasePath(), time);
 
     public async Task<string?> GetCacheAsync(string key, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        SqliteConnection connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
             return await connection
@@ -84,10 +88,10 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
         {
             Key = key,
             Value = value,
-            UpdatedAt = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+            UpdatedAt = _time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture),
         };
 
-        var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        SqliteConnection connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
             await connection.ExecuteAsync(new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))
@@ -104,10 +108,10 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
             WHERE Target = @Target AND HeadSha = @HeadSha AND Version = @Version;
             """;
 
-        var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        SqliteConnection connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
-            var json = await connection
+            string? json = await connection
                 .QuerySingleOrDefaultAsync<string?>(new CommandDefinition(
                     sql,
                     new { Target = target.Key, HeadSha = headSha, Version = version },
@@ -134,10 +138,10 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
             HeadSha = headSha,
             Version = version,
             Result = JsonSerializer.Serialize(result, ResultJson),
-            At = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+            At = _time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture),
         };
 
-        var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        SqliteConnection connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
             await connection.ExecuteAsync(new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))
@@ -163,11 +167,11 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
         ArgumentNullException.ThrowIfNull(headSha);
 
         // Column names are constants chosen above, never input.
-        var sql = $"""
+        string sql = $"""
             INSERT INTO Visits (Target, {atColumn}, {headColumn}) VALUES (@Target, @At, @Head)
             ON CONFLICT(Target) DO UPDATE SET {atColumn} = excluded.{atColumn}, {headColumn} = excluded.{headColumn};
             """;
-        var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        SqliteConnection connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
             await connection.ExecuteAsync(new CommandDefinition(
@@ -181,10 +185,10 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
     public async Task<PullRequestVisit?> GetVisitAsync(ReviewTarget target, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
-        var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        SqliteConnection connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
-            var row = await connection.QuerySingleOrDefaultAsync<VisitRow>(new CommandDefinition(
+            VisitRow? row = await connection.QuerySingleOrDefaultAsync<VisitRow>(new CommandDefinition(
                     "SELECT * FROM Visits WHERE Target = @Target;",
                     new { Target = target.Key },
                     cancellationToken: cancellationToken))
@@ -195,13 +199,13 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
 
     public async Task<IReadOnlyDictionary<string, PullRequestVisit>> GetVisitsAsync(CancellationToken cancellationToken)
     {
-        var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        SqliteConnection connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
-            var rows = await connection.QueryAsync<VisitRow>(new CommandDefinition("SELECT * FROM Visits;", cancellationToken: cancellationToken))
+            IEnumerable<VisitRow> rows = await connection.QueryAsync<VisitRow>(new CommandDefinition("SELECT * FROM Visits;", cancellationToken: cancellationToken))
                 .ConfigureAwait(false);
-            var visits = new Dictionary<string, PullRequestVisit>(StringComparer.Ordinal);
-            foreach (var row in rows)
+            Dictionary<string, PullRequestVisit> visits = new(StringComparer.Ordinal);
+            foreach (VisitRow row in rows)
             {
                 if (ToVisit(row) is { } visit)
                 {
@@ -215,7 +219,7 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
 
     private static PullRequestVisit? ToVisit(VisitRow row)
     {
-        if (!ReviewTarget.TryParse(row.Target, out var target))
+        if (!ReviewTarget.TryParse(row.Target, out ReviewTarget? target))
         {
             return null;
         }
@@ -228,10 +232,10 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
     public async Task<IReadOnlyList<ReviewMark>> GetMarksAsync(ReviewTarget target, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
-        var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        SqliteConnection connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
-            var rows = await connection.QueryAsync<MarkRow>(new CommandDefinition(
+            IEnumerable<MarkRow> rows = await connection.QueryAsync<MarkRow>(new CommandDefinition(
                     "SELECT Unit, Fingerprint, At FROM Marks WHERE Target = @Target;",
                     new { Target = target.Key },
                     cancellationToken: cancellationToken))
@@ -248,7 +252,7 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
             INSERT INTO Marks (Target, Unit, Fingerprint, At) VALUES (@Target, @Unit, @Fingerprint, @At)
             ON CONFLICT(Target, Unit) DO UPDATE SET Fingerprint = excluded.Fingerprint, At = excluded.At;
             """;
-        var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        SqliteConnection connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
             await connection.ExecuteAsync(new CommandDefinition(
@@ -262,7 +266,7 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
     public async Task RemoveMarkAsync(ReviewTarget target, string unit, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
-        var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        SqliteConnection connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
             await connection.ExecuteAsync(new CommandDefinition(
@@ -281,7 +285,7 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
         }
 
         _disposed = true;
-        using (var connection = new SqliteConnection(_connectionString))
+        using (SqliteConnection connection = new(_connectionString))
         {
             SqliteConnection.ClearPool(connection);
         }
@@ -299,7 +303,7 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
 
     private async Task<SqliteConnection> OpenRawAsync(CancellationToken cancellationToken)
     {
-        var connection = new SqliteConnection(_connectionString);
+        SqliteConnection connection = new(_connectionString);
         try
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
@@ -331,7 +335,7 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
                 return;
             }
 
-            var connection = await OpenRawAsync(cancellationToken).ConfigureAwait(false);
+            SqliteConnection connection = await OpenRawAsync(cancellationToken).ConfigureAwait(false);
             await using (connection.ConfigureAwait(false))
             {
                 await connection.ExecuteAsync(new CommandDefinition(

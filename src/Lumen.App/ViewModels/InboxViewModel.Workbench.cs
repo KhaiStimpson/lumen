@@ -9,21 +9,6 @@ using Lumen.Domain;
 
 namespace Lumen.App.ViewModels;
 
-public enum InboxGroupBy
-{
-    WhoseTurn,
-    Repository,
-    None,
-}
-
-public enum InboxSortBy
-{
-    Updated,
-    ToRead,
-    Changed,
-    Oldest,
-}
-
 /// <summary>
 /// The inbox as a triage workbench: one query drives the list; the rail, the facet buttons
 /// and saved views only write queries. Filtering runs over the inbox already held, so it never waits on GitHub.
@@ -56,8 +41,6 @@ public sealed partial class InboxViewModel
 
     /// <summary>Raised when the query, grouping or sort changes, so the window can remember them.</summary>
     public event EventHandler? StateChanged;
-
-    // ------------------------------------------------------------------ the query field
 
     /// <summary>Finished <c>key:value</c> terms, shown as chips before the text.</summary>
     public ObservableCollection<QueryChipViewModel> Chips { get; } = [];
@@ -93,8 +76,8 @@ public sealed partial class InboxViewModel
     /// <summary>Moves every finished <c>key:value</c> word of the text into a chip; free words stay as text.</summary>
     public void CommitText()
     {
-        var kept = new List<string>();
-        foreach (var word in InboxQuery.Tokens(QueryText))
+        List<string> kept = new();
+        foreach (string word in InboxQuery.Tokens(QueryText))
         {
             if (InboxQuery.ParseTerm(word) is { IsText: false, IsEmpty: false } term)
             {
@@ -114,8 +97,8 @@ public sealed partial class InboxViewModel
     public void SetQuery(string query)
     {
         Chips.Clear();
-        var text = new List<string>();
-        foreach (var term in InboxQuery.Parse(query).Terms)
+        List<string> text = new();
+        foreach (QueryTerm term in InboxQuery.Parse(query).Terms)
         {
             if (!term.IsText && !term.IsEmpty)
             {
@@ -198,7 +181,7 @@ public sealed partial class InboxViewModel
     /// </summary>
     public async Task SubmitAsync()
     {
-        var text = QueryText.Trim();
+        string text = QueryText.Trim();
         if (IsSuggesting && SelectedSuggestion is { } suggestion && InboxQuery.Tokens(QueryText).LastOrDefault() is { } last && last.Contains(':', StringComparison.Ordinal))
         {
             AcceptSuggestion(suggestion);
@@ -230,8 +213,6 @@ public sealed partial class InboxViewModel
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    // ------------------------------------------------------------------ suggestions
-
     public ObservableCollection<SuggestionViewModel> Suggestions { get; } = [];
 
     [ObservableProperty]
@@ -257,12 +238,12 @@ public sealed partial class InboxViewModel
 
     private void RefreshSuggestions()
     {
-        var committed = string.Join(' ', Chips.Select(c => c.Text));
-        var list = _filterFocused && !_suggestionsDismissed ? InboxQuery.Suggest(committed, QueryText, _rows, QueryContext) : [];
+        string committed = string.Join(' ', Chips.Select(c => c.Text));
+        IReadOnlyList<QuerySuggestion> list = _filterFocused && !_suggestionsDismissed ? InboxQuery.Suggest(committed, QueryText, _rows, QueryContext) : [];
         Suggestions.ReplaceWith(list.Select(s => new SuggestionViewModel(s, AcceptSuggestion)));
-        var partial = QueryText.Length == 0 || char.IsWhiteSpace(QueryText[^1]) ? "" : InboxQuery.Tokens(QueryText).LastOrDefault() ?? "";
-        var colon = partial.IndexOf(':', StringComparison.Ordinal);
-        var rest = string.Join(' ', Chips.Select(c => c.Text).Concat(InboxQuery.Tokens(QueryText).SkipLast(partial.Length > 0 ? 1 : 0)));
+        string partial = QueryText.Length == 0 || char.IsWhiteSpace(QueryText[^1]) ? "" : InboxQuery.Tokens(QueryText).LastOrDefault() ?? "";
+        int colon = partial.IndexOf(':', StringComparison.Ordinal);
+        string rest = string.Join(' ', Chips.Select(c => c.Text).Concat(InboxQuery.Tokens(QueryText).SkipLast(partial.Length > 0 ? 1 : 0)));
         SuggestionHeader = colon > 0 && Suggestions.Any(s => !s.IsKey)
             ? $"{partial[..(colon + 1)]}{(rest.Length > 0 ? $" · within {rest}" : "")}"
             : "Filters";
@@ -272,7 +253,7 @@ public sealed partial class InboxViewModel
 
     private void SelectSuggestion(SuggestionViewModel? suggestion)
     {
-        foreach (var s in Suggestions)
+        foreach (SuggestionViewModel s in Suggestions)
         {
             s.IsSelected = ReferenceEquals(s, suggestion);
         }
@@ -287,7 +268,7 @@ public sealed partial class InboxViewModel
             return;
         }
 
-        var at = SelectedSuggestion is null ? -1 : Suggestions.IndexOf(SelectedSuggestion);
+        int at = SelectedSuggestion is null ? -1 : Suggestions.IndexOf(SelectedSuggestion);
         SelectSuggestion(Suggestions[Math.Clamp(at + delta, 0, Suggestions.Count - 1)]);
     }
 
@@ -305,8 +286,8 @@ public sealed partial class InboxViewModel
 
     private void AcceptSuggestion(SuggestionViewModel suggestion)
     {
-        var words = InboxQuery.Tokens(QueryText).ToList();
-        var replacing = QueryText.Length > 0 && !char.IsWhiteSpace(QueryText[^1]) && words.Count > 0;
+        List<string> words = InboxQuery.Tokens(QueryText).ToList();
+        bool replacing = QueryText.Length > 0 && !char.IsWhiteSpace(QueryText[^1]) && words.Count > 0;
         if (replacing)
         {
             words[^1] = suggestion.Insert;
@@ -328,8 +309,6 @@ public sealed partial class InboxViewModel
         _suggestionsDismissed = false;
         QueryChanged();
     }
-
-    // ------------------------------------------------------------------ the list
 
     /// <summary>Group headers and rows, flattened, in display order.</summary>
     public ObservableCollection<object> Entries { get; } = [];
@@ -401,19 +380,19 @@ public sealed partial class InboxViewModel
     /// <summary>Rebuilds the rows from the sections and local branches, then everything that depends on them.</summary>
     private void RebuildRows()
     {
-        var rows = new List<InboxRow>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var section in Sections)
+        List<InboxRow> rows = new();
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (InboxSectionViewModel section in Sections)
         {
-            var source = section.Id switch
+            InboxRowSource source = section.Id switch
             {
                 "review-requested" => InboxRowSource.Requested,
                 "mine" => InboxRowSource.Mine,
                 _ => InboxRowSource.Watched,
             };
-            foreach (var item in section.Items)
+            foreach (InboxItemViewModel item in section.Items)
             {
-                var row = InboxRow.From(item.Model, source);
+                InboxRow row = InboxRow.From(item.Model, source);
                 if (seen.Add(row.Key))
                 {
                     rows.Add(row);
@@ -430,11 +409,11 @@ public sealed partial class InboxViewModel
 
     private void Refilter()
     {
-        var query = ParsedQuery;
-        var context = QueryContext;
-        var matched = new List<InboxRow>();
-        var unknown = new List<InboxRow>();
-        foreach (var row in _rows)
+        InboxQuery query = ParsedQuery;
+        QueryContext context = QueryContext;
+        List<InboxRow> matched = new();
+        List<InboxRow> unknown = new();
+        foreach (InboxRow row in _rows)
         {
             switch (query.Match(row, context))
             {
@@ -447,40 +426,40 @@ public sealed partial class InboxViewModel
             }
         }
 
-        var words = query.Words.ToList();
-        var keep = Selected?.Row.Key;
-        var entries = new List<object>();
-        var rows = new List<InboxRowViewModel>();
+        List<string> words = query.Words.ToList();
+        string? keep = Selected?.Row.Key;
+        List<object> entries = new();
+        List<InboxRowViewModel> rows = new();
         void AddGroup(string title, IEnumerable<InboxRow> members, string? hint = null, string? countLabel = null)
         {
-            var list = members.ToList();
+            List<InboxRow> list = members.ToList();
             if (list.Count == 0)
             {
                 return;
             }
 
-            var header = new InboxGroupViewModel(title, countLabel ?? list.Count.ToString(CultureInfo.InvariantCulture), hint ?? "", _collapsed.Contains(title), ToggleGroup);
+            InboxGroupViewModel header = new(title, countLabel ?? list.Count.ToString(CultureInfo.InvariantCulture), hint ?? "", _collapsed.Contains(title), ToggleGroup);
             entries.Add(header);
             if (header.IsCollapsed)
             {
                 return;
             }
 
-            foreach (var row in list)
+            foreach (InboxRow row in list)
             {
-                var vm = new InboxRowViewModel(row, words, context.Now, unknown.Contains(row), SelectRow, OpenRowAsync);
+                InboxRowViewModel vm = new(row, words, context.Now, unknown.Contains(row), SelectRow, OpenRowAsync);
                 entries.Add(vm);
                 rows.Add(vm);
             }
         }
 
-        var sorted = Sort(matched).ToList();
+        List<InboxRow> sorted = Sort(matched).ToList();
         switch (GroupBy)
         {
             case InboxGroupBy.Repository:
-                foreach (var group in sorted.GroupBy(r => r.Repository, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+                foreach (IGrouping<string, InboxRow> group in sorted.GroupBy(r => r.Repository, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
                 {
-                    var inRepo = _rows.Count(r => r.Repository.Equals(group.Key, StringComparison.OrdinalIgnoreCase));
+                    int inRepo = _rows.Count(r => r.Repository.Equals(group.Key, StringComparison.OrdinalIgnoreCase));
                     AddGroup(group.Key, group, countLabel: inRepo == group.Count() ? null : string.Create(CultureInfo.InvariantCulture, $"{group.Count()} of {inRepo}"));
                 }
 
@@ -498,13 +477,13 @@ public sealed partial class InboxViewModel
 
         if (unknown.Count > 0)
         {
-            var terms = string.Join(", ", query.Terms.Where(t => unknown.Any(r => InboxQuery.Match(t, r, context) == QueryMatch.Unknown)));
+            string terms = string.Join(", ", query.Terms.Where(t => unknown.Any(r => InboxQuery.Match(t, r, context) == QueryMatch.Unknown)));
             AddGroup("Can't tell yet", Sort(unknown), $"Not analysed, so {terms} can't be checked. Open one to analyse it.");
         }
 
         Entries.ReplaceWith(entries);
         MatchCount = matched.Count;
-        var total = _rows.Count;
+        int total = _rows.Count;
         ResultLabel = query.IsEmpty
             ? string.Create(CultureInfo.InvariantCulture, $"{total} {(total == 1 ? "item" : "items")}")
             : string.Create(CultureInfo.InvariantCulture, $"{matched.Count} of {total}{(unknown.Count > 0 ? $" · {unknown.Count} can't tell yet" : "")}");
@@ -515,12 +494,12 @@ public sealed partial class InboxViewModel
             : []);
 
         SelectRow(rows.FirstOrDefault(r => r.Row.Key == keep) ?? rows.FirstOrDefault());
-        foreach (var item in BuiltInViews.Concat(SavedViews).Concat(Repositories))
+        foreach (RailItemViewModel item in BuiltInViews.Concat(SavedViews).Concat(Repositories))
         {
             item.IsCurrent = SameQuery(item.Query, Query);
         }
 
-        foreach (var facet in Facets)
+        foreach (FacetViewModel facet in Facets)
         {
             facet.Update(query);
         }
@@ -580,15 +559,17 @@ public sealed partial class InboxViewModel
     /// <summary>The selected pull request is the likeliest to be opened: the engine fetches it ahead, so the click is quicker.</summary>
     private async Task PrepareAsync(InboxRowViewModel? row)
     {
+#pragma warning disable CA1849 // Cancel (not CancelAsync) on purpose: the cancellation callbacks run now, on this thread, before the next load starts.
         _prepare?.Cancel();
         _prepare?.Dispose();
+#pragma warning restore CA1849
         _prepare = null;
-        if (row?.Row is not { Local: null } selected || !PullRequestKey.TryParse(selected.Reference, out var key))
+        if (row?.Row is not { Local: null } selected || !PullRequestKey.TryParse(selected.Reference, out PullRequestKey? key))
         {
             return;
         }
 
-        var cts = _prepare = new CancellationTokenSource();
+        CancellationTokenSource cts = _prepare = new CancellationTokenSource();
         try
         {
             await Task.Delay(PrepareDelay, cts.Token).ConfigureAwait(true);
@@ -605,13 +586,13 @@ public sealed partial class InboxViewModel
     /// <summary>J / K and the arrow keys.</summary>
     public void MoveSelection(int delta)
     {
-        var rows = VisibleRows.ToList();
+        List<InboxRowViewModel> rows = VisibleRows.ToList();
         if (rows.Count == 0)
         {
             return;
         }
 
-        var at = Selected is null ? -1 : rows.IndexOf(Selected);
+        int at = Selected is null ? -1 : rows.IndexOf(Selected);
         SelectRow(rows[Math.Clamp(at < 0 && delta < 0 ? 0 : at + delta, 0, rows.Count - 1)]);
     }
 
@@ -636,8 +617,6 @@ public sealed partial class InboxViewModel
         return row.Local is { } local ? _openLocal?.Invoke(local.Ref) ?? Task.CompletedTask : _open(row.Reference);
     }
 
-    // ------------------------------------------------------------------ the rail
-
     public ObservableCollection<RailItemViewModel> BuiltInViews { get; } = [];
 
     public ObservableCollection<RailItemViewModel> SavedViews { get; } = [];
@@ -655,18 +634,18 @@ public sealed partial class InboxViewModel
 
     private void RefreshRail()
     {
-        var context = QueryContext;
+        QueryContext context = QueryContext;
         RailItemViewModel Item(string name, string query, bool saved = false, string tip = "")
         {
-            var parsed = InboxQuery.Parse(query);
-            var matching = _rows.Where(r => parsed.Match(r, context) == QueryMatch.Yes).ToList();
+            InboxQuery parsed = InboxQuery.Parse(query);
+            List<InboxRow> matching = _rows.Where(r => parsed.Match(r, context) == QueryMatch.Yes).ToList();
             return new RailItemViewModel(name, query, matching.Count, matching.Any(r => r.Unread), saved, tip) { IsCurrent = SameQuery(query, Query) };
         }
 
         BuiltInViews.ReplaceWith(BuiltIn.Select(b => Item(b.Name, b.Query)));
         SavedViews.ReplaceWith(_savedViews.Select(v => Item(v.Name, v.Query, saved: true, tip: v.Query)));
-        var repos = _rows.Where(r => r.Source != InboxRowSource.Local).Select(r => r.Repository).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var names = repos.GroupBy(r => r[(r.IndexOf('/', StringComparison.Ordinal) + 1)..], StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        List<string> repos = _rows.Where(r => r.Source != InboxRowSource.Local).Select(r => r.Repository).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        Dictionary<string, int> names = repos.GroupBy(r => r[(r.IndexOf('/', StringComparison.Ordinal) + 1)..], StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
         Repositories.ReplaceWith(repos
             .Select(r => (Full: r, Name: r[(r.IndexOf('/', StringComparison.Ordinal) + 1)..]))
             .Select(r => Item(names[r.Name] > 1 ? r.Full : r.Name, $"repo:{r.Full}", tip: r.Full))
@@ -675,8 +654,6 @@ public sealed partial class InboxViewModel
     }
 
     public bool HasSavedViews => SavedViews.Count > 0;
-
-    // ------------------------------------------------------------------ facets and toggles
 
     public ObservableCollection<FacetViewModel> Facets { get; } = [];
 
@@ -687,7 +664,7 @@ public sealed partial class InboxViewModel
             return;
         }
 
-        foreach (var (key, title) in new[] { ("repo", "Repository"), ("author", "Author"), ("checks", "Checks"), ("review", "Review"), ("toread", "To read"), ("updated", "Updated") })
+        foreach ((string key, string title) in new[] { ("repo", "Repository"), ("author", "Author"), ("checks", "Checks"), ("review", "Review"), ("toread", "To read"), ("updated", "Updated") })
         {
             Facets.Add(new FacetViewModel(key, title, RefreshFacet, (k, v) => SetQuery(ParsedQuery.Toggle(k, v).ToString())));
         }
@@ -696,12 +673,12 @@ public sealed partial class InboxViewModel
     /// <summary>A facet's menu lists the values found in the rows the rest of the query leaves, with counts.</summary>
     private void RefreshFacet(FacetViewModel facet)
     {
-        var query = ParsedQuery;
-        var context = QueryContext;
-        var own = query.Terms.FirstOrDefault(t => t.Key == facet.Key && !t.Negated);
-        var rest = own is null ? query : query.Without(own);
-        var within = _rows.Where(r => rest.Match(r, context) == QueryMatch.Yes).ToList();
-        var chosen = own?.Values ?? [];
+        InboxQuery query = ParsedQuery;
+        QueryContext context = QueryContext;
+        QueryTerm? own = query.Terms.FirstOrDefault(t => t.Key == facet.Key && !t.Negated);
+        InboxQuery rest = own is null ? query : query.Without(own);
+        List<InboxRow> within = _rows.Where(r => rest.Match(r, context) == QueryMatch.Yes).ToList();
+        IReadOnlyList<string> chosen = own?.Values ?? [];
         facet.Options.ReplaceWith(InboxQuery.Candidates(facet.Key, within, context)
             .Select(c => (c.Value, c.Detail, Count: within.Count(r => InboxQuery.Match(new QueryTerm(facet.Key, [c.Value], false), r, context) == QueryMatch.Yes)))
             .Where(c => c.Count > 0 || chosen.Contains(c.Value, StringComparer.OrdinalIgnoreCase))
@@ -734,8 +711,6 @@ public sealed partial class InboxViewModel
             SetQuery(ParsedQuery.ToggleToken(token).ToString());
         }
     }
-
-    // ------------------------------------------------------------------ saved views
 
     [ObservableProperty]
     public partial bool IsSaveViewOpen { get; private set; }
@@ -790,14 +765,14 @@ public sealed partial class InboxViewModel
     [RelayCommand]
     private async Task ConfirmSaveViewAsync()
     {
-        var name = SaveViewName.Trim();
+        string name = SaveViewName.Trim();
         if (name.Length == 0)
         {
             SaveViewError = "Give the view a name.";
             return;
         }
 
-        var views = _savedViews.Select(v => v.Clone()).ToList();
+        List<SavedInboxView> views = _savedViews.Select(v => v.Clone()).ToList();
         if (_renaming is { } renaming)
         {
             if (views.Any(v => v.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && !v.Name.Equals(renaming.Name, StringComparison.OrdinalIgnoreCase)))
@@ -832,7 +807,7 @@ public sealed partial class InboxViewModel
             return;
         }
 
-        var views = _savedViews.Select(v => v.Clone()).ToList();
+        List<SavedInboxView> views = _savedViews.Select(v => v.Clone()).ToList();
         views.Single(v => v.Name.Equals(item.Name, StringComparison.OrdinalIgnoreCase)).Query = Query;
         if (await StoreViewsAsync(views).ConfigureAwait(true))
         {
@@ -862,11 +837,11 @@ public sealed partial class InboxViewModel
     {
         try
         {
-            var current = await _source.GetInboxSettingsAsync(CancellationToken.None).ConfigureAwait(true);
-            var update = new InboxSettings();
+            InboxSettings current = await _source.GetInboxSettingsAsync(CancellationToken.None).ConfigureAwait(true);
+            InboxSettings update = new();
             update.WatchedRepositories.AddRange(current.WatchedRepositories);
             update.SavedViews.AddRange(views);
-            var saved = await _source.UpdateInboxSettingsAsync(update, CancellationToken.None).ConfigureAwait(true);
+            InboxSettings saved = await _source.UpdateInboxSettingsAsync(update, CancellationToken.None).ConfigureAwait(true);
             ApplySavedViews(saved);
             return true;
         }
@@ -909,138 +884,13 @@ public sealed partial class InboxViewModel
     /// <summary>A starting name: the free text, else the first chip's values.</summary>
     private static string SuggestName(InboxQuery query)
     {
-        var words = query.Words.ToList();
+        List<string> words = query.Words.ToList();
         if (words.Count > 0)
         {
             return CultureInfo.CurrentCulture.TextInfo.ToTitleCase(string.Join(' ', words));
         }
 
-        var first = query.Terms.FirstOrDefault(t => !t.IsText && !t.IsEmpty);
+        QueryTerm? first = query.Terms.FirstOrDefault(t => !t.IsText && !t.IsEmpty);
         return first is null ? "" : $"{(first.Negated ? "Not " : "")}{first.Key}: {string.Join(", ", first.Values)}";
     }
-}
-
-// ====================================================================== row-level view models
-
-public sealed partial class QueryChipViewModel(QueryTerm term, Action<QueryChipViewModel> remove)
-{
-    public QueryTerm Term { get; } = term;
-
-    public string Text => Term.ToString();
-
-    /// <summary>"repo:" or "-author:".</summary>
-    public string KeyText => $"{(Term.Negated ? "-" : "")}{Term.Key}:";
-
-    public string ValueText => string.Join(',', Term.Values);
-
-    [RelayCommand]
-    public void Remove() => remove(this);
-}
-
-public sealed partial class SuggestionViewModel(QuerySuggestion suggestion, Action<SuggestionViewModel> accept) : ObservableObject
-{
-    public string Insert => suggestion.Insert;
-
-    public string Label => suggestion.Label;
-
-    public string Detail => suggestion.Detail;
-
-    public bool IsKey => suggestion.IsKey;
-
-    public string CountLabel => suggestion.Count is { } n ? n.ToString(CultureInfo.InvariantCulture) : "";
-
-    [ObservableProperty]
-    public partial bool IsSelected { get; set; }
-
-    [RelayCommand]
-    private void Accept() => accept(this);
-}
-
-public sealed partial class RailItemViewModel(string name, string query, int count, bool hasUnread, bool isSaved, string tip) : ObservableObject
-{
-    public string Name => name;
-
-    public string Query => query;
-
-    public int Count => count;
-
-    public string CountLabel => count.ToString(CultureInfo.InvariantCulture);
-
-    public bool HasUnread => hasUnread;
-
-    public bool IsSaved => isSaved;
-
-    public string? Tip => tip.Length == 0 ? null : tip;
-
-    [ObservableProperty]
-    public partial bool IsCurrent { get; set; }
-}
-
-public sealed partial class FacetViewModel(string key, string title, Action<FacetViewModel> refresh, Action<string, string> toggle) : ObservableObject
-{
-    public string Key => key;
-
-    public string Title => title;
-
-    public ObservableCollection<FacetOptionViewModel> Options { get; } = [];
-
-    [ObservableProperty]
-    public partial bool IsActive { get; private set; }
-
-    /// <summary>"shop", or "2" when several values are chosen.</summary>
-    [ObservableProperty]
-    public partial string ValueLabel { get; private set; } = "";
-
-    public void Update(InboxQuery query)
-    {
-        var term = query.Terms.FirstOrDefault(t => t.Key == Key && !t.Negated && !t.IsEmpty);
-        IsActive = term is not null;
-        ValueLabel = term is null ? "" : term.Values.Count == 1 ? term.Values[0] : term.Values.Count.ToString(CultureInfo.InvariantCulture);
-    }
-
-    /// <summary>Called when the menu opens.</summary>
-    [RelayCommand]
-    public void Refresh() => refresh(this);
-
-    internal void Toggle(string value) => toggle(Key, value);
-}
-
-public sealed partial class FacetOptionViewModel(FacetViewModel facet, string value, string detail, int count, bool isChecked) : ObservableObject
-{
-    public string Value => value;
-
-    public string Detail => detail;
-
-    public string CountLabel => count.ToString(CultureInfo.InvariantCulture);
-
-    public bool IsChecked => isChecked;
-
-    [RelayCommand]
-    private void Toggle() => facet.Toggle(value);
-}
-
-public sealed partial class RelaxationViewModel(string label, int count, Action apply)
-{
-    public string Label => string.Create(CultureInfo.InvariantCulture, $"{label} · {count}");
-
-    [RelayCommand]
-    private void Apply() => apply();
-}
-
-public sealed partial class InboxGroupViewModel(string title, string countLabel, string hint, bool isCollapsed, Action<InboxGroupViewModel> toggle)
-{
-    public string Title => title;
-
-    public string CountLabel => countLabel;
-
-    public string Hint => hint;
-
-    public bool HasHint => hint.Length > 0;
-
-    public bool IsCollapsed => isCollapsed;
-
-    public string Chevron => isCollapsed ? "▸" : "▾";
-
-    [RelayCommand]
-    private void Toggle() => toggle(this);
 }

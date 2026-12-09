@@ -13,11 +13,11 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
 
     private static readonly Dictionary<string, string> NoLazyFetch = new() { ["GIT_NO_LAZY_FETCH"] = "1" };
 
-    private readonly GitRunner git;
-    private readonly string gitDir;
-    private readonly Func<CancellationToken, Task<IReadOnlyDictionary<string, string>?>> environment;
-    private readonly ConcurrentDictionary<string, Lazy<Task<Tree>>> trees = new(StringComparer.Ordinal);
-    private readonly SemaphoreSlim fetchGate;
+    private readonly GitRunner _git;
+    private readonly string _gitDir;
+    private readonly Func<CancellationToken, Task<IReadOnlyDictionary<string, string>?>> _environment;
+    private readonly ConcurrentDictionary<string, Lazy<Task<Tree>>> _trees = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _fetchGate;
 
     /// <param name="fetchGate">The clone's own: one fetch of file contents into it at a time, whichever pull request asks.</param>
     public GitPullRequestCheckout(
@@ -29,10 +29,10 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
         Func<CancellationToken, Task<IReadOnlyDictionary<string, string>?>> environment,
         SemaphoreSlim fetchGate)
     {
-        this.git = git;
-        this.gitDir = gitDir;
-        this.environment = environment;
-        this.fetchGate = fetchGate;
+        _git = git;
+        _gitDir = gitDir;
+        _environment = environment;
+        _fetchGate = fetchGate;
         BaseSha = baseSha;
         HeadSha = headSha;
         MergeBaseSha = mergeBaseSha;
@@ -53,9 +53,9 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
 
     public async Task<string> GetDiffAsync(CancellationToken cancellationToken)
     {
-        var env = await environment(cancellationToken).ConfigureAwait(false);
-        var result = await git.RunAsync(
-            gitDir,
+        IReadOnlyDictionary<string, string>? env = await _environment(cancellationToken).ConfigureAwait(false);
+        GitResult result = await _git.RunAsync(
+            _gitDir,
             [
                 "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
                 "--src-prefix=a/", "--dst-prefix=b/", "-M", "-U3", MergeBaseSha, HeadSha, "--",
@@ -69,7 +69,7 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
     {
         ValidateSha(fromSha);
         ValidateSha(toSha);
-        var env = await environment(cancellationToken).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string>? env = await _environment(cancellationToken).ConfigureAwait(false);
         List<string> args =
         [
             "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
@@ -86,7 +86,7 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
             args.AddRange(paths.Select(NormalizeRelative));
         }
 
-        var result = await git.RunAsync(gitDir, args, cancellationToken, env).ConfigureAwait(false);
+        GitResult result = await _git.RunAsync(_gitDir, args, cancellationToken, env).ConfigureAwait(false);
         return result.StandardOutput;
     }
 
@@ -94,7 +94,7 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
     {
         ValidateSha(ancestor);
         ValidateSha(descendant);
-        var result = await git.RunAsync(gitDir, ["merge-base", "--is-ancestor", ancestor, descendant], cancellationToken, throwOnError: false)
+        GitResult result = await _git.RunAsync(_gitDir, ["merge-base", "--is-ancestor", ancestor, descendant], cancellationToken, throwOnError: false)
             .ConfigureAwait(false);
         return result.Succeeded;
     }
@@ -103,7 +103,7 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
     {
         ValidateSha(first);
         ValidateSha(second);
-        var result = await git.RunAsync(gitDir, ["merge-base", first, second], cancellationToken, throwOnError: false).ConfigureAwait(false);
+        GitResult result = await _git.RunAsync(_gitDir, ["merge-base", first, second], cancellationToken, throwOnError: false).ConfigureAwait(false);
         return result.Succeeded && result.StandardOutput.Trim() is { Length: > 0 } sha ? sha : null;
     }
 
@@ -116,9 +116,9 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
         }
 
         // A force-pushed-away head can still be fetched by SHA while GitHub keeps it (it usually does for a while).
-        var env = await environment(cancellationToken).ConfigureAwait(false);
-        await git.RunAsync(
-            gitDir,
+        IReadOnlyDictionary<string, string>? env = await _environment(cancellationToken).ConfigureAwait(false);
+        await _git.RunAsync(
+            _gitDir,
             ["fetch", "--no-tags", "--no-write-fetch-head", "origin", $"+{sha}:refs/lumen/commits/{sha[..12]}"],
             cancellationToken,
             env,
@@ -130,8 +130,8 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
     {
         ValidateSha(fromSha);
         ValidateSha(toSha);
-        var result = await git.RunAsync(
-            gitDir,
+        GitResult result = await _git.RunAsync(
+            _gitDir,
             ["log", "--first-parent", "--reverse", "--format=%H%x1f%s", $"{fromSha}..{toSha}", "--"],
             cancellationToken).ConfigureAwait(false);
         return ParseCommitHeadlines(result.StandardOutput);
@@ -148,16 +148,16 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
     public async Task<string?> ReadFileAtAsync(string sha, string path, CancellationToken cancellationToken)
     {
         ValidateSha(sha);
-        var relative = NormalizeRelative(path);
-        var env = await environment(cancellationToken).ConfigureAwait(false);
-        var texts = await GitObjectReader.ReadAsync(gitDir, sha, [relative], p => p, env, cancellationToken).ConfigureAwait(false);
+        string relative = NormalizeRelative(path);
+        IReadOnlyDictionary<string, string>? env = await _environment(cancellationToken).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string> texts = await GitObjectReader.ReadAsync(_gitDir, sha, [relative], p => p, env, cancellationToken).ConfigureAwait(false);
         return texts.GetValueOrDefault(relative);
     }
 
     private async Task<bool> HasCommitAsync(string sha, CancellationToken cancellationToken)
     {
-        var result = await git.RunAsync(
-            gitDir,
+        GitResult result = await _git.RunAsync(
+            _gitDir,
             ["cat-file", "-e", sha + "^{commit}"],
             cancellationToken,
             NoLazyFetch,
@@ -175,12 +175,12 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
 
     public async Task<string?> ReadBaseFileAsync(string path, CancellationToken cancellationToken)
     {
-        var gitPath = NormalizeRelative(path);
+        string gitPath = NormalizeRelative(path);
 
         // ls-tree gives a definitive "absent" (empty output) instead of parsing git show's error text.
-        var listing = await git.RunAsync(gitDir, ["ls-tree", "-z", MergeBaseSha, "--", gitPath], cancellationToken)
+        GitResult listing = await _git.RunAsync(_gitDir, ["ls-tree", "-z", MergeBaseSha, "--", gitPath], cancellationToken)
             .ConfigureAwait(false);
-        var entry = listing.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+        (string Type, string ObjectId, string Path) entry = listing.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Select(ParseTreeEntry)
             .FirstOrDefault(e => e.Path == gitPath);
         if (entry.Type != "blob")
@@ -188,8 +188,8 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
             return null;
         }
 
-        var env = await environment(cancellationToken).ConfigureAwait(false);
-        var blob = await git.RunAsync(gitDir, ["cat-file", "blob", entry.ObjectId], cancellationToken, env).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string>? env = await _environment(cancellationToken).ConfigureAwait(false);
+        GitResult blob = await _git.RunAsync(_gitDir, ["cat-file", "blob", entry.ObjectId], cancellationToken, env).ConfigureAwait(false);
         return blob.StandardOutput;
     }
 
@@ -209,9 +209,9 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
 
     public async Task<string?> ReadHeadFileAsync(string path, CancellationToken cancellationToken)
     {
-        var relative = HeadPath(path);
-        var env = await environment(cancellationToken).ConfigureAwait(false);
-        var texts = await GitObjectReader.ReadAsync(gitDir, HeadSha, [relative], p => p, env, cancellationToken).ConfigureAwait(false);
+        string relative = HeadPath(path);
+        IReadOnlyDictionary<string, string>? env = await _environment(cancellationToken).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string> texts = await GitObjectReader.ReadAsync(_gitDir, HeadSha, [relative], p => p, env, cancellationToken).ConfigureAwait(false);
         return texts.GetValueOrDefault(relative);
     }
 
@@ -224,30 +224,30 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
     /// </summary>
     private async Task<IReadOnlyDictionary<string, T>> ReadFilesAsync<T>(string commit, IReadOnlyList<string> paths, Func<byte[], T> decode, CancellationToken cancellationToken)
     {
-        var absent = new List<string>();
-        var held = await GitObjectReader.ReadAsync(gitDir, commit, paths, NormalizeRelative, NoLazyFetch, decode, cancellationToken, absent).ConfigureAwait(false);
+        List<string> absent = new();
+        IReadOnlyDictionary<string, T> held = await GitObjectReader.ReadAsync(_gitDir, commit, paths, NormalizeRelative, NoLazyFetch, decode, cancellationToken, absent).ConfigureAwait(false);
         if (absent.Count == 0)
         {
             return held;
         }
 
         // "Absent" is also what git says of a path the commit doesn't have: only the commit's own files are fetched.
-        var tree = await TreeAsync(commit, cancellationToken).ConfigureAwait(false);
-        var lacking = absent.Where(p => tree.Blobs.ContainsKey(NormalizeRelative(p))).ToList();
+        Tree tree = await TreeAsync(commit, cancellationToken).ConfigureAwait(false);
+        List<string> lacking = absent.Where(p => tree.Blobs.ContainsKey(NormalizeRelative(p))).ToList();
         if (lacking.Count == 0)
         {
             return held;
         }
 
-        var files = new Dictionary<string, T>(held, StringComparer.Ordinal);
-        var env = await environment(cancellationToken).ConfigureAwait(false);
+        Dictionary<string, T> files = new(held, StringComparer.Ordinal);
+        IReadOnlyDictionary<string, string>? env = await _environment(cancellationToken).ConfigureAwait(false);
 
         // One fetch at a time: symbols, slicing and triage ask for much the same files at once.
-        await fetchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _fetchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var still = new List<string>();
-            foreach (var (path, file) in await GitObjectReader.ReadAsync(gitDir, commit, lacking, NormalizeRelative, NoLazyFetch, decode, cancellationToken, still).ConfigureAwait(false))
+            List<string> still = new();
+            foreach ((string path, T file) in await GitObjectReader.ReadAsync(_gitDir, commit, lacking, NormalizeRelative, NoLazyFetch, decode, cancellationToken, still).ConfigureAwait(false))
             {
                 files[path] = file;
             }
@@ -257,7 +257,7 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
                 await FetchContentsAsync([.. still.Select(p => tree.Blobs[NormalizeRelative(p)]).Distinct(StringComparer.Ordinal)], env, cancellationToken).ConfigureAwait(false);
 
                 // Whatever the fetch didn't bring (an old git, a server that refuses) git fetches as it is read.
-                foreach (var (path, file) in await GitObjectReader.ReadAsync(gitDir, commit, still, NormalizeRelative, env, decode, cancellationToken).ConfigureAwait(false))
+                foreach ((string path, T file) in await GitObjectReader.ReadAsync(_gitDir, commit, still, NormalizeRelative, env, decode, cancellationToken).ConfigureAwait(false))
                 {
                     files[path] = file;
                 }
@@ -265,7 +265,7 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
         }
         finally
         {
-            fetchGate.Release();
+            _fetchGate.Release();
         }
 
         return files;
@@ -273,8 +273,8 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
 
     /// <summary>Fetches file contents by object id, as git does for a file a blobless clone lacks, but all of them at once.</summary>
     private Task<GitResult> FetchContentsAsync(IReadOnlyList<string> objectIds, IReadOnlyDictionary<string, string>? env, CancellationToken cancellationToken) =>
-        git.RunAsync(
-            gitDir,
+        _git.RunAsync(
+            _gitDir,
             [
                 "-c", "fetch.negotiationAlgorithm=noop", "fetch", "origin", "--no-tags", "--no-write-fetch-head",
                 "--recurse-submodules=no", "--filter=blob:none", "--stdin",
@@ -288,24 +288,24 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
     /// <summary>A commit's files and the object each holds, listed once.</summary>
     private async Task<Tree> TreeAsync(string commit, CancellationToken cancellationToken)
     {
-        var listing = trees.GetOrAdd(commit, c => new Lazy<Task<Tree>>(() => ListTreeAsync(c))).Value;
+        Task<Tree> listing = _trees.GetOrAdd(commit, c => new Lazy<Task<Tree>>(() => ListTreeAsync(c))).Value;
         try
         {
             return await listing.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch when (listing.IsFaulted)
         {
-            trees.TryRemove(commit, out _);
+            _trees.TryRemove(commit, out _);
             throw;
         }
     }
 
     private async Task<Tree> ListTreeAsync(string commit)
     {
-        var listing = await git.RunAsync(gitDir, ["ls-tree", "-r", "-z", commit], CancellationToken.None).ConfigureAwait(false);
-        var paths = new List<string>();
-        var blobs = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var entry in listing.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(ParseTreeEntry))
+        GitResult listing = await _git.RunAsync(_gitDir, ["ls-tree", "-r", "-z", commit], CancellationToken.None).ConfigureAwait(false);
+        List<string> paths = new();
+        Dictionary<string, string> blobs = new(StringComparer.Ordinal);
+        foreach ((string Type, string ObjectId, string Path) entry in listing.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(ParseTreeEntry))
         {
             if (entry.Type == "blob")
             {
@@ -320,7 +320,7 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
     /// <summary>A head path as git names it. Git metadata is never a file of the pull request.</summary>
     private static string HeadPath(string path)
     {
-        var relative = NormalizeRelative(path);
+        string relative = NormalizeRelative(path);
         if (relative.Equals(".git", StringComparison.OrdinalIgnoreCase) || relative.StartsWith(".git/", StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentException($"Path '{path}' refers to git metadata.", nameof(path));
@@ -332,13 +332,13 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
     private static string NormalizeRelative(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var normalized = path.Replace('\\', '/');
+        string normalized = path.Replace('\\', '/');
         if (normalized.StartsWith('/') || Path.IsPathRooted(path) || normalized.Contains('\0', StringComparison.Ordinal))
         {
             throw new ArgumentException($"Path '{path}' must be relative to the repository root.", nameof(path));
         }
 
-        var segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        string[] segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (segments.Any(s => s is "." or ".."))
         {
             throw new ArgumentException($"Path '{path}' must not contain '.' or '..' segments.", nameof(path));
@@ -349,13 +349,13 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
 
     private static (string Type, string ObjectId, string Path) ParseTreeEntry(string line)
     {
-        var tab = line.IndexOf('\t', StringComparison.Ordinal);
+        int tab = line.IndexOf('\t', StringComparison.Ordinal);
         if (tab < 0)
         {
             return default;
         }
 
-        var meta = line[..tab].Split(' ');
+        string[] meta = line[..tab].Split(' ');
         return meta.Length == 3 ? (meta[1], meta[2], line[(tab + 1)..]) : default;
     }
 

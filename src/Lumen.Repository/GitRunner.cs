@@ -3,11 +3,6 @@ using System.Text;
 
 namespace Lumen.Repository;
 
-internal sealed record GitResult(int ExitCode, string StandardOutput, string StandardError)
-{
-    public bool Succeeded => ExitCode == 0;
-}
-
 /// <summary>Runs the git CLI without a shell, capturing output asynchronously.</summary>
 internal sealed class GitRunner
 {
@@ -15,11 +10,11 @@ internal sealed class GitRunner
 
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
-    private readonly string executable;
+    private readonly string _executable;
 
     public GitRunner(string executable = "git")
     {
-        this.executable = executable;
+        _executable = executable;
     }
 
     public async Task<GitResult> RunAsync(
@@ -31,10 +26,10 @@ internal sealed class GitRunner
         bool throwOnError = true,
         string? standardInput = null)
     {
-        var args = new List<string> { "-c", "core.quotepath=false" };
+        List<string> args = new() { "-c", "core.quotepath=false" };
         args.AddRange(arguments);
 
-        var startInfo = new ProcessStartInfo(executable)
+        ProcessStartInfo startInfo = new(_executable)
         {
             WorkingDirectory = workingDirectory,
             UseShellExecute = false,
@@ -45,7 +40,7 @@ internal sealed class GitRunner
             StandardOutputEncoding = Utf8,
             StandardErrorEncoding = Utf8,
         };
-        foreach (var arg in args)
+        foreach (string arg in args)
         {
             startInfo.ArgumentList.Add(arg);
         }
@@ -58,21 +53,21 @@ internal sealed class GitRunner
         startInfo.Environment["GIT_LFS_SKIP_SMUDGE"] = "1";
         if (environment is not null)
         {
-            foreach (var (key, value) in environment)
+            foreach ((string key, string value) in environment)
             {
                 startInfo.Environment[key] = value;
             }
         }
 
-        using var timeoutSource = new CancellationTokenSource(timeout ?? DefaultTimeout);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
-        using var process = new Process { StartInfo = startInfo };
+        using CancellationTokenSource timeoutSource = new(timeout ?? DefaultTimeout);
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
+        using Process process = new() { StartInfo = startInfo };
 
         process.Start();
-        var stdin = WriteInputAsync(process, standardInput);
+        Task stdin = WriteInputAsync(process, standardInput);
 
-        var stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-        var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        Task<string> stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
 
         try
         {
@@ -87,7 +82,7 @@ internal sealed class GitRunner
         }
 
         await stdin.ConfigureAwait(false);
-        var result = new GitResult(
+        GitResult result = new(
             process.ExitCode,
             await stdout.ConfigureAwait(false),
             await stderr.ConfigureAwait(false));
@@ -114,11 +109,12 @@ internal sealed class GitRunner
         }
         catch (IOException)
         {
+            // git stopped reading its input; its exit code and stderr tell the story.
         }
     }
 
     private string Describe(IEnumerable<string> args) =>
-        executable + " " + string.Join(' ', args.Select(a => a.Contains(' ', StringComparison.Ordinal) ? $"\"{a}\"" : a));
+        _executable + " " + string.Join(' ', args.Select(a => a.Contains(' ', StringComparison.Ordinal) ? $"\"{a}\"" : a));
 
     private static void Kill(Process process)
     {
@@ -128,6 +124,7 @@ internal sealed class GitRunner
         }
         catch (InvalidOperationException)
         {
+            // The process already exited.
         }
     }
 }

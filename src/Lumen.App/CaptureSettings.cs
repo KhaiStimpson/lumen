@@ -16,7 +16,7 @@ internal static class CaptureSettings
     public static string NewPath() => Path.Combine(Root, Guid.NewGuid().ToString("N"), "app.json");
 
     /// <summary>Removes this run's folder and any stale ones; best effort, never throws.</summary>
-    public static void CleanUp(string? settingsPath, DateTime? now = null)
+    public static void CleanUp(string? settingsPath, TimeProvider time)
     {
         if (settingsPath is not null && Path.GetDirectoryName(settingsPath) is { } folder && IsUnderRoot(folder))
         {
@@ -28,8 +28,8 @@ internal static class CaptureSettings
             return;
         }
 
-        var cutoff = (now ?? DateTime.UtcNow) - Stale;
-        foreach (var stale in Directory.EnumerateDirectories(Root).Where(d => Directory.GetLastWriteTimeUtc(d) < cutoff))
+        DateTime cutoff = time.GetUtcNow().UtcDateTime - Stale;
+        foreach (string stale in Directory.EnumerateDirectories(Root).Where(d => Directory.GetLastWriteTimeUtc(d) < cutoff))
         {
             TryDelete(stale);
         }

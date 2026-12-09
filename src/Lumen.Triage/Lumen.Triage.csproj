@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lumen.Domain\Lumen.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

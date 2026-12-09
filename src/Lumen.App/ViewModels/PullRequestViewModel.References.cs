@@ -24,7 +24,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>The panel asks the view to put the keyboard in its list (after Shift+F12, or a search opening it).</summary>
     public event EventHandler? ReferencesFocusRequested;
 
-    /// <summary>Registers part 4's commands in the code menu (called once, from the constructor).</summary>
+    /// <summary>Registers the references commands in the code menu (called once, from the constructor).</summary>
     private void InitialiseReferences()
     {
         CodeMenuExtensions.Add(new CodeMenuExtension("Find all references", "Shift+F12", r => FindUsagesAsync(r, UsageSearch.References)));
@@ -60,23 +60,25 @@ public sealed partial class PullRequestViewModel
     {
         HideHover();
         CloseCodeLists();
-        var subject = CurrentSymbols.NavigableAt(new Diff.FilePosition(at.Side == CodeSide.Base ? Diff.LineSide.Left : Diff.LineSide.Right, at.Line, at.Column), inclusiveEnd: true) is { } span
+        string subject = CurrentSymbols.NavigableAt(new Diff.FilePosition(at.Side == CodeSide.Base ? Diff.LineSide.Left : Diff.LineSide.Right, at.Line, at.Column), inclusiveEnd: true) is { } span
             ? span.Target?.SymbolName is { Length: > 0 } name ? name : span.Reason
             : "the symbol at the caret";
 
         // A new search replaces the old one (and stops it if it is still running).
         References?.Close();
-        var panel = new ReferencesViewModel(search, subject, OpenReferenceAsync, CloseReferences, _lifetime.Token);
+#pragma warning disable CA2000 // The panel is disposed when it closes (CloseReferences) or, for a search that only navigates, after its answer.
+        ReferencesViewModel panel = new(search, subject, OpenReferenceAsync, CloseReferences, _lifetime.Token);
+#pragma warning restore CA2000
         if (search == UsageSearch.References)
         {
             References = panel;
             ReferencesFocusRequested?.Invoke(this, EventArgs.Empty);
         }
 
-        var request = new FindUsagesRequest { PullRequest = Ref, Path = at.Path, Side = at.Side, Line = at.Line, Column = at.Column, Search = search };
+        FindUsagesRequest request = new() { PullRequest = Ref, Path = at.Path, Side = at.Side, Line = at.Line, Column = at.Column, Search = search };
         try
         {
-            await foreach (var update in _source.FindUsagesAsync(request, panel.Token).ConfigureAwait(true))
+            await foreach (UsagesUpdate update in _source.FindUsagesAsync(request, panel.Token).ConfigureAwait(true))
             {
                 panel.Apply(update);
             }
@@ -105,7 +107,7 @@ public sealed partial class PullRequestViewModel
         }
 
         // Implementations, callers, bases: one answer goes straight there, several open the panel, none says so.
-        var results = panel.Rows;
+        List<ReferenceRowViewModel> results = panel.Rows;
         if (results.Count == 0)
         {
             Toast = panel.Message ?? $"No {UsageLabels.Noun(search, 0)} found for {Describe(panel.Symbol)}.";
@@ -115,7 +117,7 @@ public sealed partial class PullRequestViewModel
 
         if (results.Count == 1)
         {
-            var only = results[0];
+            ReferenceRowViewModel only = results[0];
             panel.Dispose();
             if (only.Usage.InMetadata || only.Path.Length == 0)
             {
@@ -140,8 +142,8 @@ public sealed partial class PullRequestViewModel
             return Task.CompletedTask;
         }
 
-        var again = References?.Opened is { } opened && opened.Path == row.Path && opened.Line == row.Line && opened.Location.Column == row.Location.Column;
-        var note = row.Enclosing.Length > 0 && row.Usage.Kind is >= UsageKind.Render
+        bool again = References?.Opened is { } opened && opened.Path == row.Path && opened.Line == row.Line && opened.Location.Column == row.Location.Column;
+        string note = row.Enclosing.Length > 0 && row.Usage.Kind is >= UsageKind.Render
             ? row.Enclosing
             : string.Create(CultureInfo.InvariantCulture, $"{char.ToUpperInvariant(row.KindLabel[0])}{row.KindLabel[1..]} of {Describe(References?.Symbol ?? "")}{(row.HasEnclosing ? $" in {row.Enclosing}" : "")}.");
         return NavigateToAsync(row.Location, note, recordHistory: !again);
@@ -168,7 +170,7 @@ public sealed partial class PullRequestViewModel
         SymbolSearchResults reply;
         try
         {
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
+            using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
             reply = await _source.SearchSymbolsAsync(new SearchSymbolsRequest { PullRequest = Ref, Query = text, Side = CodeSide.Head, Limit = 60 }, linked.Token).ConfigureAwait(true);
         }
         catch (RpcException ex) when (ex.StatusCode == StatusCode.Cancelled)
@@ -189,7 +191,7 @@ public sealed partial class PullRequestViewModel
             return ([], reply.StatusMessage.Length > 0 ? reply.StatusMessage : "Symbols aren't available for this review.");
         }
 
-        var items = reply.Results.Select(location => new PaletteItemViewModel(
+        List<PaletteItemViewModel> items = reply.Results.Select(location => new PaletteItemViewModel(
             PaletteItemKind.Symbol,
             location.SymbolName,
             string.Create(CultureInfo.InvariantCulture, $"{(location.Container.Length > 0 ? location.Container + " · " : "")}{location.Path}:{location.Line}"),
@@ -226,9 +228,9 @@ public sealed partial class PullRequestViewModel
     internal void ShowSearchInProgress(UsageSearch search, string symbol, CodeSymbolKind kind, IReadOnlyList<SymbolUsage> found, int searched, int total)
     {
         References?.Close();
-        var panel = new ReferencesViewModel(search, symbol, OpenReferenceAsync, CloseReferences, _lifetime.Token);
+        ReferencesViewModel panel = new(search, symbol, OpenReferenceAsync, CloseReferences, _lifetime.Token);
         panel.Apply(new UsagesUpdate { Status = SymbolStatus.Ready, Symbol = symbol, SymbolKind = kind });
-        var batch = new UsagesUpdate { Status = SymbolStatus.Ready, SearchedDocuments = searched, TotalDocuments = total };
+        UsagesUpdate batch = new() { Status = SymbolStatus.Ready, SearchedDocuments = searched, TotalDocuments = total };
         batch.Usages.AddRange(found);
         panel.Apply(batch);
         References = panel;

@@ -1,20 +1,8 @@
 namespace Lumen.Storage;
 
-/// <summary>The platform credential store. Today only used to delete credentials for removed services.</summary>
-public interface ISecretStore
-{
-    bool IsAvailable { get; }
-
-    string? Read(string name);
-
-    void Write(string name, string secret);
-
-    bool Delete(string name);
-}
-
 /// <summary>
-/// Credentials Kelpie Review once stored for services the overhaul removed (OpenRouter for JEV, Cloudflare for the
-/// walkthrough). Deleted on engine start so nothing is left behind in Windows Credential Manager.
+/// Credentials the app stored for services it no longer uses (OpenRouter, Cloudflare). Deleted on engine start so
+/// nothing is left behind in Windows Credential Manager.
 /// </summary>
 public static class RemovedSecrets
 {
@@ -34,8 +22,8 @@ public static class RemovedSecrets
             return 0;
         }
 
-        var deleted = 0;
-        foreach (var name in Names)
+        int deleted = 0;
+        foreach (string name in Names)
         {
             try
             {
@@ -44,7 +32,9 @@ public static class RemovedSecrets
                     deleted++;
                 }
             }
+#pragma warning disable CA1031 // The secret store is a platform keychain with no common exception type; best-effort clean-up.
             catch (Exception)
+#pragma warning restore CA1031
             {
                 // Best effort: a credential that can't be deleted now is tried again next start.
             }

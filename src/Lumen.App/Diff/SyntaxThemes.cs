@@ -1,6 +1,3 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Media;
 using Avalonia.Styling;
 using AvaloniaEdit;
 using AvaloniaEdit.TextMate;
@@ -15,7 +12,7 @@ public static class SyntaxThemes
 
     public static TextMate.Installation Install(TextEditor editor, string? path)
     {
-        var installation = editor.InstallTextMate(Registry);
+        TextMate.Installation installation = editor.InstallTextMate(Registry);
         Apply(installation, editor.ActualThemeVariant);
         SetLanguage(installation, path);
 
@@ -25,19 +22,11 @@ public static class SyntaxThemes
 
     public static void SetLanguage(TextMate.Installation installation, string? path)
     {
-        var extension = Path.GetExtension(path ?? "");
-        var language = string.IsNullOrEmpty(extension) ? null : Registry.GetLanguageByExtension(extension);
+        string extension = Path.GetExtension(path ?? "");
+        Language? language = string.IsNullOrEmpty(extension) ? null : Registry.GetLanguageByExtension(extension);
         installation.SetGrammar(language is null ? null : Registry.GetScopeByLanguageId(language.Id));
     }
 
     private static void Apply(TextMate.Installation installation, ThemeVariant variant) =>
         installation.SetTheme(Registry.LoadTheme(variant == ThemeVariant.Dark ? ThemeName.DarkPlus : ThemeName.LightPlus));
-}
-
-internal static class ThemeResources
-{
-    public static IBrush Brush(StyledElement element, string key) =>
-        element.TryFindResource(key, element.ActualThemeVariant, out var value) && value is IBrush brush
-            ? brush
-            : Brushes.Transparent;
 }

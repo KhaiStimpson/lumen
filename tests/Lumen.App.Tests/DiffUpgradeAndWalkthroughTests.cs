@@ -13,37 +13,36 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
-/// <summary>Diff upgrades, the fast model's connection (M7) and the walkthrough (M8).</summary>
+/// <summary>Diff upgrades, the fast model's connection and the walkthrough.</summary>
 public sealed class DiffUpgradeAndWalkthroughTests
 {
-    // ---------------------------------------------------------------- M6
 
     [AvaloniaFact]
     public async Task SplitViewPairsTheSidesAndIsRemembered()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
         await pr.SelectFileAsync(pr.Files.Single(f => f.Path.EndsWith("LegacyCsvImporter.cs", StringComparison.Ordinal)));
 
         await session.PressAsync(PhysicalKey.S);
         await Fixture.PumpAsync(10);
 
         Assert.True(pr.IsSplitView);
-        var split = session.Find<SplitDiffView>("SplitEditor");
+        SplitDiffView split = session.Find<SplitDiffView>("SplitEditor");
         Assert.True(split.IsEffectivelyVisible);
         Assert.False(session.Find<DiffEditor>("Editor").IsVisible);
-        var (left, right) = (split.Left.Diff!, split.Right.Diff!);
+        (DiffDocument left, DiffDocument right) = (split.Left.Diff!, split.Right.Diff!);
         Assert.Equal(left.Rows.Count, right.Rows.Count);
         Assert.DoesNotContain(left.Rows, r => r.Kind == DiffRowKind.Added);
         Assert.DoesNotContain(right.Rows, r => r.Kind == DiffRowKind.Removed);
         Assert.Contains(left.Rows, r => r.Kind == DiffRowKind.Filler);
 
         // Removed line 32 sits beside its replacement.
-        var removedAt = left.DocumentLineForOldLine(32)!.Value;
+        int removedAt = left.DocumentLineForOldLine(32)!.Value;
         Assert.Equal(DiffRowKind.Added, right.RowAt(removedAt)!.Kind);
 
         // The outdated thread's card is on the head side with a spacer opposite.
-        var thread = pr.Threads.Single(t => t.IsOutdated);
+        ThreadViewModel thread = pr.Threads.Single(t => t.IsOutdated);
         Assert.NotNull(right.CardLine(thread.CardId));
         Assert.Equal(right.CardLine(thread.CardId), left.CardLine("spacer:" + thread.CardId));
         session.Capture("28-split.png");
@@ -57,7 +56,7 @@ public sealed class DiffUpgradeAndWalkthroughTests
     [Fact]
     public void SplitKeepsCardsOnTheirSideWithSpacersOpposite()
     {
-        var diff = new FileDiff
+        FileDiff diff = new()
         {
             Path = "a.cs",
             Hunks =
@@ -75,9 +74,9 @@ public sealed class DiffUpgradeAndWalkthroughTests
                 },
             },
         };
-        var unified = DiffDocument.Build(diff, [new CardAnchor("old", LineSide.Left, 3), new CardAnchor("new", LineSide.Right, 2)]);
+        DiffDocument unified = DiffDocument.Build(diff, [new CardAnchor("old", LineSide.Left, 3), new CardAnchor("new", LineSide.Right, 2)]);
 
-        var split = unified.Split();
+        SplitDocument split = unified.Split();
 
         // b pairs with B (whose card gets a spacer on the left); c has no partner, then its own card.
         Assert.Equal(["@@ -1,3 +1,3 @@", "a", "b", "￼", "c", "￼"], split.Left.Text.Split('\n'));
@@ -92,40 +91,40 @@ public sealed class DiffUpgradeAndWalkthroughTests
     [AvaloniaFact]
     public async Task CtrlFFindsInTheFileAndEnterSteps()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
 
         await session.PressAsync(PhysicalKey.F, RawInputModifiers.Control);
-        Assert.True(pr.IsFindOpen);
+        Assert.True(pr.Find.IsFindOpen);
         Assert.Same(session.Find<TextBox>("FindBox"), session.Window.FocusManager?.GetFocusedElement());
 
         session.Window.KeyTextInput("Dashboard");
         await Fixture.PumpAsync();
-        Assert.True(pr.FindMatches.Count > 3);
-        Assert.Equal(0, pr.FindIndex);
-        Assert.Equal($"1 of {pr.FindMatches.Count}", pr.FindStatus);
-        Assert.Equal(pr.FindMatches, session.Find<DiffEditor>("Editor").FindMatches);
+        Assert.True(pr.Find.FindMatches.Count > 3);
+        Assert.Equal(0, pr.Find.FindIndex);
+        Assert.Equal($"1 of {pr.Find.FindMatches.Count}", pr.Find.FindStatus);
+        Assert.Equal(pr.Find.FindMatches, session.Find<DiffEditor>("Editor").FindMatches);
         session.Capture("29-find.png");
 
         await session.PressAsync(PhysicalKey.Enter);
-        Assert.Equal(1, pr.FindIndex);
+        Assert.Equal(1, pr.Find.FindIndex);
         await session.PressAsync(PhysicalKey.Enter, RawInputModifiers.Shift);
-        Assert.Equal(0, pr.FindIndex);
+        Assert.Equal(0, pr.Find.FindIndex);
 
         // Matches follow the file.
         await pr.SelectFileAsync(pr.Files.Single(f => f.Path.EndsWith("Program.cs", StringComparison.Ordinal)));
-        Assert.All(pr.FindMatches, m => Assert.Contains("Dashboard", pr.CurrentDiff!.Text.Split('\n')[m.DocumentLine - 1], StringComparison.OrdinalIgnoreCase));
+        Assert.All(pr.Find.FindMatches, m => Assert.Contains("Dashboard", pr.CurrentDiff!.Text.Split('\n')[m.DocumentLine - 1], StringComparison.OrdinalIgnoreCase));
 
         await session.PressAsync(PhysicalKey.Escape);
-        Assert.False(pr.IsFindOpen);
-        Assert.Empty(pr.FindMatches);
+        Assert.False(pr.Find.IsFindOpen);
+        Assert.Empty(pr.Find.FindMatches);
     }
 
     [AvaloniaFact]
     public async Task ThePaletteGoesToFilesPullRequestsAndActions()
     {
-        await using var session = await AppSession.OpenAsync();
-        var (vm, pr) = (session.ViewModel, session.PullRequest);
+        await using AppSession session = await AppSession.OpenAsync();
+        (MainWindowViewModel vm, PullRequestViewModel pr) = (session.ViewModel, session.PullRequest);
 
         await session.PressAsync(PhysicalKey.K, RawInputModifiers.Control);
         Assert.True(vm.Palette.IsOpen);
@@ -143,7 +142,7 @@ public sealed class DiffUpgradeAndWalkthroughTests
 
         // ">" lists actions, each with its shortcut.
         vm.Palette.Query = ">split";
-        var split = Assert.Single(vm.Palette.Items);
+        PaletteItemViewModel split = Assert.Single(vm.Palette.Items);
         Assert.Equal(("Split view (side by side)", "S"), (split.Title, split.Shortcut));
         await vm.Palette.RunCommand.ExecuteAsync(null);
         Assert.True(pr.IsSplitView);
@@ -154,7 +153,7 @@ public sealed class DiffUpgradeAndWalkthroughTests
 
         // Arrows move the selection.
         vm.Palette.Query = ">";
-        var first = vm.Palette.Selected;
+        PaletteItemViewModel first = vm.Palette.Selected;
         vm.Palette.Move(+1);
         Assert.NotSame(first, vm.Palette.Selected);
         vm.Palette.Close();
@@ -163,8 +162,8 @@ public sealed class DiffUpgradeAndWalkthroughTests
     [AvaloniaFact]
     public async Task WIgnoresWhitespaceInTheDiffRequest()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
 
         await session.PressAsync(PhysicalKey.W);
         await Fixture.WaitUntilAsync(() => session.Source.DiffRequests.LastOrDefault()?.IgnoreWhitespace == true);
@@ -173,16 +172,14 @@ public sealed class DiffUpgradeAndWalkthroughTests
         Assert.Equal(pr.SelectedFile!.Path, session.Source.DiffRequests.Last().Path);
     }
 
-    // ---------------------------------------------------------------- M8
-
     [AvaloniaFact]
     public async Task DarkThemeRendersTheNewPanels()
     {
-        var app = Application.Current!;
+        Application app = Application.Current!;
         try
         {
-            await using var session = await AppSession.OpenAsync(viewer: "riley-review");
-            var pr = session.PullRequest;
+            await using AppSession session = await AppSession.OpenAsync(viewer: "riley-review");
+            PullRequestViewModel pr = session.PullRequest;
             await pr.GoToThreadAsync(pr.Threads.First(t => t.IsOpen));
             pr.IsTrayOpen = true;
             app.RequestedThemeVariant = ThemeVariant.Dark;

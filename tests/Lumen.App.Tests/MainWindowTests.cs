@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
+using Lumen.App.Diff;
 using Lumen.App.Services;
 using Lumen.App.ViewModels;
 using Lumen.App.Views;
@@ -21,19 +22,19 @@ public sealed class MainWindowTests
     [AvaloniaFact]
     public async Task DraggingSplittersResizesPanesToAnyWidthAndSavesThem()
     {
-        await using var session = await Session.OpenAsync();
-        var view = session.Window.GetVisualDescendants().OfType<PullRequestView>().Single();
-        var columns = view.FindControl<Grid>("Layout")!.ColumnDefinitions;
-        var left = columns[0];
-        var right = columns[4];
-        var leftSplitter = view.FindControl<GridSplitter>("LeftSplitter")!;
-        var rightSplitter = view.FindControl<GridSplitter>("RightSplitter")!;
+        await using Session session = await Session.OpenAsync();
+        PullRequestView view = session.Window.GetVisualDescendants().OfType<PullRequestView>().Single();
+        ColumnDefinitions columns = view.FindControl<Grid>("Layout")!.ColumnDefinitions;
+        ColumnDefinition left = columns[0];
+        ColumnDefinition right = columns[4];
+        GridSplitter leftSplitter = view.FindControl<GridSplitter>("LeftSplitter")!;
+        GridSplitter rightSplitter = view.FindControl<GridSplitter>("RightSplitter")!;
         Assert.Equal(284, left.ActualWidth, 1);
         Assert.Equal(344, right.ActualWidth, 1);
 
         async Task DragAsync(GridSplitter splitter, double dx)
         {
-            var origin = splitter.TranslatePoint(new Point(splitter.Bounds.Width / 2, 200), session.Window)!.Value;
+            Point origin = splitter.TranslatePoint(new Point(splitter.Bounds.Width / 2, 200), session.Window)!.Value;
             session.Window.MouseDown(origin, MouseButton.Left);
             await Fixture.PumpAsync(2);
             session.Window.MouseMove(new Point(origin.X + dx / 2, origin.Y));
@@ -52,7 +53,7 @@ public sealed class MainWindowTests
         await DragAsync(rightSplitter, -200);
         Assert.Equal(544, right.ActualWidth, 1);
 
-        var saved = AppSettings.Load(session.SettingsPath);
+        AppSettings saved = AppSettings.Load(session.SettingsPath);
         Assert.Equal(left.ActualWidth, saved.LeftPaneWidth!.Value, 1);
         Assert.Equal(right.ActualWidth, saved.RightPaneWidth!.Value, 1);
     }
@@ -61,22 +62,22 @@ public sealed class MainWindowTests
     public async Task ClickingAFilesCheckboxMarksItViewedWithoutOpeningIt()
     {
         Directory.CreateDirectory(ScreensDirectory);
-        await using var session = await Session.OpenAsync();
-        var pr = session.PullRequest;
+        await using Session session = await Session.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
         // The file tree sits behind the nav rail's Files item; the review plan is the default list.
         pr.ShowFiles();
         await Fixture.PumpAsync(4);
         Assert.True(Find<RadioButton>(session.Window, "TabFiles").IsChecked);
-        var tree = Find<TreeView>(session.Window, "FileTree");
-        var box = tree.GetVisualDescendants().OfType<CheckBox>()
+        TreeView tree = Find<TreeView>(session.Window, "FileTree");
+        CheckBox box = tree.GetVisualDescendants().OfType<CheckBox>()
             .First(c => c.IsEffectivelyVisible && c.DataContext is FileTreeNode { File: { } f } && f != pr.SelectedFile
                 && c.TranslatePoint(default, tree) is { Y: >= 0 } p && p.Y + c.Bounds.Height <= tree.Bounds.Height);
-        var file = ((FileTreeNode)box.DataContext!).File!;
-        var selected = pr.SelectedFile;
+        FileEntryViewModel file = ((FileTreeNode)box.DataContext!).File!;
+        FileEntryViewModel? selected = pr.SelectedFile;
 
         async Task ClickAsync()
         {
-            var centre = box.TranslatePoint(new Point(box.Bounds.Width / 2, box.Bounds.Height / 2), session.Window)!.Value;
+            Point centre = box.TranslatePoint(new Point(box.Bounds.Width / 2, box.Bounds.Height / 2), session.Window)!.Value;
             session.Window.MouseDown(centre, MouseButton.Left);
             session.Window.MouseUp(centre, MouseButton.Left);
             await Fixture.PumpAsync();
@@ -98,22 +99,22 @@ public sealed class MainWindowTests
     public async Task FullFileSegmentAndXToggleBetweenHunksAndTheWholeFile()
     {
         Directory.CreateDirectory(ScreensDirectory);
-        await using var session = await Session.OpenAsync();
-        var pr = session.PullRequest;
-        var changes = Find<RadioButton>(session.Window, "ShowChanges");
-        var full = Find<RadioButton>(session.Window, "ShowFullFile");
-        var editor = session.Window.GetVisualDescendants().OfType<Diff.DiffEditor>().First(e => e.Name == "Editor");
+        await using Session session = await Session.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
+        RadioButton changes = Find<RadioButton>(session.Window, "ShowChanges");
+        RadioButton full = Find<RadioButton>(session.Window, "ShowFullFile");
+        DiffEditor editor = session.Window.GetVisualDescendants().OfType<Diff.DiffEditor>().First(e => e.Name == "Editor");
         Assert.True(changes.IsChecked);
 
         // A modified file with several hunks, so there is unchanged code between them to bring back.
         await pr.SelectFileAsync(pr.Files.First(f => f.Path == "src/Shop.Web/Program.cs"));
         await Fixture.PumpAsync();
-        var hunks = editor.Diff!;
+        DiffDocument hunks = editor.Diff!;
         Assert.Contains(hunks.Rows, r => r.Kind == Diff.DiffRowKind.HunkHeader);
 
         async Task ClickAsync(Control control)
         {
-            var centre = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), session.Window)!.Value;
+            Point centre = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), session.Window)!.Value;
             session.Window.MouseDown(centre, MouseButton.Left);
             session.Window.MouseUp(centre, MouseButton.Left);
             await Fixture.PumpAsync();
@@ -143,8 +144,8 @@ public sealed class MainWindowTests
     [AvaloniaFact]
     public async Task SavedPaneWidthsAreRestoredAtStartup()
     {
-        await using var session = await Session.OpenAsync(new AppSettings { LeftPaneWidth = 410, RightPaneWidth = 275 });
-        var view = session.Window.GetVisualDescendants().OfType<PullRequestView>().Single();
+        await using Session session = await Session.OpenAsync(new AppSettings { LeftPaneWidth = 410, RightPaneWidth = 275 });
+        PullRequestView view = session.Window.GetVisualDescendants().OfType<PullRequestView>().Single();
         Assert.Equal(410, view.FindControl<Grid>("Layout")!.ColumnDefinitions[0].ActualWidth, 1);
         Assert.Equal(275, view.FindControl<Grid>("Layout")!.ColumnDefinitions[4].ActualWidth, 1);
     }
@@ -152,11 +153,11 @@ public sealed class MainWindowTests
     [AvaloniaFact]
     public async Task ShortcutsDoNotFireWhileATextBoxHasFocus()
     {
-        await using var session = await Session.OpenAsync();
-        var pr = session.PullRequest;
-        var file = pr.SelectedFile;
+        await using Session session = await Session.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
+        FileEntryViewModel? file = pr.SelectedFile;
 
-        var goToFile = session.Window.FindControl<TextBox>("GoToFile");
+        TextBox? goToFile = session.Window.FindControl<TextBox>("GoToFile");
         Assert.NotNull(goToFile);
         Assert.True(goToFile.Focus());
         Assert.Same(goToFile, session.Window.FocusManager?.GetFocusedElement());
@@ -170,13 +171,13 @@ public sealed class MainWindowTests
     [AvaloniaFact]
     public async Task EscapeLeavesTheTextBoxAndShortcutsWorkAgain()
     {
-        await using var session = await Session.OpenAsync();
-        var pr = session.PullRequest;
+        await using Session session = await Session.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
 
-        var goToFile = session.Window.FindControl<TextBox>("GoToFile");
+        TextBox? goToFile = session.Window.FindControl<TextBox>("GoToFile");
         Assert.NotNull(goToFile);
         Assert.True(goToFile.Focus());
-        var file = pr.SelectedFile;
+        FileEntryViewModel? file = pr.SelectedFile;
         await session.PressAsync(PhysicalKey.Period);
         Assert.Same(file, pr.SelectedFile);
 
@@ -189,9 +190,9 @@ public sealed class MainWindowTests
     [AvaloniaFact]
     public async Task SettingsAreModalAndEscapeClosesThem()
     {
-        await using var session = await Session.OpenAsync();
-        var (vm, pr) = (session.ViewModel, session.PullRequest);
-        var first = pr.SelectedFile;
+        await using Session session = await Session.OpenAsync();
+        (MainWindowViewModel vm, PullRequestViewModel pr) = (session.ViewModel, session.PullRequest);
+        FileEntryViewModel? first = pr.SelectedFile;
 
         await vm.OpenReviewSettingsCommand.ExecuteAsync(null);
         await session.PressAsync(PhysicalKey.Period);
@@ -208,13 +209,13 @@ public sealed class MainWindowTests
     [AvaloniaFact]
     public async Task ClickingOutsideTheSettingsCardClosesIt()
     {
-        await using var session = await Session.OpenAsync();
-        var (window, vm) = (session.Window, session.ViewModel);
+        await using Session session = await Session.OpenAsync();
+        (MainWindow window, MainWindowViewModel vm) = (session.Window, session.ViewModel);
         await vm.OpenReviewSettingsCommand.ExecuteAsync(null);
         await Fixture.PumpAsync();
 
-        var card = window.FindControl<Border>("SettingsCard")!;
-        var inside = card.TranslatePoint(new Point(40, 40), window)!.Value;
+        Border card = window.FindControl<Border>("SettingsCard")!;
+        Point inside = card.TranslatePoint(new Point(40, 40), window)!.Value;
         window.MouseDown(inside, MouseButton.Left);
         window.MouseUp(inside, MouseButton.Left);
         await Fixture.PumpAsync();
@@ -229,11 +230,11 @@ public sealed class MainWindowTests
     [AvaloniaFact]
     public async Task AppearanceChangesThemeAndMotionAtOnce()
     {
-        var app = Application.Current!;
+        Application app = Application.Current!;
         try
         {
-            await using var session = await Session.OpenAsync();
-            var (window, vm) = (session.Window, session.ViewModel);
+            await using Session session = await Session.OpenAsync();
+            (MainWindow window, MainWindowViewModel vm) = (session.Window, session.ViewModel);
             await vm.OpenReviewSettingsCommand.ExecuteAsync(null);
             vm.ShowSectionCommand.Execute(SettingsSection.Appearance);
             await Fixture.PumpAsync();
@@ -266,7 +267,7 @@ public sealed class MainWindowTests
     {
         Directory.CreateDirectory(ScreensDirectory);
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        using var frame = window.CaptureRenderedFrame();
+        using WriteableBitmap? frame = window.CaptureRenderedFrame();
         Assert.NotNull(frame);
         Assert.True(frame.PixelSize.Width > 0 && frame.PixelSize.Height > 0);
         frame.Save(Path.Combine(ScreensDirectory, name), new PngBitmapEncoderOptions());
@@ -298,17 +299,17 @@ public sealed class MainWindowTests
 
         public static async Task<Session> OpenAsync(AppSettings? settings = null)
         {
-            var settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
-            var source = Fixture.CreateSource();
+            string settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
+            FixtureReviewSource source = Fixture.CreateSource();
             // The fixture's viewer is its author, who would land on Feedback: these tests read the change.
             settings ??= new AppSettings();
             settings.PullRequestModes.TryAdd(Fixture.Reference, nameof(ReviewMode.Review));
-            var viewModel = new MainWindowViewModel(source, settings, settingsPath);
-            var window = new MainWindow { DataContext = viewModel };
+            MainWindowViewModel viewModel = new(source, settings, settingsPath);
+            MainWindow window = new() { DataContext = viewModel };
             window.Show();
 
             await viewModel.OpenAsync(Fixture.Reference);
-            var pr = viewModel.PullRequest;
+            PullRequestViewModel? pr = viewModel.PullRequest;
             Assert.NotNull(pr);
             await Fixture.WaitUntilAsync(() => !pr.IsAnalysing);
             Assert.Null(pr.Error);

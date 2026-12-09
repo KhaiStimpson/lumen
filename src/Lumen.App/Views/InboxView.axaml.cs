@@ -58,7 +58,7 @@ public sealed partial class InboxView : UserControl
             return;
         }
 
-        var row = Entries.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => ReferenceEquals(b.DataContext, selected));
+        Button? row = Entries.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => ReferenceEquals(b.DataContext, selected));
         row?.BringIntoView();
     }
 
@@ -77,7 +77,7 @@ public sealed partial class InboxView : UserControl
             return false;
         }
 
-        var ctrl = e.KeyModifiers == KeyModifiers.Control;
+        bool ctrl = e.KeyModifiers == KeyModifiers.Control;
         if (ctrl && e.Key == Key.S)
         {
             vm.OpenSaveViewCommand.Execute(null);
@@ -234,7 +234,7 @@ public sealed partial class InboxView : UserControl
 
     private async void OnOpenOnGitHub(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel?.Inspector is { HasUrl: true } inspector && Services.WebLink.TryParse(inspector.Url, out var uri)
+        if (ViewModel?.Inspector is { HasUrl: true } inspector && Services.WebLink.TryParse(inspector.Url, out Uri? uri)
             && TopLevel.GetTopLevel(this)?.Launcher is { } launcher)
         {
             await launcher.LaunchUriAsync(uri).ConfigureAwait(true);

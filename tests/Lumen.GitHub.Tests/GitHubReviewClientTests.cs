@@ -16,7 +16,7 @@ public sealed class GitHubReviewClientTests : IDisposable
     public GitHubReviewClientTests()
     {
         _http = new HttpClient(_handler);
-        _client = new GitHubRestClient(_http, new StaticTokenSource("t0ken"));
+        _client = new GitHubRestClient(_http, new StaticTokenSource("t0ken"), TimeProvider.System);
     }
 
     public void Dispose()
@@ -38,25 +38,25 @@ public sealed class GitHubReviewClientTests : IDisposable
     {
         _handler.Respond(HttpStatusCode.OK, Payload("inbox.json"));
 
-        var result = await _client.SearchInboxAsync(
+        InboxSearchResult result = await _client.SearchInboxAsync(
             [new InboxQuery("review-requested", "is:open is:pr review-requested:@me"), new InboxQuery("mine", "is:open is:pr author:@me")],
             CancellationToken.None);
 
-        var request = Assert.Single(_handler.Requests);
+        RecordedRequest request = Assert.Single(_handler.Requests);
         Assert.Equal("https://api.github.com/graphql", request.Uri.ToString());
         Assert.Equal("is:open is:pr review-requested:@me", Variables(request).GetProperty("q0").GetString());
         Assert.Equal("is:open is:pr author:@me", Variables(request).GetProperty("q1").GetString());
         Assert.Contains("s1: search(query: $q1, type: ISSUE", Query(request), StringComparison.Ordinal);
 
         Assert.Equal("mona", result.ViewerLogin);
-        var requested = Assert.Single(result.Results["review-requested"]);
+        InboxItem requested = Assert.Single(result.Results["review-requested"]);
         Assert.Equal(new PullRequestKey(new RepositoryRef("octo", "crm"), 58), requested.Key);
         Assert.Equal("hubot", requested.Author);
         Assert.Equal((19700, 120, 60), (requested.Additions, requested.Deletions, requested.ChangedFiles));
         Assert.Equal(InboxCheckState.Failure, requested.Checks);
         Assert.Equal(InboxReviewState.Awaiting, requested.Review);
 
-        var mine = Assert.Single(result.Results["mine"]);
+        InboxItem mine = Assert.Single(result.Results["mine"]);
         Assert.True(mine.IsDraft);
         Assert.Equal(InboxCheckState.None, mine.Checks);
         Assert.Equal(InboxReviewState.None, mine.Review);
@@ -69,7 +69,7 @@ public sealed class GitHubReviewClientTests : IDisposable
     {
         _handler.Respond(HttpStatusCode.OK, Payload("details.json"));
 
-        var details = await _client.GetPullRequestDetailsAsync(Key, CancellationToken.None);
+        PullRequestDetails details = await _client.GetPullRequestDetailsAsync(Key, CancellationToken.None);
 
         Assert.Equal("Adds **sprockets**.", details.Body);
         Assert.Equal(Mergeability.Conflicting, details.Mergeability);
@@ -104,10 +104,10 @@ public sealed class GitHubReviewClientTests : IDisposable
     {
         _handler.Respond(HttpStatusCode.OK, Payload("threads.json"));
 
-        var result = await _client.GetReviewThreadsAsync(Key, CancellationToken.None);
+        ReviewThreadsResult result = await _client.GetReviewThreadsAsync(Key, CancellationToken.None);
 
         Assert.Equal(2, result.Threads.Count);
-        var outdated = result.Threads[0];
+        ReviewThread outdated = result.Threads[0];
         Assert.True(outdated.IsOutdated);
         Assert.Null(outdated.Line);
         Assert.Equal(3, outdated.OriginalLine);
@@ -117,11 +117,11 @@ public sealed class GitHubReviewClientTests : IDisposable
         Assert.False(outdated.IsPendingOnly);
         Assert.True(outdated.Comments[1].IsPending);
 
-        var draft = result.Threads[1];
+        ReviewThread draft = result.Threads[1];
         Assert.True(draft.IsPendingOnly);
         Assert.Equal((10, 12), (draft.StartLine, draft.Line));
 
-        var pending = result.PendingReview!;
+        PendingReview pending = result.PendingReview!;
         Assert.Equal("PRR_pending", pending.Id);
         Assert.Equal("Draft summary", pending.Body);
         Assert.Equal(2, pending.Comments.Count);
@@ -134,13 +134,13 @@ public sealed class GitHubReviewClientTests : IDisposable
     [Fact]
     public async Task ThreadsFollowPagination()
     {
-        var first = Payload("threads.json").Replace(
+        string first = Payload("threads.json").Replace(
             "\"pageInfo\": { \"hasNextPage\": false, \"endCursor\": null }",
             "\"pageInfo\": { \"hasNextPage\": true, \"endCursor\": \"CUR\" }",
             StringComparison.Ordinal);
         _handler.Respond(HttpStatusCode.OK, first).Respond(HttpStatusCode.OK, Payload("threads.json"));
 
-        var result = await _client.GetReviewThreadsAsync(Key, CancellationToken.None);
+        ReviewThreadsResult result = await _client.GetReviewThreadsAsync(Key, CancellationToken.None);
 
         Assert.Equal(4, result.Threads.Count);
         Assert.False(Variables(_handler.Requests[0]).TryGetProperty("after", out _));
@@ -184,23 +184,23 @@ public sealed class GitHubReviewClientTests : IDisposable
             .Respond(HttpStatusCode.OK, """{"data":{"deletePullRequestReviewComment":{"pullRequestReview":{"id":"PRR_new"}}}}""")
             .Respond(HttpStatusCode.OK, """{"data":{"submitPullRequestReview":{"pullRequestReview":{"id":"PRR_new","url":"https://github.com/r/1"}}}}""");
 
-        var review = await _client.StartPendingReviewAsync(Key, "head333", CancellationToken.None);
-        var comment = await _client.AddPendingThreadAsync(
+        string review = await _client.StartPendingReviewAsync(Key, "head333", CancellationToken.None);
+        string comment = await _client.AddPendingThreadAsync(
             review,
             new NewReviewComment(Key, "head333", "src/Foo.cs", 12, "Hmm", DiffSide.Right, 10, DiffSide.Right),
             CancellationToken.None);
         await _client.UpdatePendingCommentAsync(comment, "Hmm!", CancellationToken.None);
         await _client.DeletePendingCommentAsync(comment, CancellationToken.None);
-        var submitted = await _client.SubmitReviewAsync(review, ReviewEvent.Approve, "LGTM", CancellationToken.None);
+        SubmittedReview submitted = await _client.SubmitReviewAsync(review, ReviewEvent.Approve, "LGTM", CancellationToken.None);
 
         Assert.Equal(("PRR_new", "C_9"), (review, comment));
         Assert.Equal(new SubmittedReview("PRR_new", "https://github.com/r/1"), submitted);
 
-        var start = Variables(_handler.Requests[1]);
+        JsonElement start = Variables(_handler.Requests[1]);
         Assert.Equal("PR_kw42", start.GetProperty("pullRequestId").GetString());
         Assert.Equal("head333", start.GetProperty("commitOID").GetString());
 
-        var thread = Variables(_handler.Requests[2]).GetProperty("input");
+        JsonElement thread = Variables(_handler.Requests[2]).GetProperty("input");
         Assert.Equal("PRR_new", thread.GetProperty("pullRequestReviewId").GetString());
         Assert.Equal(12, thread.GetProperty("line").GetInt32());
         Assert.Equal(10, thread.GetProperty("startLine").GetInt32());
@@ -208,7 +208,7 @@ public sealed class GitHubReviewClientTests : IDisposable
 
         Assert.Contains("updatePullRequestReviewComment", Query(_handler.Requests[3]), StringComparison.Ordinal);
         Assert.Contains("deletePullRequestReviewComment", Query(_handler.Requests[4]), StringComparison.Ordinal);
-        var submit = Variables(_handler.Requests[5]).GetProperty("input");
+        JsonElement submit = Variables(_handler.Requests[5]).GetProperty("input");
         Assert.Equal("APPROVE", submit.GetProperty("event").GetString());
         Assert.Equal("LGTM", submit.GetProperty("body").GetString());
     }
@@ -234,10 +234,10 @@ public sealed class GitHubReviewClientTests : IDisposable
             {"data":{"addPullRequestReviewThreadReply":{"comment":{"id":"C_r","databaseId":7,"author":{"login":"mona"},"body":"Yes","createdAt":"2026-10-05T00:00:00Z","url":"u","pullRequestReview":{"id":"PRR_pending","state":"PENDING"}}}}}
             """);
 
-        var reply = await _client.ReplyToThreadAsync("T_1", "Yes", "PRR_pending", CancellationToken.None);
+        ThreadComment reply = await _client.ReplyToThreadAsync("T_1", "Yes", "PRR_pending", CancellationToken.None);
 
         Assert.True(reply.IsPending);
-        var input = Variables(_handler.Requests[0]).GetProperty("input");
+        JsonElement input = Variables(_handler.Requests[0]).GetProperty("input");
         Assert.Equal("T_1", input.GetProperty("pullRequestReviewThreadId").GetString());
         Assert.Equal("PRR_pending", input.GetProperty("pullRequestReviewId").GetString());
     }
@@ -249,7 +249,7 @@ public sealed class GitHubReviewClientTests : IDisposable
             {"data":{"addPullRequestReviewThreadReply":{"comment":{"id":"C_r","databaseId":7,"author":{"__typename":"Bot","login":"coderabbitai"},"body":"Yes","createdAt":"2026-10-05T00:00:00Z","url":"u","pullRequestReview":{"id":"PRR_1","state":"COMMENTED"}}}}}
             """);
 
-        var reply = await _client.ReplyToThreadAsync("T_1", "Yes", null, CancellationToken.None);
+        ThreadComment reply = await _client.ReplyToThreadAsync("T_1", "Yes", null, CancellationToken.None);
 
         Assert.Equal("coderabbitai[bot]", reply.Author);
     }
@@ -275,7 +275,7 @@ public sealed class GitHubReviewClientTests : IDisposable
             {"id":11,"node_id":"IC_11","user":{"login":"mona"},"body":"Thanks","created_at":"2026-10-05T00:00:00Z","html_url":"https://github.com/c/11"}
             """);
 
-        var item = await _client.PostIssueCommentAsync(Key, "Thanks", CancellationToken.None);
+        TimelineItem item = await _client.PostIssueCommentAsync(Key, "Thanks", CancellationToken.None);
 
         Assert.Equal("https://api.github.com/repos/octo/widgets/issues/42/comments", _handler.Requests[0].Uri.ToString());
         Assert.Equal("""{"body":"Thanks"}""", _handler.Requests[0].Body);
@@ -299,7 +299,7 @@ public sealed class GitHubReviewClientTests : IDisposable
     {
         _handler.Respond(HttpStatusCode.UnprocessableEntity, """{"message":"Reviews may only be requested from collaborators."}""");
 
-        var ex = await Assert.ThrowsAsync<GitHubApiException>(() => _client.RequestReviewersAsync(Key, ["stranger"], CancellationToken.None));
+        GitHubApiException ex = await Assert.ThrowsAsync<GitHubApiException>(() => _client.RequestReviewersAsync(Key, ["stranger"], CancellationToken.None));
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, ex.StatusCode);
         Assert.Equal("Reviews may only be requested from collaborators.", ex.GitHubMessage);
@@ -310,7 +310,7 @@ public sealed class GitHubReviewClientTests : IDisposable
     {
         _handler.Respond(HttpStatusCode.OK, """{"data":null,"errors":[{"message":"Something broke"}]}""");
 
-        var ex = await Assert.ThrowsAsync<GitHubApiException>(() => _client.GetPullRequestDetailsAsync(Key, CancellationToken.None));
+        GitHubApiException ex = await Assert.ThrowsAsync<GitHubApiException>(() => _client.GetPullRequestDetailsAsync(Key, CancellationToken.None));
         Assert.Contains("Something broke", ex.Message, StringComparison.Ordinal);
     }
 

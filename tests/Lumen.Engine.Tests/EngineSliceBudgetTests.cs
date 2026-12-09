@@ -16,7 +16,7 @@ public sealed class EngineSliceBudgetTests : IAsyncLifetime
     private Microsoft.AspNetCore.Builder.WebApplication? _engine;
     private Grpc.Net.Client.GrpcChannel? _channel;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _engine = EngineHost.Build(
             new EngineOptions { PipeName = _pipe, DataDirectory = _dataDir },
@@ -26,14 +26,14 @@ public sealed class EngineSliceBudgetTests : IAsyncLifetime
                 services.AddSingleton<IGitHubClient>(new FakeGitHub());
                 services.RemoveAll<Lumen.Storage.ISecretStore>();
                 services.AddSingleton<Lumen.Storage.ISecretStore>(new Lumen.Storage.UnavailableSecretStore());
-                services.RemoveAll<Overhaul.OverhaulOptions>();
-                services.AddSingleton(new Overhaul.OverhaulOptions { SliceBudget = TimeSpan.Zero });
+                services.RemoveAll<Review.ReviewAnalysisOptions>();
+                services.AddSingleton(new Review.ReviewAnalysisOptions { SliceBudget = TimeSpan.Zero });
             });
         await _engine.StartAsync();
         _channel = EngineEndpoint.CreateChannel(_pipe);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _channel?.Dispose();
         if (_engine is not null)
@@ -56,13 +56,13 @@ public sealed class EngineSliceBudgetTests : IAsyncLifetime
     [Fact]
     public async Task OverBudgetFallsBackToTheFileListAndTheFlagsStillArrive()
     {
-        var client = new ReviewEngine.ReviewEngineClient(_channel!);
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        using var call = client.WatchPullRequest(
+        ReviewEngine.ReviewEngineClient client = new(_channel!);
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(60));
+        using AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(
             new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } },
             cancellationToken: cts.Token);
-        var events = new List<PullRequestEvent>();
-        await foreach (var evt in call.ResponseStream.ReadAllAsync(cts.Token))
+        List<PullRequestEvent> events = new();
+        await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             events.Add(evt);
             if (evt.Complete is not null || evt.Failed is not null)
@@ -71,7 +71,7 @@ public sealed class EngineSliceBudgetTests : IAsyncLifetime
             }
         }
 
-        var ready = Assert.Single(events, e => e.SlicesReady is not null).SlicesReady;
+        SlicesReady ready = Assert.Single(events, e => e.SlicesReady is not null).SlicesReady;
         Assert.True(ready.FellBack);
         Assert.Equal("Slicing took longer than 0 s (it stopped while reading the repository), so the change is shown as a file list.", ready.FallbackReason);
         Assert.Single(events, e => e.TriageReady is not null);

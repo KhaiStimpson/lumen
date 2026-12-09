@@ -20,7 +20,7 @@ public static partial class ProtoMapper
 
     public static Contracts.PullRequestSnapshot ToProto(D.PullRequestSnapshot snapshot, string viewer, IReadOnlySet<string> viewedFiles)
     {
-        var proto = new Contracts.PullRequestSnapshot
+        Contracts.PullRequestSnapshot proto = new()
         {
             PullRequest = ToProto(snapshot.Key),
             Title = snapshot.Metadata.Title,
@@ -65,7 +65,7 @@ public static partial class ProtoMapper
         D.PullRequestSnapshot snapshot,
         IReadOnlySet<string> viewedFiles)
     {
-        var ready = new TriageReady { Summary = Summarise(triage) };
+        TriageReady ready = new() { Summary = Summarise(triage) };
         ready.Hunks.AddRange(triage.Hunks.Select(ToProto));
         ready.Groups.AddRange(triage.Groups.Select(g => new Contracts.TriageGroup
         {
@@ -76,10 +76,10 @@ public static partial class ProtoMapper
             ChangedLines = g.Members.Sum(m => m.ChangedLines),
         }));
 
-        var byPath = triage.Hunks.ToLookup(h => h.Path, StringComparer.Ordinal);
+        ILookup<string, D.HunkTriage> byPath = triage.Hunks.ToLookup(h => h.Path, StringComparer.Ordinal);
         ready.Files.AddRange(snapshot.Files.Select(f =>
         {
-            var summary = ToSummary(f, viewedFiles.Contains(f.Path));
+            ChangedFileSummary summary = ToSummary(f, viewedFiles.Contains(f.Path));
             summary.FoldLines = FoldLinesOf(byPath[f.Path]);
             return summary;
         }));
@@ -89,8 +89,8 @@ public static partial class ProtoMapper
     /// <summary>Back to the domain: groups are rebuilt from the hunks that carry their id.</summary>
     public static D.TriageResult FromProto(TriageReady ready)
     {
-        var hunks = ready.Hunks.Select(FromProto).ToList();
-        var groups = ready.Groups.Select(g => new D.TriageGroup
+        List<D.HunkTriage> hunks = ready.Hunks.Select(FromProto).ToList();
+        List<D.TriageGroup> groups = ready.Groups.Select(g => new D.TriageGroup
         {
             Id = g.Id,
             Class = FromProto(g.ChangeClass),
@@ -102,7 +102,7 @@ public static partial class ProtoMapper
 
     public static Contracts.HunkTriage ToProto(D.HunkTriage h)
     {
-        var proto = new Contracts.HunkTriage
+        Contracts.HunkTriage proto = new()
         {
             Path = h.Path,
             OldStart = h.OldStart ?? 0,
@@ -134,8 +134,8 @@ public static partial class ProtoMapper
 
     public static FoldLines FoldLinesOf(IEnumerable<D.HunkTriage> hunks)
     {
-        var lines = new FoldLines();
-        foreach (var h in hunks)
+        FoldLines lines = new();
+        foreach (D.HunkTriage h in hunks)
         {
             switch (h.Fold)
             {
@@ -212,10 +212,10 @@ public static partial class ProtoMapper
 
     public static FileDiff ToProto(ChangedFile file)
     {
-        var diff = new FileDiff { Path = file.Path };
-        foreach (var hunk in file.Hunks)
+        FileDiff diff = new() { Path = file.Path };
+        foreach (D.DiffHunk hunk in file.Hunks)
         {
-            var h = new Contracts.DiffHunk
+            Contracts.DiffHunk h = new()
             {
                 OldStart = hunk.OldStart,
                 OldCount = hunk.OldCount,

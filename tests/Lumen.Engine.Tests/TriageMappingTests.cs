@@ -1,5 +1,7 @@
-using Lumen.Analysis;
+using Lumen.Contracts;
+using Lumen.Domain;
 using Lumen.Engine.Mapping;
+using Lumen.Triage;
 using C = Lumen.Contracts;
 using D = Lumen.Domain;
 
@@ -23,10 +25,10 @@ public class TriageMappingTests
 
     private static D.TriageResult Triage()
     {
-        var a = Hunk("src/A.cs", D.ChangeClass.Rename, D.FoldKind.Mechanical, 4, "g0");
-        var b = Hunk("src/B.cs", D.ChangeClass.Rename, D.FoldKind.Mechanical, 2, "g0");
-        var c = Hunk("src/B.cs", D.ChangeClass.BehaviourChange, D.FoldKind.Open, 5);
-        var d = Hunk("src/New.cs", D.ChangeClass.NewCode, D.FoldKind.Open, 30, oldStart: null);
+        D.HunkTriage a = Hunk("src/A.cs", D.ChangeClass.Rename, D.FoldKind.Mechanical, 4, "g0");
+        D.HunkTriage b = Hunk("src/B.cs", D.ChangeClass.Rename, D.FoldKind.Mechanical, 2, "g0");
+        D.HunkTriage c = Hunk("src/B.cs", D.ChangeClass.BehaviourChange, D.FoldKind.Open, 5);
+        D.HunkTriage d = Hunk("src/New.cs", D.ChangeClass.NewCode, D.FoldKind.Open, 30, oldStart: null);
         return new D.TriageResult([a, b, c, d], [new D.TriageGroup { Id = "g0", Class = D.ChangeClass.Rename, Title = "Renamed `Foo`→`Bar`", Members = [a, b] }]);
     }
 
@@ -43,12 +45,12 @@ public class TriageMappingTests
     [Fact]
     public void TriageRoundTripsThroughTheWire()
     {
-        var original = Triage();
+        TriageResult original = Triage();
 
-        var back = ProtoMapper.FromProto(ProtoMapper.ToProto(original, Snapshot(), new HashSet<string>()));
+        TriageResult back = ProtoMapper.FromProto(ProtoMapper.ToProto(original, Snapshot(), new HashSet<string>()));
 
         Assert.Equal(original.Hunks, back.Hunks, HunkComparer.Instance);
-        var group = Assert.Single(back.Groups);
+        D.TriageGroup group = Assert.Single(back.Groups);
         Assert.Equal(("g0", D.ChangeClass.Rename, "Renamed `Foo`→`Bar`"), (group.Id, group.Class, group.Title));
         Assert.Equal(["src/A.cs", "src/B.cs"], group.Members.Select(m => m.Path));
     }
@@ -56,9 +58,9 @@ public class TriageMappingTests
     [Fact]
     public void AbsentSidesAndGroupsSurviveTheRoundTrip()
     {
-        var back = ProtoMapper.FromProto(ProtoMapper.ToProto(Triage(), Snapshot(), new HashSet<string>()));
+        TriageResult back = ProtoMapper.FromProto(ProtoMapper.ToProto(Triage(), Snapshot(), new HashSet<string>()));
 
-        var added = back.Hunks.Single(h => h.Path == "src/New.cs");
+        D.HunkTriage added = back.Hunks.Single(h => h.Path == "src/New.cs");
         Assert.Null(added.OldStart);
         Assert.Null(added.OldEnd);
         Assert.Null(added.GroupId);
@@ -67,12 +69,12 @@ public class TriageMappingTests
     [Fact]
     public void EveryClassAndFoldMapsBothWays()
     {
-        foreach (var cls in Enum.GetValues<D.ChangeClass>())
+        foreach (D.ChangeClass cls in Enum.GetValues<D.ChangeClass>())
         {
             Assert.Equal(cls, ProtoMapper.FromProto(ProtoMapper.ToProto(cls)));
         }
 
-        foreach (var fold in Enum.GetValues<D.FoldKind>())
+        foreach (D.FoldKind fold in Enum.GetValues<D.FoldKind>())
         {
             Assert.Equal(fold, ProtoMapper.FromProto(ProtoMapper.ToProto(fold)));
         }
@@ -81,7 +83,7 @@ public class TriageMappingTests
     [Fact]
     public void UnsetWireValuesNeverFold()
     {
-        var hunk = ProtoMapper.FromProto(new C.HunkTriage { Path = "x.cs" });
+        D.HunkTriage hunk = ProtoMapper.FromProto(new C.HunkTriage { Path = "x.cs" });
 
         Assert.Equal(D.ChangeClass.BehaviourChange, hunk.Class);
         Assert.Equal(D.FoldKind.Open, hunk.Fold);
@@ -90,14 +92,14 @@ public class TriageMappingTests
     [Fact]
     public void FilesCarryLinesPerFoldAndGroupsTheirSize()
     {
-        var ready = ProtoMapper.ToProto(Triage(), Snapshot(), new HashSet<string> { "src/A.cs" });
+        TriageReady ready = ProtoMapper.ToProto(Triage(), Snapshot(), new HashSet<string> { "src/A.cs" });
 
-        var b = ready.Files.Single(f => f.Path == "src/B.cs");
+        ChangedFileSummary b = ready.Files.Single(f => f.Path == "src/B.cs");
         Assert.Equal((5, 2, 0), (b.FoldLines.Open, b.FoldLines.Mechanical, b.FoldLines.Boilerplate));
         Assert.True(ready.Files.Single(f => f.Path == "src/A.cs").IsViewed);
         Assert.Equal(new C.FoldLines(), ready.Files.Single(f => f.Path == "src/Untouched.cs").FoldLines);
 
-        var group = Assert.Single(ready.Groups);
+        C.TriageGroup group = Assert.Single(ready.Groups);
         Assert.Equal((2, 6), (group.MemberCount, group.ChangedLines));
 
         Assert.Equal((41, 6, 30, 5), (ready.Summary.TotalLines, ready.Summary.MechanicalLines, ready.Summary.NewCodeLines, ready.Summary.BehaviourChangeLines));
@@ -107,8 +109,8 @@ public class TriageMappingTests
     [Fact]
     public void BoilerplateFoldsAreCountedApartFromMechanical()
     {
-        var a = Hunk("src/Dto.cs", D.ChangeClass.NewCode, D.FoldKind.Boilerplate, 12, oldStart: null);
-        var ready = ProtoMapper.ToProto(new D.TriageResult([a], []), Snapshot(), new HashSet<string>());
+        D.HunkTriage a = Hunk("src/Dto.cs", D.ChangeClass.NewCode, D.FoldKind.Boilerplate, 12, oldStart: null);
+        TriageReady ready = ProtoMapper.ToProto(new D.TriageResult([a], []), Snapshot(), new HashSet<string>());
 
         Assert.Equal((12, 0, 0), (ready.Summary.BoilerplateLines, ready.Summary.MechanicalLines, ready.Summary.OpenLines));
         Assert.Equal(C.FoldKind.Boilerplate, Assert.Single(ready.Hunks).Fold);

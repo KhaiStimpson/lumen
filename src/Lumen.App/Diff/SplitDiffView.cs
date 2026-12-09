@@ -43,12 +43,12 @@ public sealed class SplitDiffView : UserControl
 
     public SplitDiffView()
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,*") };
+        Grid grid = new() { ColumnDefinitions = new ColumnDefinitions("*,Auto,*") };
         grid.ColumnDefinitions[0].MinWidth = 120;
         grid.ColumnDefinitions[2].MinWidth = 120;
         grid.Children.Add(_left);
         // A 1px line, with a wider transparent splitter on top so the panes can be resized by dragging the middle.
-        var divider = new Border
+        Border divider = new()
         {
             Width = 1,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -57,7 +57,7 @@ public sealed class SplitDiffView : UserControl
         };
         Grid.SetColumn(divider, 1);
         grid.Children.Add(divider);
-        var splitter = new GridSplitter
+        GridSplitter splitter = new()
         {
             Name = "SplitDivider",
             Width = 5,
@@ -80,7 +80,7 @@ public sealed class SplitDiffView : UserControl
         _right.MarkerClicked += (_, id) => MarkerClicked?.Invoke(this, id);
         _left.LineCommentRequested += (_, r) => LineCommentRequested?.Invoke(this, r);
         _right.LineCommentRequested += (_, r) => LineCommentRequested?.Invoke(this, r);
-        foreach (var side in new[] { _left, _right })
+        foreach (DiffEditor side in new[] { _left, _right })
         {
             side.SymbolNavigateRequested += (s, e) => SymbolNavigateRequested?.Invoke(s, e);
             side.SymbolHoverRequested += (s, e) => SymbolHoverRequested?.Invoke(s, e);
@@ -189,8 +189,8 @@ public sealed class SplitDiffView : UserControl
             return Task.CompletedTask;
         }
 
-        var right = _split.RightLines[unifiedLine];
-        var left = _split.LeftLines[unifiedLine];
+        int right = _split.RightLines[unifiedLine];
+        int left = _split.LeftLines[unifiedLine];
         return side == LineSide.Left && left > 0 ? _left.GoToDocumentLineAsync(left, motion)
             : right > 0 ? _right.GoToDocumentLineAsync(right, motion)
             : left > 0 ? _left.GoToDocumentLineAsync(left, motion)
@@ -236,7 +236,7 @@ public sealed class SplitDiffView : UserControl
             return;
         }
 
-        FindMatch? Map(FindMatch match, IReadOnlyList<int> lines) =>
+        static FindMatch? Map(FindMatch match, IReadOnlyList<int> lines) =>
             match.DocumentLine < lines.Count && lines[match.DocumentLine] > 0 ? match with { DocumentLine = lines[match.DocumentLine] } : null;
 
         _left.FindMatches = [.. FindMatches.Select(m => Map(m, _split.LeftLines)).OfType<FindMatch>()];
@@ -268,19 +268,19 @@ public sealed class SplitDiffView : UserControl
     {
         if (id.StartsWith("spacer:", StringComparison.Ordinal))
         {
-            var cardId = id["spacer:".Length..];
-            var spacer = new Border { Height = _heights.GetValueOrDefault(cardId, opposite.CardFor(cardId)?.Bounds.Height ?? 80) };
+            string cardId = id["spacer:".Length..];
+            Border spacer = new() { Height = _heights.GetValueOrDefault(cardId, opposite.CardFor(cardId)?.Bounds.Height ?? 80) };
             _spacers[cardId] = spacer;
             return spacer;
         }
 
-        var card = CardFactory?.Invoke(id);
+        Control? card = CardFactory?.Invoke(id);
         if (card is not null)
         {
             card.SizeChanged += (_, e) =>
             {
                 _heights[id] = e.NewSize.Height;
-                if (_spacers.TryGetValue(id, out var spacer) && Math.Abs(spacer.Height - e.NewSize.Height) > 0.5)
+                if (_spacers.TryGetValue(id, out Border? spacer) && Math.Abs(spacer.Height - e.NewSize.Height) > 0.5)
                 {
                     spacer.Height = e.NewSize.Height;
                 }

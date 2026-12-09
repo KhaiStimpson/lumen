@@ -12,7 +12,7 @@ public sealed partial class ParentProcessWatcher(
     {
         try
         {
-            using var parent = Process.GetProcessById(parentProcessId);
+            using Process parent = Process.GetProcessById(parentProcessId);
             await parent.WaitForExitAsync(stoppingToken).ConfigureAwait(false);
         }
         catch (ArgumentException)

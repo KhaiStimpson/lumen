@@ -1,4 +1,5 @@
 using Avalonia.Headless.XUnit;
+using Lumen.App.Services;
 using Lumen.App.ViewModels;
 using Lumen.Contracts;
 
@@ -13,36 +14,36 @@ public sealed class SliceFileTreeTests
     /// <summary>The slice tests' slicing, with a test in the page slice (listed first) and one beside unlinked code.</summary>
     private static async Task<PullRequestViewModel> LoadAsync()
     {
-        var source = Fixture.CreateSource();
-        var pr = await Fixture.LoadAsync(source);
-        var ready = SliceTests.Slices(pr);
+        FixtureReviewSource source = Fixture.CreateSource();
+        PullRequestViewModel pr = await Fixture.LoadAsync(source);
+        SlicesReady ready = SliceTests.Slices(pr);
         ready.Slices[0].Files.Insert(0, new SliceFile { Path = PageTest, Order = 0, Why = "`EditModelTests` tests `EditModel` (constructs it)" });
         ready.Slices[3].Files.Add(new SliceFile { Path = UnlinkedTest, Order = 0, Why = "`CustomerMergerTests` tests `CustomerMerger`" });
         source.Publish(new PullRequestEvent { SlicesReady = ready });
-        await Fixture.WaitUntilAsync(() => pr.HasSlices && pr.SelectedFile is not null);
+        await Fixture.WaitUntilAsync(() => pr.Slices.HasSlices && pr.SelectedFile is not null);
         return pr;
     }
 
     [AvaloniaFact]
     public async Task TheOpenSliceShowsItsFilesAndASecondClickFoldsThemAway()
     {
-        var pr = await LoadAsync();
+        PullRequestViewModel pr = await LoadAsync();
         try
         {
-            var page = pr.CurrentSlice!;
+            SliceViewModel page = pr.Slices.CurrentSlice!;
             Assert.True(page.IsExpanded);
-            Assert.All(pr.Slices.Where(s => s != page), s => Assert.False(s.IsExpanded));
+            Assert.All(pr.Slices.All.Where(s => s != page), s => Assert.False(s.IsExpanded));
 
-            await pr.OpenSliceFromListAsync(page);
+            await pr.Slices.OpenSliceFromListAsync(page);
             Assert.False(page.IsExpanded);
-            Assert.Same(page, pr.CurrentSlice);
+            Assert.Same(page, pr.Slices.CurrentSlice);
 
-            await pr.OpenSliceFromListAsync(page);
+            await pr.Slices.OpenSliceFromListAsync(page);
             Assert.True(page.IsExpanded);
 
-            var other = pr.Slices.Single(s => s.Title == "Orders / Index");
-            await pr.OpenSliceFromListAsync(other);
-            Assert.Same(other, pr.CurrentSlice);
+            SliceViewModel other = pr.Slices.All.Single(s => s.Title == "Orders / Index");
+            await pr.Slices.OpenSliceFromListAsync(other);
+            Assert.Same(other, pr.Slices.CurrentSlice);
             Assert.True(other.IsExpanded);
             Assert.False(page.IsExpanded);
         }
@@ -55,10 +56,10 @@ public sealed class SliceFileTreeTests
     [AvaloniaFact]
     public async Task TestsAreReadLastUnderTheirOwnHeadingAndTheCurrentFileSaysWhyItIsThere()
     {
-        var pr = await LoadAsync();
+        PullRequestViewModel pr = await LoadAsync();
         try
         {
-            var page = pr.CurrentSlice!;
+            SliceViewModel page = pr.Slices.CurrentSlice!;
             Assert.Equal(PageTest, page.Files[^1].Path);
             Assert.Equal("4", page.Files[^1].PositionLabel);
             Assert.Equal(3, page.CodeFiles.Count);
@@ -67,7 +68,7 @@ public sealed class SliceFileTreeTests
             Assert.Equal("Tests · 1", page.TestHeading);
 
             // The diff opened on the first file in reading order (the code, not the test), and only its row is current.
-            var current = Assert.Single(page.Files, f => f.IsCurrent);
+            SliceFileViewModel current = Assert.Single(page.Files, f => f.IsCurrent);
             Assert.Same(page.Files[0], current);
             Assert.Equal("`EditModel` uses `OrderSummaryDto`", current.WhyLine);
         }
@@ -80,26 +81,26 @@ public sealed class SliceFileTreeTests
     [AvaloniaFact]
     public async Task OneTestsSliceGathersEveryTestAndSwitchingBackRestoresTheGrouping()
     {
-        var pr = await LoadAsync();
+        PullRequestViewModel pr = await LoadAsync();
         try
         {
-            var reading = pr.SelectedFile!.Path;
+            string reading = pr.SelectedFile!.Path;
 
-            pr.TestsInOneSlice = true;
+            pr.Slices.TestsInOneSlice = true;
 
-            Assert.Equal(["Pages", "Tests", "Shared code", "No changed entry point"], pr.SliceGroups.Select(g => g.Title));
-            var tests = pr.Slices.Single(s => s.IsTestsSlice);
+            Assert.Equal(["Pages", "Tests", "Shared code", "No changed entry point"], pr.Slices.SliceGroups.Select(g => g.Title));
+            SliceViewModel tests = pr.Slices.All.Single(s => s.IsTestsSlice);
             Assert.Equal([UnlinkedTest, PageTest], tests.Files.Select(f => f.Path));
-            Assert.All(pr.Slices.Where(s => !s.IsTestsSlice), s => Assert.DoesNotContain(s.Files, f => f.IsTest));
+            Assert.All(pr.Slices.All.Where(s => !s.IsTestsSlice), s => Assert.DoesNotContain(s.Files, f => f.IsTest));
             Assert.Equal("every changed test, each saying what it tests", tests.Caption);
 
             // Regrouping keeps your place.
             Assert.Equal(reading, pr.SelectedFile!.Path);
-            Assert.Equal("Orders / Edit", pr.CurrentSlice!.Title);
+            Assert.Equal("Orders / Edit", pr.Slices.CurrentSlice!.Title);
 
-            pr.TestsInOneSlice = false;
-            Assert.Equal(["Pages", "Shared code", "No changed entry point"], pr.SliceGroups.Select(g => g.Title));
-            Assert.Contains(pr.Slices.Single(s => s.Title == "Orders / Edit").Files, f => f.Path == PageTest);
+            pr.Slices.TestsInOneSlice = false;
+            Assert.Equal(["Pages", "Shared code", "No changed entry point"], pr.Slices.SliceGroups.Select(g => g.Title));
+            Assert.Contains(pr.Slices.All.Single(s => s.Title == "Orders / Edit").Files, f => f.Path == PageTest);
         }
         finally
         {
@@ -110,14 +111,14 @@ public sealed class SliceFileTreeTests
     [Fact]
     public void GatheringTestsDropsASliceLeftEmptyAndLeavesMechanicalOnlyAlone()
     {
-        var onlyTests = new Slice { Id = "s-t", Title = "Tests / OrphanTests", Kind = SliceKind.Feature };
+        Slice onlyTests = new() { Id = "s-t", Title = "Tests / OrphanTests", Kind = SliceKind.Feature };
         onlyTests.Files.Add(new SliceFile { Path = "tests/OrphanTests.cs" });
-        var mechanical = new Slice { Id = "s-m", Title = "Mechanical only", Kind = SliceKind.MechanicalOnly };
+        Slice mechanical = new() { Id = "s-m", Title = "Mechanical only", Kind = SliceKind.MechanicalOnly };
         mechanical.Files.Add(new SliceFile { Path = "tests/RenamedTests.cs" });
 
-        var gathered = PullRequestViewModel.GatherTests([onlyTests, mechanical]);
+        List<Slice> gathered = SlicesViewModel.GatherTests([onlyTests, mechanical]);
 
-        Assert.Equal(["s-m", PullRequestViewModel.TestsSliceId], gathered.Select(s => s.Id));
+        Assert.Equal(["s-m", SlicesViewModel.TestsSliceId], gathered.Select(s => s.Id));
         Assert.Equal(["tests/OrphanTests.cs"], gathered[1].Files.Select(f => f.Path));
         Assert.Equal(["tests/RenamedTests.cs"], gathered[0].Files.Select(f => f.Path));
     }

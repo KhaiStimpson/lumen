@@ -1,3 +1,4 @@
+using Google.Protobuf.Collections;
 using Grpc.Core;
 using Lumen.Contracts;
 using Lumen.Domain;
@@ -19,9 +20,9 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
 
     private ReviewEngine.ReviewEngineClient Client => _channel!.Client;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
-        var checkout = WorkerScenario.CreateCheckout(Path.Combine(_dataDir, "checkout"));
+        IPullRequestCheckout checkout = WorkerScenario.CreateCheckout(Path.Combine(_dataDir, "checkout"));
         _engine = EngineHost.Build(
             new EngineOptions { PipeName = _pipe, DataDirectory = _dataDir, FollowInterval = TimeSpan.FromMilliseconds(200) },
             services =>
@@ -39,7 +40,7 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
 
     public void Dispose() => _channel?.Dispose();
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_engine is not null)
         {
@@ -72,8 +73,6 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
         public void Dispose() => _channel.Dispose();
     }
 
-    // ---------------------------------------------------------------- M1
-
     private static Domain.InboxItem Item(string repo, int number, string author, DateTimeOffset updated) => new()
     {
         Key = new PullRequestKey(new RepositoryRef(repo.Split('/')[0], repo.Split('/')[1]), number),
@@ -90,7 +89,7 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
     [Fact]
     public async Task InboxHasThreeSectionsWithEachPullRequestOnceAndUnreadMarkers()
     {
-        var now = DateTimeOffset.UtcNow;
+        DateTimeOffset now = DateTimeOffset.UtcNow;
         _gitHub.InboxResults = q => q.Id switch
         {
             "review-requested" => [Item("acme/billing", 42, "sarah-chen", now)],
@@ -108,27 +107,27 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
             _ => [Item("acme/billing", 42, "sarah-chen", now), Item("acme/billing", 43, "sam", now.AddDays(-1))],
         };
 
-        var inbox = await Client.ListInboxAsync(new ListInboxRequest { Refresh = true });
+        Contracts.Inbox inbox = await Client.ListInboxAsync(new ListInboxRequest { Refresh = true });
 
         Assert.Equal(["review-requested", "mine", "watched"], inbox.Sections.Select(s => s.Id));
         Assert.Equal("reviewer", inbox.ViewerLogin);
-        var requested = Assert.Single(inbox.Sections[0].Items);
+        Contracts.InboxItem requested = Assert.Single(inbox.Sections[0].Items);
         Assert.Equal(42, requested.PullRequest.Number);
         Assert.False(requested.IsNew);
         Assert.Equal(Contracts.InboxCheckState.Success, requested.Checks);
         Assert.True(inbox.Sections[1].Items.Single().IsNew);
-        var watched = Assert.Single(inbox.Sections[2].Items);
+        Contracts.InboxItem watched = Assert.Single(inbox.Sections[2].Items);
         Assert.Equal(43, watched.PullRequest.Number);
         Assert.True(watched.Unread);
 
-        var last = _gitHub.InboxSearches.Last().Queries;
+        IReadOnlyList<InboxQuery> last = _gitHub.InboxSearches.Last().Queries;
         Assert.Equal("is:open is:pr archived:false repo:acme/billing", last.Single(q => q.Id == "watched").Search);
     }
 
     [Fact]
     public async Task InboxWithoutWatchedRepositoriesSaysHowToAddThem()
     {
-        var inbox = await Client.ListInboxAsync(new ListInboxRequest { Refresh = true });
+        Contracts.Inbox inbox = await Client.ListInboxAsync(new ListInboxRequest { Refresh = true });
 
         Assert.DoesNotContain(_gitHub.InboxSearches.Last().Queries, q => q.Id == "watched");
         Assert.Contains("Settings", inbox.Sections[2].Detail, StringComparison.Ordinal);
@@ -138,7 +137,7 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
     [Fact]
     public async Task InboxSettingsKeepSavedViewsInOrderAndRefuseNamelessOrDuplicateOnes()
     {
-        var saved = await Client.UpdateInboxSettingsAsync(new InboxSettings
+        InboxSettings saved = await Client.UpdateInboxSettingsAsync(new InboxSettings
         {
             WatchedRepositories = { "acme/billing" },
             SavedViews =
@@ -150,13 +149,13 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
 
         Assert.Equal(["Contacts in trouble", "Small and green"], saved.SavedViews.Select(v => v.Name));
         Assert.Equal("repo:acme/billing checks:failing,pending contact", saved.SavedViews[0].Query);
-        var read = await Client.GetInboxSettingsAsync(new GetInboxSettingsRequest());
+        InboxSettings read = await Client.GetInboxSettingsAsync(new GetInboxSettingsRequest());
         Assert.Equal(saved, read);
 
-        var nameless = await Assert.ThrowsAsync<RpcException>(async () =>
+        RpcException nameless = await Assert.ThrowsAsync<RpcException>(async () =>
             await Client.UpdateInboxSettingsAsync(new InboxSettings { SavedViews = { new SavedInboxView { Name = " ", Query = "x" } } }));
         Assert.Equal(StatusCode.InvalidArgument, nameless.StatusCode);
-        var twice = await Assert.ThrowsAsync<RpcException>(async () =>
+        RpcException twice = await Assert.ThrowsAsync<RpcException>(async () =>
             await Client.UpdateInboxSettingsAsync(new InboxSettings { SavedViews = { new SavedInboxView { Name = "A" }, new SavedInboxView { Name = "a" } } }));
         Assert.Equal(StatusCode.InvalidArgument, twice.StatusCode);
         Assert.Equal(2, (await Client.GetInboxSettingsAsync(new GetInboxSettingsRequest())).SavedViews.Count);
@@ -165,12 +164,12 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
     [Fact]
     public async Task InboxRejectsBadRepositoriesAndReportsGitHubFailures()
     {
-        var bad = await Assert.ThrowsAsync<RpcException>(async () =>
+        RpcException bad = await Assert.ThrowsAsync<RpcException>(async () =>
             await Client.UpdateInboxSettingsAsync(new InboxSettings { WatchedRepositories = { "not a repo" } }));
         Assert.Equal(StatusCode.InvalidArgument, bad.StatusCode);
 
         _gitHub.FailWith = new Lumen.GitHub.GitHubAuthenticationException("Run gh auth login.");
-        var inbox = await Client.ListInboxAsync(new ListInboxRequest { Refresh = true });
+        Contracts.Inbox inbox = await Client.ListInboxAsync(new ListInboxRequest { Refresh = true });
         Assert.True(inbox.IsAuthenticationError);
         Assert.Contains("gh auth login", inbox.Error, StringComparison.Ordinal);
         Assert.Equal(3, inbox.Sections.Count);
@@ -180,23 +179,21 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
     public async Task WatchingTheInboxStreamsTheCurrentStateFirst()
     {
         _gitHub.InboxResults = q => q.Id == "mine" ? [Item("acme/web", 7, "reviewer", DateTimeOffset.UtcNow)] : [];
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        using var call = Client.WatchInbox(new WatchInboxRequest(), cancellationToken: cts.Token);
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(10));
+        using AsyncServerStreamingCall<Contracts.Inbox> call = Client.WatchInbox(new WatchInboxRequest(), cancellationToken: cts.Token);
 
         Assert.True(await call.ResponseStream.MoveNext(cts.Token));
         Assert.Single(call.ResponseStream.Current.Sections[1].Items);
     }
 
-    // ---------------------------------------------------------------- M2
-
     [Fact]
     public async Task DetailsArriveAsEventsAndOnRequestWithLastOpenAsTheBaseline()
     {
-        var events = await CollectUntilAsync(e => e.ChecksUpdated is not null);
+        List<PullRequestEvent> events = await CollectUntilAsync(e => e.ChecksUpdated is not null);
         Assert.Contains(events, e => e.TimelineUpdated is not null);
         Assert.Equal("build", events.Last(e => e.ChecksUpdated is not null).ChecksUpdated.Checks.Single().Name);
 
-        var details = await Client.GetPullRequestDetailsAsync(new GetPullRequestDetailsRequest { PullRequest = Pr });
+        Contracts.PullRequestDetails details = await Client.GetPullRequestDetailsAsync(new GetPullRequestDetailsRequest { PullRequest = Pr });
         Assert.Equal("Retries failed invoices.", details.Body);
         Assert.Equal("", details.LastReviewedSha);
 
@@ -212,10 +209,10 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
     {
         await CollectUntilAsync(e => e.TimelineUpdated is not null);
 
-        var item = await Client.PostIssueCommentAsync(new PostIssueCommentRequest { PullRequest = Pr, Body = "  Thanks!  " });
+        Contracts.TimelineItem item = await Client.PostIssueCommentAsync(new PostIssueCommentRequest { PullRequest = Pr, Body = "  Thanks!  " });
 
         Assert.Equal("Thanks!", item.Body);
-        var replay = await CollectUntilAsync(e => e.TimelineUpdated?.Timeline.Any(t => t.Body == "Thanks!") == true, refresh: false);
+        List<PullRequestEvent> replay = await CollectUntilAsync(e => e.TimelineUpdated?.Timeline.Any(t => t.Body == "Thanks!") == true, refresh: false);
         Assert.NotNull(replay.Last().TimelineUpdated);
     }
 
@@ -223,22 +220,20 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
     public async Task NewHeadIsAnnounced()
     {
         await CollectUntilAsync(e => e.ChecksUpdated is not null);
-        var newHead = new string('3', 40);
+        string newHead = new('3', 40);
         _gitHub.Details = key => new Domain.PullRequestDetails { Key = key, Title = "t", Author = "sarah-chen", HeadSha = newHead };
 
-        var events = await CollectUntilAsync(e => e.HeadChanged is not null, refresh: false);
+        List<PullRequestEvent> events = await CollectUntilAsync(e => e.HeadChanged is not null, refresh: false);
 
         Assert.Equal(new HeadChanged { OldSha = WorkerScenario.HeadSha, NewSha = newHead }, events.Last().HeadChanged);
     }
-
-    // ---------------------------------------------------------------- M3–M5
 
     [Fact]
     public async Task PendingCommentsStartOneReviewAndSubmitApproves()
     {
         await CollectUntilAsync(e => e.Complete is not null);
 
-        var pending = await Client.AddPendingCommentAsync(new AddPendingCommentRequest
+        Contracts.PendingReview pending = await Client.AddPendingCommentAsync(new AddPendingCommentRequest
         {
             PullRequest = Pr,
             Path = WorkerScenario.NewWorkerPath,
@@ -259,20 +254,20 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
         Assert.Equal(9, pending.Comments[1].Line);
         Assert.Empty(_gitHub.Posted);
 
-        var edited = await Client.UpdatePendingCommentAsync(new UpdatePendingCommentRequest { PullRequest = Pr, CommentId = pending.Comments[0].Id, Body = "Edited" });
+        Contracts.PendingReview edited = await Client.UpdatePendingCommentAsync(new UpdatePendingCommentRequest { PullRequest = Pr, CommentId = pending.Comments[0].Id, Body = "Edited" });
         Assert.Equal("Edited", edited.Comments[0].Body);
-        var deleted = await Client.DeletePendingCommentAsync(new DeletePendingCommentRequest { PullRequest = Pr, CommentId = pending.Comments[0].Id });
+        Contracts.PendingReview deleted = await Client.DeletePendingCommentAsync(new DeletePendingCommentRequest { PullRequest = Pr, CommentId = pending.Comments[0].Id });
         Assert.Single(deleted.Comments);
 
-        var reply = await Client.SubmitReviewAsync(new SubmitReviewRequest { PullRequest = Pr, Event = Contracts.ReviewEvent.Approve, Body = "LGTM" });
+        SubmitReviewReply reply = await Client.SubmitReviewAsync(new SubmitReviewRequest { PullRequest = Pr, Event = Contracts.ReviewEvent.Approve, Body = "LGTM" });
 
         Assert.Equal(WorkerScenario.HeadSha, reply.HeadSha);
-        var submitted = Assert.Single(_gitHub.Submitted);
+        (string ReviewId, Domain.ReviewEvent Event, string Body) submitted = Assert.Single(_gitHub.Submitted);
         Assert.Equal((Domain.ReviewEvent.Approve, "LGTM"), (submitted.Event, submitted.Body));
         Assert.Equal("", (await Client.GetPendingReviewAsync(new GetPendingReviewRequest { PullRequest = Pr })).Id);
 
         // The review becomes the "since last review" baseline.
-        var details = await Client.GetPullRequestDetailsAsync(new GetPullRequestDetailsRequest { PullRequest = Pr });
+        Contracts.PullRequestDetails details = await Client.GetPullRequestDetailsAsync(new GetPullRequestDetailsRequest { PullRequest = Pr });
         Assert.Equal((WorkerScenario.HeadSha, false), (details.LastReviewedSha, details.LastReviewedIsOpen));
     }
 
@@ -282,7 +277,7 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
         await CollectUntilAsync(e => e.Complete is not null);
         _gitHub.Pending = new Domain.PendingReview { Id = "PRR_web" };
 
-        var reply = await Client.PostReviewCommentAsync(new PostReviewCommentRequest
+        PostReviewCommentReply reply = await Client.PostReviewCommentAsync(new PostReviewCommentRequest
         {
             PullRequest = Pr,
             Path = WorkerScenario.NewWorkerPath,
@@ -301,7 +296,7 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
     {
         await CollectUntilAsync(e => e.Complete is not null);
 
-        var reply = await Client.PostReviewCommentAsync(new PostReviewCommentRequest
+        PostReviewCommentReply reply = await Client.PostReviewCommentAsync(new PostReviewCommentRequest
         {
             PullRequest = Pr,
             Path = WorkerScenario.NewWorkerPath,
@@ -311,11 +306,11 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
         });
 
         Assert.False(reply.AddedToPendingReview);
-        var posted = Assert.Single(_gitHub.Posted);
+        NewReviewComment posted = Assert.Single(_gitHub.Posted);
         Assert.Equal((2, 4, Domain.DiffSide.Right), (posted.StartLine, posted.Line, posted.Side));
 
         // Deleted lines comment on the base side; the scenario's file is new, so there are none.
-        var ex = await Assert.ThrowsAsync<RpcException>(async () => await Client.PostReviewCommentAsync(new PostReviewCommentRequest
+        RpcException ex = await Assert.ThrowsAsync<RpcException>(async () => await Client.PostReviewCommentAsync(new PostReviewCommentRequest
         {
             PullRequest = Pr,
             Path = WorkerScenario.NewWorkerPath,
@@ -339,19 +334,19 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
             Comments = [new Domain.ThreadComment { Id = "C_x", Author = "sam", Body = "Why?", CreatedAt = DateTimeOffset.UtcNow }],
         });
 
-        var events = await CollectUntilAsync(e => e.Complete is not null);
-        var threads = events.First(e => e.ThreadsUpdated is not null).ThreadsUpdated.Threads;
+        List<PullRequestEvent> events = await CollectUntilAsync(e => e.Complete is not null);
+        RepeatedField<Contracts.ReviewThread> threads = events.First(e => e.ThreadsUpdated is not null).ThreadsUpdated.Threads;
         Assert.Equal("Why?", Assert.Single(threads).Comments.Single().Body);
 
-        var replied = await Client.ReplyToThreadAsync(new ReplyToThreadRequest { PullRequest = Pr, ThreadId = "T_x", Body = "Because." });
+        Contracts.ReviewThread replied = await Client.ReplyToThreadAsync(new ReplyToThreadRequest { PullRequest = Pr, ThreadId = "T_x", Body = "Because." });
         Assert.Equal(["Why?", "Because."], replied.Comments.Select(c => c.Body));
         Assert.False(replied.Comments[1].IsPending);
 
-        var resolved = await Client.SetThreadResolvedAsync(new SetThreadResolvedRequest { PullRequest = Pr, ThreadId = "T_x", Resolved = true });
+        Contracts.ReviewThread resolved = await Client.SetThreadResolvedAsync(new SetThreadResolvedRequest { PullRequest = Pr, ThreadId = "T_x", Resolved = true });
         Assert.True(resolved.IsResolved);
         Assert.True(_gitHub.Threads.Single().IsResolved);
 
-        var missing = await Assert.ThrowsAsync<RpcException>(async () =>
+        RpcException missing = await Assert.ThrowsAsync<RpcException>(async () =>
             await Client.SetThreadResolvedAsync(new SetThreadResolvedRequest { PullRequest = Pr, ThreadId = "nope", Resolved = true }));
         Assert.Equal(StatusCode.NotFound, missing.StatusCode);
     }
@@ -362,11 +357,11 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
         _gitHub.Author = "reviewer";
         await CollectUntilAsync(e => e.Complete is not null);
 
-        var ex = await Assert.ThrowsAsync<RpcException>(async () =>
+        RpcException ex = await Assert.ThrowsAsync<RpcException>(async () =>
             await Client.SubmitReviewAsync(new SubmitReviewRequest { PullRequest = Pr, Event = Contracts.ReviewEvent.Approve }));
         Assert.Equal(StatusCode.InvalidArgument, ex.StatusCode);
 
-        var empty = await Assert.ThrowsAsync<RpcException>(async () =>
+        RpcException empty = await Assert.ThrowsAsync<RpcException>(async () =>
             await Client.SubmitReviewAsync(new SubmitReviewRequest { PullRequest = Pr, Event = Contracts.ReviewEvent.Comment }));
         Assert.Equal(StatusCode.InvalidArgument, empty.StatusCode);
         Assert.Empty(_gitHub.Submitted);
@@ -375,14 +370,12 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
         Assert.Single(_gitHub.Submitted);
     }
 
-    // ---------------------------------------------------------------- Feedback view
-
     [Fact]
     public async Task RequestingReviewersReturnsThemAsRequested()
     {
         await CollectUntilAsync(e => e.Complete is not null);
 
-        var reply = await Client.RequestReviewersAsync(new RequestReviewersRequest { PullRequest = Pr, Logins = { "mona", " @hubot " } });
+        RequestReviewersReply reply = await Client.RequestReviewersAsync(new RequestReviewersRequest { PullRequest = Pr, Logins = { "mona", " @hubot " } });
 
         Assert.Equal(["mona", "hubot"], _gitHub.RequestedReviewers);
         Assert.Equal(["mona", "hubot"], reply.Reviewers.Select(r => r.Login));
@@ -395,18 +388,18 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
         await CollectUntilAsync(e => e.Complete is not null);
 
         _gitHub.FailRequestReviewersWith = new GitHub.GitHubApiException(System.Net.HttpStatusCode.Forbidden, "403", "Must have push access.");
-        var forbidden = await Assert.ThrowsAsync<RpcException>(async () =>
+        RpcException forbidden = await Assert.ThrowsAsync<RpcException>(async () =>
             await Client.RequestReviewersAsync(new RequestReviewersRequest { PullRequest = Pr, Logins = { "mona" } }));
         Assert.Equal(StatusCode.PermissionDenied, forbidden.StatusCode);
 
         _gitHub.FailRequestReviewersWith = new GitHub.GitHubApiException(System.Net.HttpStatusCode.NotFound, "404", "Not Found");
-        var hidden = await Assert.ThrowsAsync<RpcException>(async () =>
+        RpcException hidden = await Assert.ThrowsAsync<RpcException>(async () =>
             await Client.RequestReviewersAsync(new RequestReviewersRequest { PullRequest = Pr, Logins = { "mona" } }));
         Assert.Equal(StatusCode.PermissionDenied, hidden.StatusCode);
 
         _gitHub.FailRequestReviewersWith = new GitHub.GitHubApiException(
             System.Net.HttpStatusCode.UnprocessableEntity, "422", "Reviews may only be requested from collaborators.");
-        var refused = await Assert.ThrowsAsync<RpcException>(async () =>
+        RpcException refused = await Assert.ThrowsAsync<RpcException>(async () =>
             await Client.RequestReviewersAsync(new RequestReviewersRequest { PullRequest = Pr, Logins = { "stranger" } }));
         Assert.Equal(StatusCode.FailedPrecondition, refused.StatusCode);
         Assert.Equal("Reviews may only be requested from collaborators.", refused.Status.Detail);
@@ -426,7 +419,7 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
         });
         await CollectUntilAsync(e => e.Complete is not null);
 
-        var reply = await Client.SubmitReviewAsync(new SubmitReviewRequest
+        SubmitReviewReply reply = await Client.SubmitReviewAsync(new SubmitReviewRequest
         {
             PullRequest = Pr,
             Event = Contracts.ReviewEvent.Comment,
@@ -439,7 +432,7 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
         Assert.Single(_gitHub.Submitted);
         Assert.True(_gitHub.Threads.Single().IsResolved);
         Assert.Equal(["sam"], _gitHub.RequestedReviewers);
-        var details = await Client.GetPullRequestDetailsAsync(new GetPullRequestDetailsRequest { PullRequest = Pr });
+        Contracts.PullRequestDetails details = await Client.GetPullRequestDetailsAsync(new GetPullRequestDetailsRequest { PullRequest = Pr });
         Assert.True(details.Reviewers.Single(r => r.Login == "sam").IsRequested);
     }
 
@@ -452,7 +445,7 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
             System.Net.HttpStatusCode.UnprocessableEntity, "422", "Reviews may only be requested from collaborators.");
 
         // The author answering feedback: a comment review on their own pull request is allowed.
-        var reply = await Client.SubmitReviewAsync(new SubmitReviewRequest
+        SubmitReviewReply reply = await Client.SubmitReviewAsync(new SubmitReviewRequest
         {
             PullRequest = Pr,
             Event = Contracts.ReviewEvent.Comment,
@@ -472,7 +465,7 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
     {
         await CollectUntilAsync(e => e.Complete is not null);
 
-        var changes = await Client.GetThreadChangesAsync(new GetThreadChangesRequest { PullRequest = Pr });
+        ThreadChanges changes = await Client.GetThreadChangesAsync(new GetThreadChangesRequest { PullRequest = Pr });
 
         Assert.Equal(WorkerScenario.HeadSha, changes.HeadSha);
         Assert.Empty(changes.Changes);
@@ -480,11 +473,11 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
 
     private async Task<List<PullRequestEvent>> CollectUntilAsync(Func<PullRequestEvent, bool> stop, bool refresh = false)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        using var call = Client.WatchPullRequest(new WatchPullRequestRequest { PullRequest = Pr, Refresh = refresh }, cancellationToken: cts.Token);
-        var events = new List<PullRequestEvent>();
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(30));
+        using AsyncServerStreamingCall<PullRequestEvent> call = Client.WatchPullRequest(new WatchPullRequestRequest { PullRequest = Pr, Refresh = refresh }, cancellationToken: cts.Token);
+        List<PullRequestEvent> events = new();
         bool seenComplete = false, matched = false;
-        await foreach (var evt in call.ResponseStream.ReadAllAsync(cts.Token))
+        await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             events.Add(evt);
             seenComplete |= evt.Complete is not null || evt.Failed is not null;

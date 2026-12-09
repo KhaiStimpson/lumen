@@ -12,7 +12,7 @@ public sealed class WebLinkTests
     [InlineData("HTTPS://GITHUB.COM/contoso/shop")]
     public void AWebAddressIsOpened(string url)
     {
-        Assert.True(WebLink.TryParse(url, out var uri));
+        Assert.True(WebLink.TryParse(url, out Uri? uri));
         Assert.Equal(new Uri(url), uri);
     }
 
@@ -32,7 +32,7 @@ public sealed class WebLinkTests
     [InlineData("ftp://files.example/tool.exe")]
     public void AnythingElseIsNot(string? url)
     {
-        Assert.False(WebLink.TryParse(url, out var uri));
+        Assert.False(WebLink.TryParse(url, out Uri? uri));
         Assert.Null(uri);
     }
 }

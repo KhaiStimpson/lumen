@@ -10,46 +10,12 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 
 namespace Lumen.Engine;
 
-public sealed record EngineOptions
-{
-    public string PipeName { get; init; } = EngineEndpoint.DefaultName;
-
-    /// <summary>The desktop client's process; the engine exits when it does.</summary>
-    public int? ParentProcessId { get; init; }
-
-    public string DataDirectory { get; init; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumen");
-
-    /// <summary>How often an open pull request's conversation, checks and threads are re-read while watched.</summary>
-    public TimeSpan FollowInterval { get; init; } = TimeSpan.FromSeconds(90);
-
-    /// <summary>How long after start the clean-up waits, so it stays clear of the app's first requests.</summary>
-    public TimeSpan WorktreeCleanupDelay { get; init; } = TimeSpan.FromSeconds(30);
-
-    public static EngineOptions FromArgs(string[] args)
-    {
-        var options = new EngineOptions();
-        for (var i = 0; i < args.Length - 1; i++)
-        {
-            options = args[i] switch
-            {
-                "--pipe" => options with { PipeName = args[i + 1] },
-                "--parent-pid" when int.TryParse(args[i + 1], out var pid) => options with { ParentProcessId = pid },
-                "--data-dir" => options with { DataDirectory = args[i + 1] },
-                _ => options,
-            };
-        }
-
-        return options;
-    }
-}
-
 public static class EngineHost
 {
     /// <summary>Builds the engine. Tests pass <paramref name="configureServices"/> to swap GitHub, git or storage.</summary>
     public static WebApplication Build(EngineOptions options, Action<IServiceCollection>? configureServices = null)
     {
-        var builder = WebApplication.CreateSlimBuilder();
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
 
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
@@ -59,13 +25,13 @@ public static class EngineHost
             }
             else
             {
-                var socket = EngineEndpoint.UnixSocketPath(options.PipeName);
+                string socket = EngineEndpoint.UnixSocketPath(options.PipeName);
                 File.Delete(socket);
                 kestrel.ListenUnixSocket(socket, l => l.Protocols = HttpProtocols.Http2);
             }
         });
 
-        var services = builder.Services;
+        IServiceCollection services = builder.Services;
         services.AddSingleton(options);
         services.AddSingleton(TimeProvider.System);
         services.AddGrpc(o => o.MaxSendMessageSize = 64 * 1024 * 1024);
@@ -77,7 +43,7 @@ public static class EngineHost
             {
                 CacheRoot = options.DataDirectory,
             }));
-        services.AddSingleton(_ => new SqliteReviewStore(Path.Combine(options.DataDirectory, "lumen.db")));
+        services.AddSingleton(sp => new SqliteReviewStore(Path.Combine(options.DataDirectory, "lumen.db"), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IReviewStore>(sp => sp.GetRequiredService<SqliteReviewStore>());
         services.AddSingleton<ITriageStore>(sp => sp.GetRequiredService<SqliteReviewStore>());
         services.AddSingleton<IPullRequestVisitStore>(sp => sp.GetRequiredService<SqliteReviewStore>());
@@ -90,11 +56,11 @@ public static class EngineHost
 
         services.AddSingleton<ILocalRepositories>(_ => new GitLocalRepositories(options.DataDirectory));
         services.AddSingleton<TriageRunner>();
-        services.AddSingleton(new Overhaul.OverhaulOptions());
-        services.AddSingleton<Overhaul.OverhaulAnalysis>();
-        services.AddSingleton<Overhaul.Tracking>();
-        services.AddSingleton<Overhaul.ReviewProgressReader>();
-        services.AddSingleton(new Lumen.Roslyn.Symbols.CodeWorkspaceOptions());
+        services.AddSingleton(new Review.ReviewAnalysisOptions());
+        services.AddSingleton<Review.ReviewAnalysis>();
+        services.AddSingleton<Review.Tracking>();
+        services.AddSingleton<Review.ReviewProgressReader>();
+        services.AddSingleton(new Lumen.Code.Symbols.CodeWorkspaceOptions());
         services.AddSingleton<Symbols.SymbolLoader>();
         services.AddSingleton<PullRequestPrefetcher>();
         services.AddSingleton<PullRequestSessionManager>();
@@ -113,7 +79,7 @@ public static class EngineHost
 
         configureServices?.Invoke(services);
 
-        var app = builder.Build();
+        WebApplication app = builder.Build();
         app.MapGrpcService<ReviewEngineService>();
 
         // Credentials for the removed AI services are deleted once, on start; nothing reads them any more.

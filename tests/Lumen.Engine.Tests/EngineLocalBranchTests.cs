@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Google.Protobuf.Collections;
 using Grpc.Core;
 using Lumen.Contracts;
 using Lumen.Domain;
@@ -19,7 +21,7 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
 
     private ReviewEngine.ReviewEngineClient Client => new(_channel!);
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _engine = EngineHost.Build(
             new EngineOptions { PipeName = _pipe, DataDirectory = _dataDir },
@@ -34,7 +36,7 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
         _channel = EngineEndpoint.CreateChannel(_pipe);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _channel?.Dispose();
         if (_engine is not null)
@@ -58,11 +60,11 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
     public async Task AWorkingTreeOpensAgainstItsDefaultBaseWithoutGitHub()
     {
         _repo.Write("src/Shop.Web/Pages/Scratch.cshtml", "@page\n<h1>Uncommitted</h1>\n");
-        var status = _repo.Git("--no-optional-locks", "status", "--porcelain");
+        string status = _repo.Git("--no-optional-locks", "status", "--porcelain");
 
-        var events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, WorkingTree = true });
+        List<PullRequestEvent> events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, WorkingTree = true });
 
-        var snapshot = Assert.Single(events, e => e.Snapshot is not null).Snapshot;
+        Contracts.PullRequestSnapshot snapshot = Assert.Single(events, e => e.Snapshot is not null).Snapshot;
         Assert.Equal("local", snapshot.PullRequest.Owner);
         Assert.Equal(0, snapshot.PullRequest.Number);
         Assert.Equal("main", snapshot.Local.BaseRef);
@@ -75,7 +77,7 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
         Assert.Empty(_gitHub.Posted);
 
         // Reading the diff works through the synthetic ref; nothing in the clone changed.
-        var diff = await Client.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = snapshot.PullRequest, Path = "src/Shop.Web/Pages/Scratch.cshtml" });
+        FileDiff diff = await Client.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = snapshot.PullRequest, Path = "src/Shop.Web/Pages/Scratch.cshtml" });
         Assert.Contains(diff.Hunks.SelectMany(h => h.Lines), l => l.Text.Contains("Uncommitted", StringComparison.Ordinal));
         Assert.Equal(status, _repo.Git("--no-optional-locks", "status", "--porcelain"));
     }
@@ -83,19 +85,19 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
     [Fact]
     public async Task PostingIsRefusedForALocalBranch()
     {
-        var events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch });
-        var snapshot = events.First(e => e.Snapshot is not null).Snapshot;
-        var line = (await Client.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = snapshot.PullRequest, Path = "src/Shop.Web/Program.cs" }))
+        List<PullRequestEvent> events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch });
+        Contracts.PullRequestSnapshot snapshot = events.First(e => e.Snapshot is not null).Snapshot;
+        int line = (await Client.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = snapshot.PullRequest, Path = "src/Shop.Web/Program.cs" }))
             .Hunks.SelectMany(h => h.Lines).First(l => l.Kind == Contracts.DiffLineKind.Added).NewNumber;
 
-        var post = await Assert.ThrowsAsync<RpcException>(async () => await Client.PostReviewCommentAsync(new PostReviewCommentRequest
+        RpcException post = await Assert.ThrowsAsync<RpcException>(async () => await Client.PostReviewCommentAsync(new PostReviewCommentRequest
         {
             PullRequest = snapshot.PullRequest,
             Path = "src/Shop.Web/Program.cs",
             Line = line,
             Body = "hi",
         }));
-        var viewed = await Assert.ThrowsAsync<RpcException>(async () => await Client.SetFileViewedAsync(new SetFileViewedRequest
+        RpcException viewed = await Assert.ThrowsAsync<RpcException>(async () => await Client.SetFileViewedAsync(new SetFileViewedRequest
         {
             PullRequest = snapshot.PullRequest,
             Path = "src/Shop.Web/Program.cs",
@@ -108,7 +110,7 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
 
         // No threads on a local branch, so no thread changes; nobody to ask for a review either.
         Assert.Empty((await Client.GetThreadChangesAsync(new GetThreadChangesRequest { PullRequest = snapshot.PullRequest })).Changes);
-        var request = await Assert.ThrowsAsync<RpcException>(async () =>
+        RpcException request = await Assert.ThrowsAsync<RpcException>(async () =>
             await Client.RequestReviewersAsync(new RequestReviewersRequest { PullRequest = snapshot.PullRequest, Logins = { "mona" } }));
         Assert.Equal(StatusCode.FailedPrecondition, request.StatusCode);
     }
@@ -118,7 +120,7 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
     {
         await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch });
 
-        var listed = Assert.Single((await Client.ListLocalBranchesAsync(new ListLocalBranchesRequest())).Items);
+        LocalBranchItem listed = Assert.Single((await Client.ListLocalBranchesAsync(new ListLocalBranchesRequest())).Items);
 
         Assert.Equal(FixtureRepository.HeadBranch, listed.Ref.HeadRef);
         Assert.False(listed.Ref.WorkingTree);
@@ -129,7 +131,7 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
     [Fact]
     public async Task AMissingBaseIsExplained()
     {
-        var events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "nope", WorkingTree = true });
+        List<PullRequestEvent> events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "nope", WorkingTree = true });
 
         Assert.Contains("'nope'", Assert.Single(events, e => e.Failed is not null).Failed.Message, StringComparison.Ordinal);
     }
@@ -137,43 +139,43 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
     [Fact]
     public async Task TheFixtureArrivesAsSlicesSoonAfterItsFiles()
     {
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        var events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch }, e => SnapshotAt ??= stopwatch.Elapsed);
-        var slicesAt = stopwatch.Elapsed;
+        Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        List<PullRequestEvent> events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch }, e => SnapshotAt ??= stopwatch.Elapsed);
+        TimeSpan slicesAt = stopwatch.Elapsed;
 
-        var ready = Assert.Single(events, e => e.SlicesReady is not null).SlicesReady;
+        SlicesReady ready = Assert.Single(events, e => e.SlicesReady is not null).SlicesReady;
         Assert.False(ready.FellBack, ready.FallbackReason);
         // Nine pages changed; the two that changed only themselves (Checkout, Details) are read together.
         Assert.Equal(8, ready.Slices.Count(s => s.Kind == Contracts.SliceKind.Feature));
         Assert.Contains(ready.Slices, s => s is { Kind: Contracts.SliceKind.Feature, Title: "Orders · 2 pages" });
 
         // Shared code arrives as named groups that say who uses them, and the pages point at the groups they use.
-        var shared = ready.Slices.Where(s => s.Kind == Contracts.SliceKind.Shared).ToList();
+        List<Contracts.Slice> shared = ready.Slices.Where(s => s.Kind == Contracts.SliceKind.Shared).ToList();
         Assert.Contains(shared, s => s.Title.StartsWith("OrderService and ", StringComparison.Ordinal) && s.Caption.StartsWith("used by ", StringComparison.Ordinal));
         Assert.Contains(shared.Single(s => s.Title.StartsWith("OrderService and ", StringComparison.Ordinal)).Id, ready.Slices.Single(s => s.Title == "Orders / Edit").Uses);
         Assert.Contains(ready.Slices, s => s is { Kind: Contracts.SliceKind.Supporting, Title: "Site-wide and startup" });
 
         // No file is listed in two slices.
-        var listed = ready.Slices.SelectMany(s => s.Files).Select(f => f.Path).ToList();
+        List<string> listed = ready.Slices.SelectMany(s => s.Files).Select(f => f.Path).ToList();
         Assert.Equal(listed.Count, listed.Distinct(StringComparer.Ordinal).Count());
         Assert.Contains(ready.Slices, s => s.Kind == Contracts.SliceKind.UnlinkedUnused);
         Assert.Contains(ready.Slices, s => s.Kind == Contracts.SliceKind.MechanicalOnly);
-        var edit = ready.Slices.Single(s => s.SeedPath == "src/Shop.Web/Pages/Orders/Edit.cshtml");
+        Contracts.Slice edit = ready.Slices.Single(s => s.SeedPath == "src/Shop.Web/Pages/Orders/Edit.cshtml");
         Assert.Equal("Orders / Edit", edit.Title);
         Assert.All(edit.Files, f => Assert.NotEmpty(f.Why));
         Assert.NotEmpty(ready.Edges);
 
         // Every changed file has a unit fingerprint; marks key on them.
-        var snapshot = events.First(e => e.Snapshot is not null).Snapshot;
+        Contracts.PullRequestSnapshot snapshot = events.First(e => e.Snapshot is not null).Snapshot;
         Assert.All(snapshot.Files, f => Assert.Contains(ready.Units, u => u.Path == f.Path));
 
         // Files first, slices within the budget.
-        var kinds = events.Select(e => e.EventCase).ToList();
+        List<PullRequestEvent.EventOneofCase> kinds = events.Select(e => e.EventCase).ToList();
         Assert.True(kinds.IndexOf(PullRequestEvent.EventOneofCase.Snapshot) < kinds.IndexOf(PullRequestEvent.EventOneofCase.SlicesReady));
 
         // Flags don't wait on slicing, and slicing says what it's doing so the app can show it's under way.
         Assert.True(kinds.IndexOf(PullRequestEvent.EventOneofCase.FlagsReady) < kinds.IndexOf(PullRequestEvent.EventOneofCase.SlicesReady));
-        var steps = events.Select((e, i) => (e, i)).Where(x => x.e.Progress?.Stage == Overhaul.OverhaulAnalysis.SlicesStage).ToList();
+        List<(PullRequestEvent e, int i)> steps = events.Select((e, i) => (e, i)).Where(x => x.e.Progress?.Stage == Review.ReviewAnalysis.SlicesStage).ToList();
         Assert.NotEmpty(steps);
         Assert.All(steps, x => Assert.True(x.i < kinds.IndexOf(PullRequestEvent.EventOneofCase.SlicesReady)));
         Assert.All(steps, x => Assert.StartsWith("Building feature slices", x.e.Progress.Message, StringComparison.Ordinal));
@@ -197,14 +199,14 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
             return;
         }
 
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        var events = await WatchAsync(new LocalBranchRef { ClonePath = clone, BaseRef = baseRef, HeadRef = headRef }, e => SnapshotAt ??= stopwatch.Elapsed);
+        Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        List<PullRequestEvent> events = await WatchAsync(new LocalBranchRef { ClonePath = clone, BaseRef = baseRef, HeadRef = headRef }, e => SnapshotAt ??= stopwatch.Elapsed);
         Assert.DoesNotContain(events, e => e.Failed is not null);
-        var ready = events.Single(e => e.SlicesReady is not null).SlicesReady;
-        var flags = events.Single(e => e.FlagsReady is not null).FlagsReady.Flags;
-        var files = events.First(e => e.Snapshot is not null).Snapshot.Files.Count;
+        SlicesReady ready = events.Single(e => e.SlicesReady is not null).SlicesReady;
+        RepeatedField<Contracts.RedFlag> flags = events.Single(e => e.FlagsReady is not null).FlagsReady.Flags;
+        int files = events.First(e => e.Snapshot is not null).Snapshot.Files.Count;
         Console.WriteLine($"REPLAY {files} files; files after {SnapshotAt!.Value.TotalMilliseconds:N0} ms, done after {stopwatch.ElapsedMilliseconds:N0} ms (slicer {ready.DurationMs} ms); fell back: {ready.FellBack} {ready.FallbackReason}");
-        foreach (var slice in ready.Slices)
+        foreach (Contracts.Slice slice in ready.Slices)
         {
             Console.WriteLine($"REPLAY   {slice.Kind,-28} {slice.Title,-40} {slice.Files.Count,3} files");
         }
@@ -215,19 +217,19 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
     [Fact]
     public async Task TheFixturesPlantedFlagsArriveAndNoFoldHidesOne()
     {
-        var events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch });
+        List<PullRequestEvent> events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch });
 
-        var flags = Assert.Single(events, e => e.FlagsReady is not null).FlagsReady.Flags;
+        RepeatedField<Contracts.RedFlag> flags = Assert.Single(events, e => e.FlagsReady is not null).FlagsReady.Flags;
         Assert.Equal(18, flags.Count);
-        var antiforgery = Assert.Single(flags, f => f.Kind == Contracts.FlagKind.AntiforgeryOff && f.Path == "src/Shop.Web/Pages/Orders/BulkEdit.cshtml.cs");
+        Contracts.RedFlag antiforgery = Assert.Single(flags, f => f.Kind == Contracts.FlagKind.AntiforgeryOff && f.Path == "src/Shop.Web/Pages/Orders/BulkEdit.cshtml.cs");
         Assert.Equal(11, antiforgery.Line);
         Assert.Equal("BulkEditModel", antiforgery.Member);
         Assert.Matches("^f[0-9a-f]{12}$", antiforgery.Id);
         Assert.Contains(flags, f => f.Kind == Contracts.FlagKind.AuthorisationLoosened && f.Side == Contracts.DiffSide.Left && f.Line == 13);
 
         // Flags arrive after triage, and no fold in the triage hides one.
-        var triage = Assert.Single(events, e => e.TriageReady is not null).TriageReady;
-        foreach (var flag in flags)
+        TriageReady triage = Assert.Single(events, e => e.TriageReady is not null).TriageReady;
+        foreach (Contracts.RedFlag flag in flags)
         {
             Assert.DoesNotContain(triage.Hunks, h => h.Path == flag.Path && h.Fold != Contracts.FoldKind.Open && (flag.Side == Contracts.DiffSide.Right
                 ? h.NewStart <= flag.Line && h.NewEnd >= flag.Line
@@ -243,9 +245,9 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
         _repo.Git("add", "-A");
         _repo.Git("commit", "-q", "-m", "notes");
 
-        var events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = "docs-only" });
+        List<PullRequestEvent> events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = "docs-only" });
 
-        var ready = Assert.Single(events, e => e.SlicesReady is not null).SlicesReady;
+        SlicesReady ready = Assert.Single(events, e => e.SlicesReady is not null).SlicesReady;
         Assert.True(ready.FellBack);
         Assert.Contains("file list", ready.FallbackReason, StringComparison.Ordinal);
         Assert.Single(events, e => e.Complete is not null);
@@ -261,24 +263,24 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
         _repo.Git("add", "-A");
         _repo.Git("commit", "-q", "-m", "notes");
 
-        var events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = "no-entry-point" });
+        List<PullRequestEvent> events = await WatchAsync(new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = "no-entry-point" });
 
-        var ready = Assert.Single(events, e => e.SlicesReady is not null).SlicesReady;
+        SlicesReady ready = Assert.Single(events, e => e.SlicesReady is not null).SlicesReady;
         Assert.False(ready.FellBack);
-        var group = Assert.Single(ready.Slices, s => s.Kind == Contracts.SliceKind.Group);
+        Contracts.Slice group = Assert.Single(ready.Slices, s => s.Kind == Contracts.SliceKind.Group);
         // The page models have a `Notes` property and a `Notes` label; neither is this class.
         Assert.Equal(("Notes and 1 more", "nothing outside this change uses it"), (group.Title, group.Caption));
         Assert.Equal(["src/Shop.Web/Services/NoteFormat.cs", "src/Shop.Web/Services/Notes.cs"], group.Files.Select(f => f.Path).Order(StringComparer.Ordinal));
-        var docs = Assert.Single(ready.Slices, s => s.Kind == Contracts.SliceKind.Supporting);
+        Contracts.Slice docs = Assert.Single(ready.Slices, s => s.Kind == Contracts.SliceKind.Supporting);
         Assert.Equal(("Docs", "documentation"), (docs.Title, docs.Caption));
     }
 
     private async Task<List<PullRequestEvent>> WatchAsync(LocalBranchRef local, Action<PullRequestEvent>? onSnapshot = null)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        using var call = Client.WatchPullRequest(new WatchPullRequestRequest { Local = local }, cancellationToken: cts.Token);
-        var events = new List<PullRequestEvent>();
-        await foreach (var evt in call.ResponseStream.ReadAllAsync(cts.Token))
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(60));
+        using AsyncServerStreamingCall<PullRequestEvent> call = Client.WatchPullRequest(new WatchPullRequestRequest { Local = local }, cancellationToken: cts.Token);
+        List<PullRequestEvent> events = new();
+        await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
         {
             if (evt.Snapshot is not null)
             {

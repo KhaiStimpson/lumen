@@ -22,20 +22,20 @@ public sealed class WindowChromeTests
     [AvaloniaFact]
     public void TheDecorationsThemeBuildsOnlyMinimiseMaximiseAndClose()
     {
-        var theme = Assert.IsType<ControlTheme>(Application.Current!.FindResource("KelpieWindowDecorations"));
-        var template = Assert.IsAssignableFrom<IWindowDrawnDecorationsTemplate>(
+        ControlTheme theme = Assert.IsType<ControlTheme>(Application.Current!.FindResource("KelpieWindowDecorations"));
+        IWindowDrawnDecorationsTemplate template = Assert.IsAssignableFrom<IWindowDrawnDecorationsTemplate>(
             theme.Setters.OfType<Setter>().Single(s => s.Property == WindowDrawnDecorations.TemplateProperty).Value);
-        var content = template.Build().Result;
+        WindowDrawnDecorationsContent content = template.Build().Result;
 
-        var overlay = Assert.IsAssignableFrom<Control>(content.Overlay);
-        var buttons = overlay.GetLogicalDescendants().OfType<Button>().ToList();
+        Control overlay = Assert.IsAssignableFrom<Control>(content.Overlay);
+        List<Button> buttons = overlay.GetLogicalDescendants().OfType<Button>().ToList();
         Assert.Equal(["PART_MinimizeButton", "PART_MaximizeButton", "PART_CloseButton"], buttons.Select(b => b.Name));
         Assert.Equal(
             [WindowDecorationsElementRole.MinimizeButton, WindowDecorationsElementRole.MaximizeButton, WindowDecorationsElementRole.CloseButton],
             buttons.Select(WindowDecorationProperties.GetElementRole));
 
         // A non-focusable caption button never raises Click on Windows.
-        var captionTheme = Assert.IsType<ControlTheme>(Application.Current!.FindResource("KelpieCaptionButton"));
+        ControlTheme captionTheme = Assert.IsType<ControlTheme>(Application.Current!.FindResource("KelpieCaptionButton"));
         Assert.DoesNotContain(captionTheme.Setters.OfType<Setter>(), s => s.Property == InputElement.FocusableProperty);
         Assert.All(buttons, b => Assert.Same(captionTheme, b.Theme));
 
@@ -47,19 +47,19 @@ public sealed class WindowChromeTests
     [AvaloniaFact]
     public void TheTitleBarDragsAndItsControlsStayClickable()
     {
-        var vm = new MainWindowViewModel(new GrpcLikeReviewSource(Fixture.CreateSource()), new AppSettings(),
+        MainWindowViewModel vm = new(new GrpcLikeReviewSource(Fixture.CreateSource()), new AppSettings(),
             Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json"));
-        var window = new MainWindow { DataContext = vm };
+        MainWindow window = new() { DataContext = vm };
         window.Show();
         try
         {
             Assert.Same(Application.Current!.FindResource("KelpieWindowDecorations"), window.WindowDecorationsTheme);
-            var titleBar = window.GetVisualDescendants().OfType<Grid>().Single(g => g.Name == "TitleBar");
+            Grid titleBar = window.GetVisualDescendants().OfType<Grid>().Single(g => g.Name == "TitleBar");
             Assert.Equal(WindowDecorationsElementRole.TitleBar, WindowDecorationProperties.GetElementRole(titleBar));
             Assert.NotNull(titleBar.Background);
 
             // Every control on the bar opts out of dragging; labels and the logo don't, so they drag.
-            var controls = titleBar.GetVisualDescendants().Where(v => v is Button or TextBox).Cast<Control>().ToList();
+            List<Control> controls = titleBar.GetVisualDescendants().Where(v => v is Button or TextBox).Cast<Control>().ToList();
             Assert.NotEmpty(controls);
             Assert.All(controls, c => Assert.Contains(c.GetSelfAndVisualAncestors().TakeWhile(a => a != titleBar),
                 a => WindowDecorationProperties.GetElementRole(a) == WindowDecorationsElementRole.User));

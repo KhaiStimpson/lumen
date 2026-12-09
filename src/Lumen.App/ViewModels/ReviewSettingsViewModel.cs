@@ -7,12 +7,6 @@ using Lumen.Contracts;
 
 namespace Lumen.App.ViewModels;
 
-public enum SettingsScope
-{
-    AllRepositories,
-    Repository,
-}
-
 /// <summary>
 /// Settings → Files: paths treated as mechanical (folded as proven) and paths that never raise a red flag, for all
 /// repositories or the open pull request's repository. The engine keeps them; the next analysis uses them.
@@ -114,7 +108,7 @@ public sealed partial class ReviewSettingsViewModel(IReviewSource source) : Obse
 
     private async Task AddAsync(ObservableCollection<string> list, string entry, Action clear)
     {
-        var trimmed = entry.Trim();
+        string trimmed = entry.Trim();
         clear();
         if (trimmed.Length == 0 || list.Contains(trimmed))
         {
@@ -140,21 +134,21 @@ public sealed partial class ReviewSettingsViewModel(IReviewSource source) : Obse
             return Task.CompletedTask;
         }
 
-        var repository = IsRepositoryScope ? _repository : null;
-        var rules = new ReviewRules();
+        PullRequestRef? repository = IsRepositoryScope ? _repository : null;
+        ReviewRules rules = new();
         rules.MechanicalPaths.AddRange(MechanicalPaths);
         rules.SkippedPaths.AddRange(SkippedPaths);
-        var request = new UpdateReviewSettingsRequest { Owner = repository?.Owner ?? "", Name = repository?.Name ?? "", Rules = rules };
+        UpdateReviewSettingsRequest request = new() { Owner = repository?.Owner ?? "", Name = repository?.Name ?? "", Rules = rules };
         return RunAsync(ct => source.UpdateReviewSettingsAsync(request, ct), announce: true);
     }
 
     private async Task RunAsync(Func<CancellationToken, Task<ReviewSettingsReply>> call, bool announce)
     {
-        var sequence = ++_sequence;
+        int sequence = ++_sequence;
         Error = null;
         try
         {
-            var reply = await call(CancellationToken.None).ConfigureAwait(true);
+            ReviewSettingsReply reply = await call(CancellationToken.None).ConfigureAwait(true);
             if (sequence == _sequence)
             {
                 Reply = reply;
@@ -188,7 +182,7 @@ public sealed partial class ReviewSettingsViewModel(IReviewSource source) : Obse
         _applying = true;
         try
         {
-            var own = IsRepositoryScope ? reply.Repository ?? new ReviewRules() : reply.Global ?? new ReviewRules();
+            ReviewRules own = IsRepositoryScope ? reply.Repository ?? new ReviewRules() : reply.Global ?? new ReviewRules();
             Fill(MechanicalPaths, own.MechanicalPaths);
             Fill(SkippedPaths, own.SkippedPaths);
             Fill(InheritedMechanicalPaths, IsRepositoryScope ? reply.Global?.MechanicalPaths ?? [] : []);
@@ -206,7 +200,7 @@ public sealed partial class ReviewSettingsViewModel(IReviewSource source) : Obse
     private static void Fill(ObservableCollection<string> target, IEnumerable<string> entries)
     {
         target.Clear();
-        foreach (var entry in entries)
+        foreach (string entry in entries)
         {
             target.Add(entry);
         }

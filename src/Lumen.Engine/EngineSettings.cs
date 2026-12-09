@@ -1,21 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lumen.Analysis;
+using Lumen.Triage;
 
 namespace Lumen.Engine;
-
-public sealed record InboxPreferences
-{
-    /// <summary>"owner/name" of repositories whose open pull requests appear in the inbox.</summary>
-    public IReadOnlyList<string> WatchedRepositories { get; init; } = [];
-
-    public double PollSeconds { get; init; } = 120;
-
-    /// <summary>Inbox filters saved by name, in the user's order.</summary>
-    public IReadOnlyList<SavedInboxViewPreference> SavedViews { get; init; } = [];
-}
-
-public sealed record SavedInboxViewPreference(string Name, string Query);
 
 /// <summary>
 /// <c>{dataDir}/settings.json</c>, read at engine start. Holds preferences only — never credentials.
@@ -48,7 +35,7 @@ public sealed record EngineSettings
     /// <summary>Missing or unreadable settings fall back to the safe defaults rather than stopping the engine.</summary>
     public static EngineSettings Load(string dataDirectory)
     {
-        var path = PathIn(dataDirectory);
+        string path = PathIn(dataDirectory);
         try
         {
             return File.Exists(path)
@@ -67,10 +54,10 @@ public sealed record EngineSettings
     /// </summary>
     public static EngineSettings LoadAndDropUnknownKeys(string dataDirectory)
     {
-        var settings = Load(dataDirectory);
+        EngineSettings settings = Load(dataDirectory);
         try
         {
-            var path = PathIn(dataDirectory);
+            string path = PathIn(dataDirectory);
             if (File.Exists(path) && HasUnknownKeys(File.ReadAllText(path)))
             {
                 settings.Save(dataDirectory);
@@ -92,9 +79,9 @@ public sealed record EngineSettings
             return false;
         }
 
-        foreach (var (section, value) in root)
+        foreach ((string? section, JsonNode? value) in root)
         {
-            if (!KnownKeys.TryGetValue(section, out var keys))
+            if (!KnownKeys.TryGetValue(section, out string[]? keys))
             {
                 return true;
             }
@@ -111,8 +98,8 @@ public sealed record EngineSettings
     /// <summary>Hand-edited JSON can contain null sections or values outside the ranges the settings UI permits.</summary>
     private EngineSettings Normalised()
     {
-        var review = Review ?? new ReviewSettings();
-        var inbox = Inbox ?? new InboxPreferences();
+        ReviewSettings review = Review ?? new ReviewSettings();
+        InboxPreferences inbox = Inbox ?? new InboxPreferences();
         return this with
         {
             Inbox = inbox with
@@ -137,29 +124,5 @@ public sealed record EngineSettings
     {
         Directory.CreateDirectory(dataDirectory);
         File.WriteAllText(PathIn(dataDirectory), JsonSerializer.Serialize(this, Json));
-    }
-}
-
-/// <summary>
-/// The live settings. Readers take <see cref="Current"/> at the moment they decide, so a change applies to the next
-/// analysis without a restart.
-/// </summary>
-public sealed class EngineSettingsStore(EngineSettings initial, string dataDirectory)
-{
-    private readonly Lock _gate = new();
-
-    public EngineSettings Current { get; private set; } = initial;
-
-    /// <summary>Writes the changed settings to disk first, so the file and the engine never disagree.</summary>
-    public EngineSettings Update(Func<EngineSettings, EngineSettings> change)
-    {
-        ArgumentNullException.ThrowIfNull(change);
-        lock (_gate)
-        {
-            var next = change(Current);
-            next.Save(dataDirectory);
-            Current = next;
-            return next;
-        }
     }
 }

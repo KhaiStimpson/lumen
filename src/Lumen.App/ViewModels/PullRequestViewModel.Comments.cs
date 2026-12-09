@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Grpc.Core;
 using Lumen.App.Diff;
@@ -8,82 +7,12 @@ using Lumen.Contracts;
 
 namespace Lumen.App.ViewModels;
 
-/// <summary>A comment being written on a line or range of the diff. Lives until added, posted or cancelled.</summary>
-public sealed partial class CommentDraftViewModel : ObservableObject
-{
-    public CommentDraftViewModel(string id, string path, LineSide side, int line, int? startLine, string? suggestionBase)
-    {
-        Id = id;
-        Path = path;
-        Side = side;
-        Line = line;
-        StartLine = startLine is { } s && s != line ? Math.Min(s, line) : null;
-        if (StartLine is not null)
-        {
-            Line = Math.Max(startLine!.Value, line);
-        }
-
-        SuggestionBase = suggestionBase;
-    }
-
-    public string Id { get; }
-
-    public string Path { get; }
-
-    public LineSide Side { get; }
-
-    public int Line { get; }
-
-    public int? StartLine { get; }
-
-    /// <summary>The selected lines' text, for "Suggest change" and its preview.</summary>
-    public string? SuggestionBase { get; }
-
-    public string RangeLabel => (StartLine is { } start
-            ? string.Create(CultureInfo.InvariantCulture, $"Lines {start}–{Line}")
-            : string.Create(CultureInfo.InvariantCulture, $"Line {Line}"))
-        + (Side == LineSide.Left ? " (before the change)" : "");
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Label), nameof(IsNit), nameof(IsQuestion), nameof(IsMustFix))]
-    public partial string Body { get; set; } = "";
-
-    /// <summary>Written in the Dossier's composer rather than under its line in the diff.</summary>
-    public bool IsInPane { get; set; }
-
-    /// <summary>Nit, Question or Must fix: the bold prefix the comment starts with.</summary>
-    public ReviewLabel Label => ReviewLabels.Read(Body).Label;
-
-    public bool IsNit => Label == ReviewLabel.Nit;
-
-    public bool IsQuestion => Label == ReviewLabel.Question;
-
-    public bool IsMustFix => Label == ReviewLabel.MustFix;
-
-    /// <summary>A label chip: sets that label, or takes it off when it is already set.</summary>
-    [RelayCommand]
-    public void SetLabel(string? name)
-    {
-        var label = Enum.TryParse<ReviewLabel>(name, ignoreCase: true, out var parsed) ? parsed : ReviewLabel.None;
-        Body = ReviewLabels.With(Body, label == Label ? ReviewLabel.None : label);
-    }
-
-    [ObservableProperty]
-    public partial bool IsPreview { get; set; }
-
-    [ObservableProperty]
-    public partial bool IsBusy { get; set; }
-
-    [ObservableProperty]
-    public partial string? Error { get; set; }
-
-    public bool CanSuggest => Side == LineSide.Right && SuggestionBase is not null;
-}
-
 /// <summary>Comment anywhere: a line or range, either side, added to the review or posted at once.</summary>
 public sealed partial class PullRequestViewModel
 {
     private int _draftIds;
+
+    internal string NextDraftId() => string.Create(CultureInfo.InvariantCulture, $"draft:{++_draftIds}");
 
     public ObservableCollection<CommentDraftViewModel> Drafts { get; } = [];
 
@@ -116,15 +45,15 @@ public sealed partial class PullRequestViewModel
             return null;
         }
 
-        var existing = Drafts.FirstOrDefault(d => d.Path == file.Path && d.Side == side && d.Line == Math.Max(line, startLine ?? line));
+        CommentDraftViewModel? existing = Drafts.FirstOrDefault(d => d.Path == file.Path && d.Side == side && d.Line == Math.Max(line, startLine ?? line));
         if (existing is not null)
         {
             DraftOpened?.Invoke(this, existing);
             return existing;
         }
 
-        var draft = new CommentDraftViewModel(
-            string.Create(CultureInfo.InvariantCulture, $"draft:{++_draftIds}"),
+        CommentDraftViewModel draft = new(
+            NextDraftId(),
             file.Path,
             side,
             line,
@@ -137,14 +66,14 @@ public sealed partial class PullRequestViewModel
     }
 
     /// <summary>Head-side text of lines <paramref name="from"/>..<paramref name="to"/> from the loaded diff.</summary>
-    private string? LinesText(string path, int from, int to)
+    internal string? LinesText(string path, int from, int to)
     {
-        if (!_diffCache.TryGetValue(DiffKey(path), out var diff))
+        if (!_diffCache.TryGetValue(DiffKey(path), out FileDiff? diff))
         {
             return null;
         }
 
-        var lines = diff.Hunks.SelectMany(h => h.Lines)
+        List<string> lines = diff.Hunks.SelectMany(h => h.Lines)
             .Where(l => l.NewNumber >= from && l.NewNumber <= to)
             .DistinctBy(l => l.NewNumber)
             .OrderBy(l => l.NewNumber)
@@ -155,6 +84,28 @@ public sealed partial class PullRequestViewModel
 
     private IEnumerable<CardAnchor> DraftAnchors(string path) =>
         Drafts.Where(d => d.Path == path && !d.IsInPane).Select(d => new CardAnchor(d.Id, d.Side, d.Line));
+
+    /// <summary>Starts a comment on the last line of the current change (C), on the side that change is on.</summary>
+    [RelayCommand]
+    public void CommentOnCurrentChange()
+    {
+        if (CurrentDiff is not { Changes.Count: > 0 } diff)
+        {
+            return;
+        }
+
+        DiffChange change = diff.Changes[Math.Clamp(_currentChange, 0, diff.Changes.Count - 1)];
+        List<DiffRow> rows = diff.Rows.Skip(change.StartLine - 1).Take(change.EndLine - change.StartLine + 1).ToList();
+        if (rows.LastOrDefault(r => r.NewNumber > 0) is { } added)
+        {
+            int? first = rows.FirstOrDefault(r => r.NewNumber > 0)?.NewNumber;
+            StartLineComment(LineSide.Right, added.NewNumber, first is { } f && f != added.NewNumber ? f : null);
+        }
+        else if (rows.LastOrDefault(r => r.OldNumber > 0) is { } removed)
+        {
+            StartLineComment(LineSide.Left, removed.OldNumber);
+        }
+    }
 
     [RelayCommand]
     public void CancelDraft(CommentDraftViewModel? draft)
@@ -173,7 +124,7 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        var block = $"```suggestion\n{original}\n```";
+        string block = $"```suggestion\n{original}\n```";
         draft.Body = string.IsNullOrWhiteSpace(draft.Body) ? block : $"{draft.Body.TrimEnd()}\n\n{block}";
     }
 
@@ -199,7 +150,7 @@ public sealed partial class PullRequestViewModel
         draft.Error = null;
         try
         {
-            var pending = await _source.AddPendingCommentAsync(
+            PendingReview pending = await _source.AddPendingCommentAsync(
                 new AddPendingCommentRequest
                 {
                     PullRequest = Ref,
@@ -239,7 +190,7 @@ public sealed partial class PullRequestViewModel
         draft.Error = null;
         try
         {
-            var reply = await _source.PostCommentAsync(
+            PostReviewCommentReply reply = await _source.PostCommentAsync(
                 new PostReviewCommentRequest
                 {
                     PullRequest = Ref,

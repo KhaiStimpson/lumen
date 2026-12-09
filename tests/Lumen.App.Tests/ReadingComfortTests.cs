@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using AvaloniaEdit.Document;
+using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
 using Lumen.App.Diff;
 using Lumen.Contracts;
@@ -22,22 +23,22 @@ public sealed class ReadingComfortTests
 
     private static Rect SegmentRect(DiffEditor editor, int documentLine, LineSpan segment)
     {
-        var line = editor.TextView.Document!.GetLineByNumber(documentLine);
-        var rect = BackgroundGeometryBuilder.GetRectsForSegment(editor.TextView, new TextSegment { StartOffset = line.Offset + segment.Column, Length = segment.Length }).First();
+        DocumentLine line = editor.TextView.Document!.GetLineByNumber(documentLine);
+        Rect rect = BackgroundGeometryBuilder.GetRectsForSegment(editor.TextView, new TextSegment { StartOffset = line.Offset + segment.Column, Length = segment.Length }).First();
         return new Rect(editor.TextView.TranslatePoint(rect.TopLeft, Avalonia.Controls.TopLevel.GetTopLevel(editor)!)!.Value, rect.Size);
     }
 
     [AvaloniaFact]
     public async Task ChangedWordsArePaintedStrongerThanTheirLine()
     {
-        using var host = await EditorHost.OpenAsync(Pair());
-        var editor = host.Editor;
-        var added = editor.Diff!.DocumentLineForNewLine(2)!.Value;
-        var segment = editor.Diff.WordChangesAt(added).Single();
-        var rect = SegmentRect(editor, added, segment);
+        using EditorHost host = await EditorHost.OpenAsync(Pair());
+        DiffEditor editor = host.Editor;
+        int added = editor.Diff!.DocumentLineForNewLine(2)!.Value;
+        LineSpan segment = editor.Diff.WordChangesAt(added).Single();
+        Rect rect = SegmentRect(editor, added, segment);
 
-        var word = ThemeColour(editor, "Diff.Added.Word");
-        var line = ThemeColour(editor, "Diff.Added.Bg");
+        Color word = ThemeColour(editor, "Diff.Added.Word");
+        Color line = ThemeColour(editor, "Diff.Added.Bg");
         Assert.Equal(word, host.PixelAt(new Point(rect.Left + 1, rect.Top + 1)));
         Assert.Equal(line, host.PixelAt(new Point(rect.Left - 30, rect.Top + 1)));
         host.Capture("60-word-diff.png");
@@ -46,22 +47,22 @@ public sealed class ReadingComfortTests
     [AvaloniaFact]
     public async Task TabsAreDrawnToTabStopsButStayOneColumn()
     {
-        var document = DiffDocument.Build(
+        DiffDocument document = DiffDocument.Build(
             EditorHost.Diff("tools/total.js", (DiffLineKind.Context, 1, 1, "function f() {"), (DiffLineKind.Context, 2, 2, "\treturn 1;"), (DiffLineKind.Context, 3, 3, "}")),
             Array.Empty<CardAnchor>());
-        using var host = await EditorHost.OpenAsync(document);
-        var editor = host.Editor;
-        var view = editor.TextView;
-        var line = document.DocumentLineForNewLine(2)!.Value;
+        using EditorHost host = await EditorHost.OpenAsync(document);
+        DiffEditor editor = host.Editor;
+        TextView view = editor.TextView;
+        int line = document.DocumentLineForNewLine(2)!.Value;
 
         double XOf(int column)
         {
             view.EnsureVisualLines();
-            var visual = view.GetOrConstructVisualLine(view.Document!.GetLineByNumber(line));
+            VisualLine visual = view.GetOrConstructVisualLine(view.Document!.GetLineByNumber(line));
             return visual.GetVisualPosition(visual.GetVisualColumn(column), VisualYPosition.LineTop).X;
         }
 
-        var space = XOf(1) / 4;
+        double space = XOf(1) / 4;
         Assert.True(space > 0);
         Assert.Equal(4 * space, XOf(1), 1);
 
@@ -78,7 +79,7 @@ public sealed class ReadingComfortTests
         }
 
         // The "r" after the tab is column 1 of the file's line.
-        var r = view.Document!.GetLineByNumber(line).Offset + 1;
+        int r = view.Document!.GetLineByNumber(line).Offset + 1;
         Assert.Equal('r', view.Document.GetCharAt(r));
         Assert.Equal(new FilePosition(LineSide.Right, 2, 1), editor.ToFilePosition(new DocumentPosition(line, 1)));
     }
@@ -86,11 +87,11 @@ public sealed class ReadingComfortTests
     [AvaloniaFact]
     public async Task ZoomScalesTheCodeAndTheGutterTogether()
     {
-        using var host = await EditorHost.OpenAsync(Pair());
-        var editor = host.Editor;
-        var gutter = editor.TextEditor.TextArea.LeftMargins.OfType<DiffGutterMargin>().Single();
-        var width = gutter.Bounds.Width;
-        var lineHeight = editor.TextView.DefaultLineHeight;
+        using EditorHost host = await EditorHost.OpenAsync(Pair());
+        DiffEditor editor = host.Editor;
+        DiffGutterMargin gutter = editor.TextEditor.TextArea.LeftMargins.OfType<DiffGutterMargin>().Single();
+        double width = gutter.Bounds.Width;
+        double lineHeight = editor.TextView.DefaultLineHeight;
         try
         {
             CodeAreaSettings.Current.Zoom = 200;
@@ -120,13 +121,13 @@ public sealed class ReadingComfortTests
     [AvaloniaFact]
     public async Task WordWrapWrapsLongLinesInsteadOfScrolling()
     {
-        var longLine = "    var summary = " + string.Join(" + ", Enumerable.Range(1, 40).Select(i => $"part{i}")) + ";";
-        var document = DiffDocument.Build(
+        string longLine = "    var summary = " + string.Join(" + ", Enumerable.Range(1, 40).Select(i => $"part{i}")) + ";";
+        DiffDocument document = DiffDocument.Build(
             EditorHost.Diff("src/Long.cs", (DiffLineKind.Context, 1, 1, "{"), (DiffLineKind.Added, 0, 2, longLine), (DiffLineKind.Context, 2, 3, "}")),
             Array.Empty<CardAnchor>());
-        using var host = await EditorHost.OpenAsync(document, width: 700);
-        var editor = host.Editor;
-        var line = editor.TextView.Document!.GetLineByNumber(document.DocumentLineForNewLine(2)!.Value);
+        using EditorHost host = await EditorHost.OpenAsync(document, width: 700);
+        DiffEditor editor = host.Editor;
+        DocumentLine line = editor.TextView.Document!.GetLineByNumber(document.DocumentLineForNewLine(2)!.Value);
         int Rows()
         {
             editor.TextView.EnsureVisualLines();
@@ -141,7 +142,7 @@ public sealed class ReadingComfortTests
         host.Capture("61-word-wrap.png");
 
         // The next row's number sits under the wrapped line, not beside its continuation.
-        var next = editor.TextView.GetVisualTopByDocumentLine(line.LineNumber + 1);
+        double next = editor.TextView.GetVisualTopByDocumentLine(line.LineNumber + 1);
         Assert.True(next >= editor.TextView.DefaultLineHeight * (1 + Rows()) - 1);
 
         editor.WordWrap = false;
@@ -152,7 +153,7 @@ public sealed class ReadingComfortTests
     [AvaloniaFact]
     public async Task TheWordAtTheCaretLightsUpItsOtherOccurrences()
     {
-        var document = DiffDocument.Build(
+        DiffDocument document = DiffDocument.Build(
             EditorHost.Diff(
                 "src/Order.cs",
                 (DiffLineKind.Context, 1, 1, "var order = Load();"),
@@ -160,9 +161,9 @@ public sealed class ReadingComfortTests
                 (DiffLineKind.Context, 2, 3, "Save(order); // reorder is not order"),
                 (DiffLineKind.Context, 3, 4, "Orders.Add(order);")),
             Array.Empty<CardAnchor>());
-        using var host = await EditorHost.OpenAsync(document);
-        var editor = host.Editor;
-        var caret = editor.TextEditor.TextArea.Caret;
+        using EditorHost host = await EditorHost.OpenAsync(document);
+        DiffEditor editor = host.Editor;
+        Caret caret = editor.TextEditor.TextArea.Caret;
         caret.Line = 2;
         caret.Column = 7;
         await Fixture.WaitUntilAsync(() => editor.OccurrenceWord == "order");
@@ -227,18 +228,18 @@ public sealed class ReadingComfortTests
     [AvaloniaFact]
     public async Task FullFileViewOutlinesAndCollapsesToDefinitions()
     {
-        var document = EditorHost.FullFile("src/OrderTotals.cs", Service);
+        DiffDocument document = EditorHost.FullFile("src/OrderTotals.cs", Service);
         Assert.True(document.IsFullFile);
-        using var host = await EditorHost.OpenAsync(document, height: 700);
-        var editor = host.Editor;
+        using EditorHost host = await EditorHost.OpenAsync(document, height: 700);
+        DiffEditor editor = host.Editor;
         await Fixture.WaitUntilAsync(() => editor.Structure.Ranges.Count > 0);
         Assert.True(editor.Outlining.IsActive);
         Assert.True(editor.TextEditor.TextArea.LeftMargins.OfType<Lumen.App.Diff.Outline.OutlineFoldMargin>().Single().IsVisible);
-        var lines = editor.TextView.Document!.LineCount;
+        int lines = editor.TextView.Document!.LineCount;
 
         Assert.True(editor.CollapseToDefinitions());
         await Fixture.PumpAsync();
-        var folded = editor.Outlining.Sections.Where(s => s.IsFolded).Select(s => s.Title).ToList();
+        List<string> folded = editor.Outlining.Sections.Where(s => s.IsFolded).Select(s => s.Title).ToList();
         Assert.Contains("⋯ 3 lines", folded); // the constructor
         Assert.Contains("⋯ 12 lines", folded); // Total()
         Assert.Contains("⋯ 2 lines", folded); // the usings
@@ -248,7 +249,7 @@ public sealed class ReadingComfortTests
         host.Capture("63-outlining.png");
 
         // Going to a line inside a collapsed member opens it.
-        var inside = document.DocumentLineForNewLine(24)!.Value;
+        int inside = document.DocumentLineForNewLine(24)!.Value;
         await editor.GoToDocumentLineAsync(inside, null);
         Assert.Equal(24, editor.CaretPosition.Line);
         Assert.Equal(inside, editor.FlashLine);
@@ -264,8 +265,8 @@ public sealed class ReadingComfortTests
     [AvaloniaFact]
     public async Task TheStickyHeaderNamesTheEnclosingTypeAndMember()
     {
-        using var host = await EditorHost.OpenAsync(EditorHost.FullFile("src/OrderTotals.cs", Service), height: 260);
-        var editor = host.Editor;
+        using EditorHost host = await EditorHost.OpenAsync(EditorHost.FullFile("src/OrderTotals.cs", Service), height: 260);
+        DiffEditor editor = host.Editor;
         await Fixture.WaitUntilAsync(() => editor.Structure.Ranges.Count > 0);
         Assert.Empty(editor.StickyScopes);
 
@@ -285,18 +286,18 @@ public sealed class ReadingComfortTests
     [AvaloniaFact]
     public async Task PointerAndCaretPositionsMapToTheFile()
     {
-        using var host = await EditorHost.OpenAsync(Pair());
-        var editor = host.Editor;
-        var removed = editor.Diff!.DocumentLineForOldLine(2)!.Value;
-        var added = editor.Diff.DocumentLineForNewLine(2)!.Value;
+        using EditorHost host = await EditorHost.OpenAsync(Pair());
+        DiffEditor editor = host.Editor;
+        int removed = editor.Diff!.DocumentLineForOldLine(2)!.Value;
+        int added = editor.Diff.DocumentLineForNewLine(2)!.Value;
         Assert.Equal(new FilePosition(LineSide.Left, 2, 4), editor.ToFilePosition(new DocumentPosition(removed, 4)));
         Assert.Equal(new FilePosition(LineSide.Right, 2, 4), editor.ToFilePosition(new DocumentPosition(added, 4)));
         Assert.Null(editor.ToFilePosition(new DocumentPosition(1, 0))); // the hunk header
         Assert.Equal(new DocumentPosition(added, 9), editor.ToDocumentPosition(new FilePosition(LineSide.Right, 2, 9)));
 
         // A point over "var" on the added line.
-        var rect = SegmentRect(editor, added, new LineSpan(4, 3));
-        var point = Avalonia.Controls.TopLevel.GetTopLevel(editor)!.TranslatePoint(rect.Center, editor)!.Value;
+        Rect rect = SegmentRect(editor, added, new LineSpan(4, 3));
+        Point point = Avalonia.Controls.TopLevel.GetTopLevel(editor)!.TranslatePoint(rect.Center, editor)!.Value;
         Assert.Equal(new DocumentPosition(added, 5), editor.DocumentPositionAt(point));
     }
 

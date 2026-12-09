@@ -16,7 +16,7 @@ public partial class HoverCardView : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        var signature = this.FindControl<TextBlock>("Signature")!;
+        TextBlock signature = this.FindControl<TextBlock>("Signature")!;
         signature.Inlines?.Clear();
         if (DataContext is not HoverCardViewModel hover)
         {
@@ -24,9 +24,9 @@ public partial class HoverCardView : UserControl
         }
 
         signature.Inlines ??= [];
-        foreach (var run in hover.Signature)
+        foreach (SignatureRun run in hover.Signature)
         {
-            var inline = new Run(run.Text);
+            Run inline = new(run.Text);
             inline[!TextElement.ForegroundProperty] = this.GetResourceObservable(run.Token).ToBinding();
             signature.Inlines.Add(inline);
         }

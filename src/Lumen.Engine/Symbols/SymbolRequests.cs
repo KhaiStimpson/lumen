@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+using Lumen.Code.Symbols;
 using Lumen.Contracts;
-using Lumen.Roslyn.Symbols;
 using CodeFoldKind = Lumen.Contracts.CodeFoldKind;
 using CodeSymbolKind = Lumen.Contracts.CodeSymbolKind;
 using MemberLens = Lumen.Contracts.MemberLens;
@@ -24,8 +24,8 @@ public static class SymbolRequests
 
     public static async Task<FileSymbols> GetFileSymbolsAsync(SymbolSource source, FileSymbolsRequest request, CancellationToken ct)
     {
-        var reply = new FileSymbols { Path = request.Path, Side = request.Side };
-        var (queries, status, message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
+        FileSymbols reply = new() { Path = request.Path, Side = request.Side };
+        (SymbolQueries? queries, SymbolStatus status, string? message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
         if (queries is null)
         {
             reply.Status = status;
@@ -33,7 +33,7 @@ public static class SymbolRequests
             return reply;
         }
 
-        var file = await queries.FileAsync(request.Path, ct).ConfigureAwait(false);
+        FileSemantics? file = await queries.FileAsync(request.Path, ct).ConfigureAwait(false);
         if (file is null)
         {
             reply.Status = SymbolStatus.NotAvailable;
@@ -45,7 +45,7 @@ public static class SymbolRequests
         reply.Project = file.Project;
         reply.Classifications.AddRange(file.Classifications.Select(c =>
         {
-            var span = new ClassifiedSpan { Line = c.Line, Column = c.Column, Length = c.Length, Classification = c.Classification };
+            ClassifiedSpan span = new() { Line = c.Line, Column = c.Column, Length = c.Length, Classification = c.Classification };
             span.Modifiers.AddRange(c.Modifiers);
             return span;
         }));
@@ -83,8 +83,8 @@ public static class SymbolRequests
 
     public static async Task<SymbolDefinitions> GetDefinitionAsync(SymbolSource source, SymbolAtRequest request, CancellationToken ct)
     {
-        var reply = new SymbolDefinitions();
-        var (queries, status, message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
+        SymbolDefinitions reply = new();
+        (SymbolQueries? queries, SymbolStatus status, string? message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
         if (queries is null)
         {
             reply.Status = status;
@@ -92,7 +92,7 @@ public static class SymbolRequests
             return reply;
         }
 
-        var definitions = await queries.DefinitionAsync(request.Path, request.Line, request.Column, ct).ConfigureAwait(false);
+        IReadOnlyList<DefinitionResult> definitions = await queries.DefinitionAsync(request.Path, request.Line, request.Column, ct).ConfigureAwait(false);
         if (definitions.Count == 0)
         {
             (reply.Status, reply.StatusMessage) = await NoSymbolAsync(queries, request.Path, request.Side, ct).ConfigureAwait(false);
@@ -108,8 +108,8 @@ public static class SymbolRequests
 
     public static async Task<SymbolHover> GetHoverAsync(SymbolSource source, SymbolAtRequest request, CancellationToken ct)
     {
-        var reply = new SymbolHover();
-        var (queries, status, message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
+        SymbolHover reply = new();
+        (SymbolQueries? queries, SymbolStatus status, string? message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
         if (queries is null)
         {
             reply.Status = status;
@@ -117,7 +117,7 @@ public static class SymbolRequests
             return reply;
         }
 
-        var hover = await queries.HoverAsync(request.Path, request.Line, request.Column, ct).ConfigureAwait(false);
+        HoverResult? hover = await queries.HoverAsync(request.Path, request.Line, request.Column, ct).ConfigureAwait(false);
         if (hover is null)
         {
             (reply.Status, reply.StatusMessage) = await NoSymbolAsync(queries, request.Path, request.Side, ct).ConfigureAwait(false);
@@ -150,17 +150,17 @@ public static class SymbolRequests
     /// </summary>
     public static async IAsyncEnumerable<UsagesUpdate> FindUsagesAsync(SymbolSource source, FindUsagesRequest request, [EnumeratorCancellation] CancellationToken ct)
     {
-        var (queries, status, message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
+        (SymbolQueries? queries, SymbolStatus status, string? message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
         if (queries is null)
         {
             yield return new UsagesUpdate { Status = status, StatusMessage = message, Done = true };
             yield break;
         }
 
-        var subject = await queries.SubjectAtAsync(request.Path, request.Line, request.Column, ct).ConfigureAwait(false);
+        UsageSubject? subject = await queries.SubjectAtAsync(request.Path, request.Line, request.Column, ct).ConfigureAwait(false);
         if (subject is null)
         {
-            var (none, why) = await NoSymbolAsync(queries, request.Path, request.Side, ct).ConfigureAwait(false);
+            (SymbolStatus none, string why) = await NoSymbolAsync(queries, request.Path, request.Side, ct).ConfigureAwait(false);
             yield return new UsagesUpdate { Status = none, StatusMessage = why, Done = true };
             yield break;
         }
@@ -172,40 +172,42 @@ public static class SymbolRequests
             SymbolKind = Kind(subject.Kind),
         };
 
-        var channel = Channel.CreateUnbounded<UsagesUpdate>(new UnboundedChannelOptions { SingleReader = true });
-        var progress = new SyncProgress<UsageProgress>(p =>
+        Channel<UsagesUpdate> channel = Channel.CreateUnbounded<UsagesUpdate>(new UnboundedChannelOptions { SingleReader = true });
+        SyncProgress<UsageProgress> progress = new(p =>
         {
-            var update = new UsagesUpdate { Status = SymbolStatus.Ready, SearchedDocuments = p.Searched, TotalDocuments = p.Total };
+            UsagesUpdate update = new() { Status = SymbolStatus.Ready, SearchedDocuments = p.Searched, TotalDocuments = p.Total };
             update.Usages.AddRange(p.Found.Select(u => Usage(u, request.Side)));
             channel.Writer.TryWrite(update);
         });
-        var search = request.Search switch
+        Lumen.Code.Symbols.UsageSearch search = request.Search switch
         {
-            UsageSearch.Implementations => Roslyn.Symbols.UsageSearch.Implementations,
-            UsageSearch.Callers => Roslyn.Symbols.UsageSearch.Callers,
-            UsageSearch.Bases => Roslyn.Symbols.UsageSearch.Bases,
-            _ => Roslyn.Symbols.UsageSearch.References,
+            UsageSearch.Implementations => Lumen.Code.Symbols.UsageSearch.Implementations,
+            UsageSearch.Callers => Lumen.Code.Symbols.UsageSearch.Callers,
+            UsageSearch.Bases => Lumen.Code.Symbols.UsageSearch.Bases,
+            _ => Lumen.Code.Symbols.UsageSearch.References,
         };
-        var work = Task.Run(
+        Task work = Task.Run(
             async () =>
             {
                 try
                 {
-                    var result = await queries.UsagesAsync(subject, search, progress, ct).ConfigureAwait(false);
-                    var last = new UsagesUpdate { Status = SymbolStatus.Ready, Done = true };
+                    IReadOnlyList<Usage> result = await queries.UsagesAsync(subject, search, progress, ct).ConfigureAwait(false);
+                    UsagesUpdate last = new() { Status = SymbolStatus.Ready, Done = true };
                     last.FinalUsages.AddRange(result.Select(u => Usage(u, request.Side)));
                     last.SearchedDocuments = last.TotalDocuments = queries.Workspace.Stats.Files;
                     channel.Writer.TryWrite(last);
                     channel.Writer.TryComplete();
                 }
+#pragma warning disable CA1031 // Handed to the reader of the channel, which rethrows it.
                 catch (Exception ex)
+#pragma warning restore CA1031
                 {
                     channel.Writer.TryComplete(ex);
                 }
             },
             CancellationToken.None);
 
-        await foreach (var update in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+        await foreach (UsagesUpdate update in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
         {
             yield return update;
         }
@@ -215,8 +217,8 @@ public static class SymbolRequests
 
     public static async Task<SymbolSearchResults> SearchSymbolsAsync(SymbolSource source, SearchSymbolsRequest request, CancellationToken ct)
     {
-        var reply = new SymbolSearchResults();
-        var (queries, status, message) = await SideAsync(source, request.Side, ct).ConfigureAwait(false);
+        SymbolSearchResults reply = new();
+        (SymbolQueries? queries, SymbolStatus status, string? message) = await SideAsync(source, request.Side, ct).ConfigureAwait(false);
         if (queries is null)
         {
             reply.Status = status;
@@ -224,7 +226,7 @@ public static class SymbolRequests
             return reply;
         }
 
-        var results = await queries.SearchAsync(request.Query, request.Limit, ct).ConfigureAwait(false);
+        IReadOnlyList<SymbolPlace> results = await queries.SearchAsync(request.Query, request.Limit, ct).ConfigureAwait(false);
         reply.Status = SymbolStatus.Ready;
         reply.Results.AddRange(results.Select(r => Location(r, request.Side)));
         return reply;
@@ -232,8 +234,8 @@ public static class SymbolRequests
 
     public static async Task<MemberLenses> GetMemberLensesAsync(SymbolSource source, MemberLensesRequest request, CancellationToken ct)
     {
-        var reply = new MemberLenses();
-        var (queries, status, message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
+        MemberLenses reply = new();
+        (SymbolQueries? queries, SymbolStatus status, string? message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
         if (queries is null)
         {
             reply.Status = status;
@@ -256,7 +258,7 @@ public static class SymbolRequests
             return reply;
         }
 
-        var lenses = await queries.LensesAsync(request.Path, ct).ConfigureAwait(false);
+        IReadOnlyList<Lumen.Code.Symbols.MemberLens> lenses = await queries.LensesAsync(request.Path, ct).ConfigureAwait(false);
         reply.Status = SymbolStatus.Ready;
         reply.Lenses.AddRange(lenses.Select(l => new MemberLens
         {
@@ -280,8 +282,8 @@ public static class SymbolRequests
             return new SymbolsReady { Status = SymbolStatus.NotAvailable, Message = problem ?? "Symbols aren't available for this review.", DurationMs = (long)duration.TotalMilliseconds };
         }
 
-        var stats = workspace.Stats;
-        var ready = new SymbolsReady
+        WorkspaceStats stats = workspace.Stats;
+        SymbolsReady ready = new()
         {
             Status = SymbolStatus.Ready,
             Message = ReadyMessage(stats, duration),
@@ -304,8 +306,6 @@ public static class SymbolRequests
     public static string Describe(TimeSpan span) => span.TotalMinutes >= 1
         ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{span.TotalMinutes:0.#} min")
         : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{span.TotalSeconds:0.#} s");
-
-    // ---------------------------------------------------------------- helpers
 
     /// <summary>
     /// The queries for a file the symbol service reads (C#, Razor, WebForms, scripts, stylesheets) on the side asked
@@ -331,13 +331,13 @@ public static class SymbolRequests
                 return (null, SymbolStatus.NotAvailable, source.Problem ?? "Symbols aren't available for this review.");
             }
 
-            var baseQueries = await source.BaseAsync(ct).ConfigureAwait(false);
+            SymbolQueries? baseQueries = await source.BaseAsync(ct).ConfigureAwait(false);
             return baseQueries is null
                 ? (null, SymbolStatus.SideNotAvailable, source.BaseProblem ?? BaseSideMessage)
                 : (baseQueries, SymbolStatus.Ready, "");
         }
 
-        var queries = await source.HeadAsync(ct).ConfigureAwait(false);
+        SymbolQueries? queries = await source.HeadAsync(ct).ConfigureAwait(false);
         return queries is null
             ? (null, SymbolStatus.NotAvailable, source.Problem ?? "Symbols aren't available for this review.")
             : (queries, SymbolStatus.Ready, "");
@@ -345,7 +345,7 @@ public static class SymbolRequests
 
     private static async Task<(SymbolStatus Status, string Message)> NoSymbolAsync(SymbolQueries queries, string path, CodeSide side, CancellationToken ct)
     {
-        var known = SymbolQueries.IsWebFile(path) ? await queries.HasWebFileAsync(path, ct).ConfigureAwait(false) : queries.Workspace.Contains(path);
+        bool known = SymbolQueries.IsWebFile(path) ? await queries.HasWebFileAsync(path, ct).ConfigureAwait(false) : queries.Workspace.Contains(path);
         return known ? (SymbolStatus.NoSymbol, NoSymbolMessage) : (SymbolStatus.NotAvailable, NotInWorkspace(path, side));
     }
 
@@ -373,19 +373,19 @@ public static class SymbolRequests
         Location = Location(usage.Place, side),
         Kind = usage.Kind switch
         {
-            Roslyn.Symbols.UsageKind.Definition => UsageKind.Definition,
-            Roslyn.Symbols.UsageKind.Implementation => UsageKind.Implementation,
-            Roslyn.Symbols.UsageKind.Override => UsageKind.Override,
-            Roslyn.Symbols.UsageKind.Derived => UsageKind.Derived,
-            Roslyn.Symbols.UsageKind.Base => UsageKind.Base,
-            Roslyn.Symbols.UsageKind.Call => UsageKind.Call,
-            Roslyn.Symbols.UsageKind.Render => UsageKind.Render,
-            Roslyn.Symbols.UsageKind.Request => UsageKind.Request,
-            Roslyn.Symbols.UsageKind.ViewModel => UsageKind.ViewModel,
-            Roslyn.Symbols.UsageKind.TagHelper => UsageKind.TagHelper,
-            Roslyn.Symbols.UsageKind.Selector => UsageKind.Selector,
-            Roslyn.Symbols.UsageKind.Load => UsageKind.Load,
-            Roslyn.Symbols.UsageKind.Markup => UsageKind.Markup,
+            Lumen.Code.Symbols.UsageKind.Definition => UsageKind.Definition,
+            Lumen.Code.Symbols.UsageKind.Implementation => UsageKind.Implementation,
+            Lumen.Code.Symbols.UsageKind.Override => UsageKind.Override,
+            Lumen.Code.Symbols.UsageKind.Derived => UsageKind.Derived,
+            Lumen.Code.Symbols.UsageKind.Base => UsageKind.Base,
+            Lumen.Code.Symbols.UsageKind.Call => UsageKind.Call,
+            Lumen.Code.Symbols.UsageKind.Render => UsageKind.Render,
+            Lumen.Code.Symbols.UsageKind.Request => UsageKind.Request,
+            Lumen.Code.Symbols.UsageKind.ViewModel => UsageKind.ViewModel,
+            Lumen.Code.Symbols.UsageKind.TagHelper => UsageKind.TagHelper,
+            Lumen.Code.Symbols.UsageKind.Selector => UsageKind.Selector,
+            Lumen.Code.Symbols.UsageKind.Load => UsageKind.Load,
+            Lumen.Code.Symbols.UsageKind.Markup => UsageKind.Markup,
             _ => UsageKind.Reference,
         },
         Enclosing = usage.Enclosing,
@@ -394,7 +394,7 @@ public static class SymbolRequests
     };
 
     /// <summary>The two enums list the same kinds in the same order.</summary>
-    private static CodeSymbolKind Kind(Roslyn.Symbols.CodeSymbolKind kind) => (CodeSymbolKind)(int)kind;
+    private static CodeSymbolKind Kind(Lumen.Code.Symbols.CodeSymbolKind kind) => (CodeSymbolKind)(int)kind;
 
     /// <summary>Reports on the caller's thread, so updates keep their order (Progress&lt;T&gt; posts to the thread pool).</summary>
     private sealed class SyncProgress<T>(Action<T> report) : IProgress<T>

@@ -20,37 +20,37 @@ internal sealed class WordDiffRenderer(DiffEditor owner) : IBackgroundRenderer
             return;
         }
 
-        var addedFill = owner.Brush("Diff.Added.Word");
-        var removedFill = owner.Brush("Diff.Removed.Word");
+        IBrush addedFill = owner.Brush("Diff.Added.Word");
+        IBrush removedFill = owner.Brush("Diff.Removed.Word");
         Pen? addedEdge = null;
         Pen? removedEdge = null;
-        foreach (var visual in textView.VisualLines)
+        foreach (VisualLine visual in textView.VisualLines)
         {
-            var number = visual.FirstDocumentLine.LineNumber;
+            int number = visual.FirstDocumentLine.LineNumber;
             if (diff.RowAt(number) is not { Kind: DiffRowKind.Added or DiffRowKind.Removed } row || diff.WordChangesAt(number) is not { Count: > 0 } segments)
             {
                 continue;
             }
 
-            var added = row.Kind == DiffRowKind.Added;
-            var fill = added ? addedFill : removedFill;
-            var edge = added
+            bool added = row.Kind == DiffRowKind.Added;
+            IBrush fill = added ? addedFill : removedFill;
+            Pen edge = added
                 ? addedEdge ??= new Pen(owner.Brush("Diff.Added.Sign"), 1)
                 : removedEdge ??= new Pen(owner.Brush("Diff.Removed.Sign"), 1);
-            var line = document.GetLineByNumber(number);
-            foreach (var segment in segments)
+            DocumentLine line = document.GetLineByNumber(number);
+            foreach (LineSpan segment in segments)
             {
-                var start = line.Offset + Math.Min(segment.Column, line.Length);
-                var length = Math.Min(segment.Length, line.EndOffset - start);
+                int start = line.Offset + Math.Min(segment.Column, line.Length);
+                int length = Math.Min(segment.Length, line.EndOffset - start);
                 if (length <= 0)
                 {
                     continue;
                 }
 
-                foreach (var rect in BackgroundGeometryBuilder.GetRectsForSegment(textView, new TextSegment { StartOffset = start, Length = length }))
+                foreach (Rect rect in BackgroundGeometryBuilder.GetRectsForSegment(textView, new TextSegment { StartOffset = start, Length = length }))
                 {
                     drawingContext.DrawRectangle(fill, null, rect, 2, 2);
-                    var y = Math.Floor(rect.Bottom) - 0.5;
+                    double y = Math.Floor(rect.Bottom) - 0.5;
                     drawingContext.DrawLine(edge, new Point(rect.Left + 1, y), new Point(rect.Right - 1, y));
                 }
             }

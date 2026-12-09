@@ -7,8 +7,8 @@ public sealed class GhCliTokenSourceTests
     [Fact]
     public async Task UsesEnvironmentVariableAndTrims()
     {
-        var reads = 0;
-        using var source = new GhCliTokenSource(
+        int reads = 0;
+        using GhCliTokenSource source = new(
             name =>
             {
                 reads++;
@@ -24,9 +24,9 @@ public sealed class GhCliTokenSourceTests
     [Fact]
     public async Task NoEnvironmentVariableAndNoGhThrowsWithLoginHint()
     {
-        using var source = new GhCliTokenSource(_ => "   ", MissingGh);
+        using GhCliTokenSource source = new(_ => "   ", MissingGh);
 
-        var ex = await Assert.ThrowsAsync<GitHubAuthenticationException>(
+        GitHubAuthenticationException ex = await Assert.ThrowsAsync<GitHubAuthenticationException>(
             () => source.GetTokenAsync(CancellationToken.None));
 
         Assert.Contains("gh auth login", ex.Message, StringComparison.Ordinal);

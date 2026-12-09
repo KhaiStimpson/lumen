@@ -11,7 +11,7 @@ namespace Lumen.App.ViewModels;
 /// <summary>Pull request context: conversation, commits, checks, and limiting the diff to a range.</summary>
 public sealed partial class PullRequestViewModel
 {
-    private static DateTimeOffset Now => DateTimeOffset.UtcNow;
+    internal DateTimeOffset Now => _time.GetUtcNow();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFilesTab), nameof(IsConversationTab), nameof(IsCommitsTab), nameof(IsChecksTab),
@@ -46,6 +46,17 @@ public sealed partial class PullRequestViewModel
         ShowTab(PullRequestTab.Files);
     }
 
+    /// <summary>Slices or the file tree (T).</summary>
+    [RelayCommand]
+    public void ToggleFileList()
+    {
+        ShowFileList = Slices.HasSlices && !ShowFileList;
+        ShowTab(PullRequestTab.Files);
+    }
+
+    /// <summary>The file tree shows when chosen, or when there are no slices to show instead.</summary>
+    public bool ShowsFileTree => ShowFileList || !Slices.HasSlices;
+
     public bool IsFilesTab => Tab == PullRequestTab.Files;
 
     public bool IsConversationTab => Tab == PullRequestTab.Conversation;
@@ -56,8 +67,6 @@ public sealed partial class PullRequestViewModel
 
     [RelayCommand]
     public void ShowTab(PullRequestTab tab) => Tab = tab;
-
-    // Header ---------------------------------------------------------------------------------------
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDetails), nameof(Description), nameof(HasDescription), nameof(MergeabilityLabel),
@@ -98,8 +107,6 @@ public sealed partial class PullRequestViewModel
         _ => "",
     };
 
-    // Conversation ---------------------------------------------------------------------------------
-
     public ObservableCollection<TimelineItemViewModel> Timeline { get; } = [];
 
     [ObservableProperty]
@@ -124,7 +131,7 @@ public sealed partial class PullRequestViewModel
         IssueCommentError = null;
         try
         {
-            var item = await _source.PostIssueCommentAsync(Ref, IssueCommentDraft.Trim(), _lifetime.Token).ConfigureAwait(true);
+            TimelineItem item = await _source.PostIssueCommentAsync(Ref, IssueCommentDraft.Trim(), _lifetime.Token).ConfigureAwait(true);
             if (Timeline.All(t => t.Model.Id != item.Id))
             {
                 Timeline.Add(new TimelineItemViewModel(item, Now));
@@ -149,22 +156,20 @@ public sealed partial class PullRequestViewModel
     private void ApplyTimeline(IEnumerable<TimelineItem> items)
     {
         Timeline.Clear();
-        foreach (var item in items)
+        foreach (TimelineItem item in items)
         {
             Timeline.Add(new TimelineItemViewModel(item, Now));
         }
 
         OnPropertyChanged(nameof(ConversationLabel));
         OnPropertyChanged(nameof(ConversationCount));
-        RefreshFeedback();
+        Feedback.RefreshFeedback();
     }
 
     /// <summary>Nav rail count: the number of conversation items, or nothing.</summary>
     public string ConversationCount => Timeline.Count == 0 ? "" : Timeline.Count.ToString(CultureInfo.InvariantCulture);
 
     public string ConversationLabel => Timeline.Count == 0 ? "Conversation" : string.Create(CultureInfo.InvariantCulture, $"Conversation · {Timeline.Count}");
-
-    // Commits --------------------------------------------------------------------------------------
 
     public ObservableCollection<CommitViewModel> Commits { get; } = [];
 
@@ -178,21 +183,21 @@ public sealed partial class PullRequestViewModel
     /// <summary>Limits the Files tab to one commit, or with <paramref name="extend"/> to the range from the last pick.</summary>
     public async Task SelectCommitAsync(CommitViewModel commit, bool extend)
     {
-        var first = extend && _rangeAnchor is { } anchor ? Math.Min(anchor, commit.Index) : commit.Index;
-        var last = extend && _rangeAnchor is { } a ? Math.Max(a, commit.Index) : commit.Index;
+        int first = extend && _rangeAnchor is { } anchor ? Math.Min(anchor, commit.Index) : commit.Index;
+        int last = extend && _rangeAnchor is { } a ? Math.Max(a, commit.Index) : commit.Index;
         if (!extend)
         {
             _rangeAnchor = commit.Index;
         }
 
-        foreach (var c in Commits)
+        foreach (CommitViewModel c in Commits)
         {
             c.IsSelected = c.Index >= first && c.Index <= last;
         }
 
-        var from = first == 0 ? _mergeBaseSha : Commits[first - 1].Model.Sha;
-        var to = Commits[last].Model.Sha;
-        var label = first == last
+        string from = first == 0 ? _mergeBaseSha : Commits[first - 1].Model.Sha;
+        string to = Commits[last].Model.Sha;
+        string label = first == last
             ? $"Commit {Commits[first].ShortSha} · {Commits[first].Headline}"
             : string.Create(CultureInfo.InvariantCulture, $"{last - first + 1} commits · {Commits[first].ShortSha}…{Commits[last].ShortSha}");
         ShowSinceLastReview = false;
@@ -202,8 +207,6 @@ public sealed partial class PullRequestViewModel
 
     [RelayCommand]
     private Task SelectCommitCommandAsync(CommitViewModel? commit) => commit is null ? Task.CompletedTask : SelectCommitAsync(commit, extend: false);
-
-    // Since last review ----------------------------------------------------------------------------
 
     public string LastReviewedLabel => Details?.LastReviewedSha is not { Length: > 0 } sha
         ? "You haven't reviewed this pull request yet"
@@ -234,8 +237,6 @@ public sealed partial class PullRequestViewModel
         }
     }
 
-    // Scope ----------------------------------------------------------------------------------------
-
     private bool _applyingScope;
 
     [ObservableProperty]
@@ -257,7 +258,7 @@ public sealed partial class PullRequestViewModel
     {
         try
         {
-            var range = await _source.GetDiffRangeAsync(
+            DiffRange range = await _source.GetDiffRangeAsync(
                 new GetDiffRangeRequest
                 {
                     PullRequest = Ref,
@@ -267,9 +268,9 @@ public sealed partial class PullRequestViewModel
                 _lifetime.Token).ConfigureAwait(true);
 
             ScopeFiles.Clear();
-            foreach (var file in range.Files)
+            foreach (ChangedFileSummary file in range.Files)
             {
-                var entry = new FileEntryViewModel(file) { IsViewed = Files.FirstOrDefault(f => f.Path == file.Path)?.IsViewed ?? false };
+                FileEntryViewModel entry = new(file) { IsViewed = Files.FirstOrDefault(f => f.Path == file.Path)?.IsViewed ?? false };
                 ScopeFiles.Add(entry);
             }
 
@@ -285,7 +286,7 @@ public sealed partial class PullRequestViewModel
             }
 
             RebuildTree();
-            var first = ScopeFiles.FirstOrDefault(f => !f.IsMechanical) ?? ScopeFiles.FirstOrDefault();
+            FileEntryViewModel? first = ScopeFiles.FirstOrDefault(f => !f.IsMechanical) ?? ScopeFiles.FirstOrDefault();
             if (first is not null)
             {
                 await SelectFileAsync(first).ConfigureAwait(true);
@@ -304,6 +305,32 @@ public sealed partial class PullRequestViewModel
             ShowSinceLastReview = false;
             _applyingScope = false;
         }
+    }
+
+    /// <summary>Since my last look: each file reduced to its range diff, from the engine's per-file comparison.</summary>
+    internal void ApplySinceLookScope(SinceLastLook since, string label, string? note)
+    {
+        string key = $"since:{since.OldHeadSha}..{since.NewHeadSha}";
+        DiffScope scope = new(since.OldHeadSha, since.NewHeadSha, label, IsSinceLastReview: true) { Note = note, KeyOverride = key };
+        foreach (FileDiff file in since.Files)
+        {
+            _diffCache[$"{key}|{(IgnoreWhitespace ? "w" : "")}|{file.Path}"] = file;
+        }
+
+        ScopeFiles.ReplaceWith(since.Files
+            .Select(f => Files.FirstOrDefault(e => e.Path == f.Path))
+            .OfType<FileEntryViewModel>());
+        _applyingScope = true;
+        try
+        {
+            Scope = scope;
+        }
+        finally
+        {
+            _applyingScope = false;
+        }
+
+        RebuildTree();
     }
 
     /// <summary>Back to the whole pull request.</summary>
@@ -326,22 +353,20 @@ public sealed partial class PullRequestViewModel
             _applyingScope = false;
         }
 
-        foreach (var commit in Commits)
+        foreach (CommitViewModel commit in Commits)
         {
             commit.IsSelected = false;
         }
 
         ScopeFiles.Clear();
         RebuildTree();
-        var file = SelectedFile is { } current ? Files.FirstOrDefault(f => f.Path == current.Path) : null;
+        FileEntryViewModel? file = SelectedFile is { } current ? Files.FirstOrDefault(f => f.Path == current.Path) : null;
         file ??= Tree.SelectMany(n => n.Descendants().Prepend(n)).FirstOrDefault(n => n.File is not null)?.File;
         if (file is not null)
         {
             await SelectFileAsync(file).ConfigureAwait(true);
         }
     }
-
-    // Checks ---------------------------------------------------------------------------------------
 
     public ObservableCollection<CheckViewModel> Checks { get; } = [];
 
@@ -363,7 +388,7 @@ public sealed partial class PullRequestViewModel
     private void ApplyChecks(IEnumerable<CheckRun> checks)
     {
         Checks.Clear();
-        foreach (var check in checks.OrderBy(c => c.State switch { CheckState.Failure => 0, CheckState.Pending => 1, _ => 2 }).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (CheckRun check in checks.OrderBy(c => c.State switch { CheckState.Failure => 0, CheckState.Pending => 1, _ => 2 }).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
         {
             Checks.Add(new CheckViewModel(check));
         }
@@ -372,10 +397,8 @@ public sealed partial class PullRequestViewModel
         OnPropertyChanged(nameof(ChecksSummaryKind));
         OnPropertyChanged(nameof(ChecksCount));
         OnPropertyChanged(nameof(ChecksFailing));
-        OnPropertyChanged(nameof(ChecksSummaryLabel));
+        Feedback.Raise(nameof(FeedbackViewModel.ChecksSummaryLabel));
     }
-
-    // New commits ----------------------------------------------------------------------------------
 
     [ObservableProperty]
     public partial string? NewHeadLabel { get; private set; }
@@ -383,13 +406,8 @@ public sealed partial class PullRequestViewModel
     private void ApplyHeadChanged(HeadChanged changed)
     {
         NewHeadLabel = $"New commits were pushed ({Short(changed.OldSha)} → {Short(changed.NewSha)}). Reload to review them.";
-
-        // What changed since each comment is worked out against the head: ask again.
-        _changesSignature = "";
-        RequestThreadChanges();
+        Feedback.RecheckThreadChanges();
     }
-
-    // Loading --------------------------------------------------------------------------------------
 
     private string _headSha = "";
     private string _mergeBaseSha = "";
@@ -417,19 +435,19 @@ public sealed partial class PullRequestViewModel
     {
         Details = details;
         Labels.Clear();
-        foreach (var label in details.Labels)
+        foreach (Label label in details.Labels)
         {
             Labels.Add(new LabelViewModel(label));
         }
 
         Reviewers.Clear();
-        foreach (var reviewer in details.Reviewers)
+        foreach (Reviewer reviewer in details.Reviewers)
         {
             Reviewers.Add(new ReviewerViewModel(reviewer));
         }
 
         Commits.Clear();
-        for (var i = 0; i < details.Commits.Count; i++)
+        for (int i = 0; i < details.Commits.Count; i++)
         {
             Commits.Add(new CommitViewModel(details.Commits[i], i, Now));
         }
@@ -446,10 +464,9 @@ public sealed partial class PullRequestViewModel
             ApplyChecks(details.Checks);
         }
 
-        _reviewerModels = [.. details.Reviewers];
-        RefreshFeedback();
-        ApplyInitialMode();
+        Feedback.RefreshFeedback();
+        Feedback.ApplyInitialMode();
     }
 
-    private static string Short(string sha) => sha.Length > 7 ? sha[..7] : sha;
+    internal static string Short(string sha) => sha.Length > 7 ? sha[..7] : sha;
 }

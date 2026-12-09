@@ -15,12 +15,12 @@ public sealed class PullRequestViewModelTests
     [AvaloniaFact]
     public async Task FailedFileSelectionClearsThePreviousFilesCode()
     {
-        var source = new GrpcLikeReviewSource(Fixture.CreateSource());
-        var pr = await Fixture.LoadAsync(source);
+        GrpcLikeReviewSource source = new(Fixture.CreateSource());
+        PullRequestViewModel pr = await Fixture.LoadAsync(source);
         try
         {
             Assert.NotNull(pr.CurrentDiff);
-            var next = pr.Files.First(f => f.Path != pr.SelectedFile!.Path);
+            FileEntryViewModel next = pr.Files.First(f => f.Path != pr.SelectedFile!.Path);
             source.FailDiffPath = next.Path;
 
             await pr.SelectFileAsync(next);
@@ -41,12 +41,12 @@ public sealed class PullRequestViewModelTests
     [AvaloniaFact]
     public async Task RefreshReplacesSelectionAndClearsOldTriage()
     {
-        var source = new GrpcLikeReviewSource(Fixture.CreateSource());
-        var pr = await Fixture.LoadAsync(source);
+        GrpcLikeReviewSource source = new(Fixture.CreateSource());
+        PullRequestViewModel pr = await Fixture.LoadAsync(source);
         try
         {
-            var oldFile = pr.SelectedFile!;
-            var remaining = pr.Files.First(f => f.Path != oldFile.Path && !f.IsMechanical);
+            FileEntryViewModel oldFile = pr.SelectedFile!;
+            FileEntryViewModel remaining = pr.Files.First(f => f.Path != oldFile.Path && !f.IsMechanical);
             source.RefreshEvents =
             [
                 new PullRequestEvent { Snapshot = new PullRequestSnapshot { Files = { remaining.Model.Clone() } } },
@@ -57,9 +57,9 @@ public sealed class PullRequestViewModelTests
             await Fixture.WaitUntilAsync(() => !pr.IsAnalysing);
 
             Assert.Null(pr.Triage);
-            Assert.False(pr.HasSlices);
-            Assert.Empty(pr.Flags);
-            Assert.Equal("", pr.SliceProgressLabel);
+            Assert.False(pr.Slices.HasSlices);
+            Assert.Empty(pr.Slices.Flags);
+            Assert.Equal("", pr.Slices.SliceProgressLabel);
             Assert.Equal(remaining.Path, pr.SelectedFile?.Path);
             Assert.Same(Assert.Single(pr.Files), pr.SelectedFile);
             Assert.Equal(remaining.Path, pr.CurrentDiff?.Path);
@@ -74,15 +74,15 @@ public sealed class PullRequestViewModelTests
     [AvaloniaFact]
     public async Task LoadsFilesAndBuildsCompactTreeWithoutMechanicalFiles()
     {
-        var pr = await Fixture.LoadAsync(Fixture.CreateSource());
+        PullRequestViewModel pr = await Fixture.LoadAsync(Fixture.CreateSource());
         try
         {
             Assert.Equal(75, pr.Files.Count);
             Assert.Equal(6, pr.GeneratedFiles.Count);
             Assert.All(pr.GeneratedFiles, f => Assert.True(f.IsMechanical));
 
-            var nodes = pr.Tree.SelectMany(n => n.Descendants().Prepend(n)).ToList();
-            var fileNodes = nodes.Where(n => n.File is not null).ToList();
+            List<FileTreeNode> nodes = pr.Tree.SelectMany(n => n.Descendants().Prepend(n)).ToList();
+            List<FileTreeNode> fileNodes = nodes.Where(n => n.File is not null).ToList();
             Assert.Equal(69, fileNodes.Count);
             Assert.DoesNotContain(fileNodes, n => n.File!.IsMechanical);
             Assert.Contains(nodes, n => n.IsFolder && n.Name.Contains('/', StringComparison.Ordinal));
@@ -96,10 +96,10 @@ public sealed class PullRequestViewModelTests
     [AvaloniaFact]
     public async Task ReplayCarriesTheTriage()
     {
-        var pr = await Fixture.LoadAsync(new GrpcLikeReviewSource(Fixture.CreateSource()));
+        PullRequestViewModel pr = await Fixture.LoadAsync(new GrpcLikeReviewSource(Fixture.CreateSource()));
         try
         {
-            var triage = pr.Triage;
+            TriageReady? triage = pr.Triage;
             Assert.NotNull(triage);
             Assert.Equal((3_097, 673), (triage.Summary.TotalLines, triage.Summary.MechanicalLines));
             Assert.Equal(75, triage.Files.Count);
@@ -117,14 +117,14 @@ public sealed class PullRequestViewModelTests
     [AvaloniaFact]
     public async Task OpeningAFileDoesNotTickItButToggleViewedDoes()
     {
-        var pr = await Fixture.LoadAsync(Fixture.CreateSource());
+        PullRequestViewModel pr = await Fixture.LoadAsync(Fixture.CreateSource());
         try
         {
             Assert.NotNull(pr.SelectedFile);
             Assert.All(pr.Files, f => Assert.False(f.IsViewed));
             Assert.Equal("0 / 75 viewed", pr.ViewedSummary);
 
-            var file = pr.SelectedFile;
+            FileEntryViewModel file = pr.SelectedFile;
             await pr.ToggleViewedCommand.ExecuteAsync(file);
             await Fixture.PumpAsync();
 
@@ -146,12 +146,12 @@ public sealed class PullRequestViewModelTests
     [AvaloniaFact]
     public async Task ViewedTickIsPutBackWhenGitHubRefusesIt()
     {
-        var source = new GrpcLikeReviewSource(Fixture.CreateSource()) { FailViewedWith = "GitHub didn't save it: Resource not accessible" };
-        var pr = await Fixture.LoadAsync(source);
+        GrpcLikeReviewSource source = new(Fixture.CreateSource()) { FailViewedWith = "GitHub didn't save it: Resource not accessible" };
+        PullRequestViewModel pr = await Fixture.LoadAsync(source);
         try
         {
-            var path = pr.Triage!.Hunks.First(h => h.Fold == FoldKind.Open && h.Path != pr.SelectedFile!.Path).Path;
-            var file = pr.Files.Single(f => f.Path == path);
+            string path = pr.Triage!.Hunks.First(h => h.Fold == FoldKind.Open && h.Path != pr.SelectedFile!.Path).Path;
+            FileEntryViewModel file = pr.Files.Single(f => f.Path == path);
 
             await pr.ToggleViewedCommand.ExecuteAsync(file);
 
@@ -168,10 +168,10 @@ public sealed class PullRequestViewModelTests
     [AvaloniaFact]
     public async Task SnapshotViewedStateFromGitHubIsShown()
     {
-        var pr = await Fixture.LoadAsync(Fixture.CreateSource());
+        PullRequestViewModel pr = await Fixture.LoadAsync(Fixture.CreateSource());
         try
         {
-            var path = pr.Files[1].Path;
+            string path = pr.Files[1].Path;
 
             await pr.ApplyAsync(new PullRequestEvent { FileViewed = new FileViewed { Path = path, Viewed = true } });
 
@@ -189,7 +189,7 @@ public sealed class PullRequestViewModelTests
     public async Task ReanalysingCancelsTheLiveStreamWithoutFailing()
     {
         // The fixture's watch never ends on its own, so re-analysing always cancels a live stream, as with the engine.
-        var pr = await Fixture.LoadAsync(new GrpcLikeReviewSource(Fixture.CreateSource()));
+        PullRequestViewModel pr = await Fixture.LoadAsync(new GrpcLikeReviewSource(Fixture.CreateSource()));
         try
         {
             pr.NeedsReanalysis = true;
@@ -210,23 +210,23 @@ public sealed class PullRequestViewModelTests
     [AvaloniaFact]
     public async Task FullFileToggleShowsWholeFileAndKeepsCardsUnderTheirLines()
     {
-        var pr = await Fixture.LoadAsync(Fixture.CreateSource());
+        PullRequestViewModel pr = await Fixture.LoadAsync(Fixture.CreateSource());
         try
         {
             await pr.SelectFileAsync(pr.Files.Single(f => f.Path == Fixture.TopPointPath));
-            var hunks = pr.CurrentDiff!;
-            var line = hunks.Rows.First(r => r.Kind == DiffRowKind.Added).NewNumber;
-            var draft = pr.StartLineComment(LineSide.Right, line)!;
+            DiffDocument hunks = pr.CurrentDiff!;
+            int line = hunks.Rows.First(r => r.Kind == DiffRowKind.Added).NewNumber;
+            CommentDraftViewModel draft = pr.StartLineComment(LineSide.Right, line)!;
             hunks = pr.CurrentDiff!;
             Assert.Contains(hunks.Rows, r => r.Kind == DiffRowKind.HunkHeader);
 
             pr.ShowFullFile = true;
             await Fixture.WaitUntilAsync(() => pr.CurrentDiff != hunks);
 
-            var full = pr.CurrentDiff!;
+            DiffDocument full = pr.CurrentDiff!;
             Assert.Equal(Fixture.TopPointPath, full.Path);
             Assert.DoesNotContain(full.Rows, r => r.Kind == DiffRowKind.HunkHeader);
-            var shown = full.Rows.Where(r => r.NewNumber > 0).Select(r => r.NewNumber).ToList();
+            List<int> shown = full.Rows.Where(r => r.NewNumber > 0).Select(r => r.NewNumber).ToList();
             Assert.Equal(Enumerable.Range(1, shown.Count), shown);
             Assert.Equal(hunks.Additions, full.Additions);
             Assert.Equal(hunks.Deletions, full.Deletions);
@@ -244,13 +244,13 @@ public sealed class PullRequestViewModelTests
     [AvaloniaFact]
     public async Task FileFilterNarrowsTheTree()
     {
-        var pr = await Fixture.LoadAsync(Fixture.CreateSource());
+        PullRequestViewModel pr = await Fixture.LoadAsync(Fixture.CreateSource());
         try
         {
             pr.FileFilter = "Invoice";
 
-            var files = pr.Tree.SelectMany(n => n.Descendants().Prepend(n)).Where(n => n.File is not null).ToList();
-            var expected = pr.Files.Count(f => !f.IsMechanical && f.Path.Contains("Invoice", StringComparison.OrdinalIgnoreCase));
+            List<FileTreeNode> files = pr.Tree.SelectMany(n => n.Descendants().Prepend(n)).Where(n => n.File is not null).ToList();
+            int expected = pr.Files.Count(f => !f.IsMechanical && f.Path.Contains("Invoice", StringComparison.OrdinalIgnoreCase));
             Assert.NotEmpty(files);
             Assert.Equal(expected, files.Count);
             Assert.True(files.Count < 69);
@@ -267,7 +267,7 @@ public sealed class PullRequestViewModelTests
 
     private static DiffRow CodeRowAbove(DiffDocument diff, int cardLine)
     {
-        var line = cardLine - 1;
+        int line = cardLine - 1;
         while (diff.RowAt(line) is { Kind: DiffRowKind.Card })
         {
             line--;

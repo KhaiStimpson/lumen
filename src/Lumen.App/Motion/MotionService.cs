@@ -1,55 +1,13 @@
-using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
-using Avalonia.Media;
 using Avalonia.Media.Transformation;
 using Avalonia.Styling;
 
 namespace Lumen.App.Motion;
 
-/// <summary>The Gauge motion roles (gauge-design-kit COMPONENTS.md, Motion), with the kit's timings.</summary>
-public enum MotionPreset
-{
-    /// <summary>Hover, pressed, selected, toggled: colour only, motion-fast.</summary>
-    State,
-
-    /// <summary>Menus, popovers, toasts: motion-fast, ease-enter.</summary>
-    Reveal,
-
-    /// <summary>Sheets and the docked inspector: motion-base in.</summary>
-    Panel,
-
-    /// <summary>Moving between peers or levels: motion-base, a motion-shift slide plus a fade.</summary>
-    Navigate,
-
-    /// <summary>Rows added, removed or reordered: motion-base.</summary>
-    Layout,
-}
-
-/// <summary>
-/// Motion explains a change (Gauge DESIGN.md, Motion): where something came from or went. Every role has a
-/// reduced-motion equivalent: a fast crossfade or an instant change, and instant scrolls.
-/// </summary>
-public interface IMotionService
-{
-    bool ReducedMotion { get; }
-
-    /// <summary>Morphs <paramref name="source"/> into <paramref name="destination"/> (a shared-element style transition).</summary>
-    Task TransitionAsync(Visual source, Visual destination, MotionPreset preset, CancellationToken cancellationToken);
-
-    /// <summary>Fades and lifts a control into view.</summary>
-    Task RevealAsync(Visual target, MotionPreset preset, CancellationToken cancellationToken);
-
-    /// <summary>Briefly contracts a control, e.g. the review card being left.</summary>
-    Task ContractAsync(Visual target, CancellationToken cancellationToken);
-
-    /// <summary>Drives a scroll offset to <paramref name="target"/> with a critically damped spring.</summary>
-    Task SpringAsync(double from, double target, Action<double> apply, CancellationToken cancellationToken);
-}
-
-public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
+public sealed class MotionService(Func<bool> reducedMotion, TimeProvider time) : IMotionService
 {
     private static readonly Easing Standard = new SplineEasing(0.2, 0, 0, 1);
     private static readonly Easing Decelerate = new SplineEasing(0, 0, 0, 1);
@@ -78,20 +36,20 @@ public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
             return;
         }
 
-        var from = new Rect(source.Bounds.Size).TransformToAABB(fromTransform);
-        var to = new Rect(destination.Bounds.Size).TransformToAABB(toTransform);
+        Rect from = new Rect(source.Bounds.Size).TransformToAABB(fromTransform);
+        Rect to = new Rect(destination.Bounds.Size).TransformToAABB(toTransform);
         if (to.Width < 1 || to.Height < 1)
         {
             return;
         }
 
         // Start the destination where the source is, scaled to the source's footprint, then let it settle.
-        var scaleX = Math.Clamp(from.Width / to.Width, 0.2, 1.5);
-        var scaleY = Math.Clamp(from.Height / to.Height, 0.05, 1.5);
-        var start = Invariant($"translate({from.X - to.X:0.##}px, {from.Y - to.Y:0.##}px) scale({scaleX:0.###}, {scaleY:0.###})");
+        double scaleX = Math.Clamp(from.Width / to.Width, 0.2, 1.5);
+        double scaleY = Math.Clamp(from.Height / to.Height, 0.05, 1.5);
+        string start = Invariant($"translate({from.X - to.X:0.##}px, {from.Y - to.Y:0.##}px) scale({scaleX:0.###}, {scaleY:0.###})");
         destination.RenderTransformOrigin = RelativePoint.TopLeft;
 
-        var duration = DurationFor(preset);
+        TimeSpan duration = DurationFor(preset);
         await SafeAsync(destination, () => Task.WhenAll(
             TransformAsync(destination, start, "translate(0px, 0px) scale(1, 1)", duration, Standard, cancellationToken),
             FadeAsync(destination, 0.4, 1, duration, cancellationToken))).ConfigureAwait(true);
@@ -105,9 +63,9 @@ public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
             return;
         }
 
-        var duration = DurationFor(preset);
+        TimeSpan duration = DurationFor(preset);
         // motion-shift is 24px for panels and navigation; a reveal grows in place, so it only lifts a little.
-        var lift = preset is MotionPreset.Panel or MotionPreset.Navigate ? 24 : 6;
+        int lift = preset is MotionPreset.Panel or MotionPreset.Navigate ? 24 : 6;
         await SafeAsync(target, () => Task.WhenAll(
             TransformAsync(target, Invariant($"translate(0px, {lift}px)"), "translate(0px, 0px)", duration, Decelerate, cancellationToken),
             FadeAsync(target, 0, 1, duration, cancellationToken))).ConfigureAwait(true);
@@ -121,7 +79,7 @@ public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
         }
 
         target.RenderTransformOrigin = RelativePoint.Center;
-        var duration = TimeSpan.FromMilliseconds(120);
+        TimeSpan duration = TimeSpan.FromMilliseconds(120);
         await SafeAsync(target, () => Task.WhenAll(
             TransformAsync(target, "scale(1, 1)", "scale(0.985, 0.97)", duration, Standard, cancellationToken),
             FadeAsync(target, 1, 0.55, duration, cancellationToken))).ConfigureAwait(true);
@@ -137,24 +95,24 @@ public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
 
         // Critically damped spring: fast, no overshoot, settles in roughly 250–320 ms.
         const double stiffness = 260;
-        var damping = 2 * Math.Sqrt(stiffness);
-        var position = from;
-        var velocity = 0.0;
-        var last = DateTime.UtcNow;
-        var started = last;
+        double damping = 2 * Math.Sqrt(stiffness);
+        double position = from;
+        double velocity = 0.0;
+        DateTime last = time.GetUtcNow().UtcDateTime;
+        DateTime started = last;
 
         while (!cancellationToken.IsCancellationRequested)
         {
             await Task.Delay(8, CancellationToken.None).ConfigureAwait(true);
-            var now = DateTime.UtcNow;
-            var dt = Math.Min((now - last).TotalSeconds, 1 / 30.0);
+            DateTime now = time.GetUtcNow().UtcDateTime;
+            double dt = Math.Min((now - last).TotalSeconds, 1 / 30.0);
             last = now;
 
             // Semi-implicit Euler in a few sub-steps for stability.
-            for (var i = 0; i < 4; i++)
+            for (int i = 0; i < 4; i++)
             {
-                var h = dt / 4;
-                var acceleration = (-stiffness * (position - target)) - (damping * velocity);
+                double h = dt / 4;
+                double acceleration = (-stiffness * (position - target)) - (damping * velocity);
                 velocity += acceleration * h;
                 position += velocity * h;
             }
@@ -204,7 +162,7 @@ public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
         Easing easing,
         CancellationToken cancellationToken)
     {
-        var animation = new Animation
+        Animation animation = new()
         {
             Duration = duration,
             Easing = easing,
@@ -217,36 +175,4 @@ public sealed class MotionService(Func<bool> reducedMotion) : IMotionService
         };
         return animation.RunAsync(target, cancellationToken);
     }
-}
-
-/// <summary>Reads the OS "show animations" preference.</summary>
-public static partial class SystemMotionPreference
-{
-    private const uint SpiGetClientAreaAnimation = 0x1042;
-
-    public static bool PrefersReducedMotion()
-    {
-        if (Environment.GetEnvironmentVariable("LUMEN_REDUCED_MOTION") is { Length: > 0 } flag)
-        {
-            return flag is "1" or "true";
-        }
-
-        if (!OperatingSystem.IsWindows())
-        {
-            return false;
-        }
-
-        try
-        {
-            return SystemParametersInfo(SpiGetClientAreaAnimation, 0, out var enabled, 0) && !enabled;
-        }
-        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
-        {
-            return false;
-        }
-    }
-
-    [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SystemParametersInfo(uint action, uint param, [MarshalAs(UnmanagedType.Bool)] out bool value, uint winIni);
 }

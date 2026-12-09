@@ -39,7 +39,7 @@ service ReviewEngine {
 
   rpc UpdateReviewSettings (UpdateReviewSettingsRequest) returns (ReviewSettingsReply);
 
-  // ---- v2: inbox (M1) ----
+  // Inbox
 
   // One round trip to GitHub (unless a recent result is cached and refresh is false).
   rpc ListInbox (ListInboxRequest) returns (Inbox);
@@ -51,7 +51,7 @@ service ReviewEngine {
 
   rpc UpdateInboxSettings (InboxSettings) returns (InboxSettings);
 
-  // ---- v2: pull request context (M2) ----
+  // Pull request context
 
   rpc GetPullRequestDetails (GetPullRequestDetailsRequest) returns (PullRequestDetails);
 
@@ -61,13 +61,13 @@ service ReviewEngine {
   // A top-level comment on the pull request's conversation. Posted at once (an explicit action).
   rpc PostIssueComment (PostIssueCommentRequest) returns (TimelineItem);
 
-  // ---- v2: threads (M4) ----
+  // Threads
 
   rpc ReplyToThread (ReplyToThreadRequest) returns (ReviewThread);
 
   rpc SetThreadResolved (SetThreadResolvedRequest) returns (ReviewThread);
 
-  // ---- v2: pending review (M5) ----
+  // Pending review
 
   // The viewer's pending review on GitHub, if any (one started on github.com is picked up too).
   rpc GetPendingReview (GetPendingReviewRequest) returns (PendingReview);
@@ -81,7 +81,7 @@ service ReviewEngine {
 
   rpc SubmitReview (SubmitReviewRequest) returns (SubmitReviewReply);
 
-  // ---- Feedback view ----
+  // Feedback view
 
   // For each review thread: whether the lines it was written on changed after its commit, which commit changed them,
   // and the lines then and now. Computed from git, so it can take a moment after the threads arrive.
@@ -90,7 +90,7 @@ service ReviewEngine {
   // Asks the named users to review (again). Fails with PermissionDenied when the viewer may not request reviewers.
   rpc RequestReviewers (RequestReviewersRequest) returns (RequestReviewersReply);
 
-  // ---- overhaul: local branches and tracking ----
+  // Local branches and tracking
 
   // Local targets opened before, newest first (the inbox's Local branches section).
   rpc ListLocalBranches (ListLocalBranchesRequest) returns (LocalBranches);
@@ -106,7 +106,7 @@ service ReviewEngine {
   // returned. Nothing is written or sent anywhere by the engine.
   rpc GetSlicingReport (GetSlicingReportRequest) returns (SlicingReportReply);
 
-  // ---- code area: symbols ----
+  // Code area: symbols
   // Every request names a review (the session from WatchPullRequest), a repository-relative path and a side. Positions
   // are (line, column): 1-based line, 0-based UTF-16 column in that file's own text (a tab is one column), the same
   // text GetSourceFile returns. A reply's status says whether there is an answer; nothing here fails the review. Calls
@@ -132,11 +132,6 @@ service ReviewEngine {
 
   // For each changed type or member of a file: how many references, and how many in files outside the change.
   rpc GetMemberLenses (MemberLensesRequest) returns (MemberLenses);
-
-  // ---- v2: fast model and walkthrough (M7, M8) ----
-
-
-
 }
 
 message PingRequest {}
@@ -183,7 +178,6 @@ message PullRequestEvent {
     AnalysisComplete complete = 6;
     AnalysisFailed failed = 7;
     FileViewed file_viewed = 10;
-    // v2
     TimelineUpdated timeline_updated = 11;
     ChecksUpdated checks_updated = 12;
     HeadChanged head_changed = 13;
@@ -482,9 +476,7 @@ message UpdateReviewSettingsRequest {
   ReviewRules rules = 3;
 }
 
-// ===================================== v2 =====================================
-
-// ---- Inbox (M1) ----
+// Inbox
 
 message ListInboxRequest {
   // Ask GitHub now rather than returning a result from the last poll.
@@ -605,7 +597,7 @@ message SavedInboxView {
   string query = 2;
 }
 
-// ---- Pull request context (M2) ----
+// Pull request context
 
 message GetPullRequestDetailsRequest {
   PullRequestRef pull_request = 1;
@@ -755,7 +747,7 @@ message PostIssueCommentRequest {
   string body = 2;
 }
 
-// ---- Threads (M4) ----
+// Threads
 
 message ThreadComment {
   string id = 1;
@@ -808,7 +800,7 @@ message SetThreadResolvedRequest {
   bool resolved = 3;
 }
 
-// ---- Pending review (M5) ----
+// Pending review
 
 message GetPendingReviewRequest {
   PullRequestRef pull_request = 1;
@@ -917,9 +909,7 @@ message RequestReviewersReply {
   repeated Reviewer reviewers = 1;
 }
 
-// ================================== overhaul ==================================
-
-// ---- Feature slices (Phase 4) ----
+// Feature slices
 
 enum SliceKind {
   // The code behind one entry point.
@@ -1001,7 +991,7 @@ message UnitFingerprint {
   int32 open_lines = 4;
 }
 
-// ---- Red flags (Phase 7) ----
+// Red flags
 
 enum FlagKind {
   FLAG_KIND_WEAKENED_TESTS = 0;
@@ -1034,7 +1024,7 @@ message FlagsReady {
   repeated RedFlag flags = 1;
 }
 
-// ---- Tracking (Phase 6) ----
+// Tracking
 
 message ReviewMark {
   string unit = 1;
@@ -1072,7 +1062,7 @@ message SinceLastLook {
   repeated RedFlag fixed_flags = 7;
 }
 
-// ---- Local branches (Phase 2) ----
+// Local branches
 
 message ListLocalBranchesRequest {}
 
@@ -1087,7 +1077,7 @@ message LocalBranches {
   repeated LocalBranchItem items = 1;
 }
 
-// ---- Anonymized slicing report ----
+// Anonymized slicing report
 
 message GetSlicingReportRequest {
   PullRequestRef pull_request = 1;
@@ -1104,7 +1094,7 @@ message SlicingReportReply {
   string suggested_file_name = 6;
 }
 
-// ---------------------------------------------------------------- code area: symbols
+// Code area: symbols
 
 // Which side of the review a position is on. The head workspace loads with the review; the base (merge-base) workspace
 // is built on the first base request, and a location a base query returns is on the base side too.

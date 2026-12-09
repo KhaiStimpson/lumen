@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
+using Lumen.Code.Symbols;
 using Lumen.Contracts;
 using Lumen.Domain;
 using Lumen.Engine.Sessions;
-using Lumen.Roslyn.Symbols;
 
 namespace Lumen.Engine.Symbols;
 
@@ -19,10 +19,10 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, ILogger<S
 
     public SymbolSource Start(PullRequestSession session, Domain.PullRequestSnapshot snapshot, IPullRequestCheckout checkout)
     {
-        var ct = session.Cancellation;
-        var change = SymbolChange.From(snapshot.Files);
-        var stopwatch = Stopwatch.StartNew();
-        var source = SymbolSource.Start(
+        CancellationToken ct = session.Cancellation;
+        SymbolChange change = SymbolChange.From(snapshot.Files);
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        SymbolSource source = SymbolSource.Start(
             () => BuildAsync(session, checkout, ct),
             change,
             ex => LogFailed(logger, ex, session.Key),
@@ -32,13 +32,13 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, ILogger<S
         _ = source.Completion.ContinueWith(
             async t =>
             {
-                var workspace = await t.ConfigureAwait(false);
+                CodeWorkspace? workspace = await t.ConfigureAwait(false);
                 if (ct.IsCancellationRequested)
                 {
                     return;
                 }
 
-                var ready = SymbolRequests.Ready(workspace, source.Problem, stopwatch.Elapsed);
+                SymbolsReady ready = SymbolRequests.Ready(workspace, source.Problem, stopwatch.Elapsed);
                 Progress(session, ready.Message);
                 session.Publish(new PullRequestEvent { SymbolsReady = ready });
                 if (workspace is not null)
@@ -55,14 +55,14 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, ILogger<S
     private async Task<CodeWorkspace> BuildAsync(PullRequestSession session, IPullRequestCheckout checkout, CancellationToken ct)
     {
         Progress(session, "Loading symbols: listing files…");
-        var paths = await checkout.ListHeadFilesAsync(ct).ConfigureAwait(false);
-        var files = new CodeFiles(checkout.RootPath, paths, (wanted, token) => checkout.ReadHeadFilesAsync(wanted, token))
+        IReadOnlyList<string> paths = await checkout.ListHeadFilesAsync(ct).ConfigureAwait(false);
+        CodeFiles files = new(checkout.RootPath, paths, (wanted, token) => checkout.ReadHeadFilesAsync(wanted, token))
         {
             ReadBytesAsync = (wanted, token) => checkout.ReadBinaryFilesAsync(wanted, fromBase: false, token),
         };
-        var read = Stopwatch.StartNew();
-        var lastStep = "";
-        var progress = new InlineProgress(p =>
+        Stopwatch read = Stopwatch.StartNew();
+        string lastStep = "";
+        InlineProgress progress = new(p =>
         {
             if (p.Step == lastStep)
             {
@@ -90,18 +90,18 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, ILogger<S
     /// </summary>
     private async Task<CodeWorkspace> BuildBaseAsync(PullRequestSession session, IPullRequestCheckout checkout, CancellationToken ct)
     {
-        var stopwatch = Stopwatch.StartNew();
+        Stopwatch stopwatch = Stopwatch.StartNew();
         try
         {
             Progress(session, "Loading base symbols: listing the merge-base's files…");
-            var paths = await checkout.ListBaseFilesAsync(ct).ConfigureAwait(false)
+            IReadOnlyList<string> paths = await checkout.ListBaseFilesAsync(ct).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("this checkout can't list the merge-base's files");
-            var files = new CodeFiles(checkout.RootPath, paths, (wanted, token) => checkout.ReadBaseFilesAsync(wanted, token))
+            CodeFiles files = new(checkout.RootPath, paths, (wanted, token) => checkout.ReadBaseFilesAsync(wanted, token))
             {
                 ReadBytesAsync = (wanted, token) => checkout.ReadBinaryFilesAsync(wanted, fromBase: true, token),
             };
-            var lastStep = "";
-            var progress = new InlineProgress(p =>
+            string lastStep = "";
+            InlineProgress progress = new(p =>
             {
                 if (p.Step == lastStep || p.Step != "reading")
                 {
@@ -111,7 +111,7 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, ILogger<S
                 lastStep = p.Step;
                 Progress(session, string.Create(CultureInfo.InvariantCulture, $"Loading base symbols: reading {p.Files:N0} C# files and {p.Projects} project files…"));
             });
-            var workspace = await CodeWorkspace.BuildAsync(files, options, progress, ct).ConfigureAwait(false);
+            CodeWorkspace workspace = await CodeWorkspace.BuildAsync(files, options, progress, ct).ConfigureAwait(false);
             Progress(session, string.Create(CultureInfo.InvariantCulture, $"Base symbols ready: {workspace.Stats.Files:N0} files in {workspace.Stats.Projects} project{(workspace.Stats.Projects == 1 ? "" : "s")} ({SymbolRequests.Describe(stopwatch.Elapsed)})."));
             LogBaseReady(logger, session.Key, workspace.Stats.Projects, workspace.Stats.Files, stopwatch.ElapsedMilliseconds);
             return workspace;

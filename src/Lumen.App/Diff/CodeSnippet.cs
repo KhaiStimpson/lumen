@@ -56,7 +56,7 @@ public sealed class CodeSnippet : UserControl
             if (e.Property == TextEditor.FontSizeProperty)
             {
                 // As in DiffEditor: AvaloniaEdit re-measures its default line height only when an option changes.
-                var factor = _editor.Options.LineHeightFactor;
+                double factor = _editor.Options.LineHeightFactor;
                 _editor.Options.LineHeightFactor = factor + 0.001;
                 _editor.Options.LineHeightFactor = factor;
                 _numbers?.InvalidateMeasure();
@@ -140,12 +140,12 @@ public sealed class CodeSnippet : UserControl
                 return;
             }
 
-            var brush = ThemeResources.Brush(owner, owner.HighlightBrushKey);
-            foreach (var line in textView.VisualLines)
+            IBrush brush = ThemeResources.Brush(owner, owner.HighlightBrushKey);
+            foreach (VisualLine line in textView.VisualLines)
             {
                 if (lines.Contains(line.FirstDocumentLine.LineNumber + owner.StartLine - 1))
                 {
-                    var y = line.VisualTop - textView.VerticalOffset;
+                    double y = line.VisualTop - textView.VerticalOffset;
                     drawingContext.FillRectangle(brush, new Rect(-8, y, textView.Bounds.Width + 16, line.Height));
                 }
             }
@@ -156,7 +156,7 @@ public sealed class CodeSnippet : UserControl
     {
         private double FontSize => Math.Max(6, owner._editor.FontSize - 1);
 
-        private Typeface Typeface => new(owner.TryFindResource("CodeFont", owner.ActualThemeVariant, out var f) && f is FontFamily family ? family : FontFamily.Default);
+        private Typeface Typeface => new(owner.TryFindResource("CodeFont", owner.ActualThemeVariant, out object? f) && f is FontFamily family ? family : FontFamily.Default);
 
         /// <summary>Wide enough for four digits at the current zoom.</summary>
         protected override Size MeasureOverride(Size availableSize) =>
@@ -179,12 +179,12 @@ public sealed class CodeSnippet : UserControl
                 return;
             }
 
-            var brush = ThemeResources.Brush(owner, "Code.LineNumber");
-            var typeface = Typeface;
-            foreach (var line in view.VisualLines)
+            IBrush brush = ThemeResources.Brush(owner, "Code.LineNumber");
+            Typeface typeface = Typeface;
+            foreach (VisualLine line in view.VisualLines)
             {
-                var number = (line.FirstDocumentLine.LineNumber + owner.StartLine - 1).ToString(CultureInfo.InvariantCulture);
-                var text = new FormattedText(number, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, FontSize, brush);
+                string number = (line.FirstDocumentLine.LineNumber + owner.StartLine - 1).ToString(CultureInfo.InvariantCulture);
+                FormattedText text = new(number, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, FontSize, brush);
                 context.DrawText(text, new Point(Bounds.Width - text.Width - 6, line.VisualTop - view.VerticalOffset + 1));
             }
         }

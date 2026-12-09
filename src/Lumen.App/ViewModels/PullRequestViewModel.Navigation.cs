@@ -9,7 +9,7 @@
 //   preferPointer, the last pointer position); SymbolRequestAt(path, position) builds one for any file position.
 // - The code menu (right-click, Menu key, Shift+F10): add commands to CodeMenuExtensions (Find all references,
 //   Go to implementation, Callers…). Each gets the SymbolAtRequest the menu was opened on; they show under a rule,
-//   after this part's own commands, with their shortcut.
+//   after the built-in commands, with their shortcut.
 // - Keys: MainWindow.OnNavigationKey routes F12, Alt+F12, Alt+Left / Alt+Right, Ctrl+K Ctrl+I and the menu keys here.
 
 using System.Globalization;
@@ -23,12 +23,6 @@ using Lumen.Contracts;
 
 namespace Lumen.App.ViewModels;
 
-/// <summary>Reveal and select a name in the shown file (side, 1-based line, 0-based column and length).</summary>
-public sealed record SymbolReveal(LineSide Side, int Line, int Column, int Length);
-
-/// <summary>A command another part adds to the code menu; it runs on the position the menu was opened on.</summary>
-public sealed record CodeMenuExtension(string Title, string Shortcut, Func<SymbolAtRequest, Task> Run);
-
 /// <summary>
 /// Navigation: go to definition, where a definition opens (a changed file's diff or a
 /// read-only source view), back and forward, peek, hover and the code menu.
@@ -37,8 +31,6 @@ public sealed partial class PullRequestViewModel
 {
     private bool _replaying;
     private CancellationTokenSource? _hoverLoad;
-
-    // Positions ------------------------------------------------------------------------------------------
 
     /// <summary>The view tells the view model where the caret (or the pointer, when asked) is, as a <see cref="SymbolPointer"/>.</summary>
     public Func<bool, SymbolPointer?>? CodePositionProvider { get; set; }
@@ -59,8 +51,6 @@ public sealed partial class PullRequestViewModel
     /// <summary>The request for the symbol at the caret (or the last pointer position), or null when neither is on code.</summary>
     public SymbolAtRequest? CurrentSymbolRequest(bool preferPointer = false) =>
         CodePositionProvider?.Invoke(preferPointer) is { } at ? SymbolRequestAt(at.Path, at.Position) : null;
-
-    // Source view: a file outside the change ------------------------------------------------------------
 
     /// <summary>A file outside the change shown read-only in the centre, or null when a changed file is shown.</summary>
     [ObservableProperty]
@@ -145,8 +135,6 @@ public sealed partial class PullRequestViewModel
         }
     }
 
-    // Where a definition opens ---------------------------------------------------------------------------
-
     /// <summary>"GetInvoicesForPeriodAsync is changed in this change (line 28)." after landing on such a definition; null otherwise.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDefinitionNote))]
@@ -177,11 +165,11 @@ public sealed partial class PullRequestViewModel
             RecordJump();
         }
 
-        var side = location.Side == CodeSide.Base ? LineSide.Left : LineSide.Right;
+        LineSide side = location.Side == CodeSide.Base ? LineSide.Left : LineSide.Right;
         _replaying = true;
         try
         {
-            var file = Files.FirstOrDefault(f => f.Path == location.Path) ?? ScopeFiles.FirstOrDefault(f => f.Path == location.Path);
+            FileEntryViewModel? file = Files.FirstOrDefault(f => f.Path == location.Path) ?? ScopeFiles.FirstOrDefault(f => f.Path == location.Path);
             if (file is not null)
             {
                 if (SelectedFile?.Path != file.Path || IsSourceView)
@@ -216,8 +204,6 @@ public sealed partial class PullRequestViewModel
 
     private static string Describe(string name) => name.Length > 0 ? name : "This symbol";
 
-    // Go to definition (F12, Ctrl+click) ------------------------------------------------------------------
-
     /// <summary>Several definitions (partial types, ambiguous calls) to choose from, or null.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCodeListOpen))]
@@ -234,7 +220,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>Ctrl+click or F12 on a position: one definition opens, several open a picker, a framework symbol says where it lives.</summary>
     public async Task GoToDefinitionAsync(SymbolPointer at)
     {
-        var resolved = await ResolveDefinitionsAsync(at).ConfigureAwait(true);
+        IReadOnlyList<SymbolLocation>? resolved = await ResolveDefinitionsAsync(at).ConfigureAwait(true);
         if (resolved is not { } definitions)
         {
             return;
@@ -256,7 +242,7 @@ public sealed partial class PullRequestViewModel
     private async Task<IReadOnlyList<SymbolLocation>?> ResolveDefinitionsAsync(SymbolPointer at)
     {
         HideHover();
-        var span = at.Span;
+        NavigableSpan? span = at.Span;
         if (span?.Kind == NavigationKind.Metadata)
         {
             Toast = MetadataMessage(span.Reason, span.Assembly);
@@ -290,10 +276,10 @@ public sealed partial class PullRequestViewModel
             return null;
         }
 
-        var inSource = reply.Definitions.Where(d => !d.InMetadata && d.Location is { Path.Length: > 0 }).Select(d => d.Location).ToList();
+        List<SymbolLocation> inSource = reply.Definitions.Where(d => !d.InMetadata && d.Location is { Path.Length: > 0 }).Select(d => d.Location).ToList();
         if (inSource.Count == 0)
         {
-            var metadata = reply.Definitions[0];
+            SymbolDefinition metadata = reply.Definitions[0];
             Toast = MetadataMessage(metadata.Location?.SymbolName ?? span?.Reason ?? "", metadata.Assembly);
             return null;
         }
@@ -313,7 +299,7 @@ public sealed partial class PullRequestViewModel
     {
         CloseCodeLists();
         CodeListAnchor = at;
-        var items = definitions.Select(d => new CodeListItem(
+        IEnumerable<CodeListItem> items = definitions.Select(d => new CodeListItem(
             string.Create(CultureInfo.InvariantCulture, $"{FileOf(d.Path)}:{d.Line}"),
             d.LineText.Trim(),
             "",
@@ -325,7 +311,7 @@ public sealed partial class PullRequestViewModel
         DefinitionPicker = new CodeListViewModel(
             string.Create(CultureInfo.InvariantCulture, $"{definitions.Count} definitions of {Describe(definitions[0].SymbolName)}"),
             items,
-            list => { if (DefinitionPicker == list) DefinitionPicker = null; });
+            list => { if (DefinitionPicker == list) { DefinitionPicker = null; } });
     }
 
     private static string FileOf(string path) => path[(path.LastIndexOf('/') + 1)..];
@@ -336,12 +322,12 @@ public sealed partial class PullRequestViewModel
         return Task.CompletedTask;
     }
 
-    // Back and forward (Alt+Left / Alt+Right, mouse buttons, toolbar arrows) ----------------------------
-
     public NavigationHistory History { get; } = new();
 
     /// <summary>Asks the view to put the reader back exactly where a place says (file already shown).</summary>
     public event EventHandler<NavigationPlace>? PlaceRestoreRequested;
+
+    internal void RequestPlaceRestore(NavigationPlace place) => PlaceRestoreRequested?.Invoke(this, place);
 
     public bool CanGoBack => History.CanGoBack;
 
@@ -383,8 +369,8 @@ public sealed partial class PullRequestViewModel
 
     private async Task StepHistoryAsync(bool back)
     {
-        var here = CurrentPlace();
-        var place = back ? History.GoBack(here) : History.GoForward(here);
+        NavigationPlace? here = CurrentPlace();
+        NavigationPlace? place = back ? History.GoBack(here) : History.GoForward(here);
         if (place is null)
         {
             return;
@@ -436,8 +422,6 @@ public sealed partial class PullRequestViewModel
         PlaceRestoreRequested?.Invoke(this, place);
     }
 
-    // Peek definition (Alt+F12) ---------------------------------------------------------------------------
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPeekOpen))]
     public partial PeekViewModel? Peek { get; private set; }
@@ -455,7 +439,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>Opens the definition in an inline card under the line, in unified and split views alike.</summary>
     public async Task PeekDefinitionAsync(SymbolPointer at)
     {
-        var resolved = await ResolveDefinitionsAsync(at).ConfigureAwait(true);
+        IReadOnlyList<SymbolLocation>? resolved = await ResolveDefinitionsAsync(at).ConfigureAwait(true);
         if (resolved is not { } definitions)
         {
             return;
@@ -465,17 +449,17 @@ public sealed partial class PullRequestViewModel
     }
 
     /// <summary>Shows <paramref name="target"/> in the peek card under the line <paramref name="at"/> is on.</summary>
-    private async Task<bool> PeekAtAsync(SymbolLocation target, SymbolPointer at, int others)
+    internal async Task<bool> PeekAtAsync(SymbolLocation target, SymbolPointer at, int others)
     {
-        var document = await PeekDocumentAsync(target).ConfigureAwait(true);
+        DiffDocument? document = await PeekDocumentAsync(target).ConfigureAwait(true);
         if (document is null)
         {
             Toast = $"Couldn't read {target.Path} to peek at it.";
             return false;
         }
 
-        var symbols = await GetFileSymbolsAsync(target.Path, target.Side, _lifetime.Token).ConfigureAwait(true);
-        var codeSymbols = target.Side == CodeSide.Base ? new CodeSymbols(target.Path, null, symbols) : new CodeSymbols(target.Path, symbols, null);
+        FileSymbols symbols = await GetFileSymbolsAsync(target.Path, target.Side, _lifetime.Token).ConfigureAwait(true);
+        CodeSymbols codeSymbols = target.Side == CodeSide.Base ? new CodeSymbols(target.Path, null, symbols) : new CodeSymbols(target.Path, symbols, null);
         Peek = new PeekViewModel(this, target, at.Position.Side, at.Position.Line, document, codeSymbols, others);
         RebuildCurrentDiff();
         return true;
@@ -484,7 +468,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>The definition's file: its diff in the full file when it is part of the change, else its text.</summary>
     private async Task<DiffDocument?> PeekDocumentAsync(SymbolLocation target)
     {
-        var side = target.Side == CodeSide.Base ? LineSide.Left : LineSide.Right;
+        LineSide side = target.Side == CodeSide.Base ? LineSide.Left : LineSide.Right;
         SourceFile text;
         try
         {
@@ -502,8 +486,8 @@ public sealed partial class PullRequestViewModel
 
         if (side == LineSide.Right && Files.Any(f => f.Path == target.Path))
         {
-            var key = DiffKey(target.Path);
-            if (!_diffCache.TryGetValue(key, out var diff))
+            string key = DiffKey(target.Path);
+            if (!_diffCache.TryGetValue(key, out FileDiff? diff))
             {
                 try
                 {
@@ -516,7 +500,7 @@ public sealed partial class PullRequestViewModel
                 }
             }
 
-            var document = DiffDocument.Build(diff, Array.Empty<CardAnchor>(), text.Text);
+            DiffDocument document = DiffDocument.Build(diff, Array.Empty<CardAnchor>(), text.Text);
             if (document.IsFullFile)
             {
                 return document;
@@ -551,8 +535,6 @@ public sealed partial class PullRequestViewModel
         RebuildCurrentDiff();
     }
 
-    // Hover (resting pointer, Ctrl+K Ctrl+I) ---------------------------------------------------------------
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsHoverOpen))]
     public partial HoverCardViewModel? Hover { get; private set; }
@@ -567,9 +549,11 @@ public sealed partial class PullRequestViewModel
     /// <summary>Asks the engine about a position and shows its card. A resting pointer stays quiet when there is no answer.</summary>
     public async Task ShowHoverAsync(SymbolPointer at, bool quiet = true)
     {
+#pragma warning disable CA1849 // Cancel (not CancelAsync) on purpose: the cancellation callbacks run now, on this thread, before the next load starts.
         _hoverLoad?.Cancel();
+#pragma warning restore CA1849
         _hoverLoad = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        var token = _hoverLoad.Token;
+        CancellationToken token = _hoverLoad.Token;
         SymbolHover hover;
         try
         {
@@ -614,8 +598,6 @@ public sealed partial class PullRequestViewModel
         Hover = null;
     }
 
-    // The code menu (right-click, Menu key, Shift+F10) --------------------------------------------------
-
     /// <summary>
     /// Commands the next part adds to the code menu (Find all references, Go to implementation, Callers). They show
     /// under a rule after go to / peek / copy / go to line, run on the position the menu was opened on, and are
@@ -641,9 +623,9 @@ public sealed partial class PullRequestViewModel
         CloseCodeLists();
         HideHover();
         CodeListAnchor = anchor;
-        var onCode = at is not null;
-        var request = at is null ? null : SymbolRequestAt(at.Path, at.Position);
-        var items = new List<CodeListItem>
+        bool onCode = at is not null;
+        SymbolAtRequest? request = at is null ? null : SymbolRequestAt(at.Path, at.Position);
+        List<CodeListItem> items = new()
         {
             new("Go to definition", "", "F12", onCode, () => at is null ? Task.CompletedTask : GoToDefinitionAsync(at)),
             new("Peek definition", "", "Alt+F12", onCode, () => at is null ? Task.CompletedTask : PeekDefinitionAsync(at)),
@@ -659,8 +641,8 @@ public sealed partial class PullRequestViewModel
                 return Task.CompletedTask;
             }),
         };
-        var first = true;
-        foreach (var extension in CodeMenuExtensions)
+        bool first = true;
+        foreach (CodeMenuExtension extension in CodeMenuExtensions)
         {
             items.Add(new CodeListItem(extension.Title, "", extension.Shortcut, request is not null, () => request is null ? Task.CompletedTask : extension.Run(request))
             {
@@ -669,7 +651,7 @@ public sealed partial class PullRequestViewModel
             first = false;
         }
 
-        CodeMenu = new CodeListViewModel("", items, list => { if (CodeMenu == list) CodeMenu = null; });
+        CodeMenu = new CodeListViewModel("", items, list => { if (CodeMenu == list) { CodeMenu = null; } });
     }
 
     /// <summary>Closes the menu and the definition picker.</summary>
@@ -707,7 +689,7 @@ public sealed partial class PullRequestViewModel
         }
 
         // The find and go-to-line bars close before the panel under them.
-        if (References is not null && !IsFindOpen && !IsGoToLineOpen)
+        if (References is not null && !Find.IsFindOpen && !IsGoToLineOpen)
         {
             CloseReferencesPanel();
             return true;
@@ -727,6 +709,7 @@ public sealed partial class PullRequestViewModel
         ResetReferences();
         ResetOutline();
         ResetLenses();
-        ResetDossier();
+        _memberChecks.Clear();
+        Dossier.Reset();
     }
 }

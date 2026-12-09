@@ -268,8 +268,8 @@ refused, with the field at fault, if any name from the repository or the target 
 | `Lumen.Engine` | Local daemon: sessions, event log with replay, gRPC service on a named pipe |
 | `Lumen.Contracts` | `review_engine.proto` and the pipe/socket channel factory |
 | `Lumen.Domain` | Review targets, pull requests, diffs, folds; unified diff parser; ports |
-| `Lumen.Analysis` | Fold pipeline seams and the mechanical file classifier |
-| `Lumen.Roslyn` | Mechanical proofs (rename, move, formatting, imports, comments, ripple, migrations), boilerplate folds, the link resolver and slicer, red-flag detectors |
+| `Lumen.Triage` | Fold pipeline seams and the mechanical file classifier |
+| `Lumen.Code` | Mechanical proofs (rename, move, formatting, imports, comments, ripple, migrations), boilerplate folds, the link resolver and slicer, red-flag detectors |
 | `Lumen.GitHub` | REST and GraphQL client (inbox, details, threads, pending reviews, Viewed) and `gh` token source |
 | `Lumen.Repository` | git CLI: blobless clone, PR fetch, merge-base, diff, files read from git objects; read-only local clones |
 | `Lumen.Storage` | SQLite: visits, folds, reviewed marks and cache, keyed by review target |

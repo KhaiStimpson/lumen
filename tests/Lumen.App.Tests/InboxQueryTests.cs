@@ -39,7 +39,7 @@ public sealed class InboxQueryTests
 
     private static ReviewProgress Analysed(int toRead, params string[] paths)
     {
-        var progress = new ReviewProgress { Analysed = true, ToReadLines = toRead };
+        ReviewProgress progress = new() { Analysed = true, ToReadLines = toRead };
         progress.Paths.AddRange(paths);
         progress.Slices.Add(new ProgressSlice { Id = "s1", Title = "Contacts / Upload page", OpenLines = toRead, Files = paths.Length });
         return progress;
@@ -102,7 +102,7 @@ public sealed class InboxQueryTests
     [Fact]
     public void AnalysisTermsCantJudgeUnanalysedRowsAndSayUnknownInsteadOfNo()
     {
-        var query = InboxQuery.Parse("toread:<500");
+        InboxQuery query = InboxQuery.Parse("toread:<500");
         Assert.Equal(QueryMatch.Yes, query.Match(Merge, Context));
         Assert.Equal(QueryMatch.No, query.Match(Enrichment, Context));
         Assert.Equal(QueryMatch.Unknown, query.Match(Portal, Context));
@@ -118,7 +118,7 @@ public sealed class InboxQueryTests
     [Fact]
     public void UnknownKeysAndPathsStayFreeText()
     {
-        var query = InboxQuery.Parse(@"C:\work\shop color:red");
+        InboxQuery query = InboxQuery.Parse(@"C:\work\shop color:red");
         Assert.All(query.Terms, t => Assert.True(t.IsText));
         Assert.Equal(@"C:\work\shop color:red", query.ToString());
     }
@@ -126,7 +126,7 @@ public sealed class InboxQueryTests
     [Fact]
     public void ToggleAddsAndRemovesValuesAndTokens()
     {
-        var query = InboxQuery.Parse("checks:failing contact");
+        InboxQuery query = InboxQuery.Parse("checks:failing contact");
         Assert.Equal("checks:failing,pending contact", query.Toggle("checks", "pending").ToString());
         Assert.Equal("contact", query.Toggle("checks", "failing").ToString());
         Assert.Equal("checks:failing contact repo:crm", query.Toggle("repo", "crm").ToString());
@@ -138,30 +138,30 @@ public sealed class InboxQueryTests
     [Fact]
     public void SuggestionsOfferKeysThenValuesWithTheCountTheyWouldLeave()
     {
-        var keys = InboxQuery.Suggest("", "ch", Rows, Context);
+        IReadOnlyList<QuerySuggestion> keys = InboxQuery.Suggest("", "ch", Rows, Context);
         Assert.Equal(["checks:", "changed:"], keys.Where(s => s.IsKey).Select(s => s.Insert));
 
-        var values = InboxQuery.Suggest("repo:crm", "checks:", Rows, Context);
+        IReadOnlyList<QuerySuggestion> values = InboxQuery.Suggest("repo:crm", "checks:", Rows, Context);
         Assert.Equal([("checks:failing", 1), ("checks:pending", 1), ("checks:passing", 1)], values.Select(s => (s.Insert, s.Count!.Value)));
 
         // A second value is OR: the count is what the term with both would leave.
-        var more = InboxQuery.Suggest("repo:crm", "checks:failing,", Rows, Context);
+        IReadOnlyList<QuerySuggestion> more = InboxQuery.Suggest("repo:crm", "checks:failing,", Rows, Context);
         Assert.Equal([("checks:failing,pending", 2), ("checks:failing,passing", 2)], more.Select(s => (s.Insert, s.Count!.Value)));
 
-        var repos = InboxQuery.Suggest("", "-repo:or", Rows, Context);
+        IReadOnlyList<QuerySuggestion> repos = InboxQuery.Suggest("", "-repo:or", Rows, Context);
         Assert.Equal(["-repo:acme/orders-portal"], repos.Select(s => s.Insert));
 
-        var direct = InboxQuery.Suggest("", "fail", Rows, Context);
+        IReadOnlyList<QuerySuggestion> direct = InboxQuery.Suggest("", "fail", Rows, Context);
         Assert.Contains(direct, s => s.Insert == "checks:failing" && s.Count == 2);
     }
 
     [Fact]
     public void AnEmptyResultSaysWhatDroppingEachTermWouldBringBack()
     {
-        var query = InboxQuery.Parse("repo:billing checks:failing");
+        InboxQuery query = InboxQuery.Parse("repo:billing checks:failing");
         Assert.Empty(Numbers(query.ToString()));
 
-        var relax = query.Relaxations(Rows, Context);
+        IReadOnlyList<(QueryTerm Term, int Count)> relax = query.Relaxations(Rows, Context);
 
         Assert.Equal([("repo:billing", 2), ("checks:failing", 1)], relax.Select(r => (r.Term.ToString(), r.Count)));
     }
@@ -169,7 +169,7 @@ public sealed class InboxQueryTests
     [Fact]
     public void HighlightMarksEveryOccurrenceOfTheWords()
     {
-        var parts = InboxQuery.Highlight("Contact export: contacts", ["contact"]);
+        IReadOnlyList<(string Text, bool Match)> parts = InboxQuery.Highlight("Contact export: contacts", ["contact"]);
 
         Assert.Equal([("Contact", true), (" export: ", false), ("contact", true), ("s", false)], parts);
         Assert.Equal("“contact”, checks:failing,pending", InboxQuery.Parse("contact checks:failing,pending -is:bot").Explain(Merge, Context).Replace(", -is:bot", "", StringComparison.Ordinal));

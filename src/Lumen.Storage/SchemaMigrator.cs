@@ -1,3 +1,4 @@
+using System.Data;
 using Dapper;
 using Microsoft.Data.Sqlite;
 
@@ -116,7 +117,7 @@ internal static class SchemaMigrator
             PRIMARY KEY (Repository, PullRequest, HeadSha, Scope, SettingsHash));
         """,
         """
-        -- The overhaul: the AI tables go, and what remains is keyed on a review target
+        -- The AI tables go, and what remains is keyed on a review target
         -- ("pr:owner/repo#12" or "local:<clone>|<base>|<head kind>") instead of a pull request number.
         DROP TABLE IF EXISTS AttentionEvaluations;
         DROP TABLE IF EXISTS Investigations;
@@ -160,7 +161,7 @@ internal static class SchemaMigrator
     public static async Task MigrateAsync(SqliteConnection connection, CancellationToken cancellationToken)
     {
         // BEGIN IMMEDIATE (deferred: false) serializes concurrent migrators, including other processes.
-        using var transaction = connection.BeginTransaction(deferred: false);
+        await using SqliteTransaction transaction = (SqliteTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
 
         await connection.ExecuteAsync(new CommandDefinition(
                 "CREATE TABLE IF NOT EXISTS SchemaVersion (Version INTEGER NOT NULL);",
@@ -168,13 +169,13 @@ internal static class SchemaMigrator
                 cancellationToken: cancellationToken))
             .ConfigureAwait(false);
 
-        var current = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+        int current = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
                 "SELECT COALESCE(MAX(Version), 0) FROM SchemaVersion;",
                 transaction: transaction,
                 cancellationToken: cancellationToken))
             .ConfigureAwait(false);
 
-        for (var version = current + 1; version <= Migrations.Count; version++)
+        for (int version = current + 1; version <= Migrations.Count; version++)
         {
             await connection.ExecuteAsync(new CommandDefinition(
                     Migrations[version - 1],
@@ -190,6 +191,6 @@ internal static class SchemaMigrator
                 .ConfigureAwait(false);
         }
 
-        transaction.Commit();
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 }

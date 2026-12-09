@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using Google.Protobuf;
 using Grpc.Core;
+using Grpc.Net.Client;
 using Lumen.Contracts;
 using Lumen.Domain;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using InboxItem = Lumen.Domain.InboxItem;
@@ -24,31 +26,31 @@ public sealed class LocalFixtureRecorder
     [Fact]
     public async Task RecordLocalCommit()
     {
-        var output = Environment.GetEnvironmentVariable("LUMEN_RECORD_LOCAL");
-        var repo = Environment.GetEnvironmentVariable("LUMEN_TRIAGE_REPO");
-        var commit = Environment.GetEnvironmentVariable("LUMEN_LOCAL_COMMIT");
+        string? output = Environment.GetEnvironmentVariable("LUMEN_RECORD_LOCAL");
+        string? repo = Environment.GetEnvironmentVariable("LUMEN_TRIAGE_REPO");
+        string? commit = Environment.GetEnvironmentVariable("LUMEN_LOCAL_COMMIT");
         if (string.IsNullOrEmpty(output) || string.IsNullOrEmpty(repo) || string.IsNullOrEmpty(commit))
         {
             return;
         }
 
-        var head = (await Git(repo, "rev-parse", commit))!.Trim();
-        var title = Environment.GetEnvironmentVariable("LUMEN_LOCAL_TITLE") ?? (await Git(repo, "log", "-1", "--format=%s", head))!.Trim();
-        Assert.True(PullRequestKey.TryParse(Environment.GetEnvironmentVariable("LUMEN_LOCAL_PR") ?? "local/fixture#1", out var key));
+        string head = (await Git(repo, "rev-parse", commit))!.Trim();
+        string title = Environment.GetEnvironmentVariable("LUMEN_LOCAL_TITLE") ?? (await Git(repo, "log", "-1", "--format=%s", head))!.Trim();
+        Assert.True(PullRequestKey.TryParse(Environment.GetEnvironmentVariable("LUMEN_LOCAL_PR") ?? "local/fixture#1", out PullRequestKey? key));
         await RecordAsync(output, repo, head, key, title, "refactor");
     }
 
     /// <summary>Records <paramref name="head"/> (against its parent) as pull request <paramref name="key"/>: events.jsonl and diffs.jsonl.</summary>
     internal static async Task RecordAsync(string output, string repo, string head, PullRequestKey key, string title, string headRef)
     {
-        var parent = (await Git(repo, "rev-parse", head + "~1"))!.Trim();
-        var work = Path.Combine(Path.GetTempPath(), $"lumen-local-{Guid.NewGuid():N}");
-        var tree = Path.Combine(work, "tree");
+        string parent = (await Git(repo, "rev-parse", head + "~1"))!.Trim();
+        string work = Path.Combine(Path.GetTempPath(), $"lumen-local-{Guid.NewGuid():N}");
+        string tree = Path.Combine(work, "tree");
         Directory.CreateDirectory(tree);
         await ExtractAsync(repo, head, tree);
 
-        var pipe = $"lumen-record-{Guid.NewGuid():N}";
-        await using var engine = EngineHost.Build(
+        string pipe = $"lumen-record-{Guid.NewGuid():N}";
+        await using WebApplication engine = EngineHost.Build(
             new EngineOptions { PipeName = pipe, DataDirectory = Path.Combine(work, "data") },
             services =>
             {
@@ -61,14 +63,14 @@ public sealed class LocalFixtureRecorder
             });
         await engine.StartAsync();
 
-        using var channel = EngineEndpoint.CreateChannel(pipe);
-        var client = new ReviewEngine.ReviewEngineClient(channel);
-        var pr = new PullRequestRef { Owner = key.Repository.Owner, Name = key.Repository.Name, Number = key.Number };
-        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-        var events = new List<PullRequestEvent>();
-        using (var call = client.WatchPullRequest(new WatchPullRequestRequest { PullRequest = pr }, cancellationToken: cts.Token))
+        using GrpcChannel channel = EngineEndpoint.CreateChannel(pipe);
+        ReviewEngine.ReviewEngineClient client = new(channel);
+        PullRequestRef pr = new() { Owner = key.Repository.Owner, Name = key.Repository.Name, Number = key.Number };
+        using CancellationTokenSource cts = new(TimeSpan.FromMinutes(5));
+        List<PullRequestEvent> events = new();
+        using (AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(new WatchPullRequestRequest { PullRequest = pr }, cancellationToken: cts.Token))
         {
-            await foreach (var evt in call.ResponseStream.ReadAllAsync(cts.Token))
+            await foreach (PullRequestEvent evt in call.ResponseStream.ReadAllAsync(cts.Token))
             {
                 events.Add(evt);
 
@@ -80,15 +82,15 @@ public sealed class LocalFixtureRecorder
         }
 
         Assert.DoesNotContain(events, e => e.Failed is not null);
-        var snapshot = events.First(e => e.Snapshot is not null).Snapshot;
-        var diffs = new List<FileDiff>();
-        foreach (var file in snapshot.Files.Where(f => !f.IsMechanical))
+        Contracts.PullRequestSnapshot snapshot = events.First(e => e.Snapshot is not null).Snapshot;
+        List<FileDiff> diffs = new();
+        foreach (ChangedFileSummary file in snapshot.Files.Where(f => !f.IsMechanical))
         {
             diffs.Add(await client.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = pr, Path = file.Path }));
         }
 
         Directory.CreateDirectory(output);
-        var formatter = new JsonFormatter(JsonFormatter.Settings.Default);
+        JsonFormatter formatter = new(JsonFormatter.Settings.Default);
         await File.WriteAllLinesAsync(Path.Combine(output, "events.jsonl"), events.Select(e => formatter.Format(e)));
         await File.WriteAllLinesAsync(Path.Combine(output, "diffs.jsonl"), diffs.Select(d => formatter.Format(d)));
         await engine.StopAsync();
@@ -97,19 +99,19 @@ public sealed class LocalFixtureRecorder
 
     private static async Task ExtractAsync(string repo, string sha, string target)
     {
-        var archive = Path.Combine(target, "..", "tree.tar");
+        string archive = Path.Combine(target, "..", "tree.tar");
         Assert.NotNull(await Git(repo, "archive", "--format=tar", "-o", Path.GetFullPath(archive), sha));
-        var psi = new ProcessStartInfo("tar", ["-xf", Path.GetFullPath(archive), "-C", target]) { RedirectStandardError = true };
-        using var process = Process.Start(psi)!;
+        ProcessStartInfo psi = new("tar", ["-xf", Path.GetFullPath(archive), "-C", target]) { RedirectStandardError = true };
+        using Process process = Process.Start(psi)!;
         await process.WaitForExitAsync();
         Assert.Equal(0, process.ExitCode);
     }
 
     internal static async Task<string?> Git(string repo, params string[] args)
     {
-        var psi = new ProcessStartInfo("git", ["-C", repo, .. args]) { RedirectStandardOutput = true, RedirectStandardError = true };
-        using var process = Process.Start(psi)!;
-        var text = await process.StandardOutput.ReadToEndAsync();
+        ProcessStartInfo psi = new("git", ["-C", repo, .. args]) { RedirectStandardOutput = true, RedirectStandardError = true };
+        using Process process = Process.Start(psi)!;
+        string text = await process.StandardOutput.ReadToEndAsync();
         await process.WaitForExitAsync();
         return process.ExitCode == 0 ? text : null;
     }

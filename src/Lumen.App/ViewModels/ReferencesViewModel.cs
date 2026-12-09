@@ -6,160 +6,6 @@ using Lumen.Contracts;
 
 namespace Lumen.App.ViewModels;
 
-/// <summary>Which results the references panel lists.</summary>
-public enum ReferenceFilter
-{
-    All,
-    InChange,
-    Outside,
-}
-
-/// <summary>Usage kinds in words, as the results panel writes them.</summary>
-public static class UsageLabels
-{
-    public static string For(SymbolUsage usage) => usage.Kind switch
-    {
-        UsageKind.Definition => "definition",
-        UsageKind.Reference => "reference",
-        UsageKind.Implementation => "implementation",
-        UsageKind.Override => "override",
-        UsageKind.Derived => "derived type",
-        UsageKind.Base => "base",
-        UsageKind.Call => "call",
-        UsageKind.Render => "renders",
-        UsageKind.Request when Says(usage, " calls ") => "calls",
-        UsageKind.Request when Says(usage, " posts ") => "posts to",
-        UsageKind.Request when Says(usage, "link") || Says(usage, "redirect") => "links to",
-        UsageKind.Request => "requests",
-        UsageKind.ViewModel => "model of",
-        UsageKind.TagHelper => "used as tag helper",
-        UsageKind.Selector => "selects",
-        UsageKind.Load => "loads",
-        UsageKind.Markup => "used in markup",
-        _ => "reference",
-    };
-
-    private static bool Says(SymbolUsage usage, string words) => usage.Enclosing.Contains(words, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>"reference" / "references", "implementation"…, by what was searched for.</summary>
-    public static string Noun(UsageSearch search, int count) => (search, count == 1) switch
-    {
-        (UsageSearch.Implementations, true) => "implementation",
-        (UsageSearch.Implementations, false) => "implementations",
-        (UsageSearch.Callers, true) => "call site",
-        (UsageSearch.Callers, false) => "call sites",
-        (UsageSearch.Bases, true) => "base",
-        (UsageSearch.Bases, false) => "bases",
-        (_, true) => "reference",
-        _ => "references",
-    };
-
-    /// <summary>The panel's heading: "References", "Implementations", "Callers", "Bases".</summary>
-    public static string Heading(UsageSearch search) => search switch
-    {
-        UsageSearch.Implementations => "Implementations",
-        UsageSearch.Callers => "Callers",
-        UsageSearch.Bases => "Bases",
-        _ => "References",
-    };
-}
-
-/// <summary>One result: where it is, the line with the name emphasised, what kind of use it is and the member around it.</summary>
-public sealed partial class ReferenceRowViewModel : ObservableObject
-{
-    public ReferenceRowViewModel(SymbolUsage usage)
-    {
-        Usage = usage;
-        var location = usage.Location ?? new SymbolLocation();
-        Location = location;
-        KindLabel = UsageLabels.For(usage);
-        Enclosing = usage.Enclosing;
-        (Before, Name, After) = Split(location.LineText, location.Column, location.Length);
-        if (usage.InMetadata)
-        {
-            Name = location.SymbolName;
-            Before = "";
-            After = usage.Assembly.Length > 0 ? $"  ({usage.Assembly})" : "";
-        }
-    }
-
-    public SymbolUsage Usage { get; }
-
-    public SymbolLocation Location { get; }
-
-    public string Path => Location.Path;
-
-    public int Line => Location.Line;
-
-    public string LineLabel => Line > 0 ? Line.ToString(CultureInfo.InvariantCulture) : "";
-
-    public bool InChange => Location.InChange;
-
-    /// <summary>The line text before the name (leading indentation removed), the name, and the rest.</summary>
-    public string Before { get; }
-
-    public string Name { get; }
-
-    public string After { get; }
-
-    /// <summary>"reference", "call", "renders", "posts to"…</summary>
-    public string KindLabel { get; }
-
-    public bool IsDefinition => Usage.Kind == UsageKind.Definition;
-
-    /// <summary>The member the use sits in, or for markup the link's reason in words.</summary>
-    public string Enclosing { get; }
-
-    public bool HasEnclosing => Enclosing.Length > 0;
-
-    /// <summary>"changed line" when this change adds or edits the line.</summary>
-    public bool OnChangedLine => Location.OnChangedLine;
-
-    [ObservableProperty]
-    public partial bool IsSelected { get; set; }
-
-    /// <summary>What a screen reader (and the tooltip) says for the row.</summary>
-    public string Description => string.Create(CultureInfo.InvariantCulture, $"{KindLabel}, line {Line}{(HasEnclosing ? $", in {Enclosing}" : "")}");
-
-    private static (string Before, string Name, string After) Split(string text, int column, int length)
-    {
-        var start = 0;
-        while (start < text.Length && start < column && char.IsWhiteSpace(text[start]))
-        {
-            start++;
-        }
-
-        if (column < start || column > text.Length)
-        {
-            return (text.Trim(), "", "");
-        }
-
-        var end = Math.Min(text.Length, column + Math.Max(0, length));
-        return (text[start..column], text[column..end], text[end..].TrimEnd());
-    }
-}
-
-/// <summary>A file's results, with whether the file is part of this change in words.</summary>
-public sealed class ReferenceGroupViewModel(string path, bool inChange, bool inMetadata, IReadOnlyList<ReferenceRowViewModel> rows)
-{
-    public string Path { get; } = path;
-
-    public string FileName => Path.Length == 0 ? "Framework or package assemblies" : Path[(Path.LastIndexOf('/') + 1)..];
-
-    public string Directory => Path.LastIndexOf('/') is var slash and > 0 ? Path[..slash] : "";
-
-    public bool InChange { get; } = inChange;
-
-    public bool InMetadata { get; } = inMetadata;
-
-    /// <summary>Said in words, never only by colour.</summary>
-    public string ChangeLabel => InMetadata ? "no source" : InChange ? "in this change" : "outside this change";
-
-    public IReadOnlyList<ReferenceRowViewModel> Rows { get; } = rows;
-
-    public string CountLabel => Rows.Count.ToString(CultureInfo.InvariantCulture);
-}
-
 /// <summary>
 /// The results panel: Find all references, and Go to implementation, Callers and Bases when
 /// they find more than one place. Results stream in while the engine searches ("searched X of Y files", cancellable);
@@ -378,9 +224,9 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
 
     private void Rebuild()
     {
-        var usages = _final ?? (IEnumerable<SymbolUsage>)_streamed;
-        var keepSelected = Selected?.Location;
-        var keepOpened = Opened?.Location;
+        IEnumerable<SymbolUsage> usages = _final ?? (IEnumerable<SymbolUsage>)_streamed;
+        SymbolLocation? keepSelected = Selected?.Location;
+        SymbolLocation? keepOpened = Opened?.Location;
         Rows = [.. usages
             .Select(u => new ReferenceRowViewModel(u))
             .OrderBy(r => r.IsDefinition ? 0 : 1)
@@ -388,7 +234,7 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
             .ThenBy(r => r.Path, StringComparer.Ordinal)
             .ThenBy(r => r.Line)
             .ThenBy(r => r.Location.Column)];
-        var visible = Rows.Where(r => Filter switch
+        List<ReferenceRowViewModel> visible = Rows.Where(r => Filter switch
         {
             ReferenceFilter.InChange => r.InChange,
             ReferenceFilter.Outside => !r.InChange,
@@ -397,9 +243,9 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
 
         // Grouped by file, in the order the rows came: definitions' files first, then changed files, then the rest.
         Groups.Clear();
-        foreach (var group in visible.GroupBy(r => r.Path))
+        foreach (IGrouping<string, ReferenceRowViewModel> group in visible.GroupBy(r => r.Path))
         {
-            var first = group.First();
+            ReferenceRowViewModel first = group.First();
             Groups.Add(new ReferenceGroupViewModel(group.Key, first.InChange, first.Usage.InMetadata, [.. group]));
         }
 
@@ -437,13 +283,13 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
         }
 
         _moved = true;
-        var index = Selected is null ? -1 : IndexOf(Selected);
+        int index = Selected is null ? -1 : IndexOf(Selected);
         Select(Visible[Math.Clamp(index + delta, 0, Visible.Count - 1)]);
     }
 
     private int IndexOf(ReferenceRowViewModel row)
     {
-        for (var i = 0; i < Visible.Count; i++)
+        for (int i = 0; i < Visible.Count; i++)
         {
             if (ReferenceEquals(Visible[i], row))
             {
@@ -477,10 +323,10 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var from = Opened is { } opened && IndexOf(opened) is var at and >= 0 ? at
+        int from = Opened is { } opened && IndexOf(opened) is var at and >= 0 ? at
             : Selected is { } selected && IndexOf(selected) is var s and >= 0 ? s - direction
             : direction > 0 ? -1 : Visible.Count;
-        var next = ((from + direction) % Visible.Count + Visible.Count) % Visible.Count;
+        int next = ((from + direction) % Visible.Count + Visible.Count) % Visible.Count;
         await OpenAsync(Visible[next]).ConfigureAwait(true);
     }
 

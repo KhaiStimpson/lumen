@@ -24,7 +24,7 @@ public sealed partial class WorktreeCleanup(
         try
         {
             await Task.Delay(options.WorktreeCleanupDelay, time, stoppingToken).ConfigureAwait(false);
-            var result = await Task.Run(
+            WorktreeCleanupResult result = await Task.Run(
                 () => git.RemoveLeftoverWorktreesAsync(stoppingToken),
                 stoppingToken).ConfigureAwait(false);
 

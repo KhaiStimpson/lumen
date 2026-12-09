@@ -20,14 +20,14 @@ public sealed class ReferencesTests
     [AvaloniaFact]
     public async Task ShiftF12ListsReferencesByFileChangedFirstAndTheFinalListReplacesTheStream()
     {
-        await using var session = await NavigationSession.OpenAsync(OrderEntity);
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync(OrderEntity);
+        PullRequestViewModel pr = session.PullRequest;
         pr.ShowFullFile = true;
         await Fixture.PumpAsync(20);
         await session.CaretOnAsync("Order");
 
         await session.PressAsync(PhysicalKey.F12, RawInputModifiers.Shift);
-        var panel = pr.References!;
+        ReferencesViewModel panel = pr.References!;
         await Fixture.WaitUntilAsync(() => !panel.IsSearching, TimeSpan.FromSeconds(30));
         await Fixture.PumpAsync(10);
 
@@ -40,11 +40,11 @@ public sealed class ReferencesTests
         // Definitions first, then changed files, each file's place in the change written out.
         Assert.True(panel.Rows[0].IsDefinition, string.Join(" | ", panel.Rows.Select(r => $"{r.Usage.Kind} {r.Path}:{r.Line} {r.InChange}")));
         Assert.Equal("definition", panel.Rows[0].KindLabel);
-        var groups = panel.Groups.ToList();
+        List<ReferenceGroupViewModel> groups = panel.Groups.ToList();
         Assert.All(groups, g => Assert.True(g.ChangeLabel is "in this change" or "outside this change"));
-        var firstOutside = groups.FindIndex(g => !g.InChange);
+        int firstOutside = groups.FindIndex(g => !g.InChange);
         Assert.True(firstOutside < 0 || groups.Skip(firstOutside).All(g => !g.InChange || g.Rows.Any(r => r.IsDefinition)));
-        var call = panel.Rows.First(r => !r.IsDefinition);
+        ReferenceRowViewModel call = panel.Rows.First(r => !r.IsDefinition);
         Assert.Equal("Order", call.Name);
         Assert.True(call.HasEnclosing);
         Assert.Contains(groups, g => !g.InChange);
@@ -61,9 +61,9 @@ public sealed class ReferencesTests
         // Arrows move without going anywhere; Enter goes and the panel stays.
         Assert.True(session.View.FindControl<ReferencesView>("ReferencesHost")!.IsKeyboardFocusWithin);
         await session.PressAsync(PhysicalKey.ArrowDown);
-        var target = panel.Selected!;
+        ReferenceRowViewModel target = panel.Selected!;
         Assert.Same(panel.Visible[1], target);
-        var backBefore = pr.History.Back.Count;
+        int backBefore = pr.History.Back.Count;
         await session.PressAsync(PhysicalKey.Enter);
         await Fixture.PumpAsync(20);
         Assert.Same(panel, pr.References);
@@ -74,7 +74,7 @@ public sealed class ReferencesTests
         await session.PressAsync(PhysicalKey.F8);
         await Fixture.PumpAsync(20);
         Assert.Same(panel.Visible[2 % panel.Visible.Count], panel.Opened);
-        var afterStep = pr.History.Back.Count;
+        int afterStep = pr.History.Back.Count;
         await session.PressAsync(PhysicalKey.F8, RawInputModifiers.Shift);
         await Fixture.PumpAsync(20);
         Assert.Same(panel.Visible[1], panel.Opened);
@@ -91,14 +91,14 @@ public sealed class ReferencesTests
     [AvaloniaFact]
     public async Task ResultsStreamWithProgressAndCancelKeepsWhatWasFound()
     {
-        await using var session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
-        var pr = session.PullRequest;
-        var gate = new TaskCompletionSource();
+        await using NavigationSession session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
+        PullRequestViewModel pr = session.PullRequest;
+        TaskCompletionSource gate = new();
         session.Source.UsagesOverride = (request, ct) => SlowStream(gate.Task, ct);
         await session.CaretOnAsync("GetInvoicesForPeriodAsync");
-        var search = pr.FindAllReferencesAtCaretAsync();
+        Task search = pr.FindAllReferencesAtCaretAsync();
         await Fixture.WaitUntilAsync(() => pr.References is { Rows.Count: 2 });
-        var panel = pr.References!;
+        ReferencesViewModel panel = pr.References!;
 
         Assert.True(panel.IsSearching);
         Assert.True(panel.IsStreamed);
@@ -117,7 +117,7 @@ public sealed class ReferencesTests
     private static async IAsyncEnumerable<UsagesUpdate> SlowStream(Task gate, [EnumeratorCancellation] CancellationToken ct)
     {
         yield return new UsagesUpdate { Status = SymbolStatus.Ready, Symbol = "Task<List<Invoice>> InvoiceService.GetInvoicesForPeriodAsync(…)", SymbolKind = CodeSymbolKind.Method };
-        var update = new UsagesUpdate { Status = SymbolStatus.Ready, SearchedDocuments = 3, TotalDocuments = 12 };
+        UsagesUpdate update = new() { Status = SymbolStatus.Ready, SearchedDocuments = 3, TotalDocuments = 12 };
         update.Usages.Add(Usage(NavigationSession.InvoiceService, 28, inChange: true, UsageKind.Definition));
         update.Usages.Add(Usage(NavigationSession.ExportService, 40, inChange: true, UsageKind.Reference));
         yield return update;
@@ -143,15 +143,15 @@ public sealed class ReferencesTests
     [AvaloniaFact]
     public async Task CtrlF12WithSeveralImplementationsListsThemAndWithOneGoesStraightThere()
     {
-        await using var session = await NavigationSession.OpenAsync(Checkout);
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync(Checkout);
+        PullRequestViewModel pr = session.PullRequest;
         pr.ShowFullFile = true;
         await Fixture.PumpAsync(20);
 
         await session.CaretOnAsync("IPaymentGateway");
         await session.PressAsync(PhysicalKey.F12, RawInputModifiers.Control);
         await Fixture.WaitUntilAsync(() => pr.References is { IsSearching: false }, TimeSpan.FromSeconds(30));
-        var panel = pr.References!;
+        ReferencesViewModel panel = pr.References!;
         Assert.Equal("Implementations", panel.Heading);
         Assert.Equal(["BankTransferPaymentGateway.cs", "CardPaymentGateway.cs"], panel.Groups.Select(g => g.FileName).Order());
         Assert.All(panel.Rows, r => Assert.Equal("implementation", r.KindLabel));
@@ -172,8 +172,8 @@ public sealed class ReferencesTests
     [AvaloniaFact]
     public async Task CallersListTheCallSitesWithTheCallingMember()
     {
-        await using var session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
+        PullRequestViewModel pr = session.PullRequest;
         await session.CaretOnAsync("GetInvoicesForPeriodAsync");
 
         // Ctrl+K, Ctrl+T: Visual Studio's call hierarchy chord.
@@ -197,14 +197,14 @@ public sealed class ReferencesTests
     [AvaloniaFact]
     public async Task FindReferencesOnAPageHandlerListsTheFormAndTheAjaxCallThatReachIt()
     {
-        await using var session = await NavigationSession.OpenAsync("src/Shop.Web/Pages/Orders/Edit.cshtml.cs");
-        var pr = session.PullRequest;
+        await using NavigationSession session = await NavigationSession.OpenAsync("src/Shop.Web/Pages/Orders/Edit.cshtml.cs");
+        PullRequestViewModel pr = session.PullRequest;
         await session.CaretOnAsync("OnPostSaveAsync");
 
         await pr.FindAllReferencesAtCaretAsync();
-        var panel = pr.References!;
+        ReferencesViewModel panel = pr.References!;
         Assert.False(panel.IsSearching);
-        var request = panel.Rows.Where(r => r.Usage.Kind == UsageKind.Request).ToList();
+        List<ReferenceRowViewModel> request = panel.Rows.Where(r => r.Usage.Kind == UsageKind.Request).ToList();
         Assert.Contains(request, r => r.Path.EndsWith("Orders/Edit.cshtml", StringComparison.Ordinal) && r.KindLabel == "posts to");
         Assert.Contains(request, r => r.Path.EndsWith("orders-edit.js", StringComparison.Ordinal));
         Assert.All(request, r => Assert.True(r.HasEnclosing));
@@ -227,7 +227,7 @@ public sealed class ReferencesTests
         Assert.Equal("used as tag helper", UsageLabels.For(new SymbolUsage { Kind = UsageKind.TagHelper }));
         Assert.Equal("selects", UsageLabels.For(new SymbolUsage { Kind = UsageKind.Selector }));
         Assert.Equal("loads", UsageLabels.For(new SymbolUsage { Kind = UsageKind.Load }));
-        var row = new ReferenceRowViewModel(Usage("a.cs", 3, inChange: false, UsageKind.Reference));
+        ReferenceRowViewModel row = new(Usage("a.cs", 3, inChange: false, UsageKind.Reference));
         Assert.Equal(("", "GetInvoicesForPeriodAsync", "(from, to);"), (row.Before, row.Name, row.After));
     }
 }

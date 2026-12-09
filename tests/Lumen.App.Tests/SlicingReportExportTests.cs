@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Lumen.App.Services;
+using Lumen.App.ViewModels;
 using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
@@ -25,18 +26,18 @@ public sealed class SlicingReportExportTests
     [AvaloniaFact]
     public async Task ThePaletteOpensTheReportAndSaveWritesWhatWasShown()
     {
-        await using var session = await AppSession.OpenAsync();
-        var vm = session.ViewModel;
-        var saver = new FakeSaver();
+        await using AppSession session = await AppSession.OpenAsync();
+        MainWindowViewModel vm = session.ViewModel;
+        FakeSaver saver = new();
         vm.ReportSaver = saver;
 
         vm.Palette.Query = ">anonymized";
-        var action = Assert.Single(vm.Palette.Items);
+        PaletteItemViewModel action = Assert.Single(vm.Palette.Items);
         Assert.Equal("Export anonymized slicing report…", action.Title);
         await vm.Palette.RunCommand.ExecuteAsync(null);
         await Fixture.PumpAsync(5);
 
-        var report = Assert.IsType<Lumen.App.ViewModels.SlicingReportViewModel>(vm.SlicingReport);
+        SlicingReportViewModel report = Assert.IsType<Lumen.App.ViewModels.SlicingReportViewModel>(vm.SlicingReport);
         Assert.True(vm.IsSlicingReportOpen);
         Assert.Contains("kelpie-slicing-report/1", report.Text, StringComparison.Ordinal);
         Assert.True(session.Find<TextBox>("ReportText").IsEffectivelyVisible);
@@ -46,7 +47,7 @@ public sealed class SlicingReportExportTests
 
         await report.SaveCommand.ExecuteAsync(null);
 
-        var saved = Assert.Single(saver.Saved);
+        (string Name, string Text) saved = Assert.Single(saver.Saved);
         Assert.Equal(("slicing-report-20261207-0900.json", report.Text), saved);
         Assert.Equal("Saved to report.json.", report.Status);
 
@@ -58,9 +59,9 @@ public sealed class SlicingReportExportTests
     [AvaloniaFact]
     public async Task AReportThatFailedTheLeakCheckSaysWhereAndCantBeSaved()
     {
-        await using var session = await AppSession.OpenAsync();
-        var vm = session.ViewModel;
-        var saver = new FakeSaver();
+        await using AppSession session = await AppSession.OpenAsync();
+        MainWindowViewModel vm = session.ViewModel;
+        FakeSaver saver = new();
         vm.ReportSaver = saver;
         session.Source.SlicingReport = new SlicingReportReply
         {
@@ -73,7 +74,7 @@ public sealed class SlicingReportExportTests
         await vm.ExportSlicingReportAsync();
         await Fixture.PumpAsync(5);
 
-        var report = vm.SlicingReport!;
+        SlicingReportViewModel report = vm.SlicingReport!;
         Assert.False(report.HasText);
         Assert.Contains("$.slices[0].files[0].folder", report.Problem, StringComparison.Ordinal);
         Assert.Contains("Nothing was written", report.Problem, StringComparison.Ordinal);

@@ -1,4 +1,4 @@
-using Lumen.Roslyn.Symbols;
+using Lumen.Code.Symbols;
 
 namespace Lumen.Engine.Symbols;
 
@@ -56,7 +56,7 @@ public sealed class SymbolSource : IDisposable
     public static SymbolSource Ready(CodeWorkspace workspace, SymbolChange change, CodeWorkspace? baseWorkspace = null, SymbolChange? baseChange = null)
     {
         _ = workspace.WebReadyAsync();
-        var source = new SymbolSource(Task.FromResult<CodeWorkspace?>(workspace), change, baseChange: baseChange);
+        SymbolSource source = new(Task.FromResult<CodeWorkspace?>(workspace), change, baseChange: baseChange);
         if (baseWorkspace is not null)
         {
             _ = baseWorkspace.WebReadyAsync();
@@ -74,12 +74,12 @@ public sealed class SymbolSource : IDisposable
     /// </summary>
     public static SymbolSource Start(Func<Task<CodeWorkspace>> build, SymbolChange change, Action<Exception>? failed = null, Func<Task<CodeWorkspace>>? buildBase = null, SymbolChange? baseChange = null)
     {
-        var source = new SymbolSource(Task.FromResult<CodeWorkspace?>(null), change, buildBase, baseChange, failed);
+        SymbolSource source = new(Task.FromResult<CodeWorkspace?>(null), change, buildBase, baseChange, failed);
         source._head = Task.Run(async () =>
         {
             try
             {
-                var workspace = await build().ConfigureAwait(false);
+                CodeWorkspace workspace = await build().ConfigureAwait(false);
 
                 // Views, scripts and stylesheets are read in the background: C# answers never wait for them.
                 _ = workspace.WebReadyAsync();
@@ -90,7 +90,9 @@ public sealed class SymbolSource : IDisposable
                 source.Problem = "Symbol loading was stopped.";
                 return null;
             }
+#pragma warning disable CA1031 // Roslyn over any repository: the failure is reported as the symbols problem.
             catch (Exception ex)
+#pragma warning restore CA1031
             {
                 source.Problem = $"Symbols couldn't be loaded ({ex.GetType().Name}: {ex.Message}).";
                 failed?.Invoke(ex);
@@ -103,7 +105,7 @@ public sealed class SymbolSource : IDisposable
     /// <summary>The head side's queries once its workspace is built; null when it couldn't be.</summary>
     public async Task<SymbolQueries?> HeadAsync(CancellationToken cancellationToken)
     {
-        var workspace = await _head.WaitAsync(cancellationToken).ConfigureAwait(false);
+        CodeWorkspace? workspace = await _head.WaitAsync(cancellationToken).ConfigureAwait(false);
         return workspace is null ? null : new SymbolQueries(workspace, _change);
     }
 
@@ -125,12 +127,12 @@ public sealed class SymbolSource : IDisposable
                 }
                 else
                 {
-                    var buildBase = _buildBase;
+                    Func<Task<CodeWorkspace>> buildBase = _buildBase;
                     _base = Task.Run(async () =>
                     {
                         try
                         {
-                            var workspace = await buildBase().ConfigureAwait(false);
+                            CodeWorkspace workspace = await buildBase().ConfigureAwait(false);
                             _ = workspace.WebReadyAsync();
                             return (CodeWorkspace?)workspace;
                         }
@@ -139,7 +141,9 @@ public sealed class SymbolSource : IDisposable
                             BaseProblem = "Loading the base side's symbols was stopped.";
                             return null;
                         }
+#pragma warning disable CA1031 // Roslyn over any repository: the failure is reported as the symbols problem.
                         catch (Exception ex)
+#pragma warning restore CA1031
                         {
                             BaseProblem = $"The base side's symbols couldn't be loaded ({ex.GetType().Name}: {ex.Message}).";
                             _failed?.Invoke(ex);
@@ -152,7 +156,7 @@ public sealed class SymbolSource : IDisposable
             build = _base;
         }
 
-        var workspace = await build.WaitAsync(cancellationToken).ConfigureAwait(false);
+        CodeWorkspace? workspace = await build.WaitAsync(cancellationToken).ConfigureAwait(false);
         return workspace is null ? null : new SymbolQueries(workspace, _baseChange);
     }
 

@@ -6,23 +6,23 @@ namespace Lumen.Engine.Tests;
 
 public sealed class WorktreeCleanupTests : IDisposable
 {
-    private readonly string root = Path.Combine(Path.GetTempPath(), "lumen-cleanup-tests", Guid.NewGuid().ToString("N")[..12]);
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "lumen-cleanup-tests", Guid.NewGuid().ToString("N")[..12]);
 
     public void Dispose()
     {
-        if (Directory.Exists(root))
+        if (Directory.Exists(_root))
         {
-            Directory.Delete(root, recursive: true);
+            Directory.Delete(_root, recursive: true);
         }
     }
 
     [Fact]
     public async Task StartingTheEngineDoesNotWaitForTheCleanup()
     {
-        var old = LeftoverWorktree();
-        using var cleanup = Cleanup(TimeSpan.FromHours(1));
+        string old = LeftoverWorktree();
+        using WorktreeCleanup cleanup = Cleanup(TimeSpan.FromHours(1));
 
-        var start = cleanup.StartAsync(CancellationToken.None);
+        Task start = cleanup.StartAsync(CancellationToken.None);
 
         Assert.True(start.IsCompletedSuccessfully);
         Assert.False(cleanup.ExecuteTask!.IsCompleted);
@@ -35,8 +35,8 @@ public sealed class WorktreeCleanupTests : IDisposable
     [Fact]
     public async Task LeftoverWorktreesAreRemovedInTheBackground()
     {
-        var old = LeftoverWorktree();
-        using var cleanup = Cleanup(TimeSpan.Zero);
+        string old = LeftoverWorktree();
+        using WorktreeCleanup cleanup = Cleanup(TimeSpan.Zero);
 
         await cleanup.StartAsync(CancellationToken.None);
         await cleanup.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(30));
@@ -47,15 +47,15 @@ public sealed class WorktreeCleanupTests : IDisposable
     /// <summary>A worktree as an earlier version wrote it: pull requests are read from the clone now.</summary>
     private string LeftoverWorktree()
     {
-        var worktree = Path.Combine(root, "worktrees", "octo-widgets", "0123456789ab");
+        string worktree = Path.Combine(_root, "worktrees", "octo-widgets", "0123456789ab");
         Directory.CreateDirectory(worktree);
         File.WriteAllText(Path.Combine(worktree, "README.md"), "# Widgets\n");
         return worktree;
     }
 
     private WorktreeCleanup Cleanup(TimeSpan delay) => new(
-        new GitRepositoryWorkspace(new RepositoryWorkspaceOptions { CacheRoot = root }),
-        new EngineOptions { DataDirectory = root, WorktreeCleanupDelay = delay },
+        new GitRepositoryWorkspace(new RepositoryWorkspaceOptions { CacheRoot = _root }),
+        new EngineOptions { DataDirectory = _root, WorktreeCleanupDelay = delay },
         TimeProvider.System,
         NullLogger<WorktreeCleanup>.Instance);
 }

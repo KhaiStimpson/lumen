@@ -27,9 +27,9 @@ public sealed class VisitAndMarkStoreTests : IDisposable
     [Fact]
     public async Task OpenedAndReviewedAreKeptSeparatelyAndOverwritten()
     {
-        await using var store = new SqliteReviewStore(DatabasePath);
-        var t1 = new DateTimeOffset(2026, 10, 1, 9, 0, 0, TimeSpan.Zero);
-        var t2 = t1.AddHours(3);
+        await using SqliteReviewStore store = new(DatabasePath, TimeProvider.System);
+        DateTimeOffset t1 = new(2026, 10, 1, 9, 0, 0, TimeSpan.Zero);
+        DateTimeOffset t2 = t1.AddHours(3);
 
         Assert.Null(await store.GetVisitAsync(Pr, Ct));
 
@@ -39,10 +39,10 @@ public sealed class VisitAndMarkStoreTests : IDisposable
         await store.RecordOpenedAsync(Other, "x", t1, Ct);
         await store.RecordOpenedAsync(Local, "snapshot-tree", t2, Ct);
 
-        var visit = await store.GetVisitAsync(Pr, Ct);
+        PullRequestVisit? visit = await store.GetVisitAsync(Pr, Ct);
         Assert.Equal(new PullRequestVisit(Pr, t2, "head-2", t1.AddMinutes(5), "head-1"), visit);
 
-        var all = await store.GetVisitsAsync(Ct);
+        IReadOnlyDictionary<string, PullRequestVisit> all = await store.GetVisitsAsync(Ct);
         Assert.Equal(3, all.Count);
         Assert.Null(all[Other.Key].LastReviewedAt);
         Assert.Equal(Local, all[Local.Key].Target);
@@ -52,15 +52,15 @@ public sealed class VisitAndMarkStoreTests : IDisposable
     [Fact]
     public async Task MarksAreStoredPerTargetAndUnitWithTheirFingerprint()
     {
-        await using var store = new SqliteReviewStore(DatabasePath);
-        var at = new DateTimeOffset(2026, 11, 27, 9, 0, 0, TimeSpan.Zero);
+        await using SqliteReviewStore store = new(DatabasePath, TimeProvider.System);
+        DateTimeOffset at = new(2026, 11, 27, 9, 0, 0, TimeSpan.Zero);
 
         await store.SetMarkAsync(Pr, new ReviewMark("src/A.cs", "fp-1", at), Ct);
         await store.SetMarkAsync(Pr, new ReviewMark("src/B.cs::Big.Run", "fp-2", at), Ct);
         await store.SetMarkAsync(Pr, new ReviewMark("src/A.cs", "fp-3", at.AddHours(1)), Ct);
         await store.SetMarkAsync(Local, new ReviewMark("src/A.cs", "local", at), Ct);
 
-        var marks = (await store.GetMarksAsync(Pr, Ct)).OrderBy(m => m.Unit, StringComparer.Ordinal).ToList();
+        List<ReviewMark> marks = (await store.GetMarksAsync(Pr, Ct)).OrderBy(m => m.Unit, StringComparer.Ordinal).ToList();
         Assert.Equal([("src/A.cs", "fp-3"), ("src/B.cs::Big.Run", "fp-2")], marks.Select(m => (m.Unit, m.Fingerprint)));
         Assert.Equal(at.AddHours(1), marks[0].At);
         Assert.Equal("local", Assert.Single(await store.GetMarksAsync(Local, Ct)).Fingerprint);

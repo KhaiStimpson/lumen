@@ -51,10 +51,10 @@ public sealed class PullRequestSession : IDisposable
     public IReadOnlyDictionary<string, Domain.UnitFingerprint> Units { get; internal set; } = new Dictionary<string, Domain.UnitFingerprint>(StringComparer.Ordinal);
 
     /// <summary>The head's repository index (for unit fingerprints and flags); null when it couldn't be built.</summary>
-    internal Lumen.Roslyn.Slicing.RepositoryIndex? Index { get; set; }
+    internal Lumen.Code.Slicing.RepositoryIndex? Index { get; set; }
 
     /// <summary>The last slicing run (graph, result, step times), fallbacks included, for the anonymized slicing report.</summary>
-    internal Overhaul.SlicingRun? SliceRun { get; set; }
+    internal Review.SlicingRun? SliceRun { get; set; }
 
     /// <summary>The code workspace for symbol answers; null until the snapshot is published.</summary>
     public Symbols.SymbolSource? Symbols { get; internal set; }
@@ -69,8 +69,6 @@ public sealed class PullRequestSession : IDisposable
     public CancellationToken Cancellation => _cts.Token;
 
     internal Task? Completion { get; set; }
-
-    // ---- v2: the review client's view of GitHub ----
 
     public string ViewerLogin { get; internal set; } = "";
 
@@ -117,14 +115,14 @@ public sealed class PullRequestSession : IDisposable
 
         if (previous is null || !previous.Timeline.Select(t => (t.Id, t.Body)).SequenceEqual(details.Timeline.Select(t => (t.Id, t.Body))))
         {
-            var timeline = new TimelineUpdated();
+            TimelineUpdated timeline = new();
             timeline.Timeline.AddRange(details.Timeline.Select(Mapping.ProtoMapper.ToProto));
             Publish(new PullRequestEvent { TimelineUpdated = timeline });
         }
 
         if (previous is null || !previous.Checks.SequenceEqual(details.Checks))
         {
-            var checks = new ChecksUpdated { HeadSha = details.HeadSha };
+            ChecksUpdated checks = new() { HeadSha = details.HeadSha };
             checks.Checks.AddRange(details.Checks.Select(Mapping.ProtoMapper.ToProto));
             Publish(new PullRequestEvent { ChecksUpdated = checks });
         }
@@ -189,7 +187,7 @@ public sealed class PullRequestSession : IDisposable
         lock (_gate)
         {
             _log.Add(evt);
-            foreach (var subscriber in _subscribers)
+            foreach (Channel<PullRequestEvent> subscriber in _subscribers)
             {
                 subscriber.Writer.TryWrite(evt);
             }
@@ -200,10 +198,10 @@ public sealed class PullRequestSession : IDisposable
     public async IAsyncEnumerable<PullRequestEvent> SubscribeAsync(
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var channel = Channel.CreateUnbounded<PullRequestEvent>(new UnboundedChannelOptions { SingleReader = true });
+        Channel<PullRequestEvent> channel = Channel.CreateUnbounded<PullRequestEvent>(new UnboundedChannelOptions { SingleReader = true });
         lock (_gate)
         {
-            foreach (var evt in _log)
+            foreach (PullRequestEvent evt in _log)
             {
                 channel.Writer.TryWrite(evt);
             }
@@ -213,7 +211,7 @@ public sealed class PullRequestSession : IDisposable
 
         try
         {
-            await foreach (var evt in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            await foreach (PullRequestEvent evt in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
                 yield return evt;
             }

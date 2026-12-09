@@ -3,76 +3,9 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Grpc.Core;
-using Lumen.App.Diff;
 using Lumen.Contracts;
 
 namespace Lumen.App.ViewModels;
-
-public sealed partial class PendingCommentViewModel(PendingComment comment) : ObservableObject
-{
-    public PendingComment Model { get; } = comment;
-
-    public string Id => Model.Id;
-
-    public string Path => Model.Path;
-
-    public string FileName => System.IO.Path.GetFileName(Model.Path);
-
-    public LineSide Side => Model.Side == Contracts.DiffSide.Left ? LineSide.Left : LineSide.Right;
-
-    public int Line => Model.Line;
-
-    public string LocationLabel => (Model.StartLine > 0
-            ? string.Create(CultureInfo.InvariantCulture, $"{FileName}:{Model.StartLine}–{Model.Line}")
-            : string.Create(CultureInfo.InvariantCulture, $"{FileName}:{Model.Line}"))
-        + (Model.IsReply ? " · reply" : "");
-
-    public string Body => Model.Body;
-
-    /// <summary>Nit, Question or Must fix, read from the start of the comment.</summary>
-    public ReviewLabel Label => ReviewLabels.Read(Model.Body).Label;
-
-    public string LabelText => ReviewLabels.Text(Label);
-
-    public bool HasLabel => Label != ReviewLabel.None;
-
-    public bool IsMustFix => Label == ReviewLabel.MustFix;
-
-    public bool IsQuestion => Label == ReviewLabel.Question;
-
-    public bool IsNit => Label == ReviewLabel.Nit;
-
-    /// <summary>The comment without its label, which the pill already shows.</summary>
-    public string Text => ReviewLabels.Read(Model.Body).Remainder;
-
-    /// <summary>The comment as plain text (no Markdown syntax), for previews too small to render it.</summary>
-    public string Preview => MarkdownText.Plain(Text);
-
-    /// <summary>The first line of the comment, as plain text, for one-line lists.</summary>
-    public string Headline => Preview.Split('\n', 2)[0].Trim() is { Length: > 0 } first ? first : LocationLabel;
-
-    /// <summary>The code line it is on ("+ var payload = …"), when that file's diff is loaded; empty otherwise.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasQuote), nameof(IsAddedQuote))]
-    public partial string Quote { get; set; } = "";
-
-    public bool HasQuote => Quote.Length > 0;
-
-    public bool IsAddedQuote => Quote.StartsWith('+');
-
-    /// <summary>The caret is in the member (or on the line) it is on.</summary>
-    [ObservableProperty]
-    public partial bool IsAtCaret { get; set; }
-
-    [ObservableProperty]
-    public partial bool IsEditing { get; set; }
-
-    [ObservableProperty]
-    public partial string EditBody { get; set; } = comment.Body;
-
-    [ObservableProperty]
-    public partial bool IsBusy { get; set; }
-}
 
 /// <summary>
 /// Submit a review: the pending review on GitHub, the right pane's Review tab, and Comment / Approve / Request changes.
@@ -145,15 +78,15 @@ public sealed partial class PullRequestViewModel
     [RelayCommand]
     public void ToggleTray() => IsTrayOpen = !IsTrayOpen;
 
-    private void ApplyPendingReview(PendingReview review)
+    internal void ApplyPendingReview(PendingReview review)
     {
         PendingReviewId = review.Id;
-        var editing = PendingComments.Where(c => c.IsEditing).ToDictionary(c => c.Id, c => c.EditBody, StringComparer.Ordinal);
+        Dictionary<string, string> editing = PendingComments.Where(c => c.IsEditing).ToDictionary(c => c.Id, c => c.EditBody, StringComparer.Ordinal);
         PendingComments.Clear();
-        foreach (var comment in review.Comments)
+        foreach (PendingComment comment in review.Comments)
         {
-            var item = new PendingCommentViewModel(comment);
-            if (editing.TryGetValue(comment.Id, out var body))
+            PendingCommentViewModel item = new(comment);
+            if (editing.TryGetValue(comment.Id, out string? body))
             {
                 item.IsEditing = true;
                 item.EditBody = body;
@@ -171,7 +104,7 @@ public sealed partial class PullRequestViewModel
         OnPropertyChanged(nameof(PendingCountLabel));
         OnPropertyChanged(nameof(HasPendingComments));
         RefreshReviewPane();
-        RefreshFeedback();
+        Feedback.RefreshFeedback();
     }
 
     [RelayCommand]
@@ -257,7 +190,7 @@ public sealed partial class PullRequestViewModel
     private bool CanSubmit() => !IsSubmitting;
 
     /// <summary>Submits the pending review. Only ever on an explicit choice; a failure leaves everything in place.</summary>
-    private async Task<bool> SubmitAsync(ReviewEvent reviewEvent, IReadOnlyList<string>? requestReviewers = null)
+    internal async Task<bool> SubmitAsync(ReviewEvent reviewEvent, IReadOnlyList<string>? requestReviewers = null)
     {
         if (reviewEvent != ReviewEvent.Comment && ViewerIsAuthor)
         {
@@ -267,17 +200,17 @@ public sealed partial class PullRequestViewModel
 
         IsSubmitting = true;
         SubmitError = null;
-        FollowUpError = null;
+        Feedback.FollowUpError = null;
         try
         {
             // Replies queued "and resolve" resolve after the review posts; reviewers are asked after that.
-            var request = new SubmitReviewRequest { PullRequest = Ref, Event = reviewEvent, Body = ReviewSummary.Trim() };
-            request.ResolveThreadIds.AddRange(QueuedResolves());
+            SubmitReviewRequest request = new() { PullRequest = Ref, Event = reviewEvent, Body = ReviewSummary.Trim() };
+            request.ResolveThreadIds.AddRange(Feedback.QueuedResolves());
             request.RequestReviewers.AddRange(requestReviewers ?? []);
-            var replies = QueuedReplyCount;
-            var reply = await _source.SubmitReviewAsync(request, _lifetime.Token).ConfigureAwait(true);
+            int replies = Feedback.QueuedReplyCount;
+            SubmitReviewReply reply = await _source.SubmitReviewAsync(request, _lifetime.Token).ConfigureAwait(true);
             ReviewSummary = "";
-            _resolveIntents.Clear();
+            Feedback.ClearResolveIntents();
             ApplyPendingReview(new PendingReview());
             IsSubmitOpen = false;
             IsTrayOpen = false;
@@ -285,14 +218,14 @@ public sealed partial class PullRequestViewModel
             {
                 ReviewEvent.Approve => "Approved on GitHub",
                 ReviewEvent.RequestChanges => "Changes requested on GitHub",
-                _ when ViewerIsAuthor && request.RequestReviewers.Count > 0 => $"{RepliesWord(replies)} posted; asked {Names([.. request.RequestReviewers])} to review again",
-                _ when ViewerIsAuthor && replies > 0 => $"{RepliesWord(replies)} posted to GitHub",
+                _ when ViewerIsAuthor && request.RequestReviewers.Count > 0 => $"{FeedbackViewModel.RepliesWord(replies)} posted; asked {FeedbackViewModel.Names([.. request.RequestReviewers])} to review again",
+                _ when ViewerIsAuthor && replies > 0 => $"{FeedbackViewModel.RepliesWord(replies)} posted to GitHub",
                 _ => "Review submitted to GitHub",
             };
             if (reply.FollowUpError.Length > 0)
             {
-                FollowUpError = $"The review posted, but then: {reply.FollowUpError}";
-                Toast = FollowUpError;
+                Feedback.FollowUpError = $"The review posted, but then: {reply.FollowUpError}";
+                Toast = Feedback.FollowUpError;
             }
 
             // The review is now "since last review"'s baseline.
@@ -302,6 +235,7 @@ public sealed partial class PullRequestViewModel
             }
             catch (RpcException)
             {
+                // The refresh is a courtesy; the details already on screen stay.
             }
 
             return true;

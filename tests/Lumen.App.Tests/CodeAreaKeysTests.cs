@@ -6,8 +6,11 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
+using AvaloniaEdit.Document;
+using AvaloniaEdit.Editing;
 using Lumen.App.Diff;
 using Lumen.App.Services;
+using Lumen.App.ViewModels;
 using Lumen.App.Views;
 
 namespace Lumen.App.Tests;
@@ -19,8 +22,8 @@ public sealed class CodeAreaKeysTests
 
     private static async Task<AppSession> OpenOnServiceAsync(AppSettings? settings = null)
     {
-        var session = await AppSession.OpenAsync(settings: settings);
-        var pr = session.PullRequest;
+        AppSession session = await AppSession.OpenAsync(settings: settings);
+        PullRequestViewModel pr = session.PullRequest;
         await pr.SelectFileAsync(pr.Files.Single(f => f.Path.EndsWith(Service, StringComparison.Ordinal)));
         await Fixture.PumpAsync(10);
         return session;
@@ -29,8 +32,8 @@ public sealed class CodeAreaKeysTests
     [AvaloniaFact]
     public async Task CtrlPlusMinusZeroAndCtrlWheelZoomAndTheZoomIsRemembered()
     {
-        await using var session = await OpenOnServiceAsync();
-        var editor = session.Find<DiffEditor>("Editor");
+        await using AppSession session = await OpenOnServiceAsync();
+        DiffEditor editor = session.Find<DiffEditor>("Editor");
         try
         {
             await session.PressAsync(PhysicalKey.Equal, RawInputModifiers.Control);
@@ -41,7 +44,7 @@ public sealed class CodeAreaKeysTests
             Assert.Equal(110, AppSettings.Load(session.SettingsPath).CodeZoom);
 
             // Ctrl+wheel over the code, as in Visual Studio.
-            var centre = editor.TranslatePoint(new Point(editor.Bounds.Width / 2, editor.Bounds.Height / 2), session.Window)!.Value;
+            Point centre = editor.TranslatePoint(new Point(editor.Bounds.Width / 2, editor.Bounds.Height / 2), session.Window)!.Value;
             session.Window.MouseWheel(centre, new Vector(0, 1), RawInputModifiers.Control);
             await Fixture.PumpAsync();
             Assert.Equal(125, CodeAreaSettings.Current.Zoom);
@@ -62,7 +65,7 @@ public sealed class CodeAreaKeysTests
         }
 
         // A saved zoom is where the next start begins; Settings can set and reset it.
-        await using var again = await OpenOnServiceAsync(new AppSettings { CodeZoom = 150 });
+        await using AppSession again = await OpenOnServiceAsync(new AppSettings { CodeZoom = 150 });
         try
         {
             Assert.Equal(150, CodeAreaSettings.Current.Zoom);
@@ -86,9 +89,9 @@ public sealed class CodeAreaKeysTests
     [AvaloniaFact]
     public async Task CtrlEWTogglesWordWrapWhichSplitViewLeavesOff()
     {
-        await using var session = await OpenOnServiceAsync();
-        var pr = session.PullRequest;
-        var editor = session.Find<DiffEditor>("Editor");
+        await using AppSession session = await OpenOnServiceAsync();
+        PullRequestViewModel pr = session.PullRequest;
+        DiffEditor editor = session.Find<DiffEditor>("Editor");
 
         await session.PressAsync(PhysicalKey.E, RawInputModifiers.Control);
         await session.PressAsync(PhysicalKey.W, RawInputModifiers.Control);
@@ -118,10 +121,10 @@ public sealed class CodeAreaKeysTests
     [AvaloniaFact]
     public async Task CtrlGGoesToAHeadOrBaseLineAndOpensTheFullFileWhenTheLineIsBetweenHunks()
     {
-        await using var session = await OpenOnServiceAsync();
-        var pr = session.PullRequest;
-        var editor = session.Find<DiffEditor>("Editor");
-        var hidden = Enumerable.Range(1, 400).First(n => !pr.CurrentDiff!.Shows(Diff.LineSide.Right, n) && n > 5);
+        await using AppSession session = await OpenOnServiceAsync();
+        PullRequestViewModel pr = session.PullRequest;
+        DiffEditor editor = session.Find<DiffEditor>("Editor");
+        int hidden = Enumerable.Range(1, 400).First(n => !pr.CurrentDiff!.Shows(Diff.LineSide.Right, n) && n > 5);
 
         await session.PressAsync(PhysicalKey.G, RawInputModifiers.Control);
         Assert.True(pr.IsGoToLineOpen);
@@ -144,7 +147,7 @@ public sealed class CodeAreaKeysTests
         session.Capture("73-go-to-line.png");
 
         // A base line, by prefix: a removed line of this change.
-        var removed = pr.CurrentDiff.Rows.First(r => r.Kind == DiffRowKind.Removed).OldNumber;
+        int removed = pr.CurrentDiff.Rows.First(r => r.Kind == DiffRowKind.Removed).OldNumber;
         await session.PressAsync(PhysicalKey.G, RawInputModifiers.Control);
         session.Window.KeyTextInput("b" + removed.ToString(System.Globalization.CultureInfo.InvariantCulture));
         await session.PressAsync(PhysicalKey.Enter);
@@ -163,71 +166,71 @@ public sealed class CodeAreaKeysTests
     [AvaloniaFact]
     public async Task FindHasMatchCaseWholeWordAndRegexKeysAndF3AndStartsFromTheSelection()
     {
-        await using var session = await OpenOnServiceAsync();
-        var pr = session.PullRequest;
-        var editor = session.Find<DiffEditor>("Editor");
+        await using AppSession session = await OpenOnServiceAsync();
+        PullRequestViewModel pr = session.PullRequest;
+        DiffEditor editor = session.Find<DiffEditor>("Editor");
 
         // Select a word in the code, then Ctrl+F: find starts with it.
-        var document = editor.TextView.Document!;
-        var at = document.Text.IndexOf("LegacyCsv", StringComparison.Ordinal);
+        TextDocument document = editor.TextView.Document!;
+        int at = document.Text.IndexOf("LegacyCsv", StringComparison.Ordinal);
         Assert.True(at >= 0);
         editor.TextEditor.TextArea.Selection = AvaloniaEdit.Editing.Selection.Create(editor.TextEditor.TextArea, at, at + "LegacyCsv".Length);
         editor.TextEditor.TextArea.Focus();
         await session.PressAsync(PhysicalKey.F, RawInputModifiers.Control);
-        Assert.True(pr.IsFindOpen);
-        Assert.Equal("LegacyCsv", pr.FindQuery);
-        var all = pr.FindMatches.Count;
+        Assert.True(pr.Find.IsFindOpen);
+        Assert.Equal("LegacyCsv", pr.Find.FindQuery);
+        int all = pr.Find.FindMatches.Count;
         Assert.True(all > 1);
 
         // Alt+C matches case; Alt+W whole words only; Alt+E regular expressions.
         session.Window.KeyTextInput("x");
-        pr.FindQuery = "legacycsv";
-        Assert.Equal(all, pr.FindMatches.Count);
+        pr.Find.FindQuery = "legacycsv";
+        Assert.Equal(all, pr.Find.FindMatches.Count);
         await session.PressAsync(PhysicalKey.C, RawInputModifiers.Alt);
-        Assert.True(pr.FindMatchCase);
-        Assert.Empty(pr.FindMatches);
-        Assert.Equal("No matches", pr.FindStatus);
+        Assert.True(pr.Find.FindMatchCase);
+        Assert.Empty(pr.Find.FindMatches);
+        Assert.Equal("No matches", pr.Find.FindStatus);
         await session.PressAsync(PhysicalKey.C, RawInputModifiers.Alt);
 
         await session.PressAsync(PhysicalKey.W, RawInputModifiers.Alt);
-        Assert.True(pr.FindWholeWord);
-        Assert.True(pr.FindMatches.Count < all);
+        Assert.True(pr.Find.FindWholeWord);
+        Assert.True(pr.Find.FindMatches.Count < all);
         await session.PressAsync(PhysicalKey.W, RawInputModifiers.Alt);
 
         await session.PressAsync(PhysicalKey.E, RawInputModifiers.Alt);
-        Assert.True(pr.FindUseRegex);
-        pr.FindQuery = "LegacyCsv(";
-        Assert.Empty(pr.FindMatches);
-        Assert.Equal("Invalid pattern: a ( has no matching )", pr.FindError);
+        Assert.True(pr.Find.FindUseRegex);
+        pr.Find.FindQuery = "LegacyCsv(";
+        Assert.Empty(pr.Find.FindMatches);
+        Assert.Equal("Invalid pattern: a ( has no matching )", pr.Find.FindError);
         Assert.True(session.Find<TextBlock>("FindError").IsVisible);
         session.Capture("74-find-regex-error.png");
-        pr.FindQuery = @"LegacyCsv\w+";
-        Assert.Null(pr.FindError);
-        Assert.NotEmpty(pr.FindMatches);
+        pr.Find.FindQuery = @"LegacyCsv\w+";
+        Assert.Null(pr.Find.FindError);
+        Assert.NotEmpty(pr.Find.FindMatches);
         Assert.True(session.Find<ToggleButton>("FindUseRegex").IsChecked);
         session.Capture("75-find-regex.png");
 
         // F3 / Shift+F3 step from anywhere, even with the code focused.
         session.Window.Focus();
-        var index = pr.FindIndex;
+        int index = pr.Find.FindIndex;
         await session.PressAsync(PhysicalKey.F3);
-        Assert.Equal((index + 1) % pr.FindMatches.Count, pr.FindIndex);
+        Assert.Equal((index + 1) % pr.Find.FindMatches.Count, pr.Find.FindIndex);
         await session.PressAsync(PhysicalKey.F3, RawInputModifiers.Shift);
-        Assert.Equal(index, pr.FindIndex);
+        Assert.Equal(index, pr.Find.FindIndex);
     }
 
     [AvaloniaFact]
     public async Task CtrlShiftArrowsWalkTheOccurrencesOfTheWordAtTheCaret()
     {
-        await using var session = await OpenOnServiceAsync();
-        var editor = session.Find<DiffEditor>("Editor");
+        await using AppSession session = await OpenOnServiceAsync();
+        DiffEditor editor = session.Find<DiffEditor>("Editor");
 
         // A name used at least three times in the shown diff.
-        var word = System.Text.RegularExpressions.Regex.Matches(editor.Diff!.Text, @"\b[A-Za-z_]\w{5,}\b")
+        string word = System.Text.RegularExpressions.Regex.Matches(editor.Diff!.Text, @"\b[A-Za-z_]\w{5,}\b")
             .Select(m => m.Value)
             .First(w => OccurrenceHighlighter.Find(editor.Diff, w).Count >= 3);
-        var hits = OccurrenceHighlighter.Find(editor.Diff, word);
-        var caret = editor.TextEditor.TextArea.Caret;
+        IReadOnlyList<FindMatch> hits = OccurrenceHighlighter.Find(editor.Diff, word);
+        Caret caret = editor.TextEditor.TextArea.Caret;
         caret.Line = hits[0].DocumentLine;
         caret.Column = hits[0].Column + 2;
         editor.TextEditor.TextArea.Focus();
@@ -244,9 +247,9 @@ public sealed class CodeAreaKeysTests
     [AvaloniaFact]
     public async Task CtrlMChordsOutlineTheFullFileAndSayWhyNotInChangesView()
     {
-        await using var session = await OpenOnServiceAsync();
-        var pr = session.PullRequest;
-        var editor = session.Find<DiffEditor>("Editor");
+        await using AppSession session = await OpenOnServiceAsync();
+        PullRequestViewModel pr = session.PullRequest;
+        DiffEditor editor = session.Find<DiffEditor>("Editor");
 
         // Changes only: nothing to outline, and the app says why.
         await session.PressAsync(PhysicalKey.M, RawInputModifiers.Control);
@@ -270,18 +273,18 @@ public sealed class CodeAreaKeysTests
     [AvaloniaFact]
     public async Task TheKeysAreListedUnderTheQuestionMark()
     {
-        await using var session = await OpenOnServiceAsync();
+        await using AppSession session = await OpenOnServiceAsync();
         await session.PressAsync(PhysicalKey.Slash, RawInputModifiers.Shift);
         Assert.True(session.PullRequest.IsKeysOpen);
         await Fixture.PumpAsync(5);
         Assert.True(session.Find<StackPanel>("CodeKeysSection").IsEffectivelyVisible);
-        var keys = session.Find<StackPanel>("CodeKeysSection").GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        List<string?> keys = session.Find<StackPanel>("CodeKeysSection").GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
         Assert.Contains("Ctrl+G", keys);
         Assert.Contains("Ctrl+E, W", keys);
         Assert.Contains("Ctrl+M, M", keys);
         Assert.Contains("Alt+C W E", keys);
 
-        // Part 4's: references, implementation, callers, base, results, symbol, outline, lens.
+        // Symbol navigation: references, implementation, callers, base, results, symbol, outline, lens.
         Assert.Contains("⇧F12", keys);
         Assert.Contains("F8  ⇧F8", keys);
         Assert.Contains("Ctrl+F12", keys);

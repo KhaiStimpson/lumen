@@ -40,10 +40,10 @@ public sealed class CodeSymbols
 
     /// <summary>The classified runs of <paramref name="line"/> (1-based, file line) on that side, in column order.</summary>
     public IReadOnlyList<ClassifiedSpan> ClassificationsOn(LineSide side, int line) =>
-        (side == LineSide.Left ? _base : _head).Classified.TryGetValue(line, out var spans) ? spans : [];
+        (side == LineSide.Left ? _base : _head).Classified.TryGetValue(line, out IReadOnlyList<ClassifiedSpan>? spans) ? spans : [];
 
     public IReadOnlyList<NavigableSpan> NavigableOn(LineSide side, int line) =>
-        (side == LineSide.Left ? _base : _head).Navigable.TryGetValue(line, out var spans) ? spans : [];
+        (side == LineSide.Left ? _base : _head).Navigable.TryGetValue(line, out IReadOnlyList<NavigableSpan>? spans) ? spans : [];
 
     /// <summary>
     /// The navigable name at a file position. <paramref name="inclusiveEnd"/> also takes the column just after the name
@@ -51,9 +51,9 @@ public sealed class CodeSymbols
     /// </summary>
     public NavigableSpan? NavigableAt(FilePosition position, bool inclusiveEnd = false)
     {
-        foreach (var span in NavigableOn(position.Side, position.Line))
+        foreach (NavigableSpan span in NavigableOn(position.Side, position.Line))
         {
-            var end = span.Column + span.Length;
+            int end = span.Column + span.Length;
             if (position.Column >= span.Column && (position.Column < end || (inclusiveEnd && position.Column == end)))
             {
                 return span;
@@ -66,7 +66,7 @@ public sealed class CodeSymbols
     /// <summary>The token (classified run) at a file position: what the hover rests on.</summary>
     public ClassifiedSpan? TokenAt(FilePosition position)
     {
-        foreach (var span in ClassificationsOn(position.Side, position.Line))
+        foreach (ClassifiedSpan span in ClassificationsOn(position.Side, position.Line))
         {
             if (position.Column >= span.Column && position.Column < span.Column + span.Length)
             {

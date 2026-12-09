@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using AvaloniaEdit.Rendering;
 using Lumen.App.Diff;
 using Lumen.App.ViewModels;
 using Lumen.App.Views;
@@ -23,32 +24,30 @@ public sealed class ReviewClientTests
         await Fixture.PumpAsync(5);
     }
 
-    // ---------------------------------------------------------------- M3
-
     [AvaloniaFact]
     public async Task ClickingTheGutterOpensAComposerThatCtrlEnterAddsToTheReview()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
         await OpenFileAsync(session, ProgramPath);
-        var editor = session.Find<DiffEditor>("Editor");
+        DiffEditor editor = session.Find<DiffEditor>("Editor");
 
         // Line 67 (added) in the gutter.
-        var documentLine = editor.Diff!.DocumentLineForNewLine(67)!.Value;
+        int documentLine = editor.Diff!.DocumentLineForNewLine(67)!.Value;
         await editor.RevealDocumentLineAsync(documentLine, null);
         await Fixture.PumpAsync(5);
         editor.TextView.EnsureVisualLines();
-        var visual = editor.TextView.GetVisualLine(documentLine)!;
-        var gutter = editor.GetVisualDescendants().OfType<DiffGutterMargin>().Single();
-        var at = gutter.TranslatePoint(new Point(9, visual.VisualTop - editor.TextView.VerticalOffset + 4), session.Window)!.Value;
+        VisualLine visual = editor.TextView.GetVisualLine(documentLine)!;
+        DiffGutterMargin gutter = editor.GetVisualDescendants().OfType<DiffGutterMargin>().Single();
+        Point at = gutter.TranslatePoint(new Point(9, visual.VisualTop - editor.TextView.VerticalOffset + 4), session.Window)!.Value;
         session.Window.MouseMove(at);
         session.Window.MouseDown(at, MouseButton.Left);
         session.Window.MouseUp(at, MouseButton.Left);
         await Fixture.PumpAsync(10);
 
-        var draft = Assert.Single(pr.Drafts);
+        CommentDraftViewModel draft = Assert.Single(pr.Drafts);
         Assert.Equal((ProgramPath, LineSide.Right, 67, (int?)null), (draft.Path, draft.Side, draft.Line, draft.StartLine));
-        var card = session.Window.GetVisualDescendants().OfType<DraftCardView>().Single();
+        DraftCardView card = session.Window.GetVisualDescendants().OfType<DraftCardView>().Single();
         Assert.Same(card.ComposerBox, session.Window.FocusManager?.GetFocusedElement());
 
         session.Window.KeyTextInput("Scoped is right here.");
@@ -67,12 +66,12 @@ public sealed class ReviewClientTests
     [AvaloniaFact]
     public async Task RangesSuggestionsAndTheBaseSide()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
         await OpenFileAsync(session, ProgramPath);
 
         // A range, made from the end: the draft spans 66–69 either way round.
-        var range = pr.StartLineComment(LineSide.Right, 69, 66)!;
+        CommentDraftViewModel range = pr.StartLineComment(LineSide.Right, 69, 66)!;
         Assert.Equal((66, 69), (range.StartLine!.Value, range.Line));
         Assert.Equal("Lines 66–69", range.RangeLabel);
         PullRequestViewModel.SuggestChange(range);
@@ -85,7 +84,7 @@ public sealed class ReviewClientTests
 
         // A deleted line comments on the base side and can't suggest.
         await OpenFileAsync(session, ImporterPath);
-        var removed = pr.StartLineComment(LineSide.Left, 32)!;
+        CommentDraftViewModel removed = pr.StartLineComment(LineSide.Left, 32)!;
         Assert.Equal(LineSide.Left, removed.Side);
         Assert.False(removed.CanSuggest);
         Assert.Equal("Line 32 (before the change)", removed.RangeLabel);
@@ -93,7 +92,7 @@ public sealed class ReviewClientTests
 
         // Post now (no pending review yet): posted on its own, on the LEFT side.
         await pr.PostDraftNowAsync(removed);
-        var posted = Assert.Single(session.Source.PostedComments);
+        PostReviewCommentRequest posted = Assert.Single(session.Source.PostedComments);
         Assert.Equal((Contracts.DiffSide.Left, 32), (posted.Side, posted.Line));
         Assert.Equal("Comment posted to GitHub", pr.Toast);
     }
@@ -101,14 +100,14 @@ public sealed class ReviewClientTests
     [AvaloniaFact]
     public async Task PostNowWithAPendingReviewJoinsItAndSaysSo()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
         await OpenFileAsync(session, ProgramPath);
 
-        var first = pr.StartLineComment(LineSide.Right, 66)!;
+        CommentDraftViewModel first = pr.StartLineComment(LineSide.Right, 66)!;
         first.Body = "First";
         await pr.AddDraftToReviewAsync(first);
-        var second = pr.StartLineComment(LineSide.Right, 67)!;
+        CommentDraftViewModel second = pr.StartLineComment(LineSide.Right, 67)!;
         second.Body = "Second";
         await pr.PostDraftNowAsync(second);
 
@@ -120,8 +119,8 @@ public sealed class ReviewClientTests
     [AvaloniaFact]
     public async Task ThreadsShowInlineWithCountsAndNWalksTheOpenOnes()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
 
         Assert.Equal(3, pr.Threads.Count);
         Assert.Equal("2 open threads", pr.ThreadsLabel);
@@ -130,7 +129,7 @@ public sealed class ReviewClientTests
         Assert.Equal(0, pr.Files.Single(f => f.Path == Fixture.TopPointPath).ThreadCount);
 
         // The resolved thread starts collapsed under its line.
-        var resolved = pr.Threads.Single(t => t.IsResolved);
+        ThreadViewModel resolved = pr.Threads.Single(t => t.IsResolved);
         Assert.True(resolved.IsCollapsed);
         Assert.NotNull(session.Find<DiffEditor>("Editor").Diff!.CardLine(resolved.CardId));
 
@@ -138,14 +137,14 @@ public sealed class ReviewClientTests
         Assert.Equal(ProgramPath, pr.SelectedFile!.Path);
         Assert.Equal("PRRT_1", pr.CurrentThread!.Id);
         await Fixture.PumpAsync(10);
-        var card = session.Window.GetVisualDescendants().OfType<ThreadCardView>().Single(c => ((ThreadCardContext)c.DataContext!).Thread.Id == "PRRT_1");
+        ThreadCardView card = session.Window.GetVisualDescendants().OfType<ThreadCardView>().Single(c => ((ThreadCardContext)c.DataContext!).Thread.Id == "PRRT_1");
         Assert.True(card.IsEffectivelyVisible);
         session.Capture("26-thread.png");
 
         // The outdated thread leads its file.
         await session.PressAsync(PhysicalKey.N);
         Assert.Equal(ImporterPath, pr.SelectedFile!.Path);
-        var outdated = pr.CurrentThread!;
+        ThreadViewModel outdated = pr.CurrentThread!;
         Assert.True(outdated.IsOutdated);
         Assert.Equal(1, session.Find<DiffEditor>("Editor").Diff!.CardLine(outdated.CardId));
 
@@ -156,15 +155,15 @@ public sealed class ReviewClientTests
     [AvaloniaFact]
     public async Task RepliesAndResolvingGoThroughGitHub()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
-        var thread = pr.Threads.Single(t => t.Id == "PRRT_1");
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
+        ThreadViewModel thread = pr.Threads.Single(t => t.Id == "PRRT_1");
         await pr.GoToThreadAsync(thread);
         await Fixture.PumpAsync(10);
 
         PullRequestViewModel.StartReply(thread);
         await Fixture.PumpAsync();
-        var box = session.Window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "ReplyBox" && t.IsEffectivelyVisible);
+        TextBox box = session.Window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "ReplyBox" && t.IsEffectivelyVisible);
         box.Focus();
         session.Window.KeyTextInput("Agreed.");
         await session.PressAsync(PhysicalKey.Enter, RawInputModifiers.Control);
@@ -186,12 +185,12 @@ public sealed class ReviewClientTests
     [AvaloniaFact]
     public async Task TheConversationLinksThreadsIntoTheFilesTab()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
         pr.ShowTab(PullRequestTab.Conversation);
         await Fixture.PumpAsync(5);
 
-        var link = session.Find<ItemsControl>("ThreadLinks").GetVisualDescendants().OfType<Button>().First();
+        Button link = session.Find<ItemsControl>("ThreadLinks").GetVisualDescendants().OfType<Button>().First();
         Assert.NotNull(link.Command);
         link.BringIntoView();
         await Fixture.PumpAsync(5);
@@ -202,18 +201,16 @@ public sealed class ReviewClientTests
         Assert.Equal(pr.Threads[0].Path, pr.SelectedFile!.Path);
     }
 
-    // ---------------------------------------------------------------- M5
-
     [AvaloniaFact]
     public async Task TheTrayEditsDeletesAndSubmitsAnApproval()
     {
-        await using var session = await AppSession.OpenAsync(viewer: "riley-review");
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync(viewer: "riley-review");
+        PullRequestViewModel pr = session.PullRequest;
         Assert.True(pr.CanApprove);
         await OpenFileAsync(session, ProgramPath);
-        foreach (var (line, body) in new[] { (66, "One"), (67, "Two") })
+        foreach ((int line, string body) in new[] { (66, "One"), (67, "Two") })
         {
-            var draft = pr.StartLineComment(LineSide.Right, line)!;
+            CommentDraftViewModel draft = pr.StartLineComment(LineSide.Right, line)!;
             draft.Body = body;
             await pr.AddDraftToReviewAsync(draft);
         }
@@ -222,7 +219,7 @@ public sealed class ReviewClientTests
         Assert.True(pr.IsTrayOpen);
         Assert.Equal(2, pr.PendingComments.Count);
 
-        var first = pr.PendingComments[0];
+        PendingCommentViewModel first = pr.PendingComments[0];
         PullRequestViewModel.EditPending(first);
         first.EditBody = "One, edited";
         await pr.SavePendingAsync(first);
@@ -248,7 +245,7 @@ public sealed class ReviewClientTests
         await session.ClickAsync(session.Find<Button>("SubmitReview"));
         await Fixture.WaitUntilAsync(() => session.Source.SubmittedReviews.Count == 1);
 
-        var submitted = session.Source.SubmittedReviews.Single();
+        SubmitReviewRequest submitted = session.Source.SubmittedReviews.Single();
         Assert.Equal((ReviewEvent.Approve, "Looks good once the CORS origin is set."), (submitted.Event, submitted.Body));
         await Fixture.WaitUntilAsync(() => !pr.HasPendingReview);
         Assert.Empty(pr.PendingComments);
@@ -264,8 +261,8 @@ public sealed class ReviewClientTests
     [AvaloniaFact]
     public async Task OnYourOwnPullRequestOnlyCommentReviewsAreOffered()
     {
-        await using var session = await AppSession.OpenAsync();
-        var pr = session.PullRequest;
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
         Assert.True(pr.ViewerIsAuthor);
         Assert.False(pr.CanApprove);
 

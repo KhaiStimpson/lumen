@@ -2,7 +2,6 @@ using System.Net;
 
 namespace Lumen.GitHub;
 
-/// <summary>GitHub's REST API returned a non-success status.</summary>
 public sealed class GitHubApiException : Exception
 {
     public GitHubApiException()

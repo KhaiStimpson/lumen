@@ -1,15 +1,8 @@
 using Avalonia;
+using AvaloniaEdit;
+using AvaloniaEdit.Rendering;
 
 namespace Lumen.App.Diff;
-
-/// <summary>A place in the editor's text: 1-based document line, 0-based column (UTF-16 offset into the line).</summary>
-public readonly record struct DocumentPosition(int Line, int Column);
-
-/// <summary>
-/// A place in the file under review: the side (head = <see cref="LineSide.Right"/>,
-/// base = <see cref="LineSide.Left"/>), the 1-based line, and the 0-based UTF-16 column of that line. A tab is one column.
-/// </summary>
-public readonly record struct FilePosition(LineSide Side, int Line, int Column);
 
 /// <summary>
 /// Mapping between pointer, caret, document and file positions. The document keeps each code line's text exactly as
@@ -20,17 +13,16 @@ public sealed partial class DiffEditor
     /// <summary>The character under <paramref name="point"/> (relative to this editor), or null off the text.</summary>
     public DocumentPosition? DocumentPositionAt(Point point)
     {
-        var view = TextView;
+        TextView view = TextView;
         if (!view.VisualLinesValid || this.TranslatePoint(point, view) is not { } local)
         {
             return null;
         }
 
-        var position = view.GetPositionFloor(local + view.ScrollOffset);
+        TextViewPosition? position = view.GetPositionFloor(local + view.ScrollOffset);
         return position is { } p ? new DocumentPosition(p.Line, Math.Max(0, p.Column - 1)) : null;
     }
 
-    /// <summary>Where the caret is.</summary>
     public DocumentPosition CaretPosition =>
         new(_editor.TextArea.Caret.Line, Math.Max(0, _editor.TextArea.Caret.Column - 1));
 

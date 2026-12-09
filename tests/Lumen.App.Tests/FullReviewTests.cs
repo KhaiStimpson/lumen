@@ -19,10 +19,10 @@ public sealed class FullReviewTests
     [AvaloniaFact]
     public async Task FromTheInboxToAnApproval()
     {
-        var source = new FixtureReviewSource(Fixture.DirectoryPath, viewerLogin: "riley-review");
-        var settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
-        var vm = new MainWindowViewModel(source, new AppSettings(), settingsPath);
-        var window = new MainWindow { DataContext = vm };
+        FixtureReviewSource source = new(Fixture.DirectoryPath, viewerLogin: "riley-review");
+        string settingsPath = Path.Combine(Path.GetTempPath(), "lumen-app-tests", $"{Guid.NewGuid():N}.json");
+        MainWindowViewModel vm = new(source, new AppSettings(), settingsPath);
+        MainWindow window = new() { DataContext = vm };
         window.Show();
 
         async Task Press(PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None)
@@ -36,10 +36,10 @@ public sealed class FullReviewTests
         {
             // 1. The inbox: #42 is waiting on me, unread.
             await Fixture.WaitUntilAsync(() => !vm.Home.IsLoading);
-            var item = vm.Home.Sections.Single(s => s.Id == "review-requested").Items[0];
+            InboxItemViewModel item = vm.Home.Sections.Single(s => s.Id == "review-requested").Items[0];
             Assert.True(item.IsUnread);
             await vm.Home.OpenItemCommand.ExecuteAsync(item);
-            var pr = vm.PullRequest!;
+            PullRequestViewModel pr = vm.PullRequest!;
             await Fixture.WaitUntilAsync(() => !pr.IsAnalysing && pr.HasDetails);
 
             // 2. The change opens on its files with proven-mechanical changes folded.
@@ -59,15 +59,15 @@ public sealed class FullReviewTests
             await Fixture.WaitUntilAsync(() => pr.PendingComments.Count == 1);
 
             // 4. A comment of my own on any line, with a suggestion.
-            var line = pr.CurrentDiff!.Rows.Last(r => r.Kind == Diff.DiffRowKind.Added).NewNumber;
-            var draft = pr.StartLineComment(Diff.LineSide.Right, line)!;
+            int line = pr.CurrentDiff!.Rows.Last(r => r.Kind == Diff.DiffRowKind.Added).NewNumber;
+            CommentDraftViewModel draft = pr.StartLineComment(Diff.LineSide.Right, line)!;
             PullRequestViewModel.SuggestChange(draft);
             await pr.AddDraftToReviewAsync(draft);
             Assert.Equal(2, pr.PendingComments.Count);
 
             // 5. Existing threads: the open one gets a reply and is resolved.
             await Press(PhysicalKey.N);
-            var thread = pr.CurrentThread!;
+            ThreadViewModel thread = pr.CurrentThread!;
             PullRequestViewModel.StartReply(thread);
             thread.ReplyDraft = "Thanks, that settles it.";
             await pr.ReplyAsync(thread);
@@ -83,7 +83,7 @@ public sealed class FullReviewTests
             pr.ReviewSummary = "Approving; the inline notes are small.";
             await pr.ApproveAsync();
 
-            var submitted = Assert.Single(source.SubmittedReviews);
+            SubmitReviewRequest submitted = Assert.Single(source.SubmittedReviews);
             Assert.Equal(ReviewEvent.Approve, submitted.Event);
             Assert.Empty(source.Pending.Comments);
             Assert.Equal("Approved on GitHub", pr.Toast);
