@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
-using static Lumen.Roslyn.Slicing.LinkResolver;
+using static Lumen.Code.Slicing.LinkResolver;
 
-namespace Lumen.Roslyn.Slicing.Links;
+namespace Lumen.Code.Slicing.Links;
 
 internal static class PageResolution
 {

@@ -1,7 +1,7 @@
+using Lumen.Code.Slicing;
 using Lumen.Domain;
-using Lumen.Roslyn.Slicing;
 
-namespace Lumen.Analysis.Tests.Slicing;
+namespace Lumen.Triage.Tests.Slicing;
 
 /// <summary>Where changed tests land: with the code they test, never in a slice of their own beside real pages.</summary>
 public sealed class SliceTestPlacementTests

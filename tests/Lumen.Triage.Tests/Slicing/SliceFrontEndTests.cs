@@ -1,7 +1,7 @@
+using Lumen.Code.Slicing;
 using Lumen.Domain;
-using Lumen.Roslyn.Slicing;
 
-namespace Lumen.Analysis.Tests.Slicing;
+namespace Lumen.Triage.Tests.Slicing;
 
 /// <summary>A page's modules and Sass sources join its slice; site-wide styles and other pages stay out of it.</summary>
 public sealed class SliceFrontEndTests

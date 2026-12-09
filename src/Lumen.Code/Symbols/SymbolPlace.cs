@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>
 /// A place in the code: a head path, 1-based line, 0-based UTF-16 column, the length

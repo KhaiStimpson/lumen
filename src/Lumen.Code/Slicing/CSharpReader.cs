@@ -2,7 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>Syntax-only C# reading: no build or restore needed, so it works on any checkout.</summary>
 public static class CSharpReader

@@ -1,7 +1,7 @@
 using Lumen.App.Services;
+using Lumen.Code.Symbols;
 using Lumen.Contracts;
 using Lumen.Engine.Symbols;
-using Lumen.Roslyn.Symbols;
 
 namespace Lumen.App.Tests;
 

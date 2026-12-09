@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+using Lumen.Code.Symbols;
 using Lumen.Contracts;
-using Lumen.Roslyn.Symbols;
 using CodeFoldKind = Lumen.Contracts.CodeFoldKind;
 using CodeSymbolKind = Lumen.Contracts.CodeSymbolKind;
 using MemberLens = Lumen.Contracts.MemberLens;
@@ -179,12 +179,12 @@ public static class SymbolRequests
             update.Usages.AddRange(p.Found.Select(u => Usage(u, request.Side)));
             channel.Writer.TryWrite(update);
         });
-        Roslyn.Symbols.UsageSearch search = request.Search switch
+        Lumen.Code.Symbols.UsageSearch search = request.Search switch
         {
-            UsageSearch.Implementations => Roslyn.Symbols.UsageSearch.Implementations,
-            UsageSearch.Callers => Roslyn.Symbols.UsageSearch.Callers,
-            UsageSearch.Bases => Roslyn.Symbols.UsageSearch.Bases,
-            _ => Roslyn.Symbols.UsageSearch.References,
+            UsageSearch.Implementations => Lumen.Code.Symbols.UsageSearch.Implementations,
+            UsageSearch.Callers => Lumen.Code.Symbols.UsageSearch.Callers,
+            UsageSearch.Bases => Lumen.Code.Symbols.UsageSearch.Bases,
+            _ => Lumen.Code.Symbols.UsageSearch.References,
         };
         Task work = Task.Run(
             async () =>
@@ -258,7 +258,7 @@ public static class SymbolRequests
             return reply;
         }
 
-        IReadOnlyList<Roslyn.Symbols.MemberLens> lenses = await queries.LensesAsync(request.Path, ct).ConfigureAwait(false);
+        IReadOnlyList<Lumen.Code.Symbols.MemberLens> lenses = await queries.LensesAsync(request.Path, ct).ConfigureAwait(false);
         reply.Status = SymbolStatus.Ready;
         reply.Lenses.AddRange(lenses.Select(l => new MemberLens
         {
@@ -373,19 +373,19 @@ public static class SymbolRequests
         Location = Location(usage.Place, side),
         Kind = usage.Kind switch
         {
-            Roslyn.Symbols.UsageKind.Definition => UsageKind.Definition,
-            Roslyn.Symbols.UsageKind.Implementation => UsageKind.Implementation,
-            Roslyn.Symbols.UsageKind.Override => UsageKind.Override,
-            Roslyn.Symbols.UsageKind.Derived => UsageKind.Derived,
-            Roslyn.Symbols.UsageKind.Base => UsageKind.Base,
-            Roslyn.Symbols.UsageKind.Call => UsageKind.Call,
-            Roslyn.Symbols.UsageKind.Render => UsageKind.Render,
-            Roslyn.Symbols.UsageKind.Request => UsageKind.Request,
-            Roslyn.Symbols.UsageKind.ViewModel => UsageKind.ViewModel,
-            Roslyn.Symbols.UsageKind.TagHelper => UsageKind.TagHelper,
-            Roslyn.Symbols.UsageKind.Selector => UsageKind.Selector,
-            Roslyn.Symbols.UsageKind.Load => UsageKind.Load,
-            Roslyn.Symbols.UsageKind.Markup => UsageKind.Markup,
+            Lumen.Code.Symbols.UsageKind.Definition => UsageKind.Definition,
+            Lumen.Code.Symbols.UsageKind.Implementation => UsageKind.Implementation,
+            Lumen.Code.Symbols.UsageKind.Override => UsageKind.Override,
+            Lumen.Code.Symbols.UsageKind.Derived => UsageKind.Derived,
+            Lumen.Code.Symbols.UsageKind.Base => UsageKind.Base,
+            Lumen.Code.Symbols.UsageKind.Call => UsageKind.Call,
+            Lumen.Code.Symbols.UsageKind.Render => UsageKind.Render,
+            Lumen.Code.Symbols.UsageKind.Request => UsageKind.Request,
+            Lumen.Code.Symbols.UsageKind.ViewModel => UsageKind.ViewModel,
+            Lumen.Code.Symbols.UsageKind.TagHelper => UsageKind.TagHelper,
+            Lumen.Code.Symbols.UsageKind.Selector => UsageKind.Selector,
+            Lumen.Code.Symbols.UsageKind.Load => UsageKind.Load,
+            Lumen.Code.Symbols.UsageKind.Markup => UsageKind.Markup,
             _ => UsageKind.Reference,
         },
         Enclosing = usage.Enclosing,
@@ -394,7 +394,7 @@ public static class SymbolRequests
     };
 
     /// <summary>The two enums list the same kinds in the same order.</summary>
-    private static CodeSymbolKind Kind(Roslyn.Symbols.CodeSymbolKind kind) => (CodeSymbolKind)(int)kind;
+    private static CodeSymbolKind Kind(Lumen.Code.Symbols.CodeSymbolKind kind) => (CodeSymbolKind)(int)kind;
 
     /// <summary>Reports on the caller's thread, so updates keep their order (Progress&lt;T&gt; posts to the thread pool).</summary>
     private sealed class SyncProgress<T>(Action<T> report) : IProgress<T>

@@ -1,11 +1,11 @@
 using System.Reflection;
 using Grpc.Core;
-using Lumen.Analysis;
 using Lumen.Contracts;
 using Lumen.Domain;
 using Lumen.Engine.Mapping;
 using Lumen.Engine.Sessions;
 using Lumen.GitHub;
+using Lumen.Triage;
 
 namespace Lumen.Engine.Services;
 
@@ -183,7 +183,7 @@ public sealed partial class ReviewEngineService(
         {
             if (repository is null)
             {
-                reviewSettings.UpdateGlobal(new Analysis.ReviewSettings
+                reviewSettings.UpdateGlobal(new Lumen.Triage.ReviewSettings
                 {
                     MechanicalPaths = [.. rules.MechanicalPaths],
                     SkippedPaths = [.. rules.SkippedPaths],
@@ -218,7 +218,7 @@ public sealed partial class ReviewEngineService(
             Global = ToProto(global.MechanicalPaths, global.SkippedPaths),
             SettingsPath = reviewSettings.SettingsPath,
         };
-        reply.BuiltInMechanicalPaths.AddRange(Analysis.MechanicalClassifier.BuiltInDescriptions);
+        reply.BuiltInMechanicalPaths.AddRange(Lumen.Triage.MechanicalClassifier.BuiltInDescriptions);
 
         if (repository is not null)
         {

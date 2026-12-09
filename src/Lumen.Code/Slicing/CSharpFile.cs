@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>One C# file: namespace, usings, its types, string literals (script paths in tag helpers) and DI registrations.</summary>
 public sealed record CSharpFile(string Path, string Namespace, IReadOnlyList<string> Usings, IReadOnlyList<TypeInfo> Types)

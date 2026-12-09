@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols.Web;
+namespace Lumen.Code.Symbols.Web;
 
 /// <summary>What a piece of a view's C# becomes in its projection.</summary>
 internal enum RazorCodeKind

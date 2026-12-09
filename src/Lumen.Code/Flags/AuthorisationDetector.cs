@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
 using Lumen.Domain;
 using Microsoft.CodeAnalysis;
-using static Lumen.Roslyn.Flags.RedFlags;
+using static Lumen.Code.Flags.RedFlags;
 
-namespace Lumen.Roslyn.Flags;
+namespace Lumen.Code.Flags;
 
 /// <summary>
 /// Authorisation loosened: an <c>Authorize*</c> convention removed, <c>AllowAnonymousTo*</c> added, the fallback
@@ -22,15 +22,15 @@ public sealed partial class AuthorisationDetector : IRedFlagDetector
         {
             if (Convention().IsMatch(line.Text))
             {
-                yield return new RedFlag(FlagKind.AuthorisationLoosened, file.Path, DiffSide.Left, line.OldNumber!.Value, $"Authorisation convention removed: {Code(line.Text)}.");
+                yield return new RedFlag(FlagKind.AuthorisationLoosened, file.Path, DiffSide.Left, line.OldNumber!.Value, $"Authorisation convention removed: {InlineCode(line.Text)}.");
             }
             else if (AuthorizeAttribute().IsMatch(line.Text))
             {
-                yield return new RedFlag(FlagKind.AuthorisationLoosened, file.Path, DiffSide.Left, line.OldNumber!.Value, $"{Code(line.Text)} removed.");
+                yield return new RedFlag(FlagKind.AuthorisationLoosened, file.Path, DiffSide.Left, line.OldNumber!.Value, $"{InlineCode(line.Text)} removed.");
             }
             else if (line.Text.Contains("FallbackPolicy", StringComparison.Ordinal))
             {
-                yield return new RedFlag(FlagKind.AuthorisationLoosened, file.Path, DiffSide.Left, line.OldNumber!.Value, $"Fallback policy changed: {Code(line.Text)} removed.");
+                yield return new RedFlag(FlagKind.AuthorisationLoosened, file.Path, DiffSide.Left, line.OldNumber!.Value, $"Fallback policy changed: {InlineCode(line.Text)} removed.");
             }
         }
 
@@ -38,11 +38,11 @@ public sealed partial class AuthorisationDetector : IRedFlagDetector
         {
             if (line.Text.Contains("AllowAnonymousTo", StringComparison.Ordinal) || AllowAnonymous().IsMatch(line.Text))
             {
-                yield return new RedFlag(FlagKind.AuthorisationLoosened, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Anonymous access added: {Code(line.Text)}.");
+                yield return new RedFlag(FlagKind.AuthorisationLoosened, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Anonymous access added: {InlineCode(line.Text)}.");
             }
             else if (line.Text.Contains("FallbackPolicy", StringComparison.Ordinal) && !file.Removed.Any(r => RedFlag.Normalise(r.Text) == RedFlag.Normalise(line.Text)))
             {
-                yield return new RedFlag(FlagKind.AuthorisationLoosened, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Fallback policy changed: {Code(line.Text)}.");
+                yield return new RedFlag(FlagKind.AuthorisationLoosened, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Fallback policy changed: {InlineCode(line.Text)}.");
             }
         }
     }

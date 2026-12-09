@@ -1,8 +1,8 @@
-using Lumen.Analysis.Tests.Slicing;
-using Lumen.Roslyn.Symbols;
+using Lumen.Code.Symbols;
 using Lumen.TestSupport;
+using Lumen.Triage.Tests.Slicing;
 
-namespace Lumen.Analysis.Tests.Symbols;
+namespace Lumen.Triage.Tests.Symbols;
 
 /// <summary>
 /// Symbol answers on the Razor Pages fixture's head, with its real change: definition,

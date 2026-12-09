@@ -1,6 +1,6 @@
 using Microsoft.CodeAnalysis;
 
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>
 /// The files a workspace is built from: every path at one side of the review, and a way to read several at once.

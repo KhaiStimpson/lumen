@@ -1,11 +1,11 @@
-using Lumen.Analysis;
 using Lumen.Domain;
+using Lumen.Triage;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
-namespace Lumen.Roslyn.Triage;
+namespace Lumen.Code.Triage;
 
 /// <summary>Members deleted wholesale and added wholesale across the pull request, paired into moves, with every line labelled.</summary>
 internal sealed class MoveIndex

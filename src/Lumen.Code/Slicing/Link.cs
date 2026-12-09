@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>A link with its reason in words. <see cref="To"/> is empty for a possible link whose target is unknown.</summary>
 public sealed record Link(string From, string To, EdgeKind Kind, string Reason, int Line = 0)

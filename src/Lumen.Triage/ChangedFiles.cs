@@ -1,6 +1,6 @@
 using Lumen.Domain;
 
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 public static class ChangedFiles
 {

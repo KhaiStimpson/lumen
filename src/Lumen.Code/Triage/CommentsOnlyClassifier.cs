@@ -1,9 +1,9 @@
-using Lumen.Analysis;
 using Lumen.Domain;
+using Lumen.Triage;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace Lumen.Roslyn.Triage;
+namespace Lumen.Code.Triage;
 
 /// <summary>Proves a hunk only changes comments or doc comments: tokens and directives are unchanged.</summary>
 public sealed class CommentsOnlyClassifier : IHunkClassifier

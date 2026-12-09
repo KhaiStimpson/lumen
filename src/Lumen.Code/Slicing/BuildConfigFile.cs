@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>
 /// A bundling or compile config that ties sources to outputs: <c>bundleconfig.json</c> (BundlerMinifier) and

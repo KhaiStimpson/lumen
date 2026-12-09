@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn;
+namespace Lumen.Code;
 
 /// <summary>
 /// A structural fact about a type, such as "takes HttpClient" or "throws ProviderOperationException".

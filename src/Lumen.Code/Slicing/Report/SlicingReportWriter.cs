@@ -1,7 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
-namespace Lumen.Roslyn.Slicing.Report;
+namespace Lumen.Code.Slicing.Report;
 
 /// <summary>Builds the report, writes it as indented JSON and runs the leak check on exactly that text.</summary>
 public static class SlicingReportWriter

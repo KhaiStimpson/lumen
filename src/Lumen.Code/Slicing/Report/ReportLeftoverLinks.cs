@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing.Report;
+namespace Lumen.Code.Slicing.Report;
 
 /// <summary>Links that touch Shared and Unlinked files: among themselves, and to files inside a feature slice.</summary>
 public sealed record ReportLeftoverLinks

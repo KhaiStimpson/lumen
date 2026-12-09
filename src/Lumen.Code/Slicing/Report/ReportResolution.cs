@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing.Report;
+namespace Lumen.Code.Slicing.Report;
 
 /// <summary>Identifiers by where they resolved, as counts and percentages (one decimal).</summary>
 public sealed record ReportResolution

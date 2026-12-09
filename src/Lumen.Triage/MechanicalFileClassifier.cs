@@ -1,6 +1,6 @@
 using Lumen.Domain;
 
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 /// <summary>Claims hunks in files the built-in mechanical rules recognise (generated code, lock files, migrations).</summary>
 public sealed class MechanicalFileClassifier : IHunkClassifier

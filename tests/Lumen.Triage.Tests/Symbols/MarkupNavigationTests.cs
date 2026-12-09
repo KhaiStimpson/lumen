@@ -1,9 +1,9 @@
-using Lumen.Analysis.Tests.Slicing;
-using Lumen.Roslyn.Symbols;
-using Lumen.Roslyn.Symbols.Web;
+using Lumen.Code.Symbols;
+using Lumen.Code.Symbols.Web;
 using Lumen.TestSupport;
+using Lumen.Triage.Tests.Slicing;
 
-namespace Lumen.Analysis.Tests.Symbols;
+namespace Lumen.Triage.Tests.Symbols;
 
 /// <summary>
 /// Views, scripts and stylesheets on the Razor Pages fixture's head: every kind of link

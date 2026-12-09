@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Lumen.Roslyn.Symbols.Web;
+namespace Lumen.Code.Symbols.Web;
 
 /// <summary>
 /// A Razor view as C#. Kelpie Review writes this projection itself instead

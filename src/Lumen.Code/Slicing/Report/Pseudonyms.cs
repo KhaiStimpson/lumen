@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing.Report;
+namespace Lumen.Code.Slicing.Report;
 
 /// <summary>
 /// Per-report stand-ins for names: files "F1"…, folder segments "d1"…, other values "V1"…. Numbers are handed out in a

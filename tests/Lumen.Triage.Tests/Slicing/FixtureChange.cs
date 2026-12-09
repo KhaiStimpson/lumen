@@ -1,11 +1,11 @@
 using System.Diagnostics;
+using Lumen.Code.Flags;
+using Lumen.Code.Slicing;
+using Lumen.Code.Triage;
 using Lumen.Domain;
-using Lumen.Roslyn.Flags;
-using Lumen.Roslyn.Slicing;
-using Lumen.Roslyn.Triage;
 using Lumen.TestSupport;
 
-namespace Lumen.Analysis.Tests.Slicing;
+namespace Lumen.Triage.Tests.Slicing;
 
 /// <summary>
 /// The Razor Pages fixture's change, analysed the way the engine does: git diff of base..head, triage over both sides,

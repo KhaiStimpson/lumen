@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Lumen.Domain;
 
-namespace Lumen.Analysis.Tests.Support;
+namespace Lumen.Triage.Tests.Support;
 
 /// <summary>A checkout backed by an existing local clone whose working tree is at <see cref="HeadSha"/>.</summary>
 internal sealed class LocalGitCheckout(string root, string baseSha, string headSha, string mergeBaseSha) : IPullRequestCheckout

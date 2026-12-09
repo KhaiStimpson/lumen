@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>
 /// Resolves package references against the NuGet global packages folder only: never restores or downloads. Each

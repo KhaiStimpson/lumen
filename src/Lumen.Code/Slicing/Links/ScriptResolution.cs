@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
-using static Lumen.Roslyn.Slicing.Links.BuildOutputLinks;
-using static Lumen.Roslyn.Slicing.Links.StyleEdges;
-using static Lumen.Roslyn.Slicing.Links.WebFormsEdges;
+using static Lumen.Code.Slicing.Links.BuildOutputLinks;
+using static Lumen.Code.Slicing.Links.StyleEdges;
+using static Lumen.Code.Slicing.Links.WebFormsEdges;
 
-namespace Lumen.Roslyn.Slicing.Links;
+namespace Lumen.Code.Slicing.Links;
 
 internal static class ScriptResolution
 {
@@ -27,7 +27,7 @@ internal static class ScriptResolution
         {
             string pattern = "wwwroot/" + clean;
             return Lookups.For(index).Globs.GetOrAdd(pattern, _ =>
-                [.. index.AllPaths.Where(p => p.EndsWith(extension, StringComparison.OrdinalIgnoreCase) && Analysis.PathPattern.Matches("**/" + pattern, p))]);
+                [.. index.AllPaths.Where(p => p.EndsWith(extension, StringComparison.OrdinalIgnoreCase) && Lumen.Triage.PathPattern.Matches("**/" + pattern, p))]);
         }
 
         List<string> candidates = Lookups.For(index).UnderWwwroot(clean);

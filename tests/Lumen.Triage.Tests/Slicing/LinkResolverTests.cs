@@ -1,6 +1,6 @@
-using Lumen.Roslyn.Slicing;
+using Lumen.Code.Slicing;
 
-namespace Lumen.Analysis.Tests.Slicing;
+namespace Lumen.Triage.Tests.Slicing;
 
 /// <summary>Each linking convention, its reason in words, and the near-misses that must not link.</summary>
 public sealed class LinkResolverTests

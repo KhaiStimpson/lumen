@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>
 /// Finds framework reference assemblies on this machine, never downloading anything: the .NET SDK's reference packs

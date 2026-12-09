@@ -4,7 +4,7 @@ using System.Text.Json;
 using Lumen.Domain;
 using Lumen.TestSupport;
 
-namespace Lumen.Analysis.Tests.Slicing;
+namespace Lumen.Triage.Tests.Slicing;
 
 /// <summary>
 /// Yardstick: every fold on the fixture against the answer key. No must-not-fold region may fold (the

@@ -1,7 +1,7 @@
-using Lumen.Analysis;
 using Lumen.Domain;
+using Lumen.Triage;
 
-namespace Lumen.Roslyn;
+namespace Lumen.Code;
 
 /// <summary>Type facts for every C# class in a checkout, plus the source text needed to show precedent.</summary>
 public sealed class RepositoryTypeIndex

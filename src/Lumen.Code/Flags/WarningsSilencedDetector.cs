@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
 using Lumen.Domain;
-using static Lumen.Roslyn.Flags.RedFlags;
+using static Lumen.Code.Flags.RedFlags;
 
-namespace Lumen.Roslyn.Flags;
+namespace Lumen.Code.Flags;
 
 /// <summary>Warnings silenced: <c>#pragma warning disable</c>, <c>[SuppressMessage]</c>, <c>NoWarn</c>, analyser severity lowered in .editorconfig.</summary>
 public sealed partial class WarningsSilencedDetector : IRedFlagDetector
@@ -17,7 +17,7 @@ public sealed partial class WarningsSilencedDetector : IRedFlagDetector
                 || (IsBuildFile(file.Path) && line.Text.Contains("<NoWarn>", StringComparison.Ordinal));
             if (silenced)
             {
-                yield return new RedFlag(FlagKind.WarningsSilenced, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Warnings silenced: {Code(line.Text)}.");
+                yield return new RedFlag(FlagKind.WarningsSilenced, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Warnings silenced: {InlineCode(line.Text)}.");
             }
         }
     }

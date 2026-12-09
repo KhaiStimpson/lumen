@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Lumen.Roslyn.Symbols.Web;
+namespace Lumen.Code.Symbols.Web;
 
 /// <summary>
 /// One stylesheet read for navigation: rules and at-rule blocks with their nesting (outline and

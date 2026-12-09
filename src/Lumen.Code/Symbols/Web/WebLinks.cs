@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
-using Lumen.Roslyn.Slicing;
+using Lumen.Code.Slicing;
 
-namespace Lumen.Roslyn.Symbols.Web;
+namespace Lumen.Code.Symbols.Web;
 
 internal sealed partial class WebCode
 {

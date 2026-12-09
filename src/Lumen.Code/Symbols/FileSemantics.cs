@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 public sealed record FileSemantics(
     string Path,

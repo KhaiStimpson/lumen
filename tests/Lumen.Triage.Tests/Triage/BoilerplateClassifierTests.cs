@@ -1,7 +1,7 @@
-using Lumen.Analysis.Tests.Support;
 using Lumen.Domain;
+using Lumen.Triage.Tests.Support;
 
-namespace Lumen.Analysis.Tests.Triage;
+namespace Lumen.Triage.Tests.Triage;
 
 /// <summary>Each boilerplate shape folds with its summary; every near-miss stays open.</summary>
 public sealed class BoilerplateClassifierTests

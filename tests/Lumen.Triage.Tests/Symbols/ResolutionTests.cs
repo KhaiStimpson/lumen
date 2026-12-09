@@ -1,10 +1,10 @@
 using System.Text.Json.Nodes;
-using Lumen.Analysis.Tests.Slicing;
-using Lumen.Roslyn.Slicing.Report;
-using Lumen.Roslyn.Symbols;
+using Lumen.Code.Slicing.Report;
+using Lumen.Code.Symbols;
 using Lumen.TestSupport;
+using Lumen.Triage.Tests.Slicing;
 
-namespace Lumen.Analysis.Tests.Symbols;
+namespace Lumen.Triage.Tests.Symbols;
 
 /// <summary>
 /// How well symbols resolve on the fixture (a floor, so a regression shows), and the anonymized report's symbol section.

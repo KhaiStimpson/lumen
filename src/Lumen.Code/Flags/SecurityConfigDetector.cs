@@ -2,9 +2,9 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Lumen.Domain;
 using Microsoft.CodeAnalysis;
-using static Lumen.Roslyn.Flags.RedFlags;
+using static Lumen.Code.Flags.RedFlags;
 
-namespace Lumen.Roslyn.Flags;
+namespace Lumen.Code.Flags;
 
 /// <summary>
 /// Security config: CORS, cookie, HTTPS/HSTS or authentication options changed in Program.cs/Startup.cs or
@@ -66,7 +66,7 @@ public sealed partial class SecurityConfigDetector : IRedFlagDetector
             List<int> also = hits.Where(h => h != best).Select(h => h.Number).Distinct().Order().ToList();
             string where = also.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $" (also line{(also.Count == 1 ? "" : "s")} {string.Join(", ", also)})");
             string verb = best.Side == DiffSide.Right ? "changed" : "removed";
-            yield return new RedFlag(FlagKind.SecurityConfig, file.Path, best.Side, best.Number, $"{Title(area)} {verb}: {Code(best.Line.Text)}{where}.");
+            yield return new RedFlag(FlagKind.SecurityConfig, file.Path, best.Side, best.Number, $"{Title(area)} {verb}: {InlineCode(best.Line.Text)}{where}.");
         }
     }
 

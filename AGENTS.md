@@ -15,8 +15,8 @@ gRPC on a named pipe. The analysis is static and runs on the user's machine; the
 |---|---|---|
 | `Lumen.Domain` | Review targets, pull requests, diffs, folds; the diff parser; ports | nothing |
 | `Lumen.Contracts` | `review_engine.proto` and the pipe channel | packages only |
-| `Lumen.Analysis` | Fold pipeline seams, the mechanical file classifier | Domain |
-| `Lumen.Roslyn` | Mechanical proofs, folds, link resolver, slicer, red flags, symbols | Domain, Analysis |
+| `Lumen.Triage` | Fold pipeline seams, the mechanical file classifier | Domain |
+| `Lumen.Code` | Mechanical proofs, folds, link resolver, slicer, red flags, symbols | Domain, Triage |
 | `Lumen.GitHub` | REST and GraphQL client, `gh` token source | Domain |
 | `Lumen.Repository` | git CLI: clones, fetch, diff, files read from git objects | Domain |
 | `Lumen.Storage` | SQLite: visits, folds, reviewed marks, cache | Domain |

@@ -1,6 +1,6 @@
 using Microsoft.CodeAnalysis;
 
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>One project as it went into the workspace: what was read, what was found, and anything that fell back.</summary>
 public sealed record WorkspaceProject

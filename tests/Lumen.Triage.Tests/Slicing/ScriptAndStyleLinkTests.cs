@@ -1,6 +1,6 @@
-using Lumen.Roslyn.Slicing;
+using Lumen.Code.Slicing;
 
-namespace Lumen.Analysis.Tests.Slicing;
+namespace Lumen.Triage.Tests.Slicing;
 
 /// <summary>Front-end links: script modules, stylesheets and the build configs that tie sources to outputs, with near-misses.</summary>
 public sealed class ScriptAndStyleLinkTests

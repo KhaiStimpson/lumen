@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 /// <summary>The contents of <c>tests/fixtures/triage/&lt;owner&gt;-&lt;repo&gt;-&lt;pr&gt;/labels.json</c>.</summary>
 public sealed record TriageLabelSet(IReadOnlyList<TriageLabel> Labels, string? Pr = null)

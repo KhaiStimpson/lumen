@@ -1,9 +1,9 @@
-using Lumen.Analysis;
+using Lumen.Triage;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace Lumen.Roslyn.Triage;
+namespace Lumen.Code.Triage;
 
 /// <summary>Every declaration and identifier in the pull request's changed C# files, on both sides.</summary>
 internal sealed class RenameIndex

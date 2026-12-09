@@ -1,10 +1,10 @@
-using Lumen.Analysis;
 using Lumen.Domain;
+using Lumen.Triage;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace Lumen.Roslyn.Triage;
+namespace Lumen.Code.Triage;
 
 /// <summary>
 /// Proves a hunk only adds, removes or reorders plain <c>using Namespace;</c> directives. Aliases, <c>using static</c>

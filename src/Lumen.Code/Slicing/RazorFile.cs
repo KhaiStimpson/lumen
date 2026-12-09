@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>
 /// One Razor view or page (.cshtml): its directives, what it renders and loads, the pages it links to and the element

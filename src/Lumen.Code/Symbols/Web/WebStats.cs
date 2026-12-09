@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols.Web;
+namespace Lumen.Code.Symbols.Web;
 
 /// <summary>Markup link figures for a side: per link kind, and how many views got a C# projection.</summary>
 public sealed record WebStats(

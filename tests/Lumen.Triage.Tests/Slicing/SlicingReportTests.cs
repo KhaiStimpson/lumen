@@ -1,10 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Lumen.Code.Slicing;
+using Lumen.Code.Slicing.Report;
 using Lumen.Domain;
-using Lumen.Roslyn.Slicing;
-using Lumen.Roslyn.Slicing.Report;
 
-namespace Lumen.Analysis.Tests.Slicing;
+namespace Lumen.Triage.Tests.Slicing;
 
 /// <summary>The anonymized slicing report on the Razor Pages fixture: what it says, what it never says, and its leak check.</summary>
 public sealed class SlicingReportTests

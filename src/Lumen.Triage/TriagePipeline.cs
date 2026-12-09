@@ -1,6 +1,6 @@
 using Lumen.Domain;
 
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 /// <summary>
 /// Runs classifiers in order over every hunk. The first proof wins; a hunk nobody claims is new code (added file)

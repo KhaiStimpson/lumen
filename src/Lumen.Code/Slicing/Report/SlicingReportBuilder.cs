@@ -3,7 +3,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using Lumen.Domain;
 
-namespace Lumen.Roslyn.Slicing.Report;
+namespace Lumen.Code.Slicing.Report;
 
 /// <summary>
 /// Builds a <see cref="SlicingReport"/> from the slicer's own data. Names never pass through: files, folders, slices and

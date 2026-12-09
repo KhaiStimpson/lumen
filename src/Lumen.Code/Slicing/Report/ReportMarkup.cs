@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing.Report;
+namespace Lumen.Code.Slicing.Report;
 
 /// <summary>
 /// Markup navigation figures: how many views got a C# projection, scripts parsed, and per link kind how many links

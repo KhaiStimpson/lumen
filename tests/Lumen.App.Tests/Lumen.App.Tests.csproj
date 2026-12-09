@@ -15,7 +15,7 @@
     <!-- Tests only: SymbolReviewSource answers symbol calls with the engine's handlers over a real workspace. The app
          itself never references the engine or Roslyn. -->
     <ProjectReference Include="..\..\src\Lumen.Engine\Lumen.Engine.csproj" />
-    <ProjectReference Include="..\..\src\Lumen.Roslyn\Lumen.Roslyn.csproj" />
+    <ProjectReference Include="..\..\src\Lumen.Code\Lumen.Code.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing.Report;
+namespace Lumen.Code.Slicing.Report;
 
 /// <summary>An export: the report's text when it passed the leak check, or where it would have leaked.</summary>
 public sealed record SlicingReportExport(string Text, ReportLeak? Leak)

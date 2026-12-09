@@ -1,6 +1,6 @@
-using Lumen.Roslyn.Symbols;
+using Lumen.Code.Symbols;
 
-namespace Lumen.Analysis.Tests.Symbols;
+namespace Lumen.Triage.Tests.Symbols;
 
 /// <summary>Project files read as XML: frameworks, conditions, central package versions and NuGet version picking.</summary>
 public sealed class ProjectFileTests

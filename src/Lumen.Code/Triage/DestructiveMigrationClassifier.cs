@@ -1,10 +1,10 @@
-using Lumen.Analysis;
 using Lumen.Domain;
+using Lumen.Triage;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace Lumen.Roslyn.Triage;
+namespace Lumen.Code.Triage;
 
 /// <summary>
 /// Pulls the dangerous operations out of an otherwise-skippable EF Core migration: in <c>Up</c>, dropping or renaming

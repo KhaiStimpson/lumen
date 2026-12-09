@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>
 /// A target framework moniker read from a project file or a package folder: "net10.0", "net8.0-windows",

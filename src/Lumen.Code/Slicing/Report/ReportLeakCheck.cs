@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using Lumen.Domain;
 
-namespace Lumen.Roslyn.Slicing.Report;
+namespace Lumen.Code.Slicing.Report;
 
 /// <summary>
 /// The check every export runs before anything is written. Two layers:

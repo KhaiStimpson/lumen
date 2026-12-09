@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using Google.Protobuf;
-using Lumen.Analysis;
 using Lumen.Contracts;
 using Lumen.Domain;
 using Lumen.Engine.Mapping;
 using Lumen.Engine.Sessions;
+using Lumen.Triage;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Lumen.Engine.Tests;

@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>A WebForms page, control or master page and what it registers and loads.</summary>
 public sealed record WebFormsFile(string Path)

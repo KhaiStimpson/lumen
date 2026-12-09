@@ -16,7 +16,7 @@ public sealed class EngineTriageTests : IAsyncLifetime
     private readonly string _dataDir = Path.Combine(Path.GetTempPath(), $"lumen-test-{Guid.NewGuid():N}");
     private Microsoft.AspNetCore.Builder.WebApplication? _engine;
 
-    private static readonly string GroupId = Analysis.TriagePipeline.IdFor("rename:Foo>Bar");
+    private static readonly string GroupId = Lumen.Triage.TriagePipeline.IdFor("rename:Foo>Bar");
 
     public async ValueTask InitializeAsync()
     {

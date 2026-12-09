@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>Which SDK a project uses, which decides its implicit usings and framework references.</summary>
 public enum ProjectSdk

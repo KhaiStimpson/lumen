@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Triage;
+namespace Lumen.Code.Triage;
 
 internal enum ParameterChangeKind
 {

@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>
 /// A page handler a view posts to or builds a URL for. <see cref="Page"/> is the <c>asp-page</c> or <c>Url.Page</c> page

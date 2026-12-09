@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>Reference assemblies chosen for one project: their paths, simple names, and a note when a fallback was used.</summary>
 public sealed record FrameworkAssemblies(IReadOnlyList<string> Paths, string? Note)

@@ -2,7 +2,7 @@ using Lumen.Domain;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace Lumen.Roslyn.Flags;
+namespace Lumen.Code.Flags;
 
 /// <summary>One changed file as the red-flag detectors see it: the diff plus both sides' text where readable.</summary>
 public sealed class FlagFile(ChangedFile file, string? baseText, string? headText)

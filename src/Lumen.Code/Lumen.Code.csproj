@@ -2,7 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Lumen.Domain\Lumen.Domain.csproj" />
-    <ProjectReference Include="..\Lumen.Analysis\Lumen.Analysis.csproj" />
+    <ProjectReference Include="..\Lumen.Triage\Lumen.Triage.csproj" />
   </ItemGroup>
 
   <ItemGroup>

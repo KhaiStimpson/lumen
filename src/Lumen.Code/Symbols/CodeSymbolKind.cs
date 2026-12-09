@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>A symbol's kind, for icons and wording.</summary>
 public enum CodeSymbolKind

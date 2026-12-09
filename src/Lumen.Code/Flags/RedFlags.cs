@@ -1,12 +1,12 @@
 using System.Text.RegularExpressions;
-using Lumen.Analysis;
 using Lumen.Domain;
+using Lumen.Triage;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
-namespace Lumen.Roslyn.Flags;
+namespace Lumen.Code.Flags;
 
 /// <summary>Runs every detector over a change and opens any fold a flag sits in.</summary>
 public static partial class RedFlags
@@ -187,7 +187,7 @@ public static partial class RedFlags
             || t.StartsWith("@*", StringComparison.Ordinal) || t.StartsWith("<!--", StringComparison.Ordinal);
     }
 
-    public static string Code(string text) => $"`{RedFlag.Normalise(text).Trim()}`";
+    public static string InlineCode(string text) => $"`{RedFlag.Normalise(text).Trim()}`";
 
     public static bool IsJs(string path) => path.EndsWith(".js", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".ts", StringComparison.OrdinalIgnoreCase)
         || path.EndsWith(".mjs", StringComparison.OrdinalIgnoreCase);

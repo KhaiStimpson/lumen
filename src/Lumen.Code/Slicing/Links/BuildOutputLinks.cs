@@ -1,6 +1,6 @@
-using static Lumen.Roslyn.Slicing.Links.StyleEdges;
+using static Lumen.Code.Slicing.Links.StyleEdges;
 
-namespace Lumen.Roslyn.Slicing.Links;
+namespace Lumen.Code.Slicing.Links;
 
 internal static class BuildOutputLinks
 {
@@ -40,7 +40,7 @@ internal static class BuildOutputLinks
 
                     if (inputPath.Contains('*', StringComparison.Ordinal))
                     {
-                        inputs.AddRange(index.AllPaths.Where(p => Analysis.PathPattern.Matches(inputPath, p)).Order(StringComparer.Ordinal));
+                        inputs.AddRange(index.AllPaths.Where(p => Lumen.Triage.PathPattern.Matches(inputPath, p)).Order(StringComparer.Ordinal));
                     }
                     else if (index.AllPaths.Contains(inputPath))
                     {

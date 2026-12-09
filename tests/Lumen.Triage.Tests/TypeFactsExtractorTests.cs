@@ -1,7 +1,7 @@
-using Lumen.Roslyn;
-using static Lumen.Analysis.Tests.Support.TestDiffs;
+using Lumen.Code;
+using static Lumen.Triage.Tests.Support.TestDiffs;
 
-namespace Lumen.Analysis.Tests;
+namespace Lumen.Triage.Tests;
 
 public sealed class TypeFactsExtractorTests
 {

@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Flags;
+namespace Lumen.Code.Flags;
 
 /// <summary>
 /// Everything one detector needs beyond its file: the other changed files (a test moved to another file was not

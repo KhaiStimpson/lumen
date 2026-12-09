@@ -1,8 +1,8 @@
-using Lumen.Analysis;
 using Lumen.Domain;
+using Lumen.Triage;
 using Microsoft.CodeAnalysis;
 
-namespace Lumen.Roslyn.Triage;
+namespace Lumen.Code.Triage;
 
 /// <summary>
 /// Proves lines are moved code: a member deleted wholesale in one place and added wholesale in another (same file or

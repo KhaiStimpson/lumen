@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols.Web;
+namespace Lumen.Code.Symbols.Web;
 
 /// <summary>
 /// One segment of a dotted global (<c>OrderLines</c> in <c>Shop.OrderLines.render</c>) with the name up to it, used or

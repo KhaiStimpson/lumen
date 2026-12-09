@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing.Report;
+namespace Lumen.Code.Slicing.Report;
 
 /// <summary>The repository's conventions as counts: they decide which link rules matter.</summary>
 public sealed record ReportConventions

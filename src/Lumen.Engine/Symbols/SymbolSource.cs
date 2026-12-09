@@ -1,4 +1,4 @@
-using Lumen.Roslyn.Symbols;
+using Lumen.Code.Symbols;
 
 namespace Lumen.Engine.Symbols;
 

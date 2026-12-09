@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>A version as a project or nuspec writes it: "1.2.3" (at least), "[1.2.3]", "[1.0,2.0)", "1.*", "*".</summary>
 public sealed record VersionRange(NuGetVersion? Min, bool MinInclusive, NuGetVersion? Max, bool MaxInclusive, string? FloatPrefix)

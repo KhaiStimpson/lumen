@@ -1,6 +1,6 @@
 using Microsoft.CodeAnalysis;
 
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>
 /// What a usage search is about: a C# symbol (whose markup usages come with it), or a markup target such as a partial

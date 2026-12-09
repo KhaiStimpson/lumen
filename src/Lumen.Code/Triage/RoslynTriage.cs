@@ -1,6 +1,6 @@
-using Lumen.Analysis;
+using Lumen.Triage;
 
-namespace Lumen.Roslyn.Triage;
+namespace Lumen.Code.Triage;
 
 /// <summary>The full triage pipeline: file-level rules first, then the Roslyn proofs, cheapest and strictest first.</summary>
 public static class RoslynTriage

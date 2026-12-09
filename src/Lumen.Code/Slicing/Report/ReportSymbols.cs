@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing.Report;
+namespace Lumen.Code.Slicing.Report;
 
 /// <summary>
 /// Symbol resolution for the head's code workspace: per project, how identifiers resolved (repository source,

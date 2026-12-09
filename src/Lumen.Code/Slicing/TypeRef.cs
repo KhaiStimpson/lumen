@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>A type as written in source: its simple name, any qualifier, and the type arguments' names.</summary>
 public sealed record TypeRef(string Name, string? Qualifier, IReadOnlyList<TypeRef> Arguments)

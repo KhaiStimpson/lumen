@@ -1,8 +1,8 @@
-using static Lumen.Roslyn.Slicing.Links.PageResolution;
-using static Lumen.Roslyn.Slicing.Links.StyleEdges;
-using static Lumen.Roslyn.Slicing.Links.WebFormsEdges;
+using static Lumen.Code.Slicing.Links.PageResolution;
+using static Lumen.Code.Slicing.Links.StyleEdges;
+using static Lumen.Code.Slicing.Links.WebFormsEdges;
 
-namespace Lumen.Roslyn.Slicing.Links;
+namespace Lumen.Code.Slicing.Links;
 
 internal static class ViewResolution
 {

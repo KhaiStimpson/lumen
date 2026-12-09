@@ -1,7 +1,7 @@
-using Lumen.Analysis;
 using Lumen.Contracts;
 using Lumen.Domain;
 using Lumen.Engine.Mapping;
+using Lumen.Triage;
 using C = Lumen.Contracts;
 using D = Lumen.Domain;
 

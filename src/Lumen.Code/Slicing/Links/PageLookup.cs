@@ -1,6 +1,6 @@
-using static Lumen.Roslyn.Slicing.LinkResolver;
+using static Lumen.Code.Slicing.LinkResolver;
 
-namespace Lumen.Roslyn.Slicing.Links;
+namespace Lumen.Code.Slicing.Links;
 
 /// <summary>Pages by route (case-insensitive; the first wins, as a list scan did) and by view.</summary>
 internal sealed class PageLookup

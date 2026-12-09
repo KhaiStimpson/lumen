@@ -1,7 +1,7 @@
-using Lumen.Analysis.Tests.Support;
 using Lumen.Domain;
+using Lumen.Triage.Tests.Support;
 
-namespace Lumen.Analysis.Tests.Triage;
+namespace Lumen.Triage.Tests.Triage;
 
 public class DestructiveMigrationClassifierTests
 {
@@ -86,7 +86,7 @@ public class DestructiveMigrationClassifierTests
     {
         string diff = TriageHarness.Diff(Path, null, Migration("        migrationBuilder.DropTable(name: \"Payments\");"));
 
-        IReadOnlyList<HunkTriage> hunks = Roslyn.Triage.RoslynTriage.CreatePipeline().Run(TestDiffs.Snapshot(diff)).Hunks;
+        IReadOnlyList<HunkTriage> hunks = Lumen.Code.Triage.RoslynTriage.CreatePipeline().Run(TestDiffs.Snapshot(diff)).Hunks;
 
         Assert.Contains(hunks, h => h.Fold == FoldKind.Open && h.Reasons.SequenceEqual(["drops table `Payments`"]));
     }

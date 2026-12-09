@@ -1,10 +1,10 @@
-using static Lumen.Roslyn.Slicing.LinkResolver;
-using static Lumen.Roslyn.Slicing.Links.PageResolution;
-using static Lumen.Roslyn.Slicing.Links.ScriptEdges;
-using static Lumen.Roslyn.Slicing.Links.ScriptResolution;
-using static Lumen.Roslyn.Slicing.Links.ViewResolution;
+using static Lumen.Code.Slicing.LinkResolver;
+using static Lumen.Code.Slicing.Links.PageResolution;
+using static Lumen.Code.Slicing.Links.ScriptEdges;
+using static Lumen.Code.Slicing.Links.ScriptResolution;
+using static Lumen.Code.Slicing.Links.ViewResolution;
 
-namespace Lumen.Roslyn.Slicing.Links;
+namespace Lumen.Code.Slicing.Links;
 
 internal static class RazorEdges
 {

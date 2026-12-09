@@ -60,7 +60,7 @@ public static class EngineHost
         services.AddSingleton<Review.ReviewAnalysis>();
         services.AddSingleton<Review.Tracking>();
         services.AddSingleton<Review.ReviewProgressReader>();
-        services.AddSingleton(new Lumen.Roslyn.Symbols.CodeWorkspaceOptions());
+        services.AddSingleton(new Lumen.Code.Symbols.CodeWorkspaceOptions());
         services.AddSingleton<Symbols.SymbolLoader>();
         services.AddSingleton<PullRequestPrefetcher>();
         services.AddSingleton<PullRequestSessionManager>();

@@ -2,9 +2,9 @@ using System.Text.RegularExpressions;
 using Lumen.Domain;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using static Lumen.Roslyn.Flags.RedFlags;
+using static Lumen.Code.Flags.RedFlags;
 
-namespace Lumen.Roslyn.Flags;
+namespace Lumen.Code.Flags;
 
 /// <summary>
 /// Guard or validation removed: a data-annotation attribute, a <c>ModelState.IsValid</c> check, or a null or
@@ -27,7 +27,7 @@ public sealed partial class GuardRemovedDetector : IRedFlagDetector
         {
             if (Annotation().Match(line.Text) is { Success: true } annotation)
             {
-                yield return new RedFlag(FlagKind.GuardRemoved, file.Path, DiffSide.Left, line.OldNumber!.Value, $"Validation attribute removed: {Code(annotation.Value)}.");
+                yield return new RedFlag(FlagKind.GuardRemoved, file.Path, DiffSide.Left, line.OldNumber!.Value, $"Validation attribute removed: {InlineCode(annotation.Value)}.");
             }
             else if (line.Text.Contains("ModelState.IsValid", StringComparison.Ordinal) && !added.Any(a => a.Contains("ModelState.IsValid", StringComparison.Ordinal)))
             {
@@ -43,7 +43,7 @@ public sealed partial class GuardRemovedDetector : IRedFlagDetector
                 guarded[name] = line.OldNumber!.Value;
                 if (!replaced && !sameGuard)
                 {
-                    yield return new RedFlag(FlagKind.GuardRemoved, file.Path, DiffSide.Left, line.OldNumber!.Value, $"Null guard on `{name}` removed: {Code(line.Text)}.");
+                    yield return new RedFlag(FlagKind.GuardRemoved, file.Path, DiffSide.Left, line.OldNumber!.Value, $"Null guard on `{name}` removed: {InlineCode(line.Text)}.");
                 }
             }
         }

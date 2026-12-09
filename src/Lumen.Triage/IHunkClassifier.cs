@@ -1,4 +1,4 @@
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 /// <summary>
 /// One proof about a hunk. Return null when the hunk is not provably of this class: any doubt, parse error or

@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>Reads project files and the props files around them from the checkout's text, never through MSBuild.</summary>
 public static partial class ProjectFileReader

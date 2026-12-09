@@ -1,6 +1,6 @@
+using Lumen.Code.Slicing;
+using Lumen.Code.Slicing.Report;
 using Lumen.Domain;
-using Lumen.Roslyn.Slicing;
-using Lumen.Roslyn.Slicing.Report;
 
 namespace Lumen.Engine.Review;
 

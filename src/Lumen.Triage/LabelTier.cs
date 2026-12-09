@@ -1,4 +1,4 @@
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 /// <summary>How a human labelled a span: where a reviewer should (not) look. Labels only; the app has no tiers.</summary>
 public enum LabelTier

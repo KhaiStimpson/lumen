@@ -4,7 +4,7 @@ using System.Text.Json;
 using Lumen.Domain;
 using Lumen.TestSupport;
 
-namespace Lumen.Analysis.Tests.Slicing;
+namespace Lumen.Triage.Tests.Slicing;
 
 /// <summary>
 /// Safety sweep on the fixture: every red flag against the answer key's planted flags, its near-misses

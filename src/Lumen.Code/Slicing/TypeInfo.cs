@@ -1,6 +1,6 @@
 using Microsoft.CodeAnalysis;
 
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 public sealed record TypeInfo(string Name, string Namespace, string Path, string Kind, int StartLine, int EndLine)
 {

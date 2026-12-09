@@ -1,17 +1,17 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/Lumen.Analysis/Lumen.Analysis.csproj" />
+    <Project Path="src/Lumen.Triage/Lumen.Triage.csproj" />
     <Project Path="src/Lumen.App/Lumen.App.csproj" />
     <Project Path="src/Lumen.Contracts/Lumen.Contracts.csproj" />
     <Project Path="src/Lumen.Domain/Lumen.Domain.csproj" />
     <Project Path="src/Lumen.Engine/Lumen.Engine.csproj" />
     <Project Path="src/Lumen.GitHub/Lumen.GitHub.csproj" />
     <Project Path="src/Lumen.Repository/Lumen.Repository.csproj" />
-    <Project Path="src/Lumen.Roslyn/Lumen.Roslyn.csproj" />
+    <Project Path="src/Lumen.Code/Lumen.Code.csproj" />
     <Project Path="src/Lumen.Storage/Lumen.Storage.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Lumen.Analysis.Tests/Lumen.Analysis.Tests.csproj" />
+    <Project Path="tests/Lumen.Triage.Tests/Lumen.Triage.Tests.csproj" />
     <Project Path="tests/Lumen.App.Tests/Lumen.App.Tests.csproj" />
     <Project Path="tests/Lumen.FixturePackages/Lumen.FixturePackages.csproj" />
     <Project Path="tests/Lumen.Engine.Tests/Lumen.Engine.Tests.csproj" />

@@ -1,7 +1,7 @@
 using Acornima;
 using Acornima.Ast;
 
-namespace Lumen.Roslyn.Symbols.Web;
+namespace Lumen.Code.Symbols.Web;
 
 /// <summary>
 /// What one script says about its names: declarations with JavaScript's scoping

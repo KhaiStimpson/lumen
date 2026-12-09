@@ -1,4 +1,4 @@
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 /// <summary>A per-run cache so PR-wide analyses (rename maps, moved bodies) are computed once.</summary>
 public sealed class TriageWorkspace

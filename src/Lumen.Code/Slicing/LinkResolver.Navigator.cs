@@ -1,13 +1,13 @@
-using Lumen.Roslyn.Slicing.Links;
-using static Lumen.Roslyn.Slicing.Links.BuildOutputLinks;
-using static Lumen.Roslyn.Slicing.Links.PageResolution;
-using static Lumen.Roslyn.Slicing.Links.ScriptEdges;
-using static Lumen.Roslyn.Slicing.Links.ScriptResolution;
-using static Lumen.Roslyn.Slicing.Links.StyleEdges;
-using static Lumen.Roslyn.Slicing.Links.ViewResolution;
-using static Lumen.Roslyn.Slicing.Links.WebFormsEdges;
+using Lumen.Code.Slicing.Links;
+using static Lumen.Code.Slicing.Links.BuildOutputLinks;
+using static Lumen.Code.Slicing.Links.PageResolution;
+using static Lumen.Code.Slicing.Links.ScriptEdges;
+using static Lumen.Code.Slicing.Links.ScriptResolution;
+using static Lumen.Code.Slicing.Links.StyleEdges;
+using static Lumen.Code.Slicing.Links.ViewResolution;
+using static Lumen.Code.Slicing.Links.WebFormsEdges;
 
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 public static partial class LinkResolver
 {

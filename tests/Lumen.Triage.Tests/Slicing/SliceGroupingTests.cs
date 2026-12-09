@@ -1,7 +1,7 @@
+using Lumen.Code.Slicing;
 using Lumen.Domain;
-using Lumen.Roslyn.Slicing;
 
-namespace Lumen.Analysis.Tests.Slicing;
+namespace Lumen.Triage.Tests.Slicing;
 
 /// <summary>
 /// slicer/4's grouping: every changed file has one home, shared code is read once in a group named after it, code no

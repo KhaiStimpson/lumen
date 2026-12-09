@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
 using Lumen.Domain;
 using Microsoft.CodeAnalysis;
-using static Lumen.Roslyn.Flags.RedFlags;
+using static Lumen.Code.Flags.RedFlags;
 
-namespace Lumen.Roslyn.Flags;
+namespace Lumen.Code.Flags;
 
 /// <summary>Raw output: <c>@Html.Raw</c>, <c>new HtmlString(</c>, and jQuery <c>.html(</c>/<c>.append(</c>/<c>$(…)</c> built by concatenation.</summary>
 public sealed partial class RawOutputDetector : IRedFlagDetector
@@ -14,7 +14,7 @@ public sealed partial class RawOutputDetector : IRedFlagDetector
         {
             if ((IsMarkup(file.Path) || file.IsCSharp) && (RazorRaw().Match(line.Text) is { Success: true } raw))
             {
-                yield return new RedFlag(FlagKind.RawOutput, file.Path, DiffSide.Right, line.NewNumber!.Value, $"{Code(raw.Value)} writes without encoding.");
+                yield return new RedFlag(FlagKind.RawOutput, file.Path, DiffSide.Right, line.NewNumber!.Value, $"{InlineCode(raw.Value)} writes without encoding.");
             }
         }
 

@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
 using Lumen.Domain;
 using Microsoft.CodeAnalysis;
-using static Lumen.Roslyn.Flags.RedFlags;
+using static Lumen.Code.Flags.RedFlags;
 
-namespace Lumen.Roslyn.Flags;
+namespace Lumen.Code.Flags;
 
 /// <summary>Raw SQL: <c>FromSqlRaw</c>/<c>ExecuteSqlRaw</c>/<c>SqlQueryRaw</c> given an interpolated or concatenated string, outside tests.</summary>
 public sealed partial class RawSqlDetector : IRedFlagDetector

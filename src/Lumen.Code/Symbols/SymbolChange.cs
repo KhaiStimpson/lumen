@@ -1,6 +1,6 @@
 using Lumen.Domain;
 
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>
 /// What the review changed, as symbol answers need it: which head paths are part of the change and which of their lines

@@ -1,4 +1,4 @@
-namespace Lumen.Analysis.Tests.Support;
+namespace Lumen.Triage.Tests.Support;
 
 /// <summary>In-memory C# sources that mirror the product's motivating example.</summary>
 internal static class RepoFixtures

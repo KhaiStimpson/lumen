@@ -1,8 +1,8 @@
 using System.Text;
+using Lumen.Code.Slicing;
 using Lumen.Domain;
-using Lumen.Roslyn.Slicing;
 
-namespace Lumen.Analysis.Tests.Slicing;
+namespace Lumen.Triage.Tests.Slicing;
 
 internal static class SyntheticRepository
 {

@@ -51,7 +51,7 @@ public sealed class PullRequestSession : IDisposable
     public IReadOnlyDictionary<string, Domain.UnitFingerprint> Units { get; internal set; } = new Dictionary<string, Domain.UnitFingerprint>(StringComparer.Ordinal);
 
     /// <summary>The head's repository index (for unit fingerprints and flags); null when it couldn't be built.</summary>
-    internal Lumen.Roslyn.Slicing.RepositoryIndex? Index { get; set; }
+    internal Lumen.Code.Slicing.RepositoryIndex? Index { get; set; }
 
     /// <summary>The last slicing run (graph, result, step times), fallbacks included, for the anonymized slicing report.</summary>
     internal Review.SlicingRun? SliceRun { get; set; }

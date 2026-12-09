@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols.Web;
+namespace Lumen.Code.Symbols.Web;
 
 /// <summary>An element's start tag; <see cref="End"/> is after its end tag (or the start tag when it has none).</summary>
 internal sealed class RazorElement(string name, int start, int nameStart, int tagEnd, bool selfClosing, IReadOnlyList<RazorAttribute> attributes)

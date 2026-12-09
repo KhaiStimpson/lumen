@@ -2,7 +2,7 @@ using Lumen.Domain;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace Lumen.Roslyn;
+namespace Lumen.Code;
 
 /// <summary>
 /// Finds how the C# files of a change use each other: a file links to another when it names a type declared there. Syntax-only like <see cref="TypeFactsExtractor"/>, so it needs no restore or build; a name

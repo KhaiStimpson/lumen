@@ -1,7 +1,7 @@
+using Lumen.Code.Slicing;
 using Lumen.Domain;
-using Lumen.Roslyn.Slicing;
 
-namespace Lumen.Analysis.Tests.Slicing;
+namespace Lumen.Triage.Tests.Slicing;
 
 /// <summary>
 /// Razor and WebForms linking beyond pages, partials and scripts: layouts, view starts and imports, and their

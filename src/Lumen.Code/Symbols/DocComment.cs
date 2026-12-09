@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>An XML doc comment as plain text: summary, parameters, type parameters, returns, remarks.</summary>
 public sealed record DocComment(

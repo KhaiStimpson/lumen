@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>One script: AJAX URLs, <c>#id</c> selectors and the looser references that only make possible links.</summary>
 public sealed record ScriptFile(string Path)

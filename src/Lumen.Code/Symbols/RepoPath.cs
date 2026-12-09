@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>Repository-relative paths with '/' separators, as the checkout lists them.</summary>
 internal static class RepoPath

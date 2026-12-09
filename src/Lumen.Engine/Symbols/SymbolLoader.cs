@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
+using Lumen.Code.Symbols;
 using Lumen.Contracts;
 using Lumen.Domain;
 using Lumen.Engine.Sessions;
-using Lumen.Roslyn.Symbols;
 
 namespace Lumen.Engine.Symbols;
 

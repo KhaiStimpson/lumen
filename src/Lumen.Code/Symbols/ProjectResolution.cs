@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>How one project's identifiers resolved, and how long binding its files took.</summary>
 public sealed record ProjectResolution(

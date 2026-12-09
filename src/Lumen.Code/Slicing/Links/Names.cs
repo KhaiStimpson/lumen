@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using static Lumen.Roslyn.Slicing.Links.CSharpEdges;
-using static Lumen.Roslyn.Slicing.Links.StyleEdges;
+using static Lumen.Code.Slicing.Links.CSharpEdges;
+using static Lumen.Code.Slicing.Links.StyleEdges;
 
-namespace Lumen.Roslyn.Slicing.Links;
+namespace Lumen.Code.Slicing.Links;
 
 /// <summary>
 /// Name resolution without a compiler: a simple name resolves to the one declared type the file can see, by its own

@@ -1,10 +1,10 @@
-using Lumen.Roslyn.Symbols;
+using Lumen.Code.Symbols;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Emit;
 
-namespace Lumen.Analysis.Tests.Symbols;
+namespace Lumen.Triage.Tests.Symbols;
 
 /// <summary>
 /// Project files belong to whoever wrote the pull request. What they name (packages, framework packs, assemblies by

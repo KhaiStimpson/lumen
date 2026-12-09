@@ -1,10 +1,10 @@
-using Lumen.Analysis.Tests.Support;
 using Lumen.Domain;
+using Lumen.Triage.Tests.Support;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace Lumen.Analysis.Tests.Triage;
+namespace Lumen.Triage.Tests.Triage;
 
 public class CommentsAndImportsClassifierTests
 {

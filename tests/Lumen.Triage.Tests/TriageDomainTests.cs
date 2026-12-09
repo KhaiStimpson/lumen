@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Lumen.Domain;
 
-namespace Lumen.Analysis.Tests;
+namespace Lumen.Triage.Tests;
 
 public class TriageDomainTests
 {

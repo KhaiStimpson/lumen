@@ -1,4 +1,4 @@
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 /// <summary>
 /// One human judgement about a span of a pull request: "this is where a reviewer should (not) look".

@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>
 /// What a project file says, read as XML only (no MSBuild evaluation). Properties come from every

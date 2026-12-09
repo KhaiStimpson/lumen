@@ -1,8 +1,8 @@
-using Lumen.Roslyn.Symbols;
+using Lumen.Code.Symbols;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace Lumen.Analysis.Tests.Symbols;
+namespace Lumen.Triage.Tests.Symbols;
 
 /// <summary>
 /// The code workspace built from project XML alone on a synthetic repository: project

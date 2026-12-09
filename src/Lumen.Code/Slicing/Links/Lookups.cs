@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
-using static Lumen.Roslyn.Slicing.Links.BuildOutputLinks;
+using static Lumen.Code.Slicing.Links.BuildOutputLinks;
 
-namespace Lumen.Roslyn.Slicing.Links;
+namespace Lumen.Code.Slicing.Links;
 
 /// <summary>
 /// Lookups the resolver would otherwise answer by scanning the whole repository once per view, element or script

@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols.Web;
+namespace Lumen.Code.Symbols.Web;
 
 internal enum StyleNameKind
 {

@@ -1,9 +1,9 @@
-using Lumen.Analysis.Tests.Slicing;
-using Lumen.Roslyn.Symbols;
-using Lumen.Roslyn.Symbols.Web;
+using Lumen.Code.Symbols;
+using Lumen.Code.Symbols.Web;
 using Lumen.TestSupport;
+using Lumen.Triage.Tests.Slicing;
 
-namespace Lumen.Analysis.Tests.Symbols;
+namespace Lumen.Triage.Tests.Symbols;
 
 /// <summary>
 /// The base side on the fixture's merge-base tree, and the Razor reading the projection is

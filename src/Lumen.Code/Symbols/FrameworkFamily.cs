@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>The family a target framework belongs to; it decides which reference assemblies a project compiles against.</summary>
 public enum FrameworkFamily

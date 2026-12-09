@@ -1,8 +1,8 @@
-using Lumen.Analysis.Tests.Support;
+using Lumen.Code.Flags;
 using Lumen.Domain;
-using Lumen.Roslyn.Flags;
+using Lumen.Triage.Tests.Support;
 
-namespace Lumen.Analysis.Tests.Flags;
+namespace Lumen.Triage.Tests.Flags;
 
 /// <summary>One detector per row of the red-flag table, each with the near-misses that must stay quiet.</summary>
 public sealed class RedFlagDetectorTests

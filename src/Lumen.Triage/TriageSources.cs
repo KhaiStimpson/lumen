@@ -1,6 +1,6 @@
 using Lumen.Domain;
 
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 /// <summary>Base (merge-base) and head texts of the changed files, keyed by head path.</summary>
 public sealed class TriageSources(IReadOnlyDictionary<string, string> baseTexts, IReadOnlyDictionary<string, string> headTexts)

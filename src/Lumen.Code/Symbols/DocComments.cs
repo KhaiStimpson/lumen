@@ -3,7 +3,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>Reads doc comments, following <c>&lt;inheritdoc/&gt;</c> to the overridden or implemented member.</summary>
 public static class DocComments

@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn;
+namespace Lumen.Code;
 
 public enum TraitKind
 {

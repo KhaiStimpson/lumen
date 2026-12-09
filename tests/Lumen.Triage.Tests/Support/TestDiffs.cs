@@ -1,7 +1,7 @@
 using System.Text;
 using Lumen.Domain;
 
-namespace Lumen.Analysis.Tests.Support;
+namespace Lumen.Triage.Tests.Support;
 
 /// <summary>Builds hand-written unified diffs and pull request snapshots for detector tests.</summary>
 internal static class TestDiffs
@@ -51,7 +51,7 @@ internal static class TestDiffs
         return sb.ToString();
     }
 
-    public static PullRequestSnapshot Snapshot(string diff) => Snapshot(Analysis.ChangedFiles.FromUnifiedDiff(diff));
+    public static PullRequestSnapshot Snapshot(string diff) => Snapshot(Lumen.Triage.ChangedFiles.FromUnifiedDiff(diff));
 
     public static PullRequestSnapshot Snapshot(IReadOnlyList<ChangedFile> files) =>
         new(

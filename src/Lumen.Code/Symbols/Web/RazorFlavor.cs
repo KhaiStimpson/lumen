@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols.Web;
+namespace Lumen.Code.Symbols.Web;
 
 /// <summary>Which base classes a view's projection is written against.</summary>
 internal enum RazorFlavor

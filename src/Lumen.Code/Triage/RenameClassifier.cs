@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
-using Lumen.Analysis;
 using Lumen.Domain;
+using Lumen.Triage;
 using Microsoft.CodeAnalysis;
 
-namespace Lumen.Roslyn.Triage;
+namespace Lumen.Code.Triage;
 
 /// <summary>
 /// Proves a hunk is a pure rename: base and base-plus-hunk are the same token stream under one consistent,

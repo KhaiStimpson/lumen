@@ -1,6 +1,6 @@
-using static Lumen.Roslyn.Slicing.Links.WebFormsEdges;
+using static Lumen.Code.Slicing.Links.WebFormsEdges;
 
-namespace Lumen.Roslyn.Slicing.Links;
+namespace Lumen.Code.Slicing.Links;
 
 internal static class StyleEdges
 {

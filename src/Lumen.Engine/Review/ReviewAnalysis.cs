@@ -3,13 +3,13 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Lumen.Analysis;
+using Lumen.Code.Slicing;
+using Lumen.Code.Slicing.Report;
 using Lumen.Contracts;
 using Lumen.Domain;
 using Lumen.Engine.Mapping;
 using Lumen.Engine.Sessions;
-using Lumen.Roslyn.Slicing;
-using Lumen.Roslyn.Slicing.Report;
+using Lumen.Triage;
 
 namespace Lumen.Engine.Review;
 

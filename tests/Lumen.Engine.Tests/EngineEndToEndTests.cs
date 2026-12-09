@@ -239,7 +239,7 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
         Assert.True(ready.Files.Single(f => f.Path == WorkerScenario.NewWorkerPath).FoldLines.Open > 0);
 
         TriageResult? cached = await _engine.Services.GetRequiredService<ITriageStore>()
-            .FindTriageAsync(new PullRequestTarget(key), WorkerScenario.HeadSha, Sessions.TriageRunner.VersionFor(Analysis.ReviewSettings.Default, session.Snapshot!.MergeBaseSha), CancellationToken.None);
+            .FindTriageAsync(new PullRequestTarget(key), WorkerScenario.HeadSha, Sessions.TriageRunner.VersionFor(Lumen.Triage.ReviewSettings.Default, session.Snapshot!.MergeBaseSha), CancellationToken.None);
         Assert.Equal(triage.Hunks.Count, cached!.Hunks.Count);
     }
 

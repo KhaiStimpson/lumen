@@ -1,6 +1,6 @@
 using Lumen.Domain;
 
-namespace Lumen.Analysis.Tests;
+namespace Lumen.Triage.Tests;
 
 public sealed class UnifiedDiffParserTests
 {

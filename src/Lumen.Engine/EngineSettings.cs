@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Lumen.Analysis;
+using Lumen.Triage;
 
 namespace Lumen.Engine;
 

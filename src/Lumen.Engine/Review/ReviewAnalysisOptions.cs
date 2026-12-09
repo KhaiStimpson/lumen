@@ -1,4 +1,4 @@
-using Lumen.Roslyn.Slicing;
+using Lumen.Code.Slicing;
 
 namespace Lumen.Engine.Review;
 

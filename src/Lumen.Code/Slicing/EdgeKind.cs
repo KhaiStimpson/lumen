@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>Why one node links to another. Only some kinds make slice membership; the rest are shown, never merged.</summary>
 public enum EdgeKind

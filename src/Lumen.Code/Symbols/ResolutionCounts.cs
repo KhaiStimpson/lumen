@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>Identifiers by where they resolve: repository source, framework or package metadata, or nowhere.</summary>
 public sealed record ResolutionCounts(int Identifiers, int ToSource, int ToMetadata, int Unresolved)

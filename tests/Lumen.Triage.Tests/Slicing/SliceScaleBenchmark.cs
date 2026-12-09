@@ -1,8 +1,8 @@
 using System.Diagnostics;
+using Lumen.Code.Slicing;
 using Lumen.Domain;
-using Lumen.Roslyn.Slicing;
 
-namespace Lumen.Analysis.Tests.Slicing;
+namespace Lumen.Triage.Tests.Slicing;
 
 /// <summary>
 /// Slicing on a large synthetic repository shaped like a long-lived line-of-business app: many Razor pages and MVC

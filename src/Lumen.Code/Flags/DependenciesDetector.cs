@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
 using Lumen.Domain;
 using Microsoft.CodeAnalysis;
-using static Lumen.Roslyn.Flags.RedFlags;
+using static Lumen.Code.Flags.RedFlags;
 
-namespace Lumen.Roslyn.Flags;
+namespace Lumen.Code.Flags;
 
 /// <summary>
 /// Dependencies and build: a NuGet package added or upgraded, a new CDN <c>&lt;script src&gt;</c>, other project or
@@ -30,7 +30,7 @@ public sealed partial class DependenciesDetector : IRedFlagDetector
                 else if (!other && !string.IsNullOrWhiteSpace(line.Text) && !line.Text.Contains("<NoWarn>", StringComparison.Ordinal))
                 {
                     other = true;
-                    yield return new RedFlag(FlagKind.DependenciesAndBuild, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Build file changed: {Code(line.Text)}.");
+                    yield return new RedFlag(FlagKind.DependenciesAndBuild, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Build file changed: {InlineCode(line.Text)}.");
                 }
             }
 

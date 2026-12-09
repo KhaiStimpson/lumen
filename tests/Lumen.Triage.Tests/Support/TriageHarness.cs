@@ -1,8 +1,8 @@
 using System.Text;
+using Lumen.Code.Triage;
 using Lumen.Domain;
-using Lumen.Roslyn.Triage;
 
-namespace Lumen.Analysis.Tests.Support;
+namespace Lumen.Triage.Tests.Support;
 
 /// <summary>Builds minimal unified diffs (LCS, three lines of context) from base/head texts and runs triage over them.</summary>
 internal static class TriageHarness

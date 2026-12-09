@@ -1,7 +1,7 @@
+using Lumen.Code.Slicing;
 using Lumen.Domain;
-using Lumen.Roslyn.Slicing;
 
-namespace Lumen.Analysis.Tests.Slicing;
+namespace Lumen.Triage.Tests.Slicing;
 
 /// <summary>Every file a change deletes sits in one Deleted slice, so the reviewer confirms the removals in one place.</summary>
 public sealed class SliceDeletedFilesTests

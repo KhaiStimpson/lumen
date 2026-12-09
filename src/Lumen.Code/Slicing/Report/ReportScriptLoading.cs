@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing.Report;
+namespace Lumen.Code.Slicing.Report;
 
 /// <summary>How scripts get loaded: links by where the script tag is.</summary>
 public sealed record ReportScriptLoading

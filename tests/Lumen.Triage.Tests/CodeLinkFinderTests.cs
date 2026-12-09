@@ -1,7 +1,7 @@
+using Lumen.Code;
 using Lumen.Domain;
-using Lumen.Roslyn;
 
-namespace Lumen.Analysis.Tests;
+namespace Lumen.Triage.Tests;
 
 public sealed class CodeLinkFinderTests
 {

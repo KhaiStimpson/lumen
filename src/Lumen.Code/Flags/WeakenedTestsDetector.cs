@@ -3,9 +3,9 @@ using System.Text.RegularExpressions;
 using Lumen.Domain;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using static Lumen.Roslyn.Flags.RedFlags;
+using static Lumen.Code.Flags.RedFlags;
 
-namespace Lumen.Roslyn.Flags;
+namespace Lumen.Code.Flags;
 
 /// <summary>
 /// Weakened tests: a test method deleted, a skip added, asserts removed with no replacement, an assert made vacuous,
@@ -26,16 +26,16 @@ public sealed partial class WeakenedTestsDetector : IRedFlagDetector
         {
             if (file.IsCSharp && SkipAdded().Match(line.Text) is { Success: true } skip)
             {
-                yield return new RedFlag(FlagKind.WeakenedTests, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Test skipped: {Code(skip.Value)} added.");
+                yield return new RedFlag(FlagKind.WeakenedTests, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Test skipped: {InlineCode(skip.Value)} added.");
             }
             else if (file.IsCSharp && Vacuous(line.Text) is { } vacuous)
             {
-                yield return new RedFlag(FlagKind.WeakenedTests, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Assert can never fail: {Code(vacuous)}.");
+                yield return new RedFlag(FlagKind.WeakenedTests, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Assert can never fail: {InlineCode(vacuous)}.");
             }
             else if (IsJs(file.Path) && JsFocus().Match(line.Text) is { Success: true } focus)
             {
                 yield return new RedFlag(FlagKind.WeakenedTests, file.Path, DiffSide.Right, line.NewNumber!.Value,
-                    focus.Value.StartsWith('x') ? $"Test disabled: {Code(focus.Value)}." : $"Only this test runs: {Code(focus.Value)}.");
+                    focus.Value.StartsWith('x') ? $"Test disabled: {InlineCode(focus.Value)}." : $"Only this test runs: {InlineCode(focus.Value)}.");
             }
         }
 

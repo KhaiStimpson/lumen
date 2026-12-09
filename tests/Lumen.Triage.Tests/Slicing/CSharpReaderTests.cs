@@ -1,6 +1,6 @@
-using Lumen.Roslyn.Slicing;
+using Lumen.Code.Slicing;
 
-namespace Lumen.Analysis.Tests.Slicing;
+namespace Lumen.Triage.Tests.Slicing;
 
 /// <summary>The C# reader walks each file once; these pin what that walk must still see.</summary>
 public sealed class CSharpReaderTests

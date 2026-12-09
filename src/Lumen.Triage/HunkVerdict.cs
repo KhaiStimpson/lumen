@@ -1,6 +1,6 @@
 using Lumen.Domain;
 
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 /// <summary>A classifier's proof that a hunk is of a given class. <see cref="Reasons"/> are words, never a score.</summary>
 public sealed record HunkVerdict(ChangeClass Class, FoldKind Fold, IReadOnlyList<string> Reasons, GroupClaim? Group = null)

@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>
 /// One stylesheet (.css, .scss, .sass, .less): what it imports and the element ids its selectors name. Read with

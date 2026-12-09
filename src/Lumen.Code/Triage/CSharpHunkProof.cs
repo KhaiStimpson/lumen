@@ -1,6 +1,6 @@
-using Lumen.Analysis;
+using Lumen.Triage;
 
-namespace Lumen.Roslyn.Triage;
+namespace Lumen.Code.Triage;
 
 /// <summary>
 /// The shared first step of every C# proof: the base file and the base file with only this hunk applied, both

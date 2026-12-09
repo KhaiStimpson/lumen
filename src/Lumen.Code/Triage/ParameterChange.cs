@@ -1,6 +1,6 @@
 using Microsoft.CodeAnalysis;
 
-namespace Lumen.Roslyn.Triage;
+namespace Lumen.Code.Triage;
 
 internal sealed record ParameterChange(string Name, bool IsConstructor, ParameterChangeKind Kind, int Index, string Parameter, string? NewName)
 {

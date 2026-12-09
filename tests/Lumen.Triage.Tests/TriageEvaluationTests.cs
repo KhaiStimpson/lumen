@@ -1,7 +1,7 @@
-using Lumen.Analysis.Tests.Support;
 using Lumen.Domain;
+using Lumen.Triage.Tests.Support;
 
-namespace Lumen.Analysis.Tests;
+namespace Lumen.Triage.Tests;
 
 public class TriageEvaluationTests
 {

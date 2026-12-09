@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Lumen.Domain;
 
-namespace Lumen.Analysis.Tests.Support;
+namespace Lumen.Triage.Tests.Support;
 
 /// <summary>Reads the recorded <c>diffs.jsonl</c> replay format (one JSON file per line, proto-JSON diff lines) into changed files.</summary>
 internal static class DiffsJsonl

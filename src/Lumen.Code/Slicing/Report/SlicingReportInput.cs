@@ -1,6 +1,6 @@
 using Lumen.Domain;
 
-namespace Lumen.Roslyn.Slicing.Report;
+namespace Lumen.Code.Slicing.Report;
 
 /// <summary>Everything a report is built from: the head's link graph, the change, and the slicer's result.</summary>
 public sealed record SlicingReportInput(LinkGraph Graph, IReadOnlyList<ChangedFileFacts> Facts, SliceResult Result)

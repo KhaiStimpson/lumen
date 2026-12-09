@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
 using Lumen.Domain;
 using Microsoft.CodeAnalysis;
-using static Lumen.Roslyn.Flags.RedFlags;
+using static Lumen.Code.Flags.RedFlags;
 
-namespace Lumen.Roslyn.Flags;
+namespace Lumen.Code.Flags;
 
 /// <summary>
 /// Antiforgery off: <c>[IgnoreAntiforgeryToken]</c>, <c>asp-antiforgery="false"</c>, the convention filter in
@@ -18,7 +18,7 @@ public sealed partial class AntiforgeryDetector : IRedFlagDetector
             if ((file.IsCSharp && line.Text.Contains("IgnoreAntiforgeryToken", StringComparison.Ordinal))
                 || (IsMarkup(file.Path) && AspOff().IsMatch(line.Text)))
             {
-                yield return new RedFlag(FlagKind.AntiforgeryOff, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Antiforgery validation turned off: {Code(line.Text)}.");
+                yield return new RedFlag(FlagKind.AntiforgeryOff, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Antiforgery validation turned off: {InlineCode(line.Text)}.");
             }
         }
 

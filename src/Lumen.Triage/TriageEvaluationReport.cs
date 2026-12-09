@@ -1,7 +1,7 @@
 using System.Text;
 using Lumen.Domain;
 
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 public sealed record TriageEvaluationReport(
     int CriticalLabels,

@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols.Web;
+namespace Lumen.Code.Symbols.Web;
 
 /// <summary>
 /// One Razor view parsed the way Razor reads it, closely enough to find every piece of C# and every element: markup with

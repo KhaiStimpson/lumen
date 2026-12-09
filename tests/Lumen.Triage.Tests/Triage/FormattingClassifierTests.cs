@@ -1,7 +1,7 @@
-using Lumen.Analysis.Tests.Support;
 using Lumen.Domain;
+using Lumen.Triage.Tests.Support;
 
-namespace Lumen.Analysis.Tests.Triage;
+namespace Lumen.Triage.Tests.Triage;
 
 public class FormattingClassifierTests
 {
@@ -122,7 +122,7 @@ public class FormattingClassifierTests
         string head = Base.Replace("return sum * 2;", "return sum*2;", StringComparison.Ordinal);
         PullRequestSnapshot snapshot = TestDiffs.Snapshot(TriageHarness.Diff("src/A.cs", Base, head));
 
-        HunkTriage hunk = Assert.Single(Roslyn.Triage.RoslynTriage.CreatePipeline().Run(snapshot).Hunks);
+        HunkTriage hunk = Assert.Single(Lumen.Code.Triage.RoslynTriage.CreatePipeline().Run(snapshot).Hunks);
 
         Assert.Equal(ChangeClass.BehaviourChange, hunk.Class);
     }

@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>
 /// Parsed files keyed by path and a hash of their content, shared across commits so building the index for a new head

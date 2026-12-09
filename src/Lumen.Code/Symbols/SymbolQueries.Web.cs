@@ -1,11 +1,11 @@
-using Lumen.Roslyn.Symbols.Web;
+using Lumen.Code.Symbols.Web;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Classification;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.FindSymbols;
 using Microsoft.CodeAnalysis.Text;
 
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 public sealed partial class SymbolQueries
 {

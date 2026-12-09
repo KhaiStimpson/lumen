@@ -1,6 +1,6 @@
-using static Lumen.Roslyn.Slicing.Links.ViewResolution;
+using static Lumen.Code.Slicing.Links.ViewResolution;
 
-namespace Lumen.Roslyn.Slicing.Links;
+namespace Lumen.Code.Slicing.Links;
 
 internal static class WebFormsEdges
 {

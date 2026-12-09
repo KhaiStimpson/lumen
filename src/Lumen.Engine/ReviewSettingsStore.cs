@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Lumen.Analysis;
 using Lumen.Domain;
+using Lumen.Triage;
 
 namespace Lumen.Engine;
 

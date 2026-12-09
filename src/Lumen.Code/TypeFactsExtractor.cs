@@ -2,7 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace Lumen.Roslyn;
+namespace Lumen.Code;
 
 /// <summary>
 /// Extracts <see cref="TypeFacts"/> from C# syntax. Deliberately syntax-only: it runs on any checkout without

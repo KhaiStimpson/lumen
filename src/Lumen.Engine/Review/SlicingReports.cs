@@ -1,9 +1,9 @@
 using Grpc.Core;
+using Lumen.Code.Slicing;
+using Lumen.Code.Slicing.Report;
 using Lumen.Contracts;
 using Lumen.Domain;
 using Lumen.Engine.Sessions;
-using Lumen.Roslyn.Slicing;
-using Lumen.Roslyn.Slicing.Report;
 
 namespace Lumen.Engine.Review;
 
@@ -40,7 +40,7 @@ public static class SlicingReports
             }
         }
 
-        (string? symbolsStatus, Roslyn.Symbols.ResolutionSurvey? survey) = await SurveySymbolsAsync(session, cancellationToken).ConfigureAwait(false);
+        (string? symbolsStatus, Lumen.Code.Symbols.ResolutionSurvey? survey) = await SurveySymbolsAsync(session, cancellationToken).ConfigureAwait(false);
         SlicingReportInput input = new(graph, facts, run.Result)
         {
             Target = session.Target is LocalBranchTarget ? "LocalBranch" : "PullRequest",
@@ -73,7 +73,7 @@ public static class SlicingReports
     /// Symbol resolution figures when the workspace is built: every file is bound (within a budget) only now, when the
     /// user asks for the report, so loading symbols stays lazy. Not waited for when it is still loading.
     /// </summary>
-    private static async Task<(string Status, Roslyn.Symbols.ResolutionSurvey? Survey)> SurveySymbolsAsync(PullRequestSession session, CancellationToken ct)
+    private static async Task<(string Status, Lumen.Code.Symbols.ResolutionSurvey? Survey)> SurveySymbolsAsync(PullRequestSession session, CancellationToken ct)
     {
         if (session.Symbols is not { } symbols || !symbols.Completion.IsCompleted)
         {
@@ -87,7 +87,7 @@ public static class SlicingReports
 
         try
         {
-            return ("Ready", await Roslyn.Symbols.ResolutionSurvey.RunAsync(workspace, SymbolSurveyBudget, ct).ConfigureAwait(false));
+            return ("Ready", await Lumen.Code.Symbols.ResolutionSurvey.RunAsync(workspace, SymbolSurveyBudget, ct).ConfigureAwait(false));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

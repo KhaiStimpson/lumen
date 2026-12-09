@@ -1,6 +1,6 @@
 using Lumen.Domain;
 
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 /// <summary>
 /// Recognises changes that rarely deserve human judgement (generated code, migrations, lock files) so the

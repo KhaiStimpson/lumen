@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>Where to look for reference assemblies and packages; the defaults are this machine's.</summary>
 public sealed record CodeWorkspaceOptions

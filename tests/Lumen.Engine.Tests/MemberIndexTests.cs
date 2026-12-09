@@ -1,10 +1,10 @@
-using Lumen.Analysis;
+using Lumen.Code.Slicing;
 using Lumen.Domain;
 using Lumen.Engine.Mapping;
 using Lumen.Engine.Review;
 using Lumen.Repository;
-using Lumen.Roslyn.Slicing;
 using Lumen.TestSupport;
+using Lumen.Triage;
 
 namespace Lumen.Engine.Tests;
 

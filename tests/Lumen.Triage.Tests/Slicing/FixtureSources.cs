@@ -1,7 +1,7 @@
-using Lumen.Roslyn.Slicing;
+using Lumen.Code.Slicing;
 using Lumen.TestSupport;
 
-namespace Lumen.Analysis.Tests.Slicing;
+namespace Lumen.Triage.Tests.Slicing;
 
 /// <summary>Reads the Razor Pages fixture's base or head tree from disk as repository-relative sources.</summary>
 internal static class FixtureSources

@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols.Web;
+namespace Lumen.Code.Symbols.Web;
 
 /// <summary>One file's navigation: links, declarations, outline and folds, with its text and line table.</summary>
 internal sealed class WebFile(string path, WebFileKind kind, string text)

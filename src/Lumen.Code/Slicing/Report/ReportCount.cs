@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing.Report;
+namespace Lumen.Code.Slicing.Report;
 
 /// <summary>Files, changed lines and lines left to read (open) for one group.</summary>
 public sealed record ReportCount

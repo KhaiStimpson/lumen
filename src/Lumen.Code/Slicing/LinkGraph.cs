@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>
 /// The repository's code as a graph: files and members linked by how they use each other. Names are qualified by namespace, usings and folder, so every page's <c>EditModel</c> is

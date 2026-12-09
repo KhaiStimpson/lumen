@@ -1,7 +1,7 @@
 using Lumen.Domain;
 using Microsoft.CodeAnalysis;
 
-namespace Lumen.Roslyn.Flags;
+namespace Lumen.Code.Flags;
 
 /// <summary>Query safety: <c>IgnoreQueryFilters()</c> added. Test code never serves a request, so it is not read.</summary>
 public sealed class QuerySafetyDetector : IRedFlagDetector

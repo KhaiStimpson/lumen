@@ -1,4 +1,4 @@
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 /// <summary>
 /// The review settings in force for one repository: the global defaults with that repository's overrides applied.

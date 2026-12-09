@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Lumen.Roslyn.Symbols;
+namespace Lumen.Code.Symbols;
 
 /// <summary>A NuGet version: up to four numbers and an optional prerelease label, compared as NuGet does.</summary>
 public sealed record NuGetVersion(Version Number, string Prerelease) : IComparable<NuGetVersion>

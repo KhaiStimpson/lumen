@@ -1,7 +1,7 @@
 using System.Text;
 using Lumen.Domain;
 
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 /// <summary>Applies a single hunk to the base text, so a proof can compare "base" with "base plus only this hunk".</summary>
 public static class HunkApplier

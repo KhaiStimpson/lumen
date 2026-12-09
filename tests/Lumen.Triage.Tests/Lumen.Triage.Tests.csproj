@@ -10,9 +10,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Lumen.Analysis\Lumen.Analysis.csproj" />
+    <ProjectReference Include="..\..\src\Lumen.Triage\Lumen.Triage.csproj" />
     <ProjectReference Include="..\..\src\Lumen.Domain\Lumen.Domain.csproj" />
-    <ProjectReference Include="..\..\src\Lumen.Roslyn\Lumen.Roslyn.csproj" />
+    <ProjectReference Include="..\..\src\Lumen.Code\Lumen.Code.csproj" />
   </ItemGroup>
 
   <ItemGroup>

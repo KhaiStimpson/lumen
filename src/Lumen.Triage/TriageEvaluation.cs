@@ -1,6 +1,6 @@
 using Lumen.Domain;
 
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 /// <summary>Scores a triage against human labels: did critical hunks surface, and was anything real called mechanical?</summary>
 public static class TriageEvaluation

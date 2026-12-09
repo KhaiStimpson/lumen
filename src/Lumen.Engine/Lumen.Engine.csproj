@@ -15,8 +15,8 @@
     <ProjectReference Include="..\Lumen.Domain\Lumen.Domain.csproj" />
     <ProjectReference Include="..\Lumen.GitHub\Lumen.GitHub.csproj" />
     <ProjectReference Include="..\Lumen.Repository\Lumen.Repository.csproj" />
-    <ProjectReference Include="..\Lumen.Roslyn\Lumen.Roslyn.csproj" />
-    <ProjectReference Include="..\Lumen.Analysis\Lumen.Analysis.csproj" />
+    <ProjectReference Include="..\Lumen.Code\Lumen.Code.csproj" />
+    <ProjectReference Include="..\Lumen.Triage\Lumen.Triage.csproj" />
     <ProjectReference Include="..\Lumen.Storage\Lumen.Storage.csproj" />
   </ItemGroup>
 

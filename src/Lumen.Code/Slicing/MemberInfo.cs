@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>A member declared in a type: its name and the 1-based head lines it spans.</summary>
 public sealed record MemberInfo(string Name, string Kind, int StartLine, int EndLine)

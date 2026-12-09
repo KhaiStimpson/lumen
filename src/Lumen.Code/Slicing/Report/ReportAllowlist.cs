@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Lumen.Roslyn.Slicing.Report;
+namespace Lumen.Code.Slicing.Report;
 
 /// <summary>
 /// What may appear in an anonymized slicing report as it is: names that come from .NET, ASP.NET Core, EF Core, xUnit

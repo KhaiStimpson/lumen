@@ -1,14 +1,14 @@
 using System.Text.RegularExpressions;
-using Lumen.Roslyn.Slicing.Links;
-using static Lumen.Roslyn.Slicing.Links.BuildOutputLinks;
-using static Lumen.Roslyn.Slicing.Links.CSharpEdges;
-using static Lumen.Roslyn.Slicing.Links.PageResolution;
-using static Lumen.Roslyn.Slicing.Links.RazorEdges;
-using static Lumen.Roslyn.Slicing.Links.ScriptEdges;
-using static Lumen.Roslyn.Slicing.Links.StyleEdges;
-using static Lumen.Roslyn.Slicing.Links.WebFormsEdges;
+using Lumen.Code.Slicing.Links;
+using static Lumen.Code.Slicing.Links.BuildOutputLinks;
+using static Lumen.Code.Slicing.Links.CSharpEdges;
+using static Lumen.Code.Slicing.Links.PageResolution;
+using static Lumen.Code.Slicing.Links.RazorEdges;
+using static Lumen.Code.Slicing.Links.ScriptEdges;
+using static Lumen.Code.Slicing.Links.StyleEdges;
+using static Lumen.Code.Slicing.Links.WebFormsEdges;
 
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>
 /// Builds the <see cref="LinkGraph"/>: C# edges (injection, interface → single implementation, <c>[FromServices]</c>,

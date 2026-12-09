@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Slicing;
+namespace Lumen.Code.Slicing;
 
 /// <summary>Knobs for the slicer, tuned on the fixture and on real changes.</summary>
 public sealed record SlicerOptions

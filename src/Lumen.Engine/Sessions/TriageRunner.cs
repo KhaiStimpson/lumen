@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
-using Lumen.Analysis;
+using Lumen.Code.Flags;
+using Lumen.Code.Triage;
 using Lumen.Domain;
-using Lumen.Roslyn.Flags;
-using Lumen.Roslyn.Triage;
+using Lumen.Triage;
 
 namespace Lumen.Engine.Sessions;
 

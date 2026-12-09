@@ -2,9 +2,9 @@ using System.Text.RegularExpressions;
 using Lumen.Domain;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using static Lumen.Roslyn.Flags.RedFlags;
+using static Lumen.Code.Flags.RedFlags;
 
-namespace Lumen.Roslyn.Flags;
+namespace Lumen.Code.Flags;
 
 /// <summary>Swallowed errors: an empty <c>catch</c>, a <c>catch</c> that neither logs nor rethrows, an empty jQuery <c>.fail(…)</c>.</summary>
 public sealed partial class SwallowedErrorsDetector : IRedFlagDetector
@@ -37,7 +37,7 @@ public sealed partial class SwallowedErrorsDetector : IRedFlagDetector
         {
             foreach (DiffLine line in file.AddedCode.Where(l => EmptyFail().IsMatch(l.Text)))
             {
-                yield return new RedFlag(FlagKind.SwallowedErrors, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Empty error handler: {Code(EmptyFail().Match(line.Text).Value)}.");
+                yield return new RedFlag(FlagKind.SwallowedErrors, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Empty error handler: {InlineCode(EmptyFail().Match(line.Text).Value)}.");
             }
         }
     }

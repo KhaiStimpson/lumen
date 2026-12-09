@@ -1,5 +1,5 @@
-using Lumen.Analysis;
 using Lumen.Domain;
+using Lumen.Triage;
 
 namespace Lumen.Engine.Tests;
 

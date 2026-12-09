@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols.Web;
+namespace Lumen.Code.Symbols.Web;
 
 /// <summary>Line starts of a text: offsets to 1-based lines and 0-based UTF-16 columns and back.</summary>
 internal sealed class TextLines

@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Lumen.Analysis;
+namespace Lumen.Triage;
 
 /// <summary>
 /// Gitignore-style path patterns: <c>*</c> within a segment, <c>**</c> across segments, <c>?</c> one character.

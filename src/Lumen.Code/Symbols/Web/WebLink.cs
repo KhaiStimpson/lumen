@@ -1,4 +1,4 @@
-namespace Lumen.Roslyn.Symbols.Web;
+namespace Lumen.Code.Symbols.Web;
 
 /// <summary>
 /// A span of a view, script or stylesheet that goes somewhere, with why in words and the kind a usage search gives it
