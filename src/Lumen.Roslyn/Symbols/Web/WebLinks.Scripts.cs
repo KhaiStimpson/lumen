@@ -7,7 +7,6 @@ internal sealed partial class WebCode
 {
     private sealed partial class Context
     {
-        // ---------------------------------------------------------------- scripts
 
         private WebFile Script(string path, ScriptModel model)
         {
@@ -223,8 +222,6 @@ internal sealed partial class WebCode
                 }
             }
         }
-
-        // ---------------------------------------------------------------- styles
 
         private WebFile Style(string path, StyleModel model)
         {

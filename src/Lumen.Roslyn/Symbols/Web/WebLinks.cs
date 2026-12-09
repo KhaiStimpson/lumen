@@ -220,7 +220,7 @@ internal sealed partial class WebCode
             }
         }
 
-        // ---------------------------------------------------------------- files
+        // Files
 
         public WebFile? FileFor(string path) => KindOf(path) switch
         {
@@ -293,7 +293,7 @@ internal sealed partial class WebCode
 
         private static string FileName(string path) => System.IO.Path.GetFileName(path);
 
-        // ---------------------------------------------------------------- Razor
+        // Razor
 
         private WebFile Razor(string path, RazorDocument document)
         {
@@ -570,7 +570,7 @@ internal sealed partial class WebCode
             file.Folds.Sort((a, b) => a.StartLine != b.StartLine ? a.StartLine.CompareTo(b.StartLine) : b.EndLine.CompareTo(a.EndLine));
         }
 
-        // ---------------------------------------------------------------- WebForms
+        // WebForms
 
         private WebFile WebForms(string path, RazorDocument document)
         {
@@ -631,7 +631,7 @@ internal sealed partial class WebCode
         private static Group? AttributeIn(string directive, string attribute) =>
             Regex.Match(directive, @"\b" + attribute + @"\s*=\s*""(?<v>[^""]+)""", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)) is { Success: true } m ? m.Groups["v"] : null;
 
-        // ---------------------------------------------------------------- C#
+        // C#
 
         /// <summary>A C# file's links into markup: <c>RedirectToPage("/X")</c>, <c>Url.Page</c>, <c>Partial("_X")</c>, <c>ViewComponent("X")</c>.</summary>
         private WebFile? CSharp(string path)

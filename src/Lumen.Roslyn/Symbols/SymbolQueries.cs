@@ -58,7 +58,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
 
     public SymbolChange Change => change;
 
-    // ---------------------------------------------------------------- file semantics
+    // File semantics
 
     /// <summary>Classification, navigable spans, outline and folds for one file; null when the file isn't in the workspace.</summary>
     public async Task<FileSemantics?> FileAsync(string path, CancellationToken ct = default)
@@ -359,7 +359,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
         return [.. folds.OrderBy(f => f.StartLine).ThenByDescending(f => f.EndLine)];
     }
 
-    // ---------------------------------------------------------------- symbol at a position
+    // Symbol at a position
 
     /// <summary>The symbols at a position (several when overload resolution was ambiguous), or empty.</summary>
     public async Task<IReadOnlyList<ISymbol>> SymbolsAtAsync(string path, int line, int column, CancellationToken ct = default)
@@ -510,7 +510,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
         };
     }
 
-    // ---------------------------------------------------------------- usages
+    // Usages
 
     /// <summary>
     /// References, implementations, callers or bases of the symbol at a position. Results arrive through
@@ -796,7 +796,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
         public void Finish() => Flush(final: true);
     }
 
-    // ---------------------------------------------------------------- search and lenses
+    // Search and lenses
 
     /// <summary>Types and members whose name matches (camel humps allowed: "GIFP" finds GetInvoicesForPeriod), best first.</summary>
     public async Task<IReadOnlyList<SymbolPlace>> SearchAsync(string query, int limit, CancellationToken ct = default)
@@ -864,7 +864,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
         return [.. lenses.OfType<MemberLens>()];
     }
 
-    // ---------------------------------------------------------------- places
+    // Places
 
     /// <summary>Where a symbol is declared in the repository, every part of it (partial types, partial methods).</summary>
     public List<SymbolPlace> DeclarationPlaces(ISymbol symbol)

@@ -2,7 +2,6 @@ using Microsoft.CodeAnalysis;
 
 namespace Lumen.Roslyn.Slicing;
 
-/// <summary>A type declared in the repository.</summary>
 public sealed record TypeInfo(string Name, string Namespace, string Path, string Kind, int StartLine, int EndLine)
 {
     public string QualifiedName => Namespace.Length == 0 ? Name : $"{Namespace}.{Name}";

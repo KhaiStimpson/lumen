@@ -66,7 +66,7 @@ internal sealed class RazorDocument
         return document;
     }
 
-    // ---------------------------------------------------------------- markup
+    // Markup
 
     /// <summary>Markup from <paramref name="pos"/>: returns where it stopped (a closing brace when asked to stop at one).</summary>
     private int Markup(int pos, int end, bool stopAtBrace, RazorCodePlace place)
@@ -456,7 +456,7 @@ internal sealed class RazorDocument
         return end;
     }
 
-    // ---------------------------------------------------------------- transitions
+    // Transitions
 
     /// <summary>An <c>@</c> in markup: returns the index after what it introduced.</summary>
     private int Transition(int pos, RazorCodePlace place, int limit = -1)
@@ -805,7 +805,7 @@ internal sealed class RazorDocument
         return end;
     }
 
-    // ---------------------------------------------------------------- code
+    // Code
 
     /// <summary>
     /// C# from <paramref name="pos"/> to the brace closing the block it is in (returned, not consumed). Strings, chars and

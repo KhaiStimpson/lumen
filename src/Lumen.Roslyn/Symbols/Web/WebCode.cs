@@ -114,8 +114,6 @@ internal sealed partial class WebCode
         }
     }
 
-    // ---------------------------------------------------------------- building
-
     /// <summary>Builds the web side of <paramref name="workspace"/>; the views' projections are added to its projects.</summary>
     public static async Task<WebCode> BuildAsync(CodeWorkspace workspace, CancellationToken ct)
     {
@@ -315,8 +313,6 @@ internal sealed partial class WebCode
 
         return new string(text);
     }
-
-    // ---------------------------------------------------------------- projections
 
     /// <summary>Writes each view's projection and adds it to the project that owns the view; returns how many were added.</summary>
     private int Project(CodeWorkspace workspace, RepositoryIndex index, LinkResolver.Navigator nav, ConcurrentDictionary<string, RazorDocument> razor)

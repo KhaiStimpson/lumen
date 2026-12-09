@@ -5,8 +5,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Lumen.Roslyn;
 
 /// <summary>
-/// Finds how the C# files of a change use each other, for the Map (plan v3): a file links to another when it names a
-/// type declared there. Syntax-only like <see cref="TypeFactsExtractor"/>, so it needs no restore or build; a name
+/// Finds how the C# files of a change use each other: a file links to another when it names a type declared there. Syntax-only like <see cref="TypeFactsExtractor"/>, so it needs no restore or build; a name
 /// declared in more than <see cref="MaxDeclarations"/> files is too ambiguous to link by.
 /// </summary>
 public static class CodeLinkFinder

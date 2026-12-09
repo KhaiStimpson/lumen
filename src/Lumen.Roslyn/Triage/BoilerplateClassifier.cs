@@ -97,7 +97,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
         return new HunkVerdict(fallback, FoldKind.Open, [.. all.SelectMany(p => p.Reasons).Distinct()]) { Parts = all };
     }
 
-    // ---------------------------------------------------------------- DI registrations
+    // DI registrations
 
     private static IEnumerable<(HunkPart, int, int)> Registrations(HunkContext context, CompilationUnitSyntax root, TextLineCollection lines, List<DiffLine> added)
     {
@@ -171,7 +171,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
     private static bool UnderCondition(SyntaxNode node) =>
         node.Ancestors().Any(a => a is IfStatementSyntax or ElseClauseSyntax or SwitchSectionSyntax or ForEachStatementSyntax or ForStatementSyntax or WhileStatementSyntax or ConditionalExpressionSyntax or TryStatementSyntax);
 
-    // ---------------------------------------------------------------- DTOs
+    // DTOs
 
     private static IEnumerable<(HunkPart, int, int)> Dtos(HunkContext context, CompilationUnitSyntax root, TextLineCollection lines, List<DiffLine> added, IReadOnlySet<string> bindable)
     {
@@ -358,7 +358,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
         return (new HunkPart(ChangeClass.BehaviourChange, FoldKind.Boilerplate, [$"{summary} (properties {verb})"], null, lines), addedNumbers.DefaultIfEmpty(0).Min(), addedNumbers.DefaultIfEmpty(0).Max());
     }
 
-    // ---------------------------------------------------------------- mapping
+    // Mapping
 
     private static IEnumerable<(HunkPart, int, int)> Mappings(HunkContext context, CompilationUnitSyntax root, TextLineCollection lines, List<DiffLine> added)
     {
@@ -457,7 +457,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
         return names;
     }
 
-    // ---------------------------------------------------------------- test arrange
+    // Test arrange
 
     private static IEnumerable<(HunkPart, int, int)> Arranges(HunkContext context, CompilationUnitSyntax root, TextLineCollection lines, List<DiffLine> added)
     {

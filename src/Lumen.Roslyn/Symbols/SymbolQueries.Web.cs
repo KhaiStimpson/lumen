@@ -19,7 +19,7 @@ public sealed partial class SymbolQueries
         return web.File(path) is not null;
     }
 
-    // ---------------------------------------------------------------- file semantics
+    // File semantics
 
     private async Task<FileSemantics?> WebFileAsync(string path, CancellationToken ct)
     {
@@ -148,7 +148,7 @@ public sealed partial class SymbolQueries
         return null;
     }
 
-    // ---------------------------------------------------------------- Razor C#
+    // Razor C#
 
     /// <summary>The C# symbols at a view position, through its projection; empty for markup.</summary>
     private async Task<IReadOnlyList<ISymbol>> RazorSymbolsAtAsync(string path, int line, int column, CancellationToken ct)
@@ -202,7 +202,7 @@ public sealed partial class SymbolQueries
             change.InChange(original.Path), change.IsChangedLine(original.Path, line)), original.Role);
     }
 
-    // ---------------------------------------------------------------- definition and hover
+    // Definition and hover
 
     /// <summary>Where a markup link at a position goes, or null when the position isn't on one.</summary>
     private async Task<IReadOnlyList<DefinitionResult>?> WebDefinitionAsync(string path, int line, int column, CancellationToken ct)
@@ -347,7 +347,7 @@ public sealed partial class SymbolQueries
         _ => kind.ToString().ToLowerInvariant(),
     };
 
-    // ---------------------------------------------------------------- usages
+    // Usages
 
     /// <summary>What a usage search at a position is about: a C# symbol, a markup link's target, a declaration, or the file.</summary>
     public async Task<UsageSubject?> SubjectAtAsync(string path, int line, int column, CancellationToken ct = default)

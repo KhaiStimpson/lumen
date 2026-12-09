@@ -89,7 +89,7 @@ public static class Slicer
     private static bool IsCode(RepositoryIndex index, string path) =>
         index.CSharp.ContainsKey(path) || index.Razor.ContainsKey(path) || index.Scripts.ContainsKey(path) || index.WebForms.ContainsKey(path) || index.Styles.ContainsKey(path);
 
-    // ---------------------------------------------------------------- the work
+    // The work
 
     /// <summary>A slice being built.</summary>
     private sealed class Draft(SliceKind kind, string key)
@@ -149,7 +149,7 @@ public static class Slicer
             return Emit(deleted);
         }
 
-        // ------------------------------------------------------------ 1. entry points and what they share
+        // 1. entry points and what they share
 
         private void EntryPoints(List<Seed> seeds)
         {
@@ -383,7 +383,7 @@ public static class Slicer
             return order;
         }
 
-        // ------------------------------------------------------------ 2. changed code no entry point reaches
+        // 2. changed code no entry point reaches
 
         /// <summary>
         /// Code no changed entry point reaches is grown the same way, from the files nothing else in the change uses: a
@@ -541,7 +541,7 @@ public static class Slicer
             return found;
         }
 
-        // ------------------------------------------------------------ 3. tests
+        // 3. tests
 
         /// <summary>
         /// A test joins the one slice of what it tests: the class its name says (OrderServiceTests), else the pages it
@@ -665,7 +665,7 @@ public static class Slicer
             return [.. Enumerable.Range(0, _drafts.Count).Where(i => _drafts[i] is { Kind: SliceKind.Feature or SliceKind.Group, Dropped: false } && _drafts[i].Reached.ContainsKey(file))];
         }
 
-        // ------------------------------------------------------------ 4. what is not linked code
+        // 4. what is not linked code
 
         private void Supporting()
         {
@@ -823,7 +823,7 @@ public static class Slicer
             return ("other", "Other files", "files the slicer does not read for links", $"not read for links ({(extension.Length > 0 ? extension : file)})");
         }
 
-        // ------------------------------------------------------------ 5. pages with nothing but themselves
+        // 5. pages with nothing but themselves
 
         /// <summary>
         /// A change that touches the markup of many pages would give one single-file slice per page. Pages whose slice
@@ -892,7 +892,7 @@ public static class Slicer
             return parts.Length == 0 ? "Pages" : string.Join(" / ", parts);
         }
 
-        // ------------------------------------------------------------ 6. the slices
+        // 6. the slices
 
         private SliceResult Emit(List<ChangedFileFacts> deleted)
         {
@@ -971,7 +971,7 @@ public static class Slicer
             return new SliceResult(ordered, [.. _edges.Distinct()]);
         }
 
-        // ------------------------------------------------------------ helpers
+        // Helpers
 
         private int Add(Draft draft)
         {
@@ -1036,7 +1036,7 @@ public static class Slicer
         };
     }
 
-    // ---------------------------------------------------------------- seeds
+    // Seeds
 
     private sealed record Seed(string Key, string Title, SeedKind? Kind, IReadOnlyList<string> Files, string Why)
     {
@@ -1131,7 +1131,7 @@ public static class Slicer
         return string.Join(" / ", parts.Split('/'));
     }
 
-    // ---------------------------------------------------------------- growth
+    // Growth
 
     private static Dictionary<string, Link?> Grow(LinkGraph graph, IEnumerable<string> starts, Seed? seed, int depthCap, HashSet<string> stops, HashSet<string>? only = null)
     {
@@ -1192,7 +1192,7 @@ public static class Slicer
         return !(seed?.Files.Contains(file) ?? false) && graph.Index.Razor.TryGetValue(view, out RazorFile? razor) && razor.PageRoute is not null;
     }
 
-    // ---------------------------------------------------------------- order, members, sections
+    // Order, members, sections
 
     /// <summary>Reading order: entities and input models → data → services → page model → view → styles → script → tests.</summary>
     public static int Order(RepositoryIndex index, string path) => (int)Role(index, path);

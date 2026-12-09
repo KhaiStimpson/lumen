@@ -139,7 +139,7 @@ public static partial class SlicingReportBuilder
         return new BuiltReport(report with { Summary = SummaryOf(report) }, names.Assigned);
     }
 
-    // ---------------------------------------------------------------- slices
+    // Slices
 
     private static ReportSlice SliceOf(
         Domain.Slice slice,
@@ -357,7 +357,7 @@ public static partial class SlicingReportBuilder
         return extra;
     }
 
-    // ---------------------------------------------------------------- change and repository
+    // Change and repository
 
     private static ReportChange ChangeOf(RepositoryIndex index, IEnumerable<ChangedFileFacts> changes)
     {
@@ -570,7 +570,7 @@ public static partial class SlicingReportBuilder
         ];
     }
 
-    // ---------------------------------------------------------------- diagnostics
+    // Diagnostics
 
     private static ReportDiagnostics DiagnosticsOf(
         LinkGraph graph,
@@ -674,7 +674,7 @@ public static partial class SlicingReportBuilder
         };
     }
 
-    // ---------------------------------------------------------------- summary
+    // Summary
 
     private static List<string> SummaryOf(SlicingReport r)
     {
@@ -716,7 +716,7 @@ public static partial class SlicingReportBuilder
         return lines;
     }
 
-    // ---------------------------------------------------------------- symbols
+    // Symbols
 
     private static ReportSymbols SymbolsOf(SlicingReportInput input, Pseudonyms names, Random random)
     {
@@ -808,7 +808,7 @@ public static partial class SlicingReportBuilder
         };
     }
 
-    // ---------------------------------------------------------------- helpers
+    // Helpers
 
     /// <summary>The class of a possible link's reason, from the resolver's fixed wording (the names in it are dropped).</summary>
     public static string PossibleClass(string reason) => reason switch

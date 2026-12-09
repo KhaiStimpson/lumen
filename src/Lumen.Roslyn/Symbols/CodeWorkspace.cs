@@ -146,7 +146,6 @@ public sealed class CodeWorkspace : IDisposable
 
     public WorkspaceStats Stats { get; }
 
-    /// <summary>Every C# path in the workspace (repository-relative).</summary>
     public IEnumerable<string> Paths => _documents.Keys;
 
     public bool Contains(string path) => _documents.ContainsKey(RepoPath.Normalize(path));

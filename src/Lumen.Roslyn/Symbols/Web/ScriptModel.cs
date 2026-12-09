@@ -136,7 +136,7 @@ internal sealed class ScriptModel
             }
         }
 
-        // ---------------------------------------------------------------- declarations
+        // Declarations
 
         private int Declare(Scope scope, Identifier id, CodeSymbolKind kind)
         {
@@ -308,7 +308,7 @@ internal sealed class ScriptModel
             model.Imports.Add(new ScriptImport(source.Start + 1, Math.Max(0, source.End - source.Start - 2), source.Value, bindings));
         }
 
-        // ---------------------------------------------------------------- the walk
+        // The walk
 
         private void Walk(Node? node, Scope scope)
         {
@@ -720,7 +720,7 @@ internal sealed class ScriptModel
             }
         }
 
-        // ---------------------------------------------------------------- globals and plugins
+        // Globals and plugins
 
         /// <summary>"Shop.OrderLines.render" for a chain under a capitalised root (or window.X), with each segment's span.</summary>
         private static List<(string Name, int Start, int Length)>? Dotted(Expression expression)
