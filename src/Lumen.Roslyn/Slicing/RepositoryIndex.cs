@@ -116,7 +116,9 @@ public sealed class RepositoryIndex
             {
                 results[i] = cache is null ? Parse(path, text) : cache.GetOrParse(path, text, Parse);
             }
+#pragma warning disable CA1031 // Parsing arbitrary repository files: whatever one file throws, the others still index.
             catch (Exception)
+#pragma warning restore CA1031
             {
                 // An unreadable file simply has no links.
             }

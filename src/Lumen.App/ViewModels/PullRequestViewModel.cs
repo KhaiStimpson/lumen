@@ -374,6 +374,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
             }
             catch (OperationCanceledException)
             {
+                // The old watch was cancelled on purpose.
             }
         }
 

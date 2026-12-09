@@ -76,6 +76,7 @@ internal static class GitObjectReader
             }
             catch (ArgumentException)
             {
+                // A path that is not a valid git object name has no content to read.
             }
         }
 
@@ -115,6 +116,7 @@ internal static class GitObjectReader
             }
             catch (InvalidOperationException)
             {
+                // The process already exited.
             }
         });
 

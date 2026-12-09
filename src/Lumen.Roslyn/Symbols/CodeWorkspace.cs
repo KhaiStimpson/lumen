@@ -590,6 +590,7 @@ public sealed class CodeWorkspace : IDisposable
                 }
                 catch (System.Xml.XmlException)
                 {
+                    // A malformed package manifest contributes no packages.
                 }
             }
 

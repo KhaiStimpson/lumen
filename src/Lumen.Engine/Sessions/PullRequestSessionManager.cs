@@ -102,7 +102,9 @@ public sealed partial class PullRequestSessionManager(
         {
             session.MarkFinished(failed: true);
         }
+#pragma warning disable CA1031 // Any failure of the analysis is logged and published to the app as a failed review.
         catch (Exception ex)
+#pragma warning restore CA1031
         {
             LogAnalysisFailed(logger, ex, key);
             bool isAuth = ex is GitHubAuthenticationException or GitHubApiException { StatusCode: System.Net.HttpStatusCode.Unauthorized };

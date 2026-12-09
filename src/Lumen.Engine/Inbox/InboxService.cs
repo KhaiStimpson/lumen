@@ -176,7 +176,9 @@ public sealed partial class InboxService(
             {
                 return;
             }
+#pragma warning disable CA1031 // A failed poll is logged and retried on the next tick.
             catch (Exception ex)
+#pragma warning restore CA1031
             {
                 LogPollFailed(logger, ex);
             }

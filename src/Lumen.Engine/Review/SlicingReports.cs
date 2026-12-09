@@ -91,6 +91,7 @@ public static class SlicingReports
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // The survey is optional in the report; it is marked not available.
             return ("NotAvailable", null);
         }
     }

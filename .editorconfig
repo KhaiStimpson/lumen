@@ -273,6 +273,7 @@ dotnet_diagnostic.RS0030.severity = warning
 dotnet_diagnostic.CA2000.severity = warning
 dotnet_diagnostic.CA2213.severity = warning
 dotnet_diagnostic.CA1849.severity = warning
+dotnet_diagnostic.CA1031.severity = warning
 
 [tests/**.cs]
 # xUnit v3 asks for TestContext.Current.CancellationToken on every call that takes a token; threading it through

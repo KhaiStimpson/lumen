@@ -94,7 +94,9 @@ public sealed class TriagePipeline(IReadOnlyList<IHunkClassifier> classifiers)
                     return verdict;
                 }
             }
+#pragma warning disable CA1031 // A classifier that throws on an unusual hunk must not stop the others.
             catch (Exception)
+#pragma warning restore CA1031
             {
                 // A classifier that cannot decide has not proven anything. Fall through to the next one.
             }

@@ -32,7 +32,9 @@ public static class RemovedSecrets
                     deleted++;
                 }
             }
+#pragma warning disable CA1031 // The secret store is a platform keychain with no common exception type; best-effort clean-up.
             catch (Exception)
+#pragma warning restore CA1031
             {
                 // Best effort: a credential that can't be deleted now is tried again next start.
             }
