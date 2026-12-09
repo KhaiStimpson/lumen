@@ -1,17 +1,5 @@
 namespace Lumen.Storage;
 
-/// <summary>The platform credential store. Today only used to delete credentials for removed services.</summary>
-public interface ISecretStore
-{
-    bool IsAvailable { get; }
-
-    string? Read(string name);
-
-    void Write(string name, string secret);
-
-    bool Delete(string name);
-}
-
 /// <summary>
 /// Credentials Kelpie Review once stored for services Kelpie Review no longer uses (OpenRouter for JEV, Cloudflare for the
 /// walkthrough). Deleted on engine start so nothing is left behind in Windows Credential Manager.
