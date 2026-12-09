@@ -7,7 +7,7 @@ using Lumen.TestSupport;
 namespace Lumen.Analysis.Tests.Slicing;
 
 /// <summary>
-/// Phase 7's safety sweep on the fixture: every red flag against the answer key's planted flags, its near-misses
+/// Safety sweep on the fixture: every red flag against the answer key's planted flags, its near-misses
 /// (notFlagged) and the flags it calls debatable (left out of the score). Prints every flag for the hand-read.
 /// </summary>
 public sealed class FlagEvaluationTests(ITestOutputHelper output)

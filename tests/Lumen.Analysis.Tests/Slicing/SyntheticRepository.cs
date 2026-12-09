@@ -4,7 +4,6 @@ using Lumen.Roslyn.Slicing;
 
 namespace Lumen.Analysis.Tests.Slicing;
 
-/// <summary>Generates the large repository and its change.</summary>
 internal static class SyntheticRepository
 {
     public static (Dictionary<string, string> Files, List<ChangedFileFacts> Facts) Create(int areas, int changedAreas)

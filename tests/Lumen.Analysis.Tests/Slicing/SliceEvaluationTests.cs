@@ -8,7 +8,7 @@ using Lumen.TestSupport;
 namespace Lumen.Analysis.Tests.Slicing;
 
 /// <summary>
-/// Phase 4's yardstick: the slicer against the fixture's answer key, written by a separate agent that never saw the
+/// Yardstick: the slicer against the fixture's answer key, written by a separate agent that never saw the
 /// slicer. Reports file- and member-level precision and recall, Shared and Unlinked placement, slice sizes and the
 /// share of the lines to read that sits outside feature slices.
 /// <para>
@@ -143,8 +143,6 @@ public sealed class SliceEvaluationTests(ITestOutputHelper output)
         Slice customers = result.Slices.Single(s => s.SeedPath.EndsWith("Pages/Customers/Edit.cshtml", StringComparison.Ordinal));
         Assert.Empty(customers.Sections);
     }
-
-    // ---------------------------------------------------------------- evaluation
 
     public sealed record Report(double FilePrecision, double FileRecall, double MemberPrecision, double MemberRecall, int LargestSlice, double UnlinkedSharedShare, string Text);
 

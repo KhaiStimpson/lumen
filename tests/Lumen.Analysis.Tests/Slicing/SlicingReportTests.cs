@@ -199,8 +199,6 @@ public sealed class SlicingReportTests
         Assert.DoesNotContain("controller, endpoint", export.Text, StringComparison.Ordinal);
     }
 
-    // ---------------------------------------------------------------- the leak check
-
     [Fact]
     public void APlantedFileNameIsCaughtAndItsFieldNamed()
     {

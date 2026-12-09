@@ -17,7 +17,7 @@ public sealed class RazorLinkTests
 
     private const string Layout = "<html><body>@RenderBody()</body></html>";
 
-    // ---------------------------------------------------------------- layouts, _ViewStart, _ViewImports
+    // Layouts, _ViewStart, _ViewImports
 
     [Fact]
     public void APageUsesTheLayoutItsViewStartSetsAndRunsThatViewStart()
@@ -120,7 +120,7 @@ public sealed class RazorLinkTests
         Assert.DoesNotContain(graph.From("Admin/Pages/Index.cshtml"), l => l.To.EndsWith("_Shell.cshtml", StringComparison.Ordinal));
     }
 
-    // ---------------------------------------------------------------- @model and types named in the view's C#
+    // @model and types named in the view's C#
 
     private const string Imports = "@namespace Crm.Web.Pages\n@using Crm.Web.Services\n";
 
@@ -231,7 +231,7 @@ public sealed class RazorLinkTests
         Assert.Equal([("Archived", 4), ("Format", 4), ("Pending", 4), ("Flags", 6), ("Widget", 7), ("CartSummary", 8)], names);
     }
 
-    // ---------------------------------------------------------------- forms and the handlers they post to
+    // Forms and the handlers they post to
 
     private static readonly (string, string)[] Contacts =
     [
@@ -307,7 +307,7 @@ public sealed class RazorLinkTests
         Assert.DoesNotContain(index.Files, f => f.Path == "Pages/Contacts/Detail.cshtml.cs");
     }
 
-    // ---------------------------------------------------------------- partials along the search path
+    // Partials along the search path
 
     [Fact]
     public void APartialResolvesAlongTheSearchPathNotToASiblingFolder()
@@ -360,7 +360,7 @@ public sealed class RazorLinkTests
         Assert.Equal(("_Wide", 2), (inline.Layout, inline.LayoutLine));
     }
 
-    // ---------------------------------------------------------------- attribute tag helpers
+    // Attribute tag helpers
 
     [Fact]
     public void ATagHelperTargetingAnAttributeLinksFromEveryViewUsingItOnTheRightElement()
@@ -393,7 +393,7 @@ public sealed class RazorLinkTests
         Assert.Contains(("input date-picker", 4), pairs);
     }
 
-    // ---------------------------------------------------------------- WebForms paths
+    // WebForms paths
 
     private static readonly (string, string)[] WebForms =
     [

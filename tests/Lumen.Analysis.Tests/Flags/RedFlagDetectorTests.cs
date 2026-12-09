@@ -4,7 +4,7 @@ using Lumen.Roslyn.Flags;
 
 namespace Lumen.Analysis.Tests.Flags;
 
-/// <summary>Phase 7: one detector per row of the red-flag table, each with the near-misses that must stay quiet.</summary>
+/// <summary>One detector per row of the red-flag table, each with the near-misses that must stay quiet.</summary>
 public sealed class RedFlagDetectorTests
 {
     private static IReadOnlyList<RedFlag> Flags(params TestFile[] files) => Flags(new ReviewSettings(), files);
@@ -24,7 +24,7 @@ public sealed class RedFlagDetectorTests
 
     private static void None(IReadOnlyList<RedFlag> flags, FlagKind kind) => Assert.DoesNotContain(flags, f => f.Kind == kind);
 
-    // ---------------------------------------------------------------- weakened tests
+    // Weakened tests
 
     private const string TestBase = """
         namespace Shop.Tests;
@@ -102,7 +102,7 @@ public sealed class RedFlagDetectorTests
         Assert.Equal(flagged, flags.Any(f => f.Kind == FlagKind.WeakenedTests));
     }
 
-    // ---------------------------------------------------------------- antiforgery
+    // Antiforgery
 
     [Fact]
     public void IgnoreAntiforgeryTokenAndAspAntiforgeryFalseAreFlagged()
@@ -135,7 +135,7 @@ public sealed class RedFlagDetectorTests
         None(Changed("src/wwwroot/js/notes.js", "$(function () {\n});\n", head), FlagKind.AntiforgeryOff);
     }
 
-    // ---------------------------------------------------------------- authorisation
+    // Authorisation
 
     private const string ProgramBase = """
         var builder = WebApplication.CreateBuilder(args);
@@ -179,7 +179,7 @@ public sealed class RedFlagDetectorTests
         One(Changed("src/Pages/Export.cshtml.cs", page, page.Replace("    public void OnGet() { }", "    [AllowAnonymous]\n    public void OnGet() { }", StringComparison.Ordinal)), FlagKind.AuthorisationLoosened);
     }
 
-    // ---------------------------------------------------------------- over-posting
+    // Over-posting
 
     private const string EditPage = """
         namespace Shop.Pages;
@@ -230,7 +230,7 @@ public sealed class RedFlagDetectorTests
         None(Changed("src/ReportRow.cs", dto, dto.Replace("}\n}", "}\n\n    public bool IsAdmin { get; set; }\n}", StringComparison.Ordinal)), FlagKind.OverPosting);
     }
 
-    // ---------------------------------------------------------------- guards and validation
+    // Guards and validation
 
     private const string ServiceBase = """
         namespace Shop;
@@ -308,7 +308,7 @@ public sealed class RedFlagDetectorTests
         Assert.Contains("[StringLength(100)]", One(Changed("src/Input.cs", input, input.Replace("    [StringLength(100)]\n", "", StringComparison.Ordinal)), FlagKind.GuardRemoved).Message, StringComparison.Ordinal);
     }
 
-    // ---------------------------------------------------------------- raw output
+    // Raw output
 
     [Theory]
     [InlineData("<div>@Html.Raw(note.Body)</div>", true)]
@@ -332,7 +332,7 @@ public sealed class RedFlagDetectorTests
         Assert.Equal(flagged, Changed("src/wwwroot/js/notes.js", "$(function () {\n});\n", $"$(function () {{\n    {line}\n}});\n").Any(f => f.Kind == FlagKind.RawOutput));
     }
 
-    // ---------------------------------------------------------------- raw SQL and query safety
+    // Raw SQL and query safety
 
     [Theory]
     [InlineData("db.Orders.FromSqlRaw($\"SELECT * FROM Orders WHERE Status = '{status}'\")", true)]
@@ -369,7 +369,7 @@ public sealed class RedFlagDetectorTests
         None(Changed("tests/Shop.Tests/StatsTests.cs", before, after), FlagKind.QuerySafety);
     }
 
-    // ---------------------------------------------------------------- swallowed errors
+    // Swallowed errors
 
     [Theory]
     [InlineData("catch (IOException)\n        {\n        }", true)]
@@ -405,7 +405,7 @@ public sealed class RedFlagDetectorTests
         Assert.Equal(flagged, Changed("src/wwwroot/js/a.js", "$.get('/x')\n    .done(render);\n", $"$.get('/x')\n    .done(render)\n    {handler}\n").Any(f => f.Kind == FlagKind.SwallowedErrors));
     }
 
-    // ---------------------------------------------------------------- warnings silenced
+    // Warnings silenced
 
     [Theory]
     [InlineData("src/A.cs", "namespace Shop;\n", "namespace Shop;\n#pragma warning disable CS8602\n", true)]
@@ -419,7 +419,7 @@ public sealed class RedFlagDetectorTests
         Assert.Equal(flagged, Changed(path, before, after).Any(f => f.Kind == FlagKind.WarningsSilenced));
     }
 
-    // ---------------------------------------------------------------- dependencies and build
+    // Dependencies and build
 
     private const string Project = """
         <Project Sdk="Microsoft.NET.Sdk.Web">
@@ -449,7 +449,7 @@ public sealed class RedFlagDetectorTests
         None(Changed("src/Pages/Shared/_Layout.cshtml", layout, "<body>\n<script src=\"~/js/site.js\" asp-append-version=\"true\"></script>\n</body>\n"), FlagKind.DependenciesAndBuild);
     }
 
-    // ---------------------------------------------------------------- security config
+    // Security config
 
     private const string Startup = """
         var builder = WebApplication.CreateBuilder(args);
@@ -493,7 +493,7 @@ public sealed class RedFlagDetectorTests
         None(Changed("src/wwwroot/data/cors.json", before, cors), FlagKind.SecurityConfig);
     }
 
-    // ---------------------------------------------------------------- identity, skipped paths, folds
+    // Identity, skipped paths, folds
 
     [Fact]
     public void AFlagKeepsItsIdentityWhenItsLineMoves()

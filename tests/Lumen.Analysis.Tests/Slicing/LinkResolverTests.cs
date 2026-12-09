@@ -2,7 +2,7 @@ using Lumen.Roslyn.Slicing;
 
 namespace Lumen.Analysis.Tests.Slicing;
 
-/// <summary>Phase 3: each linking convention, its reason in words, and the near-misses that must not link.</summary>
+/// <summary>Each linking convention, its reason in words, and the near-misses that must not link.</summary>
 public sealed class LinkResolverTests
 {
     private static LinkGraph Graph(params (string Path, string Text)[] files) =>

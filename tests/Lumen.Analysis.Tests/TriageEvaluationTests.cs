@@ -7,7 +7,7 @@ public class TriageEvaluationTests
 {
     private static readonly string FixtureDir = Path.Combine(AppContext.BaseDirectory, "fixtures", "triage", "acme-shop-1");
 
-    /// <summary>Stands in for the Phase 2 classifiers: calls Fmt.cs and Sneaky.cs formatting-only. Sneaky.cs is a lie.</summary>
+    /// <summary>Stands in for the real classifiers: calls Fmt.cs and Sneaky.cs formatting-only. Sneaky.cs is a lie.</summary>
     private sealed class ClaimsFormatting : IHunkClassifier
     {
         public HunkVerdict? Classify(HunkContext context) =>

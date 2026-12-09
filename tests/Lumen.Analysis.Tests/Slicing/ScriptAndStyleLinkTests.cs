@@ -11,7 +11,7 @@ public sealed class ScriptAndStyleLinkTests
     private static Link Single(LinkGraph graph, string from, string to, EdgeKind? kind = null) =>
         Assert.Single(graph.From(from), l => l.To == to && (kind is null || l.Kind == kind));
 
-    // ---------------------------------------------------------------- module imports
+    // Module imports
 
     [Fact]
     public void EveryImportShapeWithARelativePathLinks()
@@ -110,7 +110,7 @@ public sealed class ScriptAndStyleLinkTests
         Single(graph, "wwwroot/js/b.js", "wwwroot/js/a.js", EdgeKind.Imports);
     }
 
-    // ---------------------------------------------------------------- id selectors
+    // Id selectors
 
     [Fact]
     public void IdsInVanillaDomCallsCompoundSelectorsTraversalsAndDelegatesAreRead()
@@ -185,7 +185,7 @@ public sealed class ScriptAndStyleLinkTests
         Assert.Equal((EdgeKind.Possible, "`orders.js` selects `#orders-grid`, declared in page `Orders/Index`, which doesn't load it"), (link.Kind, link.Reason));
     }
 
-    // ---------------------------------------------------------------- URLs built at run time
+    // URLs built at run time
 
     [Fact]
     public void AConcatenatedOrTemplatedUrlIsNeverALiteral()
@@ -240,7 +240,7 @@ public sealed class ScriptAndStyleLinkTests
         Assert.Equal((EdgeKind.Possible, "", "`q.js` calls a URL built at run time (`*?handler=Save`, line 1)"), (note.Kind, note.To, note.Reason));
     }
 
-    // ---------------------------------------------------------------- globals and plugins
+    // Globals and plugins
 
     [Fact]
     public void ANamespaceMemberOrPluginOneScriptDefinesLinksItsUsers()
@@ -285,7 +285,7 @@ public sealed class ScriptAndStyleLinkTests
         Assert.Equal(["wwwroot/js/a.js", "wwwroot/js/b.js"], graph.From("wwwroot/js/c.js").Select(l => l.To).Order(StringComparer.Ordinal));
     }
 
-    // ---------------------------------------------------------------- stylesheets
+    // Stylesheets
 
     [Fact]
     public void SassUseForwardAndImportResolvePartialsIndexFilesAndPlainCss()

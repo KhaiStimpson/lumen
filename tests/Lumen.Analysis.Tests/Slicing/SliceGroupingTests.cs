@@ -284,8 +284,6 @@ public sealed class SliceGroupingTests
         Assert.Equal([SliceKind.Feature, SliceKind.Feature, SliceKind.Group, SliceKind.Shared, SliceKind.Supporting], first.Slices.Select(s => s.Kind));
     }
 
-    // ---------------------------------------------------------------- sections
-
     private static readonly (string Path, string Text)[] Controllers =
     [
         ("Controllers/WebhooksController.cs", """

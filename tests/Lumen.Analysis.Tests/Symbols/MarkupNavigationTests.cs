@@ -64,7 +64,7 @@ public sealed class MarkupNavigationTests
         return Must(found).Usages;
     }
 
-    // ---------------------------------------------------------------- Razor links
+    // Razor links
 
     [Fact]
     public async Task ARazorPagesLinksGoToTheirTargetsWithReasons()
@@ -136,7 +136,7 @@ public sealed class MarkupNavigationTests
         Assert.StartsWith("    public async Task<IActionResult> OnPostSaveAsync", hover.Link.Preview, StringComparison.Ordinal);
     }
 
-    // ---------------------------------------------------------------- C# inside Razor
+    // C# inside Razor
 
     [Fact]
     public async Task CSharpInAViewNavigatesHoversAndClassifies()
@@ -197,7 +197,7 @@ public sealed class MarkupNavigationTests
         Assert.DoesNotContain(usages, u => u.Place.Path.Contains("lumen-razor", StringComparison.Ordinal));
     }
 
-    // ---------------------------------------------------------------- the reverse direction
+    // The reverse direction
 
     [Fact]
     public async Task AHandlerListsTheFormsAndAjaxCallsThatReachIt()
@@ -268,7 +268,7 @@ public sealed class MarkupNavigationTests
         Assert.Equal(3, lens.OutsideChange);
     }
 
-    // ---------------------------------------------------------------- scripts
+    // Scripts
 
     [Fact]
     public async Task ScriptNamesNavigateInFileAndAcrossNamespaces()
@@ -368,7 +368,7 @@ public sealed class MarkupNavigationTests
         Assert.Contains(usages, u => u.Place.Path == "wwwroot/js/app.js" && u.Place.Line == 3);
     }
 
-    // ---------------------------------------------------------------- styles
+    // Styles
 
     [Fact]
     public async Task StylesheetSelectorsAndMarkupClassesGoBothWays()
@@ -418,7 +418,7 @@ public sealed class MarkupNavigationTests
         Assert.Contains(usages, u => u.Place.Path == "Styles/site.scss" && u.Place.Line == 4);
     }
 
-    // ---------------------------------------------------------------- WebForms
+    // WebForms
 
     [Fact]
     public async Task WebFormsPagesGoToCodeBehindMasterPagesAndUserControls()
@@ -456,7 +456,7 @@ public sealed class MarkupNavigationTests
         Assert.Equal("Web/Orders.aspx", element.Place.Path);
     }
 
-    // ---------------------------------------------------------------- outline, folds, floors
+    // Outline, folds, floors
 
     [Fact]
     public async Task AViewHasAnOutlineAndFolds()
@@ -499,7 +499,7 @@ public sealed class MarkupNavigationTests
         Assert.Equal(0, razor.Unresolved);
     }
 
-    // ---------------------------------------------------------------- helpers
+    // Helpers
 
     private static async Task<SymbolQueries> SyntheticAsync(Dictionary<string, string> files)
     {

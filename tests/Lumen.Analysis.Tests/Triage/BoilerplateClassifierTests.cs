@@ -3,7 +3,7 @@ using Lumen.Domain;
 
 namespace Lumen.Analysis.Tests.Triage;
 
-/// <summary>Phase 5: each boilerplate shape folds with its summary; every near-miss stays open.</summary>
+/// <summary>Each boilerplate shape folds with its summary; every near-miss stays open.</summary>
 public sealed class BoilerplateClassifierTests
 {
     private static List<HunkTriage> Added(string path, string text) => [.. TriageHarness.Run(new TestFile(path, null, text)).Hunks];
@@ -13,7 +13,7 @@ public sealed class BoilerplateClassifierTests
 
     private static HunkTriage FoldedPart(IEnumerable<HunkTriage> hunks) => Assert.Single(hunks, h => h.Fold == FoldKind.Boilerplate);
 
-    // ---------------------------------------------------------------- DI registrations
+    // DI registrations
 
     private const string ProgramBase = """
         var builder = WebApplication.CreateBuilder(args);
@@ -71,7 +71,7 @@ public sealed class BoilerplateClassifierTests
         Assert.All(Changed("src/Program.cs", ProgramBase, head), h => Assert.Equal(FoldKind.Open, h.Fold));
     }
 
-    // ---------------------------------------------------------------- DTOs
+    // DTOs
 
     [Fact]
     public void ANewDtoOfAutoPropertiesFoldsAndListsEveryAttribute()
@@ -181,7 +181,7 @@ public sealed class BoilerplateClassifierTests
         Assert.All(Changed("src/Models/OrderSummaryDto.cs", before, retyped), h => Assert.Equal(FoldKind.Open, h.Fold));
     }
 
-    // ---------------------------------------------------------------- mapping
+    // Mapping
 
     private const string MapperBase = """
         namespace Shop.Mapping;
@@ -258,7 +258,7 @@ public sealed class BoilerplateClassifierTests
         Assert.All(Changed("src/Mapping/ShopProfile.cs", ProfileBase, head), h => Assert.Equal(FoldKind.Open, h.Fold));
     }
 
-    // ---------------------------------------------------------------- test arrange
+    // Test arrange
 
     [Fact]
     public void AnArrangeBlockOfConstructionFolds()
