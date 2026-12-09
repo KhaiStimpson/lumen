@@ -4,15 +4,6 @@ using AvaloniaEdit.Rendering;
 
 namespace Lumen.App.Diff;
 
-/// <summary>A place in the editor's text: 1-based document line, 0-based column (UTF-16 offset into the line).</summary>
-public readonly record struct DocumentPosition(int Line, int Column);
-
-/// <summary>
-/// A place in the file under review: the side (head = <see cref="LineSide.Right"/>,
-/// base = <see cref="LineSide.Left"/>), the 1-based line, and the 0-based UTF-16 column of that line. A tab is one column.
-/// </summary>
-public readonly record struct FilePosition(LineSide Side, int Line, int Column);
-
 /// <summary>
 /// Mapping between pointer, caret, document and file positions. The document keeps each code line's text exactly as
 /// the file has it (tabs included), so a column in a code row is the file's column.

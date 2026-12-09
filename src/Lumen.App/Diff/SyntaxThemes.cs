@@ -1,6 +1,3 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Media;
 using Avalonia.Styling;
 using AvaloniaEdit;
 using AvaloniaEdit.TextMate;
@@ -32,12 +29,4 @@ public static class SyntaxThemes
 
     private static void Apply(TextMate.Installation installation, ThemeVariant variant) =>
         installation.SetTheme(Registry.LoadTheme(variant == ThemeVariant.Dark ? ThemeName.DarkPlus : ThemeName.LightPlus));
-}
-
-internal static class ThemeResources
-{
-    public static IBrush Brush(StyledElement element, string key) =>
-        element.TryFindResource(key, element.ActualThemeVariant, out object? value) && value is IBrush brush
-            ? brush
-            : Brushes.Transparent;
 }

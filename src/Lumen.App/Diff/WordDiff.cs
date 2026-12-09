@@ -1,8 +1,5 @@
 namespace Lumen.App.Diff;
 
-/// <summary>A changed run inside one line: 0-based column (UTF-16, a tab is one column) and length.</summary>
-public readonly record struct LineSpan(int Column, int Length);
-
 /// <summary>
 /// Word-level diff of a removed line against the added line that replaced it. Lines are split into words
 /// (identifier runs), whitespace runs, operator runs and single punctuation characters; the longest common subsequence of those

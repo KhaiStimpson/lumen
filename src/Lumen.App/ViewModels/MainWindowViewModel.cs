@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -8,13 +7,6 @@ using Lumen.Contracts;
 using Lumen.Domain;
 
 namespace Lumen.App.ViewModels;
-
-public enum SettingsSection
-{
-    Inbox,
-    Files,
-    Appearance,
-}
 
 public sealed partial class MainWindowViewModel : ObservableObject
 {

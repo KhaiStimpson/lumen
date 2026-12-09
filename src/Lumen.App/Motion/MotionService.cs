@@ -1,53 +1,11 @@
-using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
-using Avalonia.Media;
 using Avalonia.Media.Transformation;
 using Avalonia.Styling;
 
 namespace Lumen.App.Motion;
-
-/// <summary>The Gauge motion roles (gauge-design-kit COMPONENTS.md, Motion), with the kit's timings.</summary>
-public enum MotionPreset
-{
-    /// <summary>Hover, pressed, selected, toggled: colour only, motion-fast.</summary>
-    State,
-
-    /// <summary>Menus, popovers, toasts: motion-fast, ease-enter.</summary>
-    Reveal,
-
-    /// <summary>Sheets and the docked inspector: motion-base in.</summary>
-    Panel,
-
-    /// <summary>Moving between peers or levels: motion-base, a motion-shift slide plus a fade.</summary>
-    Navigate,
-
-    /// <summary>Rows added, removed or reordered: motion-base.</summary>
-    Layout,
-}
-
-/// <summary>
-/// Motion explains a change (Gauge DESIGN.md, Motion): where something came from or went. Every role has a
-/// reduced-motion equivalent: a fast crossfade or an instant change, and instant scrolls.
-/// </summary>
-public interface IMotionService
-{
-    bool ReducedMotion { get; }
-
-    /// <summary>Morphs <paramref name="source"/> into <paramref name="destination"/> (a shared-element style transition).</summary>
-    Task TransitionAsync(Visual source, Visual destination, MotionPreset preset, CancellationToken cancellationToken);
-
-    /// <summary>Fades and lifts a control into view.</summary>
-    Task RevealAsync(Visual target, MotionPreset preset, CancellationToken cancellationToken);
-
-    /// <summary>Briefly contracts a control, e.g. the review card being left.</summary>
-    Task ContractAsync(Visual target, CancellationToken cancellationToken);
-
-    /// <summary>Drives a scroll offset to <paramref name="target"/> with a critically damped spring.</summary>
-    Task SpringAsync(double from, double target, Action<double> apply, CancellationToken cancellationToken);
-}
 
 public sealed class MotionService(Func<bool> reducedMotion, TimeProvider time) : IMotionService
 {
@@ -217,36 +175,4 @@ public sealed class MotionService(Func<bool> reducedMotion, TimeProvider time) :
         };
         return animation.RunAsync(target, cancellationToken);
     }
-}
-
-/// <summary>Reads the OS "show animations" preference.</summary>
-public static partial class SystemMotionPreference
-{
-    private const uint SpiGetClientAreaAnimation = 0x1042;
-
-    public static bool PrefersReducedMotion()
-    {
-        if (Environment.GetEnvironmentVariable("LUMEN_REDUCED_MOTION") is { Length: > 0 } flag)
-        {
-            return flag is "1" or "true";
-        }
-
-        if (!OperatingSystem.IsWindows())
-        {
-            return false;
-        }
-
-        try
-        {
-            return SystemParametersInfo(SpiGetClientAreaAnimation, 0, out bool enabled, 0) && !enabled;
-        }
-        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
-        {
-            return false;
-        }
-    }
-
-    [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SystemParametersInfo(uint action, uint param, [MarshalAs(UnmanagedType.Bool)] out bool value, uint winIni);
 }

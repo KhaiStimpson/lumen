@@ -2,15 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace Lumen.App.Diff;
 
-/// <summary>How find in file matches: Visual Studio's Match case (Alt+C), Match whole word (Alt+W) and Use regular expressions (Alt+E).</summary>
-public sealed record SearchOptions(bool MatchCase = false, bool WholeWord = false, bool UseRegex = false);
-
-/// <summary>Matches in a document, or a written reason there are none (an invalid or too slow pattern).</summary>
-public sealed record SearchResult(IReadOnlyList<FindMatch> Matches, string? Error)
-{
-    public static readonly SearchResult Empty = new([], null);
-}
-
 /// <summary>
 /// Find in file over a <see cref="DiffDocument"/>'s text: line by line (a match never spans lines), skipping card
 /// placeholder and hunk header rows. Columns are offsets into the line, so a tab counts as one column.

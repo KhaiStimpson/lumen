@@ -6,20 +6,6 @@ using Lumen.App.Services;
 
 namespace Lumen.App.ViewModels;
 
-public enum ThemeChoice
-{
-    System,
-    Light,
-    Dark,
-}
-
-public enum MotionChoice
-{
-    System,
-    Reduced,
-    Full,
-}
-
 /// <summary>App-only preferences (app.json, never the engine's settings.json). Each applies at once.</summary>
 public sealed partial class AppearanceViewModel : ObservableObject
 {

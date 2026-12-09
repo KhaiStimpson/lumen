@@ -23,12 +23,6 @@ using Lumen.Contracts;
 
 namespace Lumen.App.ViewModels;
 
-/// <summary>Reveal and select a name in the shown file (side, 1-based line, 0-based column and length).</summary>
-public sealed record SymbolReveal(LineSide Side, int Line, int Column, int Length);
-
-/// <summary>A command another part adds to the code menu; it runs on the position the menu was opened on.</summary>
-public sealed record CodeMenuExtension(string Title, string Shortcut, Func<SymbolAtRequest, Task> Run);
-
 /// <summary>
 /// Navigation: go to definition, where a definition opens (a changed file's diff or a
 /// read-only source view), back and forward, peek, hover and the code menu.

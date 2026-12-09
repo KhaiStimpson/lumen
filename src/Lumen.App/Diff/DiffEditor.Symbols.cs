@@ -14,13 +14,6 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Diff;
 
-/// <summary>A pointer or caret on code that has symbols: where, the navigable name there (if any) and its box on screen.</summary>
-/// <param name="Anchor">The name's (or token's) box, relative to the editor that raised the event.</param>
-public sealed record SymbolPointer(string Path, FilePosition Position, NavigableSpan? Span, Rect Anchor);
-
-/// <summary>Right-click or the Menu key on code: where (null off the code) and the point to open the menu at.</summary>
-public sealed record CodeMenuRequest(string Path, FilePosition? Position, Point At);
-
 /// <summary>
 /// Symbols in the editor: semantic colours, the Ctrl-hover link, Ctrl+click, the resting
 /// hover and the code menu. The editor only reports where things happen; the view model decides what they mean.

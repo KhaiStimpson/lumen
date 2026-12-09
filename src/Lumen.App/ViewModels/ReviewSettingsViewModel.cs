@@ -7,12 +7,6 @@ using Lumen.Contracts;
 
 namespace Lumen.App.ViewModels;
 
-public enum SettingsScope
-{
-    AllRepositories,
-    Repository,
-}
-
 /// <summary>
 /// Settings → Files: paths treated as mechanical (folded as proven) and paths that never raise a red flag, for all
 /// repositories or the open pull request's repository. The engine keeps them; the next analysis uses them.
