@@ -55,7 +55,7 @@ public sealed class ContextTests
 
         Assert.Equal(["Thanks — merging after the **CORS origin** is set."], session.Source.IssueComments);
         Assert.Equal("", pr.IssueCommentDraft);
-        Assert.Equal("Comment posted to GitHub", pr.Toast);
+        Assert.Equal("Comment posted to GitHub", session.Toasts.Last);
     }
 
     [AvaloniaFact]

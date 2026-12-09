@@ -138,6 +138,20 @@ internal sealed class NavigationSession : IAsyncDisposable
         await Fixture.PumpAsync();
     }
 
+    /// <summary>
+    /// A two-key chord (Ctrl+M, O). The second key has to come within the chord's two seconds, so only queued work
+    /// runs between the keys, not timed frames: on a slow machine those can take longer than the chord lasts.
+    /// </summary>
+    public async Task PressChordAsync(PhysicalKey first, RawInputModifiers firstModifiers, PhysicalKey second, RawInputModifiers secondModifiers = RawInputModifiers.None)
+    {
+        Window.KeyPressQwerty(first, firstModifiers);
+        Window.KeyReleaseQwerty(first, firstModifiers);
+        Fixture.RunQueuedWork();
+        Window.KeyPressQwerty(second, secondModifiers);
+        Window.KeyReleaseQwerty(second, secondModifiers);
+        await Fixture.PumpAsync();
+    }
+
     public void Capture(string name)
     {
         Directory.CreateDirectory(AppSession.ScreensDirectory);

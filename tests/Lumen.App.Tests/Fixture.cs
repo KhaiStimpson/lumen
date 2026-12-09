@@ -54,6 +54,29 @@ internal static class Fixture
         }
     }
 
+    /// <summary>
+    /// Runs dispatcher jobs and render ticks until at least <paramref name="duration"/> has passed, so a dispatcher
+    /// timer of that interval has had its chance to fire: for checking that something holds, not for waiting on it.
+    /// </summary>
+    public static async Task PumpForAsync(TimeSpan duration)
+    {
+        System.Diagnostics.Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        while (stopwatch.Elapsed < duration)
+        {
+            await PumpAsync(1);
+        }
+
+        await PumpAsync(1);
+    }
+
+    /// <summary>Runs what is already queued on the dispatcher, and one render tick, without waiting on the clock.</summary>
+    public static void RunQueuedWork()
+    {
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
+    }
+
     /// <summary>Lets queued work (async continuations, layout, animations) run for a few frames.</summary>
     public static async Task PumpAsync(int frames = 5)
     {

@@ -297,8 +297,7 @@ public sealed class NavigationTests
 
         // Ctrl+K, Ctrl+I at the caret, as in Visual Studio; the pointer leaving the code hides it.
         await session.CaretOnAsync("GetInvoicesForPeriodAsync");
-        await session.PressAsync(PhysicalKey.K, RawInputModifiers.Control);
-        await session.PressAsync(PhysicalKey.I, RawInputModifiers.Control);
+        await session.PressChordAsync(PhysicalKey.K, RawInputModifiers.Control, PhysicalKey.I, RawInputModifiers.Control);
         await Fixture.WaitUntilAsync(() => pr.Hover is not null);
         Assert.False(session.ViewModel.Palette.IsOpen);
         await session.PressAsync(PhysicalKey.Escape);

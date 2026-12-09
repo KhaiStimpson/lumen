@@ -20,6 +20,7 @@ internal sealed class AppSession : IAsyncDisposable
         PullRequest = pullRequest;
         Source = source;
         SettingsPath = settingsPath;
+        Toasts = new ToastLog(pullRequest);
     }
 
     public static string ScreensDirectory => Path.Combine(AppContext.BaseDirectory, "screens");
@@ -33,6 +34,9 @@ internal sealed class AppSession : IAsyncDisposable
     public FixtureReviewSource Source { get; }
 
     public string SettingsPath { get; }
+
+    /// <summary>What the status line announced; read this rather than the toast, which the view clears on a timer.</summary>
+    public ToastLog Toasts { get; }
 
     /// <param name="viewer">Open as someone other than the author (the fixture's viewer is the author).</param>
     public static async Task<AppSession> OpenAsync(string? viewer = null, AppSettings? settings = null, string? fixtureDirectory = null)
@@ -72,6 +76,20 @@ internal sealed class AppSession : IAsyncDisposable
         await Fixture.PumpAsync();
     }
 
+    /// <summary>
+    /// A two-key chord (Ctrl+M, O). The second key has to come within the chord's two seconds, so only queued work
+    /// runs between the keys, not timed frames: on a slow machine those can take longer than the chord lasts.
+    /// </summary>
+    public async Task PressChordAsync(PhysicalKey first, RawInputModifiers firstModifiers, PhysicalKey second, RawInputModifiers secondModifiers = RawInputModifiers.None)
+    {
+        Window.KeyPressQwerty(first, firstModifiers);
+        Window.KeyReleaseQwerty(first, firstModifiers);
+        Fixture.RunQueuedWork();
+        Window.KeyPressQwerty(second, secondModifiers);
+        Window.KeyReleaseQwerty(second, secondModifiers);
+        await Fixture.PumpAsync();
+    }
+
     public async Task ClickAsync(Control control)
     {
         Point centre = control.TranslatePoint(new Avalonia.Point(control.Bounds.Width / 2, control.Bounds.Height / 2), Window)!.Value;
@@ -91,6 +109,7 @@ internal sealed class AppSession : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        Toasts.Dispose();
         Window.Close();
         await PullRequest.DisposeAsync();
         try
