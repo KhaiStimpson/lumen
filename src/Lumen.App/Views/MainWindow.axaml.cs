@@ -198,7 +198,7 @@ public sealed partial class MainWindow : Window
             // Visual Studio pre-fills find with the selected text.
             string? selection = focused is null ? CodeView?.CodeSelection : null;
             pr.ShowTab(ViewModels.PullRequestTab.Files);
-            pr.OpenFindWith(selection);
+            pr.Find.OpenFindWith(selection);
             e.Handled = true;
             return;
         }
@@ -335,8 +335,8 @@ public sealed partial class MainWindow : Window
             case Key.Escape when pr.IsGoToLineOpen:
                 pr.CloseGoToLine();
                 break;
-            case Key.Escape when pr.IsFindOpen:
-                pr.CloseFind();
+            case Key.Escape when pr.Find.IsFindOpen:
+                pr.Find.CloseFind();
                 break;
             case Key.Escape when pr.IsTrayOpen:
                 pr.ShowDossier();
@@ -524,13 +524,13 @@ public sealed partial class MainWindow : Window
                 switch (e.Key)
                 {
                     case Key.C:
-                        pr.ToggleFindMatchCase();
+                        pr.Find.ToggleFindMatchCase();
                         return true;
                     case Key.W:
-                        pr.ToggleFindWholeWord();
+                        pr.Find.ToggleFindWholeWord();
                         return true;
                     case Key.E:
-                        pr.ToggleFindUseRegex();
+                        pr.Find.ToggleFindUseRegex();
                         return true;
                 }
             }
@@ -538,13 +538,13 @@ public sealed partial class MainWindow : Window
             switch (e.Key)
             {
                 case Key.Enter when e.KeyModifiers == KeyModifiers.Shift:
-                    pr.FindPrevious();
+                    pr.Find.FindPrevious();
                     return true;
                 case Key.Enter:
-                    pr.FindNext();
+                    pr.Find.FindNext();
                     return true;
                 case Key.Escape:
-                    pr.CloseFind();
+                    pr.Find.CloseFind();
                     Focus();
                     return true;
                 default:
@@ -673,7 +673,7 @@ public sealed partial class MainWindow : Window
         if (e.Key == Key.F3 && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
         {
             pr.ShowTab(ViewModels.PullRequestTab.Files);
-            pr.FindAgain(e.KeyModifiers == KeyModifiers.Shift ? -1 : +1);
+            pr.Find.FindAgain(e.KeyModifiers == KeyModifiers.Shift ? -1 : +1);
             return true;
         }
 

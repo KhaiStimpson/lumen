@@ -71,21 +71,21 @@ internal static class DevCaptureCodeArea
                 pr.GoToLineText = argument;
                 break;
             case "find":
-                pr.OpenFindWith(argument);
+                pr.Find.OpenFindWith(argument);
                 break;
             case "closefind":
-                pr.CloseFind();
+                pr.Find.CloseFind();
                 break;
             case "findcase":
-                pr.FindMatchCase = !pr.FindMatchCase;
+                pr.Find.FindMatchCase = !pr.Find.FindMatchCase;
                 break;
             case "findword":
-                pr.FindWholeWord = !pr.FindWholeWord;
+                pr.Find.FindWholeWord = !pr.Find.FindWholeWord;
                 break;
             case "findregex":
-                pr.FindUseRegex = true;
-                pr.OpenFindWith(null);
-                pr.FindQuery = argument;
+                pr.Find.FindUseRegex = true;
+                pr.Find.OpenFindWith(null);
+                pr.Find.FindQuery = argument;
                 break;
             case "occurrence" when editor?.Diff is { } diff:
                 IReadOnlyList<FindMatch> hits = OccurrenceHighlighter.Find(diff, argument);

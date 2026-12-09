@@ -224,8 +224,8 @@ internal static class DevCapture
                 pr.ToggleSplitView();
                 break;
             case "find" when pr is not null:
-                pr.OpenFind();
-                pr.FindQuery = "Order";
+                pr.Find.OpenFind();
+                pr.Find.FindQuery = "Order";
                 break;
             case "palette":
                 viewModel.Palette.Open();

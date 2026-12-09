@@ -709,7 +709,7 @@ public sealed partial class PullRequestViewModel
         }
 
         // The find and go-to-line bars close before the panel under them.
-        if (References is not null && !IsFindOpen && !IsGoToLineOpen)
+        if (References is not null && !Find.IsFindOpen && !IsGoToLineOpen)
         {
             CloseReferencesPanel();
             return true;

@@ -177,7 +177,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             }
 
             items.Add(Action(pr.ShowFullFile ? "Show only the changes" : "Show the full file", "X", () => Do(() => pr.ShowFullFile = !pr.ShowFullFile)));
-            items.Add(Action("Find in file", "Ctrl+F", () => Do(pr.OpenFind)));
+            items.Add(Action("Find in file", "Ctrl+F", () => Do(pr.Find.OpenFind)));
             items.Add(Action("Go to line", "Ctrl+G", () => Do(pr.OpenGoToLine)));
             items.Add(Action(pr.WordWrap ? "Stop wrapping long lines" : "Wrap long lines", "Ctrl+E, W", () => Do(pr.ToggleWordWrap)));
             items.Add(Action("Go to definition", "F12", pr.GoToDefinitionAtCaretAsync, "The symbol at the caret; Ctrl+click works too"));

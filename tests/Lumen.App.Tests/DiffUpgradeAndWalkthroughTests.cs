@@ -96,29 +96,29 @@ public sealed class DiffUpgradeAndWalkthroughTests
         PullRequestViewModel pr = session.PullRequest;
 
         await session.PressAsync(PhysicalKey.F, RawInputModifiers.Control);
-        Assert.True(pr.IsFindOpen);
+        Assert.True(pr.Find.IsFindOpen);
         Assert.Same(session.Find<TextBox>("FindBox"), session.Window.FocusManager?.GetFocusedElement());
 
         session.Window.KeyTextInput("Dashboard");
         await Fixture.PumpAsync();
-        Assert.True(pr.FindMatches.Count > 3);
-        Assert.Equal(0, pr.FindIndex);
-        Assert.Equal($"1 of {pr.FindMatches.Count}", pr.FindStatus);
-        Assert.Equal(pr.FindMatches, session.Find<DiffEditor>("Editor").FindMatches);
+        Assert.True(pr.Find.FindMatches.Count > 3);
+        Assert.Equal(0, pr.Find.FindIndex);
+        Assert.Equal($"1 of {pr.Find.FindMatches.Count}", pr.Find.FindStatus);
+        Assert.Equal(pr.Find.FindMatches, session.Find<DiffEditor>("Editor").FindMatches);
         session.Capture("29-find.png");
 
         await session.PressAsync(PhysicalKey.Enter);
-        Assert.Equal(1, pr.FindIndex);
+        Assert.Equal(1, pr.Find.FindIndex);
         await session.PressAsync(PhysicalKey.Enter, RawInputModifiers.Shift);
-        Assert.Equal(0, pr.FindIndex);
+        Assert.Equal(0, pr.Find.FindIndex);
 
         // Matches follow the file.
         await pr.SelectFileAsync(pr.Files.Single(f => f.Path.EndsWith("Program.cs", StringComparison.Ordinal)));
-        Assert.All(pr.FindMatches, m => Assert.Contains("Dashboard", pr.CurrentDiff!.Text.Split('\n')[m.DocumentLine - 1], StringComparison.OrdinalIgnoreCase));
+        Assert.All(pr.Find.FindMatches, m => Assert.Contains("Dashboard", pr.CurrentDiff!.Text.Split('\n')[m.DocumentLine - 1], StringComparison.OrdinalIgnoreCase));
 
         await session.PressAsync(PhysicalKey.Escape);
-        Assert.False(pr.IsFindOpen);
-        Assert.Empty(pr.FindMatches);
+        Assert.False(pr.Find.IsFindOpen);
+        Assert.Empty(pr.Find.FindMatches);
     }
 
     [AvaloniaFact]

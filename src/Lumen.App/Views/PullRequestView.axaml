@@ -651,34 +651,34 @@
           </Border>
 
           <!-- Find in file (Ctrl+F) -->
-          <Border Name="FindBar" Classes="card" Padding="8,5" IsVisible="{Binding IsFindOpen}">
+          <Border Name="FindBar" Classes="card" Padding="8,5" IsVisible="{Binding Find.IsFindOpen}">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
               <Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Text.Tertiary}" Classes="stroke" Width="12" Height="12" VerticalAlignment="Center" Margin="4,0" />
-              <TextBox Name="FindBox" Classes="find" Grid.Column="1" Text="{Binding FindQuery}" PlaceholderText="Find in this file" MinHeight="28"
+              <TextBox Name="FindBox" Classes="find" Grid.Column="1" Text="{Binding Find.FindQuery}" PlaceholderText="Find in this file" MinHeight="28"
                        VerticalContentAlignment="Center" BorderThickness="0" Background="Transparent" />
               <!-- Visual Studio's find options, with its keys; each says what it is in words, not only a glyph -->
-              <ToggleButton Name="FindMatchCase" Grid.Column="2" Classes="ghost chip" Padding="6,2" IsChecked="{Binding FindMatchCase}" ToolTip.Tip="Match case (Alt+C)">
+              <ToggleButton Name="FindMatchCase" Grid.Column="2" Classes="ghost chip" Padding="6,2" IsChecked="{Binding Find.FindMatchCase}" ToolTip.Tip="Match case (Alt+C)">
                 <TextBlock Text="Aa" FontSize="11.5" FontFamily="{StaticResource CodeFont}" />
               </ToggleButton>
-              <ToggleButton Name="FindWholeWord" Grid.Column="3" Classes="ghost chip" Padding="6,2" IsChecked="{Binding FindWholeWord}" ToolTip.Tip="Match whole word (Alt+W)">
+              <ToggleButton Name="FindWholeWord" Grid.Column="3" Classes="ghost chip" Padding="6,2" IsChecked="{Binding Find.FindWholeWord}" ToolTip.Tip="Match whole word (Alt+W)">
                 <TextBlock Text="[ab]" FontSize="11.5" FontFamily="{StaticResource CodeFont}" />
               </ToggleButton>
-              <ToggleButton Name="FindUseRegex" Grid.Column="4" Classes="ghost chip" Padding="6,2" IsChecked="{Binding FindUseRegex}" ToolTip.Tip="Use regular expressions (Alt+E)">
+              <ToggleButton Name="FindUseRegex" Grid.Column="4" Classes="ghost chip" Padding="6,2" IsChecked="{Binding Find.FindUseRegex}" ToolTip.Tip="Use regular expressions (Alt+E)">
                 <TextBlock Text=".*" FontSize="11.5" FontFamily="{StaticResource CodeFont}" />
               </ToggleButton>
-              <TextBlock Name="FindStatus" Grid.Column="5" Classes="caption" Text="{Binding FindStatus}" VerticalAlignment="Center" Margin="4,0,0,0" />
-              <Button Grid.Column="6" Classes="ghost" Padding="6" Command="{Binding FindPreviousCommand}" ToolTip.Tip="Previous (Shift+Enter, Shift+F3)">
+              <TextBlock Name="FindStatus" Grid.Column="5" Classes="caption" Text="{Binding Find.FindStatus}" VerticalAlignment="Center" Margin="4,0,0,0" />
+              <Button Grid.Column="6" Classes="ghost" Padding="6" Command="{Binding Find.FindPreviousCommand}" ToolTip.Tip="Previous (Shift+Enter, Shift+F3)">
                 <Path Data="{StaticResource Icon.ChevronLeft}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="10" Height="10" />
               </Button>
-              <Button Grid.Column="7" Classes="ghost" Padding="6" Command="{Binding FindNextCommand}" ToolTip.Tip="Next (Enter, F3)">
+              <Button Grid.Column="7" Classes="ghost" Padding="6" Command="{Binding Find.FindNextCommand}" ToolTip.Tip="Next (Enter, F3)">
                 <Path Data="{StaticResource Icon.ChevronRight}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="10" Height="10" />
               </Button>
-              <Button Grid.Column="8" Classes="ghost" Padding="6" Command="{Binding CloseFindCommand}" ToolTip.Tip="Close (Esc)">
+              <Button Grid.Column="8" Classes="ghost" Padding="6" Command="{Binding Find.CloseFindCommand}" ToolTip.Tip="Close (Esc)">
                 <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="10" Height="10" />
               </Button>
               <!-- An invalid regular expression says what is wrong; it never throws -->
               <TextBlock Name="FindError" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="8" Classes="caption" TextWrapping="Wrap" Margin="4,2,0,2"
-                         Foreground="{DynamicResource Severity.High}" Text="{Binding FindError}" IsVisible="{Binding HasFindError}" />
+                         Foreground="{DynamicResource Severity.High}" Text="{Binding Find.FindError}" IsVisible="{Binding Find.HasFindError}" />
             </Grid>
           </Border>
 
@@ -714,11 +714,11 @@
           <Border Background="{DynamicResource Surface.Pane}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" ClipToBounds="True">
             <Panel>
               <diff:DiffEditor Name="Editor" Diff="{Binding CurrentDiff}" Markers="{Binding Markers}" FocusRange="{Binding FocusRange}"
-                               FindMatches="{Binding FindMatches}" CurrentFindMatch="{Binding CurrentFindMatch}" IsVisible="{Binding !ShowsSplit}"
+                               FindMatches="{Binding Find.FindMatches}" CurrentFindMatch="{Binding Find.CurrentFindMatch}" IsVisible="{Binding !ShowsSplit}"
                                WordWrap="{Binding IsWordWrapApplied}" Symbols="{Binding CurrentSymbols}" AllowComments="{Binding AllowsComments}"
                                NumberSide="{Binding UnifiedNumberSide}" />
               <diff:SplitDiffView Name="SplitEditor" Diff="{Binding CurrentDiff}" Markers="{Binding Markers}" FocusRange="{Binding FocusRange}"
-                                  FindMatches="{Binding FindMatches}" CurrentFindMatch="{Binding CurrentFindMatch}" IsVisible="{Binding ShowsSplit}"
+                                  FindMatches="{Binding Find.FindMatches}" CurrentFindMatch="{Binding Find.CurrentFindMatch}" IsVisible="{Binding ShowsSplit}"
                                   Symbols="{Binding CurrentSymbols}" />
               <!-- Hover card, code menu and definition picker stand by the code they are about (not popups: they stay in the window) -->
               <Canvas Name="CodeOverlay" ClipToBounds="True">

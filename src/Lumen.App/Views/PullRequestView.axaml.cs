@@ -162,11 +162,12 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             _viewModel.DossierComposerOpened -= OnDossierComposerOpened;
             _viewModel.SubmitOpened -= OnSubmitOpened;
             _viewModel.LineRevealRequested -= OnLineRevealRequested;
-            _viewModel.FindMatchRequested -= OnFindMatchRequested;
+            _viewModel.Find.FindMatchRequested -= OnFindMatchRequested;
             _viewModel.ChangeStepRequested -= OnChangeStepRequested;
             _viewModel.GoToLineRequested -= OnGoToLineRequested;
             _viewModel.GoToLineFocusRequested -= OnGoToLineFocusRequested;
-            _viewModel.FindFocusRequested -= OnFindFocusRequested;
+            _viewModel.Find.FindFocusRequested -= OnFindFocusRequested;
+            _viewModel.Find.PropertyChanged -= OnFindPropertyChanged;
             DetachNavigation(_viewModel);
             DetachReferences(_viewModel);
         }
@@ -180,11 +181,12 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             _viewModel.DossierComposerOpened += OnDossierComposerOpened;
             _viewModel.SubmitOpened += OnSubmitOpened;
             _viewModel.LineRevealRequested += OnLineRevealRequested;
-            _viewModel.FindMatchRequested += OnFindMatchRequested;
+            _viewModel.Find.FindMatchRequested += OnFindMatchRequested;
             _viewModel.ChangeStepRequested += OnChangeStepRequested;
             _viewModel.GoToLineRequested += OnGoToLineRequested;
             _viewModel.GoToLineFocusRequested += OnGoToLineFocusRequested;
-            _viewModel.FindFocusRequested += OnFindFocusRequested;
+            _viewModel.Find.FindFocusRequested += OnFindFocusRequested;
+            _viewModel.Find.PropertyChanged += OnFindPropertyChanged;
             AttachNavigation(_viewModel);
             AttachReferences(_viewModel);
             ApplyRightPane(_viewModel.IsRightPaneOpen);
@@ -429,11 +431,15 @@ public sealed partial class PullRequestView : UserControl, IDisposable
                 }
 
                 break;
+        }
+    }
 
-            case nameof(PullRequestViewModel.IsFindOpen) when _viewModel.IsFindOpen:
-                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
-                this.FindControl<TextBox>("FindBox")?.Focus();
-                break;
+    private async void OnFindPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(FindInFileViewModel.IsFindOpen) && _viewModel?.Find.IsFindOpen == true)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
+            this.FindControl<TextBox>("FindBox")?.Focus();
         }
     }
 

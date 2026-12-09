@@ -177,46 +177,46 @@ public sealed class CodeAreaKeysTests
         editor.TextEditor.TextArea.Selection = AvaloniaEdit.Editing.Selection.Create(editor.TextEditor.TextArea, at, at + "LegacyCsv".Length);
         editor.TextEditor.TextArea.Focus();
         await session.PressAsync(PhysicalKey.F, RawInputModifiers.Control);
-        Assert.True(pr.IsFindOpen);
-        Assert.Equal("LegacyCsv", pr.FindQuery);
-        int all = pr.FindMatches.Count;
+        Assert.True(pr.Find.IsFindOpen);
+        Assert.Equal("LegacyCsv", pr.Find.FindQuery);
+        int all = pr.Find.FindMatches.Count;
         Assert.True(all > 1);
 
         // Alt+C matches case; Alt+W whole words only; Alt+E regular expressions.
         session.Window.KeyTextInput("x");
-        pr.FindQuery = "legacycsv";
-        Assert.Equal(all, pr.FindMatches.Count);
+        pr.Find.FindQuery = "legacycsv";
+        Assert.Equal(all, pr.Find.FindMatches.Count);
         await session.PressAsync(PhysicalKey.C, RawInputModifiers.Alt);
-        Assert.True(pr.FindMatchCase);
-        Assert.Empty(pr.FindMatches);
-        Assert.Equal("No matches", pr.FindStatus);
+        Assert.True(pr.Find.FindMatchCase);
+        Assert.Empty(pr.Find.FindMatches);
+        Assert.Equal("No matches", pr.Find.FindStatus);
         await session.PressAsync(PhysicalKey.C, RawInputModifiers.Alt);
 
         await session.PressAsync(PhysicalKey.W, RawInputModifiers.Alt);
-        Assert.True(pr.FindWholeWord);
-        Assert.True(pr.FindMatches.Count < all);
+        Assert.True(pr.Find.FindWholeWord);
+        Assert.True(pr.Find.FindMatches.Count < all);
         await session.PressAsync(PhysicalKey.W, RawInputModifiers.Alt);
 
         await session.PressAsync(PhysicalKey.E, RawInputModifiers.Alt);
-        Assert.True(pr.FindUseRegex);
-        pr.FindQuery = "LegacyCsv(";
-        Assert.Empty(pr.FindMatches);
-        Assert.Equal("Invalid pattern: a ( has no matching )", pr.FindError);
+        Assert.True(pr.Find.FindUseRegex);
+        pr.Find.FindQuery = "LegacyCsv(";
+        Assert.Empty(pr.Find.FindMatches);
+        Assert.Equal("Invalid pattern: a ( has no matching )", pr.Find.FindError);
         Assert.True(session.Find<TextBlock>("FindError").IsVisible);
         session.Capture("74-find-regex-error.png");
-        pr.FindQuery = @"LegacyCsv\w+";
-        Assert.Null(pr.FindError);
-        Assert.NotEmpty(pr.FindMatches);
+        pr.Find.FindQuery = @"LegacyCsv\w+";
+        Assert.Null(pr.Find.FindError);
+        Assert.NotEmpty(pr.Find.FindMatches);
         Assert.True(session.Find<ToggleButton>("FindUseRegex").IsChecked);
         session.Capture("75-find-regex.png");
 
         // F3 / Shift+F3 step from anywhere, even with the code focused.
         session.Window.Focus();
-        int index = pr.FindIndex;
+        int index = pr.Find.FindIndex;
         await session.PressAsync(PhysicalKey.F3);
-        Assert.Equal((index + 1) % pr.FindMatches.Count, pr.FindIndex);
+        Assert.Equal((index + 1) % pr.Find.FindMatches.Count, pr.Find.FindIndex);
         await session.PressAsync(PhysicalKey.F3, RawInputModifiers.Shift);
-        Assert.Equal(index, pr.FindIndex);
+        Assert.Equal(index, pr.Find.FindIndex);
     }
 
     [AvaloniaFact]
