@@ -1,6 +1,6 @@
 using Avalonia.Controls;
-using Avalonia.Headless.XUnit;
 using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Lumen.App.Diff;
 using Lumen.App.Services;

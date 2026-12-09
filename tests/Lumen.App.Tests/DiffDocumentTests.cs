@@ -98,7 +98,12 @@ public sealed class DiffDocumentTests
         // Head has 14 lines; the sample's hunks cover 1-4 and 11-12.
         var head = string.Join("\r\n", Enumerable.Range(1, 14).Select(n => n switch
         {
-            1 => "a", 2 => "B", 3 => "C", 4 => "d", 11 => "x", 12 => "y",
+            1 => "a",
+            2 => "B",
+            3 => "C",
+            4 => "d",
+            11 => "x",
+            12 => "y",
             _ => "h" + n,
         })) + "\r\n";
 

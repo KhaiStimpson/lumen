@@ -296,24 +296,24 @@ public static class CSharpReader
 
     /// <summary>The identifier a node declares for something that is not a type; default when it declares none.</summary>
     internal static SyntaxToken DeclaredIdentifier(SyntaxNode node) => node switch
-            {
-                VariableDeclaratorSyntax v => v.Identifier,
-                ParameterSyntax p => p.Identifier,
-                SingleVariableDesignationSyntax d => d.Identifier,
-                ForEachStatementSyntax f => f.Identifier,
-                PropertyDeclarationSyntax p => p.Identifier,
-                MethodDeclarationSyntax m => m.Identifier,
-                LocalFunctionStatementSyntax l => l.Identifier,
-                EventDeclarationSyntax e => e.Identifier,
-                EnumMemberDeclarationSyntax e => e.Identifier,
-                CatchDeclarationSyntax c => c.Identifier,
-                FromClauseSyntax f => f.Identifier,
-                LetClauseSyntax l => l.Identifier,
-                JoinClauseSyntax j => j.Identifier,
-                QueryContinuationSyntax q => q.Identifier,
-                TypeParameterSyntax t => t.Identifier,
-                _ => default,
-            };
+    {
+        VariableDeclaratorSyntax v => v.Identifier,
+        ParameterSyntax p => p.Identifier,
+        SingleVariableDesignationSyntax d => d.Identifier,
+        ForEachStatementSyntax f => f.Identifier,
+        PropertyDeclarationSyntax p => p.Identifier,
+        MethodDeclarationSyntax m => m.Identifier,
+        LocalFunctionStatementSyntax l => l.Identifier,
+        EventDeclarationSyntax e => e.Identifier,
+        EnumMemberDeclarationSyntax e => e.Identifier,
+        CatchDeclarationSyntax c => c.Identifier,
+        FromClauseSyntax f => f.Identifier,
+        LetClauseSyntax l => l.Identifier,
+        JoinClauseSyntax j => j.Identifier,
+        QueryContinuationSyntax q => q.Identifier,
+        TypeParameterSyntax t => t.Identifier,
+        _ => default,
+    };
 
     /// <summary>
     /// The simple names in <paramref name="scope"/> that can name a type. With <paramref name="fields"/>, the type's

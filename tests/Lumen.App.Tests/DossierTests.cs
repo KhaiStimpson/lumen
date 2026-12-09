@@ -1,6 +1,6 @@
 using Avalonia.Controls;
-using Avalonia.Headless.XUnit;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
@@ -369,7 +369,7 @@ public sealed class DossierTests
             Assert.Contains(pr.Threads, t => t.Summary.StartsWith("Must fix: The signature changed to SaveAsync(", StringComparison.Ordinal));
             var body = session.Window.GetVisualDescendants().OfType<Markdown.MarkdownView>().First(v => v.Name == "PendingBody");
             Assert.True(body.IsEffectivelyVisible);
-                        session.Capture("dossier-4-review-tab.png");
+            session.Capture("dossier-4-review-tab.png");
 
             // Ctrl+Enter: the submit dialog, on the verdict the labels suggest: a Must fix suggests Request changes.
             await session.PressAsync(PhysicalKey.Enter, RawInputModifiers.Control);

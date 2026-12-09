@@ -40,20 +40,8 @@ jobs:
       - name: Test
         run: dotnet test Lumen.slnx -c Release --no-build
 
-      # Whitespace, using order, and every style and analyzer rule at warning. The files listed predate the check
-      # and are taken off this list as they are formatted.
+      # Whitespace, using order, and every style and analyzer rule at warning.
       - name: Check formatting
         shell: bash
         run: |
-          dotnet format Lumen.slnx --verify-no-changes --no-restore --exclude \
-            src/Lumen.App/ViewModels/ViewModelBase.cs \
-            src/Lumen.App/Views/MainWindow.axaml.cs \
-            src/Lumen.App/Views/PullRequestView.axaml.cs \
-            src/Lumen.Contracts/EngineEndpoint.cs \
-            src/Lumen.Roslyn/Slicing/CSharpIndex.cs \
-            src/Lumen.Roslyn/Slicing/Slicer.cs \
-            src/Lumen.Roslyn/Symbols/SymbolQueries.Web.cs \
-            tests/Lumen.App.Tests/DiffDocumentTests.cs \
-            tests/Lumen.App.Tests/DossierTests.cs \
-            tests/Lumen.App.Tests/FeedbackTests.cs \
-            tests/Lumen.Engine.Tests/Fakes.cs
+          dotnet format Lumen.slnx --verify-no-changes --no-restore

@@ -160,7 +160,7 @@ internal sealed class FakeGitHub : IGitHubClient
         return Task.CompletedTask;
     }
 
-        public Task<string> StartPendingReviewAsync(PullRequestKey key, string commitSha, CancellationToken cancellationToken)
+    public Task<string> StartPendingReviewAsync(PullRequestKey key, string commitSha, CancellationToken cancellationToken)
     {
         lock (_gate)
         {

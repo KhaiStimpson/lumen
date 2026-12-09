@@ -43,20 +43,20 @@ public static class EngineEndpoint
                         throw;
                     }
                 }
-                : async (_, cancellationToken) =>
+            : async (_, cancellationToken) =>
+            {
+                var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                try
                 {
-                    var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-                    try
-                    {
-                        await socket.ConnectAsync(new UnixDomainSocketEndPoint(UnixSocketPath(name)), cancellationToken).ConfigureAwait(false);
-                        return new NetworkStream(socket, ownsSocket: true);
-                    }
-                    catch
-                    {
-                        socket.Dispose();
-                        throw;
-                    }
-                },
+                    await socket.ConnectAsync(new UnixDomainSocketEndPoint(UnixSocketPath(name)), cancellationToken).ConfigureAwait(false);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            },
         };
 
         return GrpcChannel.ForAddress("http://localhost", new GrpcChannelOptions

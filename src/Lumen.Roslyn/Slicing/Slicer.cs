@@ -972,8 +972,14 @@ public static class Slicer
             // Entry points, then code with none, then what they share, then the rest. Mechanical only is always last.
             var rank = new Dictionary<SliceKind, int>
             {
-                [SliceKind.Feature] = 0, [SliceKind.Group] = 1, [SliceKind.Shared] = 2, [SliceKind.UnlinkedUsed] = 3, [SliceKind.UnlinkedUnused] = 4,
-                [SliceKind.Supporting] = 5, [SliceKind.Deleted] = 6, [SliceKind.MechanicalOnly] = 7,
+                [SliceKind.Feature] = 0,
+                [SliceKind.Group] = 1,
+                [SliceKind.Shared] = 2,
+                [SliceKind.UnlinkedUsed] = 3,
+                [SliceKind.UnlinkedUnused] = 4,
+                [SliceKind.Supporting] = 5,
+                [SliceKind.Deleted] = 6,
+                [SliceKind.MechanicalOnly] = 7,
             };
             var supporting = new[] { "site", "styles", "tests", "config", "infra", "docs", "other" };
             var ordered = slices

@@ -1,10 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Lumen.App.ViewModels;
-using Avalonia.Controls.Primitives;
 
 namespace Lumen.App.Views;
 

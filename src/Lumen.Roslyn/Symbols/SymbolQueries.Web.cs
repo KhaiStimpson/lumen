@@ -275,15 +275,16 @@ public sealed partial class SymbolQueries
             {
                 var signature = Signature(symbol) + (link.Targets.Count > 1 ? $" (+{link.Targets.Count - 1} other{(link.Targets.Count > 2 ? "s" : "")})" : "");
                 return (new HoverResult(signature, KindOf(symbol), KindLabel(symbol), DocComments.For(symbol, ct), symbol.ContainingType?.ToDisplayString(ContainerFormat) ?? "",
-                    symbol.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : "", "", false, places) { SignatureParts = SignatureParts(symbol, signature) },
+                    symbol.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : "", "", false, places)
+                { SignatureParts = SignatureParts(symbol, signature) },
                     link.IsSymbol ? null : new LinkHover(link.Reason, preview));
             }
 
             var label = link.IsSymbol ? KindWord(link.Kind) : "link";
             return (new HoverResult(link.IsSymbol ? $"{KindWord(link.Kind)} {link.Name}" : first.Name, link.IsSymbol ? link.Kind : first.Kind, label, DocComment.Empty, "", "", "", false, places)
-                {
-                    SignatureParts = link.IsSymbol ? WordParts(KindWord(link.Kind), link.Name, link.Kind) : [new SignaturePiece(first.Name, NameClassification(first.Kind))],
-                },
+            {
+                SignatureParts = link.IsSymbol ? WordParts(KindWord(link.Kind), link.Name, link.Kind) : [new SignaturePiece(first.Name, NameClassification(first.Kind))],
+            },
                 new LinkHover(link.IsSymbol ? "" : link.Reason, preview));
         }
 
@@ -292,9 +293,9 @@ public sealed partial class SymbolQueries
             var place = PlaceOf(web, new PlaceTarget(declaration.Key, path, declaration.Line, declaration.Column, declaration.Length, declaration.Name, declaration.Kind));
             var uses = web.LinksTo(declaration.Key).Count;
             return (new HoverResult(declaration.Detail, declaration.Kind, KindWord(declaration.Kind), DocComment.Empty, "", "", "", false, [place])
-                {
-                    SignatureParts = DeclarationParts(declaration),
-                },
+            {
+                SignatureParts = DeclarationParts(declaration),
+            },
                 new LinkHover(uses == 0 ? "" : $"{uses} use{(uses == 1 ? "" : "s")} in markup and scripts", web.Preview(path, declaration.Line, 3)));
         }
 

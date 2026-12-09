@@ -32,7 +32,7 @@ trim_trailing_whitespace = unset
 
 #### Formatting (IDE0055) ####
 
-dotnet_diagnostic.IDE0055.severity = suggestion
+dotnet_diagnostic.IDE0055.severity = warning
 
 # Usings: System first, one block with no blank lines between groups, outside the namespace.
 dotnet_sort_system_directives_first = true

@@ -34,7 +34,7 @@ gRPC on a named pipe. The analysis is static and runs on the user's machine; the
 dotnet build Lumen.slnx                 # must end with 0 warnings: warnings are errors
 dotnet test Lumen.slnx                  # all six test projects
 dotnet test tests/Lumen.Engine.Tests    # one project
-dotnet format Lumen.slnx --verify-no-changes --no-restore   # what CI runs (see .github/workflows/ci.yml for the exclusions)
+dotnet format Lumen.slnx --verify-no-changes --no-restore   # what CI runs
 ```
 
 - `Lumen.App.Tests` drive the real app headless with Avalonia and take about five minutes; run the project you
