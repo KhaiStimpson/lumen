@@ -107,6 +107,27 @@ internal sealed class TestRemote : IDisposable
         return HeadSha;
     }
 
+    /// <summary>
+    /// Adds a file to the pull request under a name that can't exist on disk here (a line break, say), holding the
+    /// contents of <paramref name="copyOf"/>: built in a scratch index, so git never tries to write it. (Git for Windows
+    /// refuses such a name by default; a repository made elsewhere can still hold one.)
+    /// </summary>
+    public async Task<string> AddFeatureEntryAsync(string path, string copyOf)
+    {
+        var pull = $"refs/pull/{PullNumber}/head";
+        var env = new Dictionary<string, string> { ["GIT_INDEX_FILE"] = Path.Combine(Root, "scratch.index") };
+        async Task<string> Run(params string[] args) =>
+            (await TestRemote.Git.RunAsync(RepoPath, ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.protectNTFS=false", .. args], CancellationToken.None, env)).StandardOutput.Trim();
+
+        await Run("read-tree", pull);
+        var blob = await Run("rev-parse", $"{pull}:{copyOf}");
+        await Run("update-index", "--add", "--cacheinfo", $"100644,{blob},{path}");
+        var tree = await Run("write-tree");
+        HeadSha = await Run("commit-tree", tree, "-p", pull, "-m", "odd name");
+        await Run("update-ref", pull, HeadSha);
+        return HeadSha;
+    }
+
     public Task<GitResult> RunAsync(params string[] args) =>
         Git.RunAsync(RepoPath, ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", .. args], CancellationToken.None);
 

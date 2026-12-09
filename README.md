@@ -57,9 +57,8 @@ against the default branch), `C:\work\shop@feature/x` or `C:\work\shop@feature/x
 `git show` and a private index, so your working tree and index are never touched. Repositories to watch beyond your own requests are under **Settings → Inbox**.
 
 The app starts the review engine (`engine/Lumen.Engine.exe` next to it) as a separate process and talks to it
-over a per-user named pipe with gRPC. The engine keeps a blobless clone and a worktree per PR head under
-`%LOCALAPPDATA%\Lumen` and exits when the app does. Shortly after starting it deletes, in the background, any PR
-worktree that hasn't been opened for 14 days. Engine logs: `%LOCALAPPDATA%\Lumen\logs\engine.log`.
+over a per-user named pipe with gRPC. The engine keeps a blobless clone per repository under
+`%LOCALAPPDATA%\Lumen` and reads pull requests straight from it: nothing in a pull request is checked out, built or run. It exits when the app does. Shortly after starting it deletes, in the background, the per-PR working trees that earlier versions kept there. Engine logs: `%LOCALAPPDATA%\Lumen\logs\engine.log`.
 
 ### Useful flags
 
@@ -272,7 +271,7 @@ refused, with the field at fault, if any name from the repository or the target 
 | `Lumen.Analysis` | Fold pipeline seams and the mechanical file classifier |
 | `Lumen.Roslyn` | Mechanical proofs (rename, move, formatting, imports, comments, ripple, migrations), boilerplate folds, the link resolver and slicer, red-flag detectors |
 | `Lumen.GitHub` | REST and GraphQL client (inbox, details, threads, pending reviews, Viewed) and `gh` token source |
-| `Lumen.Repository` | git CLI: blobless clone, PR fetch, merge-base, worktrees, diff; read-only local clones |
+| `Lumen.Repository` | git CLI: blobless clone, PR fetch, merge-base, diff, files read from git objects; read-only local clones |
 | `Lumen.Storage` | SQLite: visits, folds, reviewed marks and cache, keyed by review target |
 
 ## Tests

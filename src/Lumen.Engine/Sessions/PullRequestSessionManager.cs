@@ -71,8 +71,8 @@ public sealed partial class PullRequestSessionManager(
             SessionReady?.Invoke(session);
 
             // Symbols load beside triage and slicing, after the diff is out; they never hold up the review. Whatever
-            // reads the whole head (symbols, slicing) waits for the working tree itself; triage reads only the changed
-            // files, which git already has, so it starts now.
+            // reads the whole head (symbols, slicing) fetches the files the clone lacks first; triage reads only the
+            // changed files, which git already has, so it starts now.
             symbols.Start(session, snapshot, checkout);
 
             // Triage needs only the snapshot and never blocks the review: null means unavailable.
@@ -119,7 +119,7 @@ public sealed partial class PullRequestSessionManager(
         }
     }
 
-    /// <summary>GitHub, then the blobless clone's worktree at the head; publishes the snapshot and starts following.</summary>
+    /// <summary>GitHub, then the head and base in the blobless clone; publishes the snapshot and starts following.</summary>
     private async Task<(Domain.PullRequestSnapshot Snapshot, IPullRequestCheckout Checkout, string Viewer, IReadOnlySet<string> Viewed)> LoadPullRequestAsync(
         PullRequestSession session,
         CancellationToken ct)

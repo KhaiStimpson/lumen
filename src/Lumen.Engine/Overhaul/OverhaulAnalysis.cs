@@ -95,8 +95,8 @@ public sealed partial class OverhaulAnalysis(
         {
             // Each step says how much it has to do and how long the last one took, so a slow repository shows where
             // the time goes in the app itself (no log needed).
-            // A head sliced before needs neither the working tree nor the repository's index: the slicing report
-            // builds the index when it is asked for.
+            // A head sliced before needs neither the repository's files nor its index: the slicing report builds the
+            // index when it is asked for.
             var key = CacheKey(session.Target, snapshot.HeadSha, snapshot.MergeBaseSha);
             if (await cache.GetCacheAsync(key, ct).ConfigureAwait(false) is { } cached && JsonSerializer.Deserialize<SliceResult>(cached, Json) is { } hit)
             {

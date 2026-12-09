@@ -1,38 +1,45 @@
+using System.Collections.Concurrent;
 using Lumen.Domain;
 
 namespace Lumen.Repository;
 
+/// <summary>
+/// A pull request in the bare clone. Everything is read from git's objects: no file of the pull request is ever written
+/// to disk, so nothing in it (attributes, filters, links, file names) can act on this machine.
+/// </summary>
 internal sealed class GitPullRequestCheckout : IPullRequestCheckout
 {
-    private static readonly StringComparison PathComparison =
-        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+    private static readonly TimeSpan FetchTimeout = TimeSpan.FromHours(1);
+
+    private static readonly Dictionary<string, string> NoLazyFetch = new() { ["GIT_NO_LAZY_FETCH"] = "1" };
 
     private readonly GitRunner git;
     private readonly string gitDir;
     private readonly Func<CancellationToken, Task<IReadOnlyDictionary<string, string>?>> environment;
-    private readonly Task workingTree;
+    private readonly ConcurrentDictionary<string, Lazy<Task<Tree>>> trees = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim fetchGate;
 
+    /// <param name="fetchGate">The clone's own: one fetch of file contents into it at a time, whichever pull request asks.</param>
     public GitPullRequestCheckout(
         GitRunner git,
         string gitDir,
-        string rootPath,
         string baseSha,
         string headSha,
         string mergeBaseSha,
         Func<CancellationToken, Task<IReadOnlyDictionary<string, string>?>> environment,
-        Task? workingTree = null)
+        SemaphoreSlim fetchGate)
     {
         this.git = git;
         this.gitDir = gitDir;
         this.environment = environment;
-        this.workingTree = workingTree ?? Task.CompletedTask;
-        RootPath = Path.GetFullPath(rootPath);
+        this.fetchGate = fetchGate;
         BaseSha = baseSha;
         HeadSha = headSha;
         MergeBaseSha = mergeBaseSha;
     }
 
-    public string RootPath { get; }
+    /// <summary>Empty: a pull request has no folder of files.</summary>
+    public string RootPath => "";
 
     public string BaseSha { get; }
 
@@ -40,20 +47,9 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
 
     public string MergeBaseSha { get; }
 
-    public Task WhenWorkingTreeReadyAsync(CancellationToken cancellationToken) => workingTree.WaitAsync(cancellationToken);
-
-    /// <summary>Every file at head, from git's tree (no working tree needed): what a fresh checkout would write.</summary>
-    public async Task<IReadOnlyList<string>> ListHeadFilesAsync(CancellationToken cancellationToken)
-    {
-        var listing = await git.RunAsync(gitDir, ["ls-tree", "-r", "-z", HeadSha], cancellationToken).ConfigureAwait(false);
-        return
-        [
-            .. listing.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries)
-                .Select(ParseTreeEntry)
-                .Where(e => e.Type == "blob")
-                .Select(e => e.Path),
-        ];
-    }
+    /// <summary>Every file at head, from git's tree: what a fresh checkout would write.</summary>
+    public async Task<IReadOnlyList<string>> ListHeadFilesAsync(CancellationToken cancellationToken) =>
+        (await TreeAsync(HeadSha, cancellationToken).ConfigureAwait(false)).Paths;
 
     public async Task<string> GetDiffAsync(CancellationToken cancellationToken)
     {
@@ -164,7 +160,7 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
             gitDir,
             ["cat-file", "-e", sha + "^{commit}"],
             cancellationToken,
-            new Dictionary<string, string> { ["GIT_NO_LAZY_FETCH"] = "1" },
+            NoLazyFetch,
             throwOnError: false).ConfigureAwait(false);
         return result.Succeeded;
     }
@@ -197,125 +193,140 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
         return blob.StandardOutput;
     }
 
-    public async Task<IReadOnlyList<string>?> ListBaseFilesAsync(CancellationToken cancellationToken)
-    {
-        var listing = await git.RunAsync(gitDir, ["ls-tree", "-r", "-z", "--name-only", MergeBaseSha], cancellationToken).ConfigureAwait(false);
-        return [.. listing.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries)];
-    }
+    public async Task<IReadOnlyList<string>?> ListBaseFilesAsync(CancellationToken cancellationToken) =>
+        (await TreeAsync(MergeBaseSha, cancellationToken).ConfigureAwait(false)).Paths;
 
-    /// <summary>Several merge-base files through one <c>git cat-file --batch</c> (never the working tree).</summary>
-    public async Task<IReadOnlyDictionary<string, string>> ReadBaseFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
-    {
-        var env = await environment(cancellationToken).ConfigureAwait(false);
-        return await GitObjectReader.ReadAsync(gitDir, MergeBaseSha, paths, NormalizeRelative, env, cancellationToken).ConfigureAwait(false);
-    }
+    /// <summary>Several merge-base files through one <c>git cat-file --batch</c>.</summary>
+    public Task<IReadOnlyDictionary<string, string>> ReadBaseFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken) =>
+        ReadFilesAsync(MergeBaseSha, paths, GitObjectReader.Text, cancellationToken);
 
     /// <summary>
-    /// Several head files at once, read in parallel: the slicer reads every code file in the repository, and one at a
-    /// time that is slow on a large repository (more so with a virus scanner inspecting each open). A file that can't
-    /// be read is left out.
+    /// Several head files through one <c>git cat-file --batch</c>: the slicer and the code workspace read every code file
+    /// in the repository.
     /// </summary>
-    public async Task<IReadOnlyDictionary<string, string>> ReadHeadFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
-    {
-        // From git when the clone already has every file's contents (after the diff for the changed files; after any
-        // earlier checkout of the repository for most of the rest): neither waiting for the working tree nor fetching one
-        // file at a time. Files the clone lacks come from the working tree, whose checkout fetches them in one batch.
-        var absent = new List<string>();
-        var fromGit = await GitObjectReader.ReadAsync(gitDir, HeadSha, paths, NormalizeRelative, NoLazyFetch, cancellationToken, absent).ConfigureAwait(false);
-        if (absent.Count == 0)
-        {
-            return fromGit;
-        }
-
-        try
-        {
-            await WhenWorkingTreeReadyAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // No working tree: fetch the rest from git after all.
-            var env = await environment(cancellationToken).ConfigureAwait(false);
-            var fetched = await GitObjectReader.ReadAsync(gitDir, HeadSha, absent, NormalizeRelative, env, cancellationToken).ConfigureAwait(false);
-            return fromGit.Concat(fetched).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
-        }
-
-        var fromDisk = await ReadWorkingTreeFilesAsync(absent, cancellationToken).ConfigureAwait(false);
-        return fromGit.Concat(fromDisk).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
-    }
-
-    private static readonly Dictionary<string, string> NoLazyFetch = new() { ["GIT_NO_LAZY_FETCH"] = "1" };
-
-    private async Task<IReadOnlyDictionary<string, string>> ReadWorkingTreeFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
-    {
-        var texts = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal);
-        await Parallel.ForEachAsync(paths, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = cancellationToken }, async (path, ct) =>
-        {
-            try
-            {
-                if (await ReadHeadFileAsync(path, ct).ConfigureAwait(false) is { } text)
-                {
-                    texts[path] = text;
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-            }
-        }).ConfigureAwait(false);
-        return new Dictionary<string, string>(texts, StringComparer.Ordinal);
-    }
+    public Task<IReadOnlyDictionary<string, string>> ReadHeadFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken) =>
+        ReadFilesAsync(HeadSha, paths, GitObjectReader.Text, cancellationToken);
 
     public async Task<string?> ReadHeadFileAsync(string path, CancellationToken cancellationToken)
     {
-        var relative = NormalizeRelative(path);
-        var fullPath = ResolveUnderRoot(relative);
-        if (!workingTree.IsCompletedSuccessfully)
+        var relative = HeadPath(path);
+        var env = await environment(cancellationToken).ConfigureAwait(false);
+        var texts = await GitObjectReader.ReadAsync(gitDir, HeadSha, [relative], p => p, env, cancellationToken).ConfigureAwait(false);
+        return texts.GetValueOrDefault(relative);
+    }
+
+    public Task<IReadOnlyDictionary<string, byte[]>> ReadBinaryFilesAsync(IReadOnlyList<string> paths, bool fromBase, CancellationToken cancellationToken) =>
+        ReadFilesAsync(fromBase ? MergeBaseSha : HeadSha, paths, bytes => bytes, cancellationToken);
+
+    /// <summary>
+    /// A commit's files from the clone. The clone is blobless, so it holds a file's contents only once something asked
+    /// for them: the ones it lacks are fetched together, in one round trip, rather than one at a time as git would.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, T>> ReadFilesAsync<T>(string commit, IReadOnlyList<string> paths, Func<byte[], T> decode, CancellationToken cancellationToken)
+    {
+        var absent = new List<string>();
+        var held = await GitObjectReader.ReadAsync(gitDir, commit, paths, NormalizeRelative, NoLazyFetch, decode, cancellationToken, absent).ConfigureAwait(false);
+        if (absent.Count == 0)
         {
-            // The working tree is still being written (or couldn't be): the full file view reads head from git instead.
-            var env = await environment(cancellationToken).ConfigureAwait(false);
-            var texts = await GitObjectReader.ReadAsync(gitDir, HeadSha, [relative], p => p, env, cancellationToken).ConfigureAwait(false);
-            return texts.GetValueOrDefault(relative);
+            return held;
         }
 
-        var info = new FileInfo(fullPath);
-        if (!info.Exists)
+        // "Absent" is also what git says of a path the commit doesn't have: only the commit's own files are fetched.
+        var tree = await TreeAsync(commit, cancellationToken).ConfigureAwait(false);
+        var lacking = absent.Where(p => tree.Blobs.ContainsKey(NormalizeRelative(p))).ToList();
+        if (lacking.Count == 0)
         {
-            return null;
+            return held;
         }
 
-        if (info.LinkTarget is not null)
+        var files = new Dictionary<string, T>(held, StringComparer.Ordinal);
+        var env = await environment(cancellationToken).ConfigureAwait(false);
+
+        // One fetch at a time: symbols, slicing and triage ask for much the same files at once.
+        await fetchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            var target = info.ResolveLinkTarget(returnFinalTarget: true);
-            if (target is null || !target.Exists)
+            var still = new List<string>();
+            foreach (var (path, file) in await GitObjectReader.ReadAsync(gitDir, commit, lacking, NormalizeRelative, NoLazyFetch, decode, cancellationToken, still).ConfigureAwait(false))
             {
-                return null;
+                files[path] = file;
             }
 
-            EnsureUnderRoot(target.FullName, path);
+            if (still.Count > 0)
+            {
+                await FetchContentsAsync([.. still.Select(p => tree.Blobs[NormalizeRelative(p)]).Distinct(StringComparer.Ordinal)], env, cancellationToken).ConfigureAwait(false);
+
+                // Whatever the fetch didn't bring (an old git, a server that refuses) git fetches as it is read.
+                foreach (var (path, file) in await GitObjectReader.ReadAsync(gitDir, commit, still, NormalizeRelative, env, decode, cancellationToken).ConfigureAwait(false))
+                {
+                    files[path] = file;
+                }
+            }
+        }
+        finally
+        {
+            fetchGate.Release();
         }
 
-        return await File.ReadAllTextAsync(fullPath, cancellationToken).ConfigureAwait(false);
+        return files;
     }
 
-    private string ResolveUnderRoot(string relative)
+    /// <summary>Fetches file contents by object id, as git does for a file a blobless clone lacks, but all of them at once.</summary>
+    private Task<GitResult> FetchContentsAsync(IReadOnlyList<string> objectIds, IReadOnlyDictionary<string, string>? env, CancellationToken cancellationToken) =>
+        git.RunAsync(
+            gitDir,
+            [
+                "-c", "fetch.negotiationAlgorithm=noop", "fetch", "origin", "--no-tags", "--no-write-fetch-head",
+                "--recurse-submodules=no", "--filter=blob:none", "--stdin",
+            ],
+            cancellationToken,
+            env,
+            FetchTimeout,
+            throwOnError: false,
+            standardInput: string.Join('\n', objectIds) + "\n");
+
+    /// <summary>A commit's files and the object each holds, listed once.</summary>
+    private async Task<Tree> TreeAsync(string commit, CancellationToken cancellationToken)
     {
-        var fullPath = Path.GetFullPath(Path.Combine(RootPath, relative.Replace('/', Path.DirectorySeparatorChar)));
-        EnsureUnderRoot(fullPath, relative);
-        return fullPath;
+        var listing = trees.GetOrAdd(commit, c => new Lazy<Task<Tree>>(() => ListTreeAsync(c))).Value;
+        try
+        {
+            return await listing.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch when (listing.IsFaulted)
+        {
+            trees.TryRemove(commit, out _);
+            throw;
+        }
     }
 
-    private void EnsureUnderRoot(string fullPath, string original)
+    private async Task<Tree> ListTreeAsync(string commit)
     {
-        var root = RootPath.EndsWith(Path.DirectorySeparatorChar) ? RootPath : RootPath + Path.DirectorySeparatorChar;
-        if (!fullPath.StartsWith(root, PathComparison))
+        var listing = await git.RunAsync(gitDir, ["ls-tree", "-r", "-z", commit], CancellationToken.None).ConfigureAwait(false);
+        var paths = new List<string>();
+        var blobs = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in listing.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(ParseTreeEntry))
         {
-            throw new ArgumentException($"Path '{original}' resolves outside the checkout.", nameof(original));
+            if (entry.Type == "blob")
+            {
+                paths.Add(entry.Path);
+                blobs[entry.Path] = entry.ObjectId;
+            }
         }
 
-        var relative = fullPath[root.Length..];
-        if (relative.Equals(".git", PathComparison) || relative.StartsWith(".git" + Path.DirectorySeparatorChar, PathComparison))
+        return new Tree(paths, blobs);
+    }
+
+    /// <summary>A head path as git names it. Git metadata is never a file of the pull request.</summary>
+    private static string HeadPath(string path)
+    {
+        var relative = NormalizeRelative(path);
+        if (relative.Equals(".git", StringComparison.OrdinalIgnoreCase) || relative.StartsWith(".git/", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ArgumentException($"Path '{original}' refers to git metadata.", nameof(original));
+            throw new ArgumentException($"Path '{path}' refers to git metadata.", nameof(path));
         }
+
+        return relative;
     }
 
     private static string NormalizeRelative(string path)
@@ -347,4 +358,6 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
         var meta = line[..tab].Split(' ');
         return meta.Length == 3 ? (meta[1], meta[2], line[(tab + 1)..]) : default;
     }
+
+    private sealed record Tree(IReadOnlyList<string> Paths, IReadOnlyDictionary<string, string> Blobs);
 }

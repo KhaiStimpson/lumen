@@ -240,6 +240,9 @@ internal sealed class GitLocalCheckout(GitRunner git, string root, string baseSh
     /// <summary>Head content comes from the head commit (or snapshot), never from the working tree on disk.</summary>
     public Task<string?> ReadHeadFileAsync(string path, CancellationToken cancellationToken) => ReadAtAsync(HeadSha, path, cancellationToken);
 
+    public Task<IReadOnlyDictionary<string, byte[]>> ReadBinaryFilesAsync(IReadOnlyList<string> paths, bool fromBase, CancellationToken cancellationToken) =>
+        GitObjectReader.ReadAsync(RootPath, fromBase ? MergeBaseSha : HeadSha, paths, Relative, environment: null, bytes => bytes, cancellationToken);
+
     private async Task<string?> ReadAtAsync(string commit, string path, CancellationToken ct)
     {
         var gitPath = Relative(path);

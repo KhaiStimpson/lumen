@@ -93,9 +93,13 @@ public sealed class PendingReviewExistsException : Exception
     }
 }
 
-/// <summary>A local checkout of a pull request at its head commit.</summary>
+/// <summary>The two sides of a review: a pull request in the engine's clone, or a branch of a clone on this machine.</summary>
 public interface IPullRequestCheckout
 {
+    /// <summary>
+    /// The folder the files are in, for a clone on this machine; empty for a pull request, which is read from git and
+    /// never written to disk.
+    /// </summary>
     string RootPath { get; }
 
     string BaseSha { get; }
@@ -104,20 +108,21 @@ public interface IPullRequestCheckout
 
     string MergeBaseSha { get; }
 
-    /// <summary>
-    /// Completes once the head's working tree is on disk under <see cref="RootPath"/>. The diff and single file reads work
-    /// before then; anything that walks the whole working tree (triage, slicing, symbols) waits for this first.
-    /// </summary>
-    Task WhenWorkingTreeReadyAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
     /// <summary>Unified diff between merge-base and head (what GitHub shows for the PR).</summary>
     Task<string> GetDiffAsync(CancellationToken cancellationToken);
 
     /// <summary>Reads a file at the merge-base commit; null when it did not exist.</summary>
     Task<string?> ReadBaseFileAsync(string path, CancellationToken cancellationToken);
 
-    /// <summary>Reads a file at head from the working tree; null when absent.</summary>
+    /// <summary>Reads a file at the head commit; null when absent.</summary>
     Task<string?> ReadHeadFileAsync(string path, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The bytes of files at head or at the merge-base, for what isn't text (an assembly a project names by hint path). A
+    /// file that is absent is left out; a checkout that can't read bytes gives none.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, byte[]>> ReadBinaryFilesAsync(IReadOnlyList<string> paths, bool fromBase, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<string, byte[]>>(new Dictionary<string, byte[]>());
 
     /// <summary>
     /// Unified diff between two commits of the pull request (a commit, a range, "since last review"), optionally
@@ -230,7 +235,7 @@ public interface IRepositoryWorkspace
         IProgress<string>? progress,
         CancellationToken cancellationToken);
 
-    /// <summary>Fetches the commits and the diff's file contents ahead of an open, without a working tree; best effort.</summary>
+    /// <summary>Fetches the commits and the diff's file contents ahead of an open; best effort.</summary>
     Task PrefetchAsync(PullRequestKey key, string baseSha, string headSha, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 

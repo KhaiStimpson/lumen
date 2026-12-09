@@ -19,7 +19,7 @@ public sealed class WorktreeCleanupTests : IDisposable
     [Fact]
     public async Task StartingTheEngineDoesNotWaitForTheCleanup()
     {
-        var old = OldWorktree();
+        var old = LeftoverWorktree();
         using var cleanup = Cleanup(TimeSpan.FromHours(1));
 
         var start = cleanup.StartAsync(CancellationToken.None);
@@ -33,9 +33,9 @@ public sealed class WorktreeCleanupTests : IDisposable
     }
 
     [Fact]
-    public async Task UnusedWorktreesAreRemovedInTheBackground()
+    public async Task LeftoverWorktreesAreRemovedInTheBackground()
     {
-        var old = OldWorktree();
+        var old = LeftoverWorktree();
         using var cleanup = Cleanup(TimeSpan.Zero);
 
         await cleanup.StartAsync(CancellationToken.None);
@@ -44,12 +44,12 @@ public sealed class WorktreeCleanupTests : IDisposable
         Assert.False(Directory.Exists(old));
     }
 
-    private string OldWorktree()
+    /// <summary>A worktree as an earlier version wrote it: pull requests are read from the clone now.</summary>
+    private string LeftoverWorktree()
     {
         var worktree = Path.Combine(root, "worktrees", "octo-widgets", "0123456789ab");
         Directory.CreateDirectory(worktree);
         File.WriteAllText(Path.Combine(worktree, "README.md"), "# Widgets\n");
-        Directory.SetLastWriteTimeUtc(worktree, DateTime.UtcNow.AddDays(-30));
         return worktree;
     }
 

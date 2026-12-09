@@ -23,9 +23,6 @@ public sealed record EngineOptions
     /// <summary>How often an open pull request's conversation, checks and threads are re-read while watched.</summary>
     public TimeSpan FollowInterval { get; init; } = TimeSpan.FromSeconds(90);
 
-    /// <summary>A PR head worktree nothing has opened for this long is deleted by the start-up clean-up.</summary>
-    public TimeSpan WorktreeUnusedFor { get; init; } = TimeSpan.FromDays(14);
-
     /// <summary>How long after start the clean-up waits, so it stays clear of the app's first requests.</summary>
     public TimeSpan WorktreeCleanupDelay { get; init; } = TimeSpan.FromSeconds(30);
 
