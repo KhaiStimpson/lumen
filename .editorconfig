@@ -273,3 +273,10 @@ dotnet_diagnostic.RS0030.severity = warning
 dotnet_diagnostic.CA2000.severity = warning
 dotnet_diagnostic.CA2213.severity = warning
 dotnet_diagnostic.CA1849.severity = warning
+
+[tests/**.cs]
+# xUnit v3 asks for TestContext.Current.CancellationToken on every call that takes a token; threading it through
+# every test call is not worth the noise here.
+dotnet_diagnostic.xUnit1051.severity = none
+# Tests own fixtures, windows and view models that live for one test, so CA2000 is noise there.
+dotnet_diagnostic.CA2000.severity = none

@@ -4,7 +4,6 @@ using System.Text.Json;
 using Lumen.Domain;
 using Lumen.Roslyn.Slicing;
 using Lumen.TestSupport;
-using Xunit.Abstractions;
 
 namespace Lumen.Analysis.Tests.Slicing;
 

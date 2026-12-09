@@ -18,7 +18,7 @@ public sealed class EngineTriageTests : IAsyncLifetime
 
     private static readonly string GroupId = Analysis.TriagePipeline.IdFor("rename:Foo>Bar");
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         IPullRequestCheckout checkout = WorkerScenario.CreateCheckout(Path.Combine(_dataDir, "checkout"));
         _engine = EngineHost.Build(
@@ -37,7 +37,7 @@ public sealed class EngineTriageTests : IAsyncLifetime
         await _engine.StartAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_engine is not null)
         {

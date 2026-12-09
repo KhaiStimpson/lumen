@@ -7,12 +7,12 @@ public sealed class RangeDiffTests : IAsyncLifetime
 {
     private TestRemote _remote = null!;
 
-    public async Task InitializeAsync() => _remote = await TestRemote.CreateAsync();
+    public async ValueTask InitializeAsync() => _remote = await TestRemote.CreateAsync();
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         _remote.Dispose();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     [Fact]

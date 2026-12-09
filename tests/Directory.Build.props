@@ -4,5 +4,13 @@
     <!-- xUnit1030: tests must not use ConfigureAwait(false), which is what CA2007 asks for. -->
     <NoWarn>$(NoWarn);CA2007</NoWarn>
     <IsPackable>false</IsPackable>
+    <!-- xunit v3 test projects are self-hosting executables. -->
+    <OutputType>Exe</OutputType>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <Using Include="Xunit" />
+  </ItemGroup>
 </Project>

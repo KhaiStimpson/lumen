@@ -20,7 +20,7 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
 
     private ReviewEngine.ReviewEngineClient Client => _channel!.Client;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         IPullRequestCheckout checkout = WorkerScenario.CreateCheckout(Path.Combine(_dataDir, "checkout"));
         _engine = EngineHost.Build(
@@ -40,7 +40,7 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
 
     public void Dispose() => _channel?.Dispose();
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_engine is not null)
         {

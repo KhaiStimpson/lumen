@@ -3,7 +3,6 @@ using Grpc.Net.Client;
 using Lumen.Contracts;
 using Lumen.Domain;
 using Microsoft.AspNetCore.Builder;
-using Xunit.Abstractions;
 
 namespace Lumen.Engine.Tests;
 

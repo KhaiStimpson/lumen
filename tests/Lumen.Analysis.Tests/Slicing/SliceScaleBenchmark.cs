@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Text;
 using Lumen.Domain;
 using Lumen.Roslyn.Slicing;
-using Xunit.Abstractions;
 
 namespace Lumen.Analysis.Tests.Slicing;
 

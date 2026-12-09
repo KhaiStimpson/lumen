@@ -22,7 +22,7 @@ public sealed class EngineSlicingReportTests : IAsyncLifetime
 
     private ReviewEngine.ReviewEngineClient Client => new(_channel!);
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         IPullRequestCheckout checkout = WorkerScenario.CreateCheckout(Path.Combine(_dataDir, "checkout"));
         _workspace = new FakeWorkspace(checkout);
@@ -41,7 +41,7 @@ public sealed class EngineSlicingReportTests : IAsyncLifetime
         _channel = EngineEndpoint.CreateChannel(_pipe);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _channel?.Dispose();
         if (_engine is not null)

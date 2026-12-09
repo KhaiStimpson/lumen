@@ -31,7 +31,7 @@ public sealed class EngineTrackingTests : IAsyncLifetime
 
     private LocalBranchRef Branch => new() { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch };
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _engine = EngineHost.Build(
             new EngineOptions { PipeName = _pipe, DataDirectory = _dataDir },
@@ -46,7 +46,7 @@ public sealed class EngineTrackingTests : IAsyncLifetime
         _channel = EngineEndpoint.CreateChannel(_pipe);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _channel?.Dispose();
         if (_engine is not null)

@@ -16,7 +16,7 @@ public sealed class EngineSliceBudgetTests : IAsyncLifetime
     private Microsoft.AspNetCore.Builder.WebApplication? _engine;
     private Grpc.Net.Client.GrpcChannel? _channel;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _engine = EngineHost.Build(
             new EngineOptions { PipeName = _pipe, DataDirectory = _dataDir },
@@ -33,7 +33,7 @@ public sealed class EngineSliceBudgetTests : IAsyncLifetime
         _channel = EngineEndpoint.CreateChannel(_pipe);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _channel?.Dispose();
         if (_engine is not null)

@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using Lumen.Domain;
 using Lumen.TestSupport;
-using Xunit.Abstractions;
 
 namespace Lumen.Analysis.Tests.Slicing;
 

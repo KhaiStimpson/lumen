@@ -5,7 +5,6 @@ using Lumen.Domain;
 using Lumen.Engine.Sessions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Xunit.Abstractions;
 
 namespace Lumen.Engine.Tests;
 
@@ -19,7 +18,7 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
     private readonly FakeGitHub _gitHub = new();
     private Microsoft.AspNetCore.Builder.WebApplication? _engine;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         IPullRequestCheckout checkout = WorkerScenario.CreateCheckout(Path.Combine(_dataDir, "checkout"));
         _engine = EngineHost.Build(
@@ -36,7 +35,7 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
         await _engine.StartAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_engine is not null)
         {
