@@ -100,11 +100,11 @@ public sealed class SqliteReviewStoreTests : IDisposable
     }
 
     /// <summary>
-    /// The overhaul's migration drops the AI tables (JEV evaluations, investigations, walkthroughs, review-point
+    /// The migration that removed the AI features drops the AI tables (JEV evaluations, investigations, walkthroughs, review-point
     /// interactions) and re-keys visits on review target, keeping what the reviewer had.
     /// </summary>
     [Fact]
-    public async Task ADatabaseFromBeforeTheOverhaulKeepsItsVisitsAndLosesTheAiTables()
+    public async Task ADatabaseFromBeforeTheAiTablesWereRemovedKeepsItsVisitsAndLosesTheAiTables()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(DatabasePath)!);
         using (SqliteConnection connection = new($"Data Source={DatabasePath}"))

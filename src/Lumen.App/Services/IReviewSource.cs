@@ -74,7 +74,7 @@ public interface IReviewSource : IAsyncDisposable
     /// <summary>Asks people to review (again). Fails with PermissionDenied when the viewer may not request reviewers.</summary>
     Task<RequestReviewersReply> RequestReviewersAsync(PullRequestRef pullRequest, IReadOnlyList<string> logins, CancellationToken cancellationToken);
 
-    // ---- overhaul ----
+    // ---- Local branches, tracking and slices ----
 
     /// <summary>Opens (or re-attaches to) a pull request or a local branch, as the request says.</summary>
     IAsyncEnumerable<PullRequestEvent> WatchAsync(WatchPullRequestRequest request, CancellationToken cancellationToken);

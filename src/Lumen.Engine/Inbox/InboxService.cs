@@ -16,7 +16,7 @@ public sealed partial class InboxService(
     IGitHubClient gitHub,
     IPullRequestVisitStore visits,
     EngineSettingsStore settings,
-    Overhaul.ReviewProgressReader progress,
+    Review.ReviewProgressReader progress,
     TimeProvider time,
     ILogger<InboxService> logger) : IDisposable
 {

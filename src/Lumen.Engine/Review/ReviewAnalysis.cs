@@ -11,10 +11,10 @@ using Lumen.Engine.Sessions;
 using Lumen.Roslyn.Slicing;
 using Lumen.Roslyn.Slicing.Report;
 
-namespace Lumen.Engine.Overhaul;
+namespace Lumen.Engine.Review;
 
-/// <summary>Limits for the overhaul's analysis. The slicing budget is measured on the fixture.</summary>
-public sealed record OverhaulOptions
+/// <summary>Limits for the review analysis. The slicing budget is measured on the fixture.</summary>
+public sealed record ReviewAnalysisOptions
 {
     /// <summary>
     /// A safety net, not a target: past this, slicing stops and the review stays on the file list with the mechanical
@@ -29,16 +29,16 @@ public sealed record OverhaulOptions
 }
 
 /// <summary>
-/// The overhaul's analysis after triage: feature slices, red flags and reviewed marks. Every part
+/// The analysis after triage: feature slices, red flags and reviewed marks. Every part
 /// is best effort: a failure is logged and the review goes on as today's file list with the mechanical folds.
 /// </summary>
-public sealed partial class OverhaulAnalysis(
+public sealed partial class ReviewAnalysis(
     IReviewMarkStore marks,
     IReviewStore cache,
     Tracking tracking,
     ReviewProgressReader progress,
-    OverhaulOptions options,
-    ILogger<OverhaulAnalysis> logger)
+    ReviewAnalysisOptions options,
+    ILogger<ReviewAnalysis> logger)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly ParsedFileCache Parsed = new();

@@ -175,7 +175,7 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
 
         // Flags don't wait on slicing, and slicing says what it's doing so the app can show it's under way.
         Assert.True(kinds.IndexOf(PullRequestEvent.EventOneofCase.FlagsReady) < kinds.IndexOf(PullRequestEvent.EventOneofCase.SlicesReady));
-        List<(PullRequestEvent e, int i)> steps = events.Select((e, i) => (e, i)).Where(x => x.e.Progress?.Stage == Overhaul.OverhaulAnalysis.SlicesStage).ToList();
+        List<(PullRequestEvent e, int i)> steps = events.Select((e, i) => (e, i)).Where(x => x.e.Progress?.Stage == Review.ReviewAnalysis.SlicesStage).ToList();
         Assert.NotEmpty(steps);
         Assert.All(steps, x => Assert.True(x.i < kinds.IndexOf(PullRequestEvent.EventOneofCase.SlicesReady)));
         Assert.All(steps, x => Assert.StartsWith("Building feature slices", x.e.Progress.Message, StringComparison.Ordinal));

@@ -13,7 +13,7 @@ public interface ISecretStore
 }
 
 /// <summary>
-/// Credentials Kelpie Review once stored for services the overhaul removed (OpenRouter for JEV, Cloudflare for the
+/// Credentials Kelpie Review once stored for services Kelpie Review no longer uses (OpenRouter for JEV, Cloudflare for the
 /// walkthrough). Deleted on engine start so nothing is left behind in Windows Credential Manager.
 /// </summary>
 public static class RemovedSecrets

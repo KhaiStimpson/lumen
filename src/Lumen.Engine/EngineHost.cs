@@ -90,10 +90,10 @@ public static class EngineHost
 
         services.AddSingleton<ILocalRepositories>(_ => new GitLocalRepositories(options.DataDirectory));
         services.AddSingleton<TriageRunner>();
-        services.AddSingleton(new Overhaul.OverhaulOptions());
-        services.AddSingleton<Overhaul.OverhaulAnalysis>();
-        services.AddSingleton<Overhaul.Tracking>();
-        services.AddSingleton<Overhaul.ReviewProgressReader>();
+        services.AddSingleton(new Review.ReviewAnalysisOptions());
+        services.AddSingleton<Review.ReviewAnalysis>();
+        services.AddSingleton<Review.Tracking>();
+        services.AddSingleton<Review.ReviewProgressReader>();
         services.AddSingleton(new Lumen.Roslyn.Symbols.CodeWorkspaceOptions());
         services.AddSingleton<Symbols.SymbolLoader>();
         services.AddSingleton<PullRequestPrefetcher>();

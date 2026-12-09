@@ -54,7 +54,7 @@ public sealed class PullRequestSession : IDisposable
     internal Lumen.Roslyn.Slicing.RepositoryIndex? Index { get; set; }
 
     /// <summary>The last slicing run (graph, result, step times), fallbacks included, for the anonymized slicing report.</summary>
-    internal Overhaul.SlicingRun? SliceRun { get; set; }
+    internal Review.SlicingRun? SliceRun { get; set; }
 
     /// <summary>The code workspace for symbol answers; null until the snapshot is published.</summary>
     public Symbols.SymbolSource? Symbols { get; internal set; }

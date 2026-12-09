@@ -90,7 +90,7 @@ service ReviewEngine {
   // Asks the named users to review (again). Fails with PermissionDenied when the viewer may not request reviewers.
   rpc RequestReviewers (RequestReviewersRequest) returns (RequestReviewersReply);
 
-  // ---- overhaul: local branches and tracking ----
+  // ---- local branches and tracking ----
 
   // Local targets opened before, newest first (the inbox's Local branches section).
   rpc ListLocalBranches (ListLocalBranchesRequest) returns (LocalBranches);
@@ -917,7 +917,7 @@ message RequestReviewersReply {
   repeated Reviewer reviewers = 1;
 }
 
-// ================================== overhaul ==================================
+// ================================== slices and tracking ==================================
 
 // ---- Feature slices (Phase 4) ----
 

@@ -26,8 +26,8 @@ public sealed class EngineSliceBudgetTests : IAsyncLifetime
                 services.AddSingleton<IGitHubClient>(new FakeGitHub());
                 services.RemoveAll<Lumen.Storage.ISecretStore>();
                 services.AddSingleton<Lumen.Storage.ISecretStore>(new Lumen.Storage.UnavailableSecretStore());
-                services.RemoveAll<Overhaul.OverhaulOptions>();
-                services.AddSingleton(new Overhaul.OverhaulOptions { SliceBudget = TimeSpan.Zero });
+                services.RemoveAll<Review.ReviewAnalysisOptions>();
+                services.AddSingleton(new Review.ReviewAnalysisOptions { SliceBudget = TimeSpan.Zero });
             });
         await _engine.StartAsync();
         _channel = EngineEndpoint.CreateChannel(_pipe);

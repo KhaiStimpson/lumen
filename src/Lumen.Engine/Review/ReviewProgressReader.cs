@@ -2,7 +2,7 @@ using System.Text.Json;
 using Lumen.Contracts;
 using Lumen.Domain;
 
-namespace Lumen.Engine.Overhaul;
+namespace Lumen.Engine.Review;
 
 /// <summary>What the last analysis of a target left behind, written after each analysis and read by the inbox.</summary>
 public sealed record AnalysisSummary(string Head, int ChangedLines, int OpenLines, IReadOnlyList<IReadOnlyList<string>> SliceUnits, IReadOnlyDictionary<string, string> Fingerprints)

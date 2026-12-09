@@ -5,7 +5,7 @@ using Lumen.Domain;
 using Lumen.Engine.Mapping;
 using Lumen.Engine.Sessions;
 
-namespace Lumen.Engine.Overhaul;
+namespace Lumen.Engine.Review;
 
 /// <summary>
 /// Reviewed marks, GitHub "Viewed" sync and since-my-last-look.

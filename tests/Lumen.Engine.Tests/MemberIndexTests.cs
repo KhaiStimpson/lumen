@@ -1,7 +1,7 @@
 using Lumen.Analysis;
 using Lumen.Domain;
 using Lumen.Engine.Mapping;
-using Lumen.Engine.Overhaul;
+using Lumen.Engine.Review;
 using Lumen.Repository;
 using Lumen.Roslyn.Slicing;
 using Lumen.TestSupport;
@@ -30,11 +30,11 @@ public sealed class MemberIndexTests : IDisposable
         PullRequestMetadata metadata = new("t", "a", "local", false, "main", "head", "", null, DateTimeOffset.UnixEpoch);
         PullRequestSnapshot snapshot = new(new PullRequestKey(new RepositoryRef("local", "fixture"), 1), checkout.BaseSha, checkout.HeadSha, checkout.MergeBaseSha, metadata, files, []);
 
-        RepositoryIndex whole = await OverhaulAnalysis.BuildIndexAsync(checkout, CancellationToken.None);
-        RepositoryIndex members = await OverhaulAnalysis.MemberIndexAsync(snapshot, checkout, memberUnitLines, CancellationToken.None);
+        RepositoryIndex whole = await ReviewAnalysis.BuildIndexAsync(checkout, CancellationToken.None);
+        RepositoryIndex members = await ReviewAnalysis.MemberIndexAsync(snapshot, checkout, memberUnitLines, CancellationToken.None);
 
-        Dictionary<string, UnitFingerprint> expected = OverhaulAnalysis.Units(snapshot, null, whole, memberUnitLines);
-        Dictionary<string, UnitFingerprint> actual = OverhaulAnalysis.Units(snapshot, null, members, memberUnitLines);
+        Dictionary<string, UnitFingerprint> expected = ReviewAnalysis.Units(snapshot, null, whole, memberUnitLines);
+        Dictionary<string, UnitFingerprint> actual = ReviewAnalysis.Units(snapshot, null, members, memberUnitLines);
         Assert.Equal(expected.OrderBy(kv => kv.Key, StringComparer.Ordinal), actual.OrderBy(kv => kv.Key, StringComparer.Ordinal));
         if (memberUnitLines == 5)
         {

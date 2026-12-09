@@ -16,8 +16,8 @@ public sealed partial class ReviewEngineService(
     Inbox.InboxService inbox,
     ReviewActions actions,
     IPullRequestVisitStore visits,
-    Overhaul.Tracking tracking,
-    Overhaul.ReviewProgressReader progress,
+    Review.Tracking tracking,
+    Review.ReviewProgressReader progress,
     ILocalRepositories localRepositories,
     PullRequestPrefetcher prefetcher,
     TimeProvider time) : ReviewEngine.ReviewEngineBase
@@ -454,7 +454,7 @@ public sealed partial class ReviewEngineService(
         }
     }
 
-    // ---------------------------------------------------------------- overhaul: local branches and marks
+    // ---------------------------------------------------------------- local branches and marks
 
     public override async Task<LocalBranches> ListLocalBranches(ListLocalBranchesRequest request, ServerCallContext context)
     {
@@ -482,7 +482,7 @@ public sealed partial class ReviewEngineService(
         RunAsync(() => tracking.SinceLastLookAsync(RequireSession(request.PullRequest), context.CancellationToken));
 
     public override Task<SlicingReportReply> GetSlicingReport(GetSlicingReportRequest request, ServerCallContext context) =>
-        RunAsync(() => Overhaul.SlicingReports.ExportAsync(RequireSession(request.PullRequest), time, context.CancellationToken));
+        RunAsync(() => Review.SlicingReports.ExportAsync(RequireSession(request.PullRequest), time, context.CancellationToken));
 
     // ---------------------------------------------------------------- code area: symbols
 

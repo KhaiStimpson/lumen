@@ -5,7 +5,7 @@ using Lumen.Engine.Sessions;
 using Lumen.Roslyn.Slicing;
 using Lumen.Roslyn.Slicing.Report;
 
-namespace Lumen.Engine.Overhaul;
+namespace Lumen.Engine.Review;
 
 /// <summary>
 /// One slicing run as the anonymized report needs it: the link graph (null when the slices came from the cache), the
@@ -38,7 +38,7 @@ public static class SlicingReports
         }
 
         // Slices from the cache came without reading the repository: read it now.
-        RepositoryIndex index = session.Index ??= await OverhaulAnalysis.BuildIndexAsync(session.Checkout!, cancellationToken).ConfigureAwait(false);
+        RepositoryIndex index = session.Index ??= await ReviewAnalysis.BuildIndexAsync(session.Checkout!, cancellationToken).ConfigureAwait(false);
 
         // A cached result has no graph with it: build it again from the index (no slicing, no git).
         LinkGraph graph = run.Graph ?? await Task.Run(() => LinkResolver.Build(index), cancellationToken).ConfigureAwait(false);

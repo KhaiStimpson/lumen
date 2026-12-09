@@ -34,7 +34,7 @@ public sealed partial class FixtureReviewSource
 
     public IReadOnlyList<ReviewThread> Threads => _threads;
 
-    private void LoadV2(string directory, JsonParser parser, string? viewerLogin)
+    private void LoadState(string directory, JsonParser parser, string? viewerLogin)
     {
         string v2 = Path.Combine(directory, "v2-events.jsonl");
         if (File.Exists(v2))
@@ -509,7 +509,7 @@ public sealed partial class FixtureReviewSource
         return Task.FromResult(new SubmitReviewReply { Url = "https://example.invalid/fixture-review", HeadSha = _details.HeadSha, FollowUpError = followUp });
     }
 
-    // ---------------------------------------------------------------- Overhaul: local branches and tracking
+    // ---------------------------------------------------------------- Local branches and tracking
 
     private readonly Dictionary<string, string> _marks = new(StringComparer.Ordinal);
 

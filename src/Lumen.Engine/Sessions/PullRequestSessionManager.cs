@@ -18,7 +18,7 @@ public sealed partial class PullRequestSessionManager(
     TriageRunner triage,
     IPullRequestVisitStore visits,
     ILocalRepositories localRepositories,
-    Overhaul.OverhaulAnalysis overhaul,
+    Review.ReviewAnalysis analysis,
     Symbols.SymbolLoader symbols,
     PullRequestPrefetcher prefetcher,
     EngineOptions options,
@@ -92,7 +92,7 @@ public sealed partial class PullRequestSessionManager(
 
             // Slices, red flags and reviewed marks. Each degrades on its own: the review never waits on them. Slicing
             // reads and links the repository while triage runs; only grouping the changes waits for triage.
-            await overhaul.RunAsync(session, snapshot, checkout, settings, TriageAsync(), ct).ConfigureAwait(false);
+            await analysis.RunAsync(session, snapshot, checkout, settings, TriageAsync(), ct).ConfigureAwait(false);
 
             session.Publish(new PullRequestEvent { Complete = new AnalysisComplete { DurationMs = stopwatch.ElapsedMilliseconds } });
             LogAnalysisComplete(logger, key, stopwatch.ElapsedMilliseconds);

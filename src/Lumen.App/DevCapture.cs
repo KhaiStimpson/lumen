@@ -62,7 +62,7 @@ internal static class DevCapture
         string.Concat(step.Select(c => char.IsLetterOrDigit(c) || c is '-' or '.' ? c : '-'));
 
     /// <summary>
-    /// Capture steps. Overhaul: <c>slice</c>, <c>slice:N</c> (the Nth slice), <c>slicefile:name</c>, <c>nextslice</c>,
+    /// Capture steps for slices and tracking: <c>slice</c>, <c>slice:N</c> (the Nth slice), <c>slicefile:name</c>, <c>nextslice</c>,
     /// <c>files</c> (the file tree), <c>fold</c> (open the current file's folds), <c>slicefolds</c>, <c>flag</c> (the
     /// next flag), <c>mark</c> (press Mark reviewed), <c>since</c> (since my last look), <c>all</c>, <c>pane</c> (toggle
     /// the right pane), <c>unlinked</c>, <c>shared</c>, <c>group</c>, <c>supporting</c>, <c>mechanical</c>, <c>testsone</c> / <c>testswith</c> (where tests go). Review client: <c>inbox</c>,

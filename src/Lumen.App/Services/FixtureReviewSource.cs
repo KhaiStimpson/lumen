@@ -35,7 +35,7 @@ public sealed partial class FixtureReviewSource : IReviewSource
             }
         }
 
-        LoadV2(directory, parser, viewerLogin);
+        LoadState(directory, parser, viewerLogin);
         LoadFeedback(directory, parser);
     }
 
