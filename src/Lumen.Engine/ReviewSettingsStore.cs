@@ -6,18 +6,6 @@ using Lumen.Domain;
 namespace Lumen.Engine;
 
 /// <summary>
-/// One repository's own review settings. The lists add to the global lists rather than replacing them.
-/// </summary>
-public sealed record RepositoryReviewSettings
-{
-    public IReadOnlyList<string> MechanicalPaths { get; init; } = [];
-
-    public IReadOnlyList<string> SkippedPaths { get; init; } = [];
-
-    public bool IsEmpty => MechanicalPaths.Count == 0 && SkippedPaths.Count == 0;
-}
-
-/// <summary>
 /// Review settings. The global defaults live in <c>settings.json</c> under
 /// <c>review</c>; each repository's overrides in <c>{dataDir}/review/{owner}/{repo}.json</c>. Both stay on this
 /// machine. An analysis resolves them once, when it starts.

@@ -3,26 +3,6 @@ using Lumen.Domain;
 
 namespace Lumen.Engine.Sessions;
 
-/// <summary>Why a review action was refused; becomes an RPC status in the service.</summary>
-public sealed class ReviewActionException(ReviewActionError error, string message) : Exception(message)
-{
-    public ReviewActionError Error { get; } = error;
-}
-
-public enum ReviewActionError
-{
-    Loading,
-    Invalid,
-    NotFound,
-    GitHub,
-
-    /// <summary>GitHub says the viewer may not do this (403/404).</summary>
-    Forbidden,
-
-    /// <summary>GitHub understood and refused it (422), e.g. a reviewer who isn't a collaborator.</summary>
-    Rejected,
-}
-
 /// <summary>
 /// The review client's actions on an open pull request: ranges, comments, threads and the pending
 /// review. Every write here follows an explicit reviewer action; the engine never posts on its own.

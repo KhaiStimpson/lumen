@@ -2,15 +2,6 @@ using Lumen.Domain;
 
 namespace Lumen.Engine.Sessions;
 
-/// <summary>Whether the lines a review thread was written on changed after its commit, and the lines then and now.</summary>
-public sealed record ThreadChange(
-    string ThreadId,
-    bool Changed,
-    string? CommitSha,
-    string? CommitHeadline,
-    IReadOnlyList<DiffLine> Lines,
-    bool HistoryRewritten);
-
 /// <summary>
 /// Works out from git whether a later commit of a pull request edited or removed the lines a review thread was written
 /// on: the thread's range is carried through each commit's diff of its file, oldest first, until a commit touches it.

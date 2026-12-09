@@ -4,19 +4,6 @@ using Lumen.Analysis;
 
 namespace Lumen.Engine;
 
-public sealed record InboxPreferences
-{
-    /// <summary>"owner/name" of repositories whose open pull requests appear in the inbox.</summary>
-    public IReadOnlyList<string> WatchedRepositories { get; init; } = [];
-
-    public double PollSeconds { get; init; } = 120;
-
-    /// <summary>Inbox filters saved by name, in the user's order.</summary>
-    public IReadOnlyList<SavedInboxViewPreference> SavedViews { get; init; } = [];
-}
-
-public sealed record SavedInboxViewPreference(string Name, string Query);
-
 /// <summary>
 /// <c>{dataDir}/settings.json</c>, read at engine start. Holds preferences only — never credentials.
 /// </summary>
@@ -137,29 +124,5 @@ public sealed record EngineSettings
     {
         Directory.CreateDirectory(dataDirectory);
         File.WriteAllText(PathIn(dataDirectory), JsonSerializer.Serialize(this, Json));
-    }
-}
-
-/// <summary>
-/// The live settings. Readers take <see cref="Current"/> at the moment they decide, so a change applies to the next
-/// analysis without a restart.
-/// </summary>
-public sealed class EngineSettingsStore(EngineSettings initial, string dataDirectory)
-{
-    private readonly Lock _gate = new();
-
-    public EngineSettings Current { get; private set; } = initial;
-
-    /// <summary>Writes the changed settings to disk first, so the file and the engine never disagree.</summary>
-    public EngineSettings Update(Func<EngineSettings, EngineSettings> change)
-    {
-        ArgumentNullException.ThrowIfNull(change);
-        lock (_gate)
-        {
-            EngineSettings next = change(Current);
-            next.Save(dataDirectory);
-            Current = next;
-            return next;
-        }
     }
 }
