@@ -1,3 +1,12 @@
+using Lumen.Roslyn.Slicing.Links;
+using static Lumen.Roslyn.Slicing.Links.BuildOutputLinks;
+using static Lumen.Roslyn.Slicing.Links.PageResolution;
+using static Lumen.Roslyn.Slicing.Links.ScriptEdges;
+using static Lumen.Roslyn.Slicing.Links.ScriptResolution;
+using static Lumen.Roslyn.Slicing.Links.StyleEdges;
+using static Lumen.Roslyn.Slicing.Links.ViewResolution;
+using static Lumen.Roslyn.Slicing.Links.WebFormsEdges;
+
 namespace Lumen.Roslyn.Slicing;
 
 public static partial class LinkResolver
@@ -52,7 +61,7 @@ public static partial class LinkResolver
         public static IEnumerable<string> Handlers(CSharpFile pageModel, string handler) => HandlerMembers(pageModel, handler, verb: null);
 
         /// <summary>Every page handler by its name ("Summary" → the pages that have one), case-insensitive.</summary>
-        public IReadOnlyDictionary<string, List<(PageRoute Page, string Member)>> HandlersByName() => _handlersByName ??= LinkResolver.HandlersByName(index, Pages);
+        public IReadOnlyDictionary<string, List<(PageRoute Page, string Member)>> HandlersByName() => _handlersByName ??= ScriptEdges.HandlersByName(index, Pages);
 
         public string? StyleImport(StyleFile from, string spec) => ResolveStyleImport(index, from, spec);
 
