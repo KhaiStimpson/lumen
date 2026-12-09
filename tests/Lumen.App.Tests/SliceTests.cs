@@ -415,4 +415,34 @@ public sealed class SliceTests
     [InlineData(725, "12:05")]
     public void SlicingTimeReadsAsMinutesAndSeconds(int seconds, string label) =>
         Assert.Equal(label, SlicesViewModel.FormatElapsed(TimeSpan.FromSeconds(seconds)));
+
+    [AvaloniaFact]
+    public async Task TheOpenSliceIsCurrentWhileOneOfItsFilesIsTheSelection()
+    {
+        (PullRequestViewModel pr, FixtureReviewSource _) = await LoadSlicedAsync();
+        try
+        {
+            SliceViewModel slice = pr.Slices.CurrentSlice!;
+            Assert.True(slice.IsExpanded);
+            Assert.True(slice.IsParentOfSelection);
+            Assert.False(slice.IsSelectedRow);
+            Assert.Single(slice.Files, f => f.IsCurrent);
+
+            // Folded away, the slice row itself is the selection again.
+            slice.IsExpanded = false;
+            Assert.True(slice.IsSelectedRow);
+            Assert.False(slice.IsParentOfSelection);
+
+            // The row writes no state while the slice is unreviewed, and a short one once it is reviewed.
+            Assert.False(slice.ShowsState);
+            await pr.Slices.MarkSliceReviewedAsync();
+            Assert.True(slice.ShowsState);
+            Assert.Equal("✓ Reviewed", slice.ShortStateLabel);
+            Assert.Equal(slice.OpenLines.ToString("N0", System.Globalization.CultureInfo.InvariantCulture), slice.ToReadLabel);
+        }
+        finally
+        {
+            await pr.DisposeAsync();
+        }
+    }
 }

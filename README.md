@@ -88,7 +88,8 @@ applies to the next analysis: a **Re-analyse** button appears instead of the ope
 
 ### Inbox filters
 
-Type into the inbox's filter field, or use the buttons under it, which write the same filters. Terms separated by spaces
+Type into the inbox's filter field, or press **Filters** beside it for menus that write the same filters (the ones
+that are on show as chips in the field). Terms separated by spaces
 must all match; commas inside a term are alternatives; a leading `-` excludes. Anything else is free text, matched
 against the title, number, branch, author and repository. Filtering runs on the inbox already loaded: nothing is sent.
 
@@ -108,9 +109,9 @@ against the title, number, branch, author and repository. Filtering runs on the 
 rather than hidden. `Ctrl+S` saves the filter as a view in the left rail, with a live count; saved views are kept in
 the engine's settings next to the watched repositories. The filter, grouping and sort are remembered.
 
-Inbox keys: `/` or `Ctrl+F` filter, `Tab` complete a suggestion, `J` / `K` move, `Enter` open, `1`–`9` open at that
-slice, `Ctrl+S` save the view, `Esc` clear (text first, then the whole filter), `Backspace` in an empty field removes
-the last filter.
+Inbox keys (also under **Keys** in the status bar): `/` or `Ctrl+F` filter, `Tab` complete a suggestion, `J` / `K`
+move, `Enter` open, `1`–`9` open at that slice, `Ctrl+S` save the view, `Esc` clear (text first, then the whole
+filter), `Backspace` in an empty field removes the last filter.
 
 ### Keyboard
 
@@ -148,7 +149,7 @@ the last filter.
 | `Ctrl+M`, `M` / `Ctrl+M`, `L` / `Ctrl+M`, `O` | Full file: collapse or expand here / everything / to definitions |
 | `F12`, `Ctrl+click` | Go to definition (holding `Ctrl` underlines what can be followed); several definitions open a picker; a framework or package symbol says which assembly it is in |
 | `Alt+F12` | Peek definition in a card under the line (`Enter` opens it, `Esc` closes) |
-| `Alt+Left` / `Alt+Right`, mouse back / forward | Navigate back / forward through jumps (definitions, go to line, files) |
+| `Alt+Left` / `Alt+Right`, mouse back / forward | Navigate back / forward through jumps (definitions, go to line, files); also the arrows in the title bar |
 | `Ctrl+K`, `Ctrl+I`, or rest the pointer | Quick info: signature, documentation, and whether this change declares it |
 | `Shift+F10`, `Menu`, right-click | Code menu: go to / peek definition, quick info, copy, go to line, find all references, go to implementation, callers, go to base |
 | `Shift+F12` | Find all references: a panel under the code, grouped by file (changed files first), filtered all / in this change / outside it |
@@ -169,7 +170,7 @@ the last filter.
 C# is coloured by the engine's symbols (types, methods, parameters, locals… as Visual Studio colours them) once they
 load; until then, and for other files, TextMate colours it. A definition outside the change opens read-only in the
 centre with a "Not part of this change" banner; one inside it opens on its diff, and says so when this change edits it.
-The status line says how far symbols have loaded, or why a file has none.
+The status line says how far symbols have loaded ("No symbols" when a file has none: its tooltip says why).
 
 Views, scripts and stylesheets navigate too: a partial, tag helper, `asp-page` / `asp-page-handler`, `<script src>`,
 `?handler=` URL, `#id` selector or Sass name goes where it links (hovering says why and shows the target's first lines),
@@ -186,6 +187,12 @@ button above the code names the member you are in.
 The README's screenshots are in [docs/screenshots/readme](docs/screenshots/readme). The full code area set is not
 kept in the repository: `scripts/capture-code-area.sh` renders it, dark and light, with the real engine into
 `docs/screenshots/code-area/` (ignored by git).
+
+Above the code, the file header is two rows: the file with its kind, line counts and flags, Changes / Full file and
+**Mark reviewed** (`M`); then its place in the reading order (`‹ 2 of 7 ›`), which slice it is in and why, its changes,
+**View** and the outline. **View** holds Since last review, Ignore whitespace, Split and Wrap, and counts the ones that
+are on. A new file is shown as plain code under a "New file" note: when every line is added, tinting each one says
+nothing.
 
 The diff's scrollbar is a map of the file: removed lines on the left, added lines on the right, flags, threads, drafts
 and find matches on top. Click a mark to jump to it; hover it to see its lines. A file that was only moved or renamed
@@ -210,9 +217,8 @@ peeks at one under the caret's line without leaving where you are. When the sign
 "Comment with this evidence" opens a composer in the pane that quotes them. Label a comment `Nit`, `Question` or
 `Must fix`: the label is written into the comment as bold text, so it reads the same on GitHub. Your pending comments
 on the member are listed under it. Between members, or in a view or script, the Dossier shows the slice: its lines to
-read and its flags. The slice header above the code carries the rest: hover its bar for the line counts and its title
-for why its files are together. `P` pins it to a member while you look elsewhere. The keys that work
-where you are sit at the bottom; `?` lists them all.
+read and its flags. The file header above the code carries the rest: hover the slice's thin bar for the line counts and
+its name for why its files are together. `P` pins it to a member while you look elsewhere. `?` lists every key.
 
 The **Review** tab (`R`) lists what's still open (slices not marked reviewed, flags with no comment near them, Dossier
 checks no comment answers), every pending comment grouped by slice in reading order with the code line it is on, and

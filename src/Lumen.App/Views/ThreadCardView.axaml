@@ -42,7 +42,7 @@
                      IsVisible="{Binding Thread.FeedbackNeedsYou}" />
           <TextBlock Classes="caption" Text="{Binding Thread.FeedbackStateText}" IsVisible="{Binding !Thread.FeedbackNeedsYou}" />
           <TextBlock Classes="caption" Text=" · " IsVisible="{Binding Thread.HasFeedbackHint}" />
-          <TextBlock Classes="caption" Foreground="{DynamicResource Gauge.Ok}" Text="{Binding Thread.FeedbackHint}" IsVisible="{Binding Thread.HasFeedbackHint}" />
+          <TextBlock Classes="caption" Foreground="{DynamicResource Text.Secondary}" Text="{Binding Thread.FeedbackHint}" IsVisible="{Binding Thread.HasFeedbackHint}" />
         </StackPanel>
 
         <!-- Outdated: the code it was written on -->

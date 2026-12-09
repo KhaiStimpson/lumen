@@ -56,6 +56,10 @@ public sealed class DiffDocument
 
     public bool IsEmpty => Rows.Count == 0;
 
+    /// <summary>Every line is added (a new file): there is nothing to contrast, so the rows are not tinted.</summary>
+    public bool IsAllAdded => Rows.Any(r => r.Kind == DiffRowKind.Added)
+        && Rows.All(r => r.Kind is DiffRowKind.Added or DiffRowKind.HunkHeader or DiffRowKind.Card);
+
     /// <summary>The whole head file is shown with the changes in place (full-file view): every head line has a row.</summary>
     public bool IsFullFile { get; }
 

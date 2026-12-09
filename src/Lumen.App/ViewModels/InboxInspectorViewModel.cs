@@ -82,9 +82,8 @@ public sealed class InboxInspectorViewModel
 
     public string ChecksTone => Row.Checks switch
     {
+        // Only a failure asks for action; running and passing checks are plain text (Gauge: colour only what needs you).
         InboxCheckState.Failure => "crit",
-        InboxCheckState.Pending => "warn",
-        InboxCheckState.Success => "ok",
         _ => "",
     };
 
@@ -95,13 +94,6 @@ public sealed class InboxInspectorViewModel
         InboxReviewState.ChangesRequested => "Changes requested",
         InboxReviewState.None => "No review required",
         _ => "Local branch: read-only, nothing is posted",
-    };
-
-    public string ReviewTone => Row.Review switch
-    {
-        InboxReviewState.Approved => "ok",
-        InboxReviewState.ChangesRequested => "crit",
-        _ => "",
     };
 
     public string Matched { get; }

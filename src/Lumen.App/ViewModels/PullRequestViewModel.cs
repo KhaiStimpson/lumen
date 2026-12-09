@@ -318,7 +318,16 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     public partial FileTreeNode? SelectedNode { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNewFileDiff), nameof(NewFileLabel))]
     public partial DiffDocument? CurrentDiff { get; set; }
+
+    /// <summary>The diff is a new file, every line added: the code shows untinted under a "New file" note.</summary>
+    public bool IsNewFileDiff => CurrentDiff?.IsAllAdded == true;
+
+    /// <summary>"New file · 84 lines, all added, so they are not tinted".</summary>
+    public string NewFileLabel => CurrentDiff is { } diff
+        ? string.Create(CultureInfo.InvariantCulture, $"{diff.Additions:N0} lines, all added, so they are not tinted")
+        : "";
 
     [ObservableProperty]
     public partial bool IsDiffLoading { get; set; }

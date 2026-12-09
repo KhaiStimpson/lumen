@@ -84,7 +84,11 @@ internal sealed class DiffOverviewRuler : Control
                 {
                     double top = Top(line);
                     Rect rect = new(isAdded ? AddedLane : RemovedLane, top, LaneWidth, Math.Max(MinMarkHeight, Bottom(end) - top));
-                    context.DrawRectangle(isAdded ? added : removed, c == CurrentChange ? outline : null, rect, 1, 1);
+                    // A new file is one long added change: a full-height green lane would be the loudest thing on screen.
+                    if (!diff.IsAllAdded)
+                    {
+                        context.DrawRectangle(isAdded ? added : removed, c == CurrentChange ? outline : null, rect, 1, 1);
+                    }
                     _hits.Add((rect.Inflate(new Thickness(2, HitSlop)), change.StartLine, c));
                 }
 

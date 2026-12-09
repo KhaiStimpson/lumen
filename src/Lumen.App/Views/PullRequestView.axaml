@@ -18,12 +18,12 @@
           <TextBlock Grid.Column="1" Text="{Binding BranchLabel}" Margin="0,0,16,0" TextTrimming="CharacterEllipsis" MaxWidth="320" />
           <TextBlock Grid.Column="2" Text="{Binding ViewedSummary}" Margin="0,0,16,0" />
           <TextBlock Grid.Column="3" Name="Mergeability" Text="{Binding MergeabilityLabel}" Margin="0,0,16,0" TextTrimming="CharacterEllipsis" MaxWidth="260"
-                     IsVisible="{Binding MergeabilityLabel, Converter={x:Static views:Converters.NotEmpty}}" />
+                     IsVisible="{Binding MergeabilityKind, Converter={x:Static views:Converters.NotEmpty}}" />
           <!-- Symbols load beside the review: how far along, or why there are none (notes in the tooltip) -->
           <StackPanel Grid.Column="4" Name="SymbolsStatus" Orientation="Horizontal" Spacing="6" Margin="0,0,16,0" IsVisible="{Binding HasSymbolsStatus}"
-                      ToolTip.Tip="{Binding SymbolsDetail}" Background="Transparent">
+                      ToolTip.Tip="{Binding SymbolsTip}" Background="Transparent">
             <Ellipse Width="6" Height="6" Fill="{DynamicResource Accent}" IsVisible="{Binding IsLoadingSymbols}" VerticalAlignment="Center" />
-            <TextBlock Name="SymbolsStatusText" Text="{Binding SymbolsStatusLabel}" TextTrimming="CharacterEllipsis" MaxWidth="520" />
+            <TextBlock Name="SymbolsStatusText" Text="{Binding SymbolsShortLabel}" TextTrimming="CharacterEllipsis" MaxWidth="360" />
           </StackPanel>
           <TextBlock Grid.Column="5" Text="{Binding TrayLabel}" />
         </Grid>
@@ -353,13 +353,132 @@
 
         <Grid Grid.Row="2" Name="FilesTab" RowDefinitions="Auto,Auto,Auto,*" IsVisible="{Binding IsFilesTab}">
         <StackPanel>
-        <!-- The current slice: what it is, how much is left to read, the reading order, and its flags
-             (reachable here even with the right pane closed). -->
-        <Border Name="SliceHeader" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="22,10,22,10"
-                IsVisible="{Binding Slices.HasCurrentSlice}">
-          <StackPanel Spacing="6">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-              <StackPanel Name="SliceTitle" Spacing="2" Background="Transparent">
+        <!-- A slice that is all mechanical has no file to read: it heads the code area with its groups, not its files. -->
+        <Border Name="MechanicalHeader" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="18,10"
+                IsVisible="{Binding Slices.IsMechanicalSlice}">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="h2" Text="{Binding Slices.CurrentSlice.Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="caption" Text="{Binding Slices.CurrentSlice.LinesLabel, FallbackValue=''}" />
+            <ItemsControl Name="MechanicalGroups" ItemsSource="{Binding Slices.MechanicalGroups}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <TextBlock Classes="caption" Margin="0,1" views:CodeText.Text="{Binding}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <!-- The file header: two rows and the slice's bar, nothing else above the code.
+             Row 1: the file, its place in the reading order, the scope, View and Mark reviewed.
+             Row 2: which slice and why the file is in it, the file's changes and flags, and the outline. -->
+        <Border Name="DiffHeader" Background="{DynamicResource Surface.Pane}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1"
+                IsVisible="{Binding ShowsDiffHeader}">
+          <StackPanel>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="18,8,14,4">
+              <!-- The name comes first and keeps its width; what follows it (kind, counts, flags, rename) gives way when the pane is narrow -->
+              <Grid ColumnDefinitions="Auto,*" ClipToBounds="True" VerticalAlignment="Center">
+                <TextBlock Classes="h2" Text="{Binding SelectedFile.Name, FallbackValue='Loading…'}" TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" ToolTip.Tip="{Binding SelectedFile.Path, FallbackValue=''}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center" ClipToBounds="True">
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,0,8,0" VerticalAlignment="Center">
+                  <Border Classes="pill" IsVisible="{Binding SelectedFile, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <TextBlock Text="{Binding SelectedFile.KindLabel, FallbackValue=''}" />
+                  </Border>
+                  <Border Name="SimilarityPill" Classes="pill" IsVisible="{Binding SelectedFile.HasSimilarity, FallbackValue=False}"
+                          ToolTip.Tip="How much of the content git found unchanged across the rename">
+                    <TextBlock Text="{Binding SelectedFile.SimilarityLabel, FallbackValue=''}" />
+                  </Border>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                            IsVisible="{Binding SelectedFile.ShowCounts, FallbackValue=True}">
+                  <TextBlock Classes="added" Text="{Binding SelectedFile.AdditionsLabel, FallbackValue=''}" />
+                  <TextBlock Classes="removed" Text="{Binding SelectedFile.DeletionsLabel, FallbackValue=''}" />
+                </StackPanel>
+                <!-- The slice's flags (G steps through them); the list is reachable here even with the right pane closed -->
+                <Button Name="SliceFlags" Classes="ghost" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="{Binding Slices.CurrentSlice.HasFlags, FallbackValue=False}"
+                        ToolTip.Tip="Flags in this slice (G)">
+                  <TextBlock Classes="caption" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding Slices.CurrentSlice.FlagLabel, FallbackValue=''}" />
+                  <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedRight">
+                      <ItemsControl ItemsSource="{Binding Slices.CurrentSliceFlags}" MinWidth="280">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:FlagViewModel">
+                            <Button Classes="row" Padding="8,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                    Command="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).Slices.SelectFlagCommand}" CommandParameter="{Binding}">
+                              <StackPanel Spacing="1">
+                                <TextBlock FontSize="12.5"><Run Text="Flag " FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" /><Run Text="{Binding KindLabel, Mode=OneWay}" /></TextBlock>
+                                <TextBlock Classes="caption tertiary" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding LocationLabel}" />
+                              </StackPanel>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
+                <TextBlock Name="RenamePath" Classes="caption" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Margin="12,0,0,0" MaxWidth="320"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsVisible="{Binding SelectedFile.IsRenamed, FallbackValue=False}"
+                           ToolTip.Tip="{Binding SelectedFile.Model.OldPath, StringFormat='Renamed from {0}', FallbackValue=''}"><Run Text="{Binding SelectedFile.PathChange.Head, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Text.Tertiary}" /><Run Text="{Binding SelectedFile.PathChange.OldMiddle, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Diff.Removed.Sign}" Background="{DynamicResource Diff.Removed.Bg}" TextDecorations="Strikethrough" /><Run Text=" → " Foreground="{DynamicResource Text.Tertiary}" /><Run Text="{Binding SelectedFile.PathChange.NewMiddle, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Diff.Added.Sign}" Background="{DynamicResource Diff.Added.Bg}" FontWeight="Medium" /><Run Text="{Binding SelectedFile.PathChange.Tail, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Text.Tertiary}" /></TextBlock>
+                </StackPanel>
+              </Grid>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <!-- Only the hunks, or the whole file with the changes in place (X toggles) -->
+                <Border Classes="segmented" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="2">
+                    <RadioButton Name="ShowChanges" Classes="segment" GroupName="DiffScope" Content="Changes"
+                                 IsChecked="{Binding !ShowFullFile, Mode=OneWay}" ToolTip.Tip="Show only the changed hunks (X)" />
+                    <RadioButton Name="ShowFullFile" Classes="segment" GroupName="DiffScope" Content="Full file"
+                                 IsChecked="{Binding ShowFullFile}" ToolTip.Tip="Show the whole file with the changes in place (X)" />
+                  </StackPanel>
+                </Border>
+                <Button Name="SliceMarkReviewed" Classes="subtle" VerticalAlignment="Center" Command="{Binding Slices.MarkSliceReviewedCommand}"
+                        Classes.primary="{Binding Slices.MarkReviewed.IsArmed}" IsVisible="{Binding Slices.HasCurrentSlice}"
+                        ToolTip.Tip="{Binding Slices.MarkReviewed.Hint, StringFormat='Mark the slice reviewed (M). Still open: {0}', FallbackValue='Mark the slice reviewed (M)'}">
+                  <TextBlock Text="{Binding Slices.MarkReviewed.Label}" />
+                </Button>
+              </StackPanel>
+            </Grid>
+
+            <!-- The view options, shown under the file row while View is pressed -->
+            <StackPanel Name="ViewOptionsStrip" Orientation="Horizontal" Spacing="4" Margin="18,2,14,4" HorizontalAlignment="Right"
+                        IsVisible="{Binding #ViewOptions.IsChecked}">
+              <ToggleButton Name="SinceLastReview" Classes="ghost chip" IsChecked="{Binding ShowSinceLastReview}" IsEnabled="{Binding CanShowSinceLastReview}" IsVisible="{Binding CanPost}"
+                            ToolTip.Tip="{Binding LastReviewedLabel}" Padding="8,2">
+                <TextBlock Text="Since last review" FontSize="11.5" />
+              </ToggleButton>
+              <ToggleButton Name="IgnoreWhitespace" Classes="ghost chip" IsChecked="{Binding IgnoreWhitespace}" Padding="8,2"
+                            ToolTip.Tip="Hide whitespace-only changes (W)">
+                <TextBlock Text="Ignore whitespace" FontSize="11.5" />
+              </ToggleButton>
+              <ToggleButton Name="SplitView" Classes="ghost chip" IsChecked="{Binding IsSplitView}" Padding="8,2" ToolTip.Tip="Side by side (S)">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Path Data="{StaticResource Icon.Split}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="11" Height="11" VerticalAlignment="Center" />
+                  <TextBlock Text="Split" FontSize="11.5" />
+                </StackPanel>
+              </ToggleButton>
+              <ToggleButton Name="WordWrap" Classes="ghost chip" IsChecked="{Binding WordWrap}" Padding="8,2" ToolTip.Tip="{Binding WordWrapTip}">
+                <TextBlock Text="Wrap" FontSize="11.5" />
+              </ToggleButton>
+            </StackPanel>
+
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="0" Margin="18,0,14,7">
+                <!-- Previous / next file in reading order (P / N) -->
+                <StackPanel Orientation="Horizontal" Spacing="0" Margin="-6,0,8,0" VerticalAlignment="Center">
+                  <Button Classes="ghost" Padding="6,4" Command="{Binding PreviousFileCommand}" ToolTip.Tip="Previous file in reading order (P)"
+                          AutomationProperties.Name="Previous file">
+                    <Path Data="{StaticResource Icon.ChevronLeft}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="11" Height="11" />
+                  </Button>
+                  <TextBlock Classes="caption" VerticalAlignment="Center" Margin="2,0" ToolTip.Tip="This file's place in the reading order">
+                    <Run Text="{Binding FilePositionLabel, Mode=OneWay}" />
+                  </TextBlock>
+                  <Button Classes="ghost" Padding="6,4" Command="{Binding NextFileCommand}" ToolTip.Tip="Next file in reading order (N)"
+                          AutomationProperties.Name="Next file">
+                    <Path Data="{StaticResource Icon.ChevronRight}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="11" Height="11" />
+                  </Button>
+                </StackPanel>
+              <!-- Which slice, the file's place in it, and why it is there; hovering says why the files are together -->
+              <StackPanel Name="SliceTitle" Grid.Column="1" Background="Transparent" VerticalAlignment="Center" IsVisible="{Binding Slices.HasCurrentSlice}">
                 <ToolTip.Tip>
                   <StackPanel Name="WhyTogether" Spacing="6" MaxWidth="460">
                     <TextBlock Classes="section" Text="Why these files are together" />
@@ -392,43 +511,60 @@
                     </StackPanel>
                   </StackPanel>
                 </ToolTip.Tip>
-                <TextBlock Classes="h2" Text="{Binding Slices.CurrentSlice.Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Classes="caption" TextTrimming="CharacterEllipsis">
-                  <Run Text="{Binding Slices.CurrentSlice.Caption, FallbackValue='', Mode=OneWay}" FontFamily="{StaticResource CodeFont}" FontSize="11.5" />
-                  <Run Text="{Binding Slices.CurrentSlice.SectionsSuffix, FallbackValue='', Mode=OneWay}" />
-                  <Run Text="{Binding Slices.CurrentSlice.UsesSuffix, FallbackValue='', Mode=OneWay}" />
-                  <Run Text=" · " /><Run Text="{Binding Slices.CurrentSlice.LinesLabel, FallbackValue='', Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
-                </TextBlock>
+                <Grid Name="WhyHere" ColumnDefinitions="Auto,*">
+                  <TextBlock Classes="caption" TextTrimming="CharacterEllipsis" MaxWidth="240" VerticalAlignment="Center"
+                             Text="{Binding Slices.CurrentSlice.Title, FallbackValue=''}" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" />
+                  <TextBlock Grid.Column="1" Classes="caption" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="6,0,0,0"
+                             views:CodeText.Text="{Binding Slices.CurrentSliceFile.WhyLine, FallbackValue=''}" />
+                </Grid>
               </StackPanel>
-              <Button Name="SliceFlags" Grid.Column="1" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding Slices.CurrentSlice.HasFlags, FallbackValue=False}"
-                      ToolTip.Tip="Flags in this slice (G)">
-                <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding Slices.CurrentSlice.FlagLabel, FallbackValue=''}" />
-                <Button.Flyout>
-                  <Flyout Placement="BottomEdgeAlignedRight">
-                    <ItemsControl ItemsSource="{Binding Slices.CurrentSliceFlags}" MinWidth="280">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:FlagViewModel">
-                          <Button Classes="row" Padding="8,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                  Command="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).Slices.SelectFlagCommand}" CommandParameter="{Binding}">
-                            <StackPanel Spacing="1">
-                              <TextBlock FontSize="12.5"><Run Text="Flag " FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" /><Run Text="{Binding KindLabel, Mode=OneWay}" /></TextBlock>
-                              <TextBlock Classes="caption tertiary" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding LocationLabel}" />
-                            </StackPanel>
-                          </Button>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                  </Flyout>
-                </Button.Flyout>
-              </Button>
-              <Button Name="SliceMarkReviewed" Grid.Column="2" Classes="subtle" VerticalAlignment="Center" Command="{Binding Slices.MarkSliceReviewedCommand}"
-                      Classes.primary="{Binding Slices.MarkReviewed.IsArmed}" ToolTip.Tip="Mark the slice reviewed (M)">
-                <TextBlock Text="{Binding Slices.MarkReviewed.Label}" />
-              </Button>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="10,0,0,0">
+                <!-- Step through this file's changes ([ and ]); the ruler beside the diff shows where they are -->
+                <StackPanel Name="ChangeNav" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" IsVisible="{Binding HasChanges}">
+                  <Button Classes="ghost" Padding="5" Command="{Binding PreviousChangeCommand}" ToolTip.Tip="Previous change ([)" AutomationProperties.Name="Previous change">
+                    <Path Data="{StaticResource Icon.ChevronUp}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="10" Height="10" />
+                  </Button>
+                  <TextBlock Name="ChangePosition" Classes="caption" FontSize="11.5" MinWidth="66" TextAlignment="Center" VerticalAlignment="Center"
+                             Text="{Binding ChangePositionLabel}" />
+                  <Button Classes="ghost" Padding="5" Command="{Binding NextChangeCommand}" ToolTip.Tip="Next change (])" AutomationProperties.Name="Next change">
+                    <Path Data="{StaticResource Icon.ChevronDown}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="10" Height="10" />
+                  </Button>
+                </StackPanel>
+                <!-- View options live one click away; the button counts the ones that are on -->
+                <ToggleButton Name="ViewOptions" Classes="ghost chip" Padding="8,2" ToolTip.Tip="Since last review, whitespace, side by side, wrap">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <TextBlock FontSize="11.5">
+                      <TextBlock.Text>
+                        <MultiBinding Converter="{x:Static views:Converters.ViewOptionsLabel}">
+                          <Binding Path="ShowSinceLastReview" />
+                          <Binding Path="IgnoreWhitespace" />
+                          <Binding Path="IsSplitView" />
+                          <Binding Path="WordWrap" />
+                        </MultiBinding>
+                      </TextBlock.Text>
+                    </TextBlock>
+                    <Path Data="{StaticResource Icon.ChevronDown}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="9" Height="9" VerticalAlignment="Center" />
+                  </StackPanel>
+                </ToggleButton>
+                <!-- The file outline, Visual Studio's navigation bar: names the member the reader is in; opens the outline (Ctrl+F2) -->
+                <Button Name="OutlineButton" Classes="subtle" Padding="8,2" VerticalAlignment="Center" MaxWidth="170"
+                        Command="{Binding ToggleOutlineCommand}" ToolTip.Tip="File outline: types and members, changed ones marked (Ctrl+F2)">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="{Binding CurrentMemberLabel}" FontFamily="{StaticResource CodeFont}" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <Path Data="{StaticResource Icon.ChevronDown}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="9" Height="9" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
             </Grid>
-            <!-- To read / boilerplate / mechanical; the segments are 3:1 apart and the words say the same -->
-            <!-- The bar's hover target is taller than the bar: the numbers are its tooltip -->
-            <Border Name="SliceBarArea" Background="Transparent" Padding="0,4" Margin="0,-4">
+
+            <!-- A new file: the code below is not tinted line by line, and this says why -->
+            <Border Name="NewFileNote" Margin="18,0,14,7" Padding="8,3" BorderBrush="{DynamicResource Diff.Added.Sign}" BorderThickness="2,0,0,0"
+                    Background="{DynamicResource Surface.Chrome}" HorizontalAlignment="Left" IsVisible="{Binding IsNewFileDiff}">
+              <TextBlock Classes="caption"><Run Text="New file" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" /><Run Text=" · " /><Run Text="{Binding NewFileLabel, Mode=OneWay}" /></TextBlock>
+            </Border>
+
+            <!-- The slice's lines: to read / boilerplate / mechanical. The segments are 3:1 apart and the tooltip has the numbers. -->
+            <Border Name="SliceBarArea" Background="Transparent" Padding="0,3,0,0" IsVisible="{Binding Slices.HasCurrentSlice}">
               <ToolTip.Tip>
                   <Grid MinWidth="220" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="3">
                     <TextBlock Classes="caption" Text="Changed" />
@@ -451,137 +587,19 @@
                                Text="{Binding Slices.CurrentSlice.OpenLines, StringFormat='{}{0:N0}', FallbackValue=''}" />
                   </Grid>
               </ToolTip.Tip>
-              <Grid Name="SliceBar" Height="6" ClipToBounds="True">
+              <Grid Name="SliceBar" Height="3" ClipToBounds="True">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="{Binding Slices.CurrentSlice.OpenLines, Converter={x:Static views:Converters.LinesToStar}, FallbackValue=0}" />
                   <ColumnDefinition Width="{Binding Slices.CurrentSlice.BoilerplateLines, Converter={x:Static views:Converters.LinesToStar}, FallbackValue=0}" />
                   <ColumnDefinition Width="{Binding Slices.CurrentSlice.MechanicalLines, Converter={x:Static views:Converters.LinesToStar}, FallbackValue=0}" />
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource Bar.ToRead}" CornerRadius="3,0,0,3" />
+                <Border Grid.Column="0" Background="{DynamicResource Bar.ToRead}" />
                 <Border Grid.Column="1" Background="{DynamicResource Bar.Boilerplate}" />
-                <Border Grid.Column="2" Background="{DynamicResource Bar.Mechanical}" CornerRadius="0,3,3,0" />
+                <Border Grid.Column="2" Background="{DynamicResource Bar.Mechanical}" />
               </Grid>
             </Border>
-            <TextBlock Name="SliceMarkHint" Classes="caption" Foreground="{DynamicResource Gauge.Warn}" TextWrapping="Wrap"
-                       IsVisible="{Binding Slices.MarkReviewed.HasHint}">
-              <Run Text="Still open: " /><Run Text="{Binding Slices.MarkReviewed.Hint, Mode=OneWay}" FontWeight="SemiBold" />
-            </TextBlock>
-            <!-- Mechanical only: its groups, not its files -->
-            <ItemsControl Name="MechanicalGroups" ItemsSource="{Binding Slices.MechanicalGroups}" IsVisible="{Binding Slices.IsMechanicalSlice}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="x:String">
-                  <TextBlock Classes="caption" Margin="0,1" views:CodeText.Text="{Binding}" />
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
           </StackPanel>
         </Border>
-
-        <!-- File header: its place in the reading order and why it is in the slice -->
-        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" Margin="22,12,22,8" Name="DiffHeader" IsVisible="{Binding ShowsDiffHeader}">
-          <Grid ColumnDefinitions="Auto,Auto,Auto" ClipToBounds="True">
-            <TextBlock Classes="h2" Text="{Binding SelectedFile.Name, FallbackValue='Loading…'}" TextTrimming="CharacterEllipsis" />
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="10,0,8,0" VerticalAlignment="Center">
-              <Border Classes="pill" IsVisible="{Binding SelectedFile, Converter={x:Static ObjectConverters.IsNotNull}}">
-                <TextBlock Text="{Binding SelectedFile.KindLabel, FallbackValue=''}" />
-              </Border>
-              <Border Name="SimilarityPill" Classes="pill" IsVisible="{Binding SelectedFile.HasSimilarity, FallbackValue=False}"
-                      ToolTip.Tip="How much of the content git found unchanged across the rename">
-                <TextBlock Text="{Binding SelectedFile.SimilarityLabel, FallbackValue=''}" />
-              </Border>
-            </StackPanel>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
-                        IsVisible="{Binding SelectedFile.ShowCounts, FallbackValue=True}">
-              <TextBlock Classes="added" Text="{Binding SelectedFile.AdditionsLabel, FallbackValue=''}" />
-              <TextBlock Classes="removed" Text="{Binding SelectedFile.DeletionsLabel, FallbackValue=''}" />
-            </StackPanel>
-          </Grid>
-          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="caption tertiary" Margin="0,3,0,0" Text="{Binding SelectedFile.Directory, FallbackValue=''}" TextTrimming="CharacterEllipsis"
-                     IsVisible="{Binding !SelectedFile.IsRenamed, FallbackValue=True}" />
-          <!-- A rename, git style: shared/{old → new}/shared, with the part that changed marked. Runs touch: whitespace between them would show. -->
-          <TextBlock Name="RenamePath" Grid.Row="1" Grid.ColumnSpan="2" Classes="caption" Margin="0,3,0,0" FontFamily="{StaticResource CodeFont}" FontSize="11.5"
-                     TextTrimming="CharacterEllipsis" IsVisible="{Binding SelectedFile.IsRenamed, FallbackValue=False}"
-                     ToolTip.Tip="{Binding SelectedFile.Model.OldPath, StringFormat='Renamed from {0}', FallbackValue=''}"><Run Text="{Binding SelectedFile.PathChange.Head, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Text.Tertiary}" /><Run Text="{Binding SelectedFile.PathChange.OldMiddle, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Diff.Removed.Sign}" Background="{DynamicResource Diff.Removed.Bg}" TextDecorations="Strikethrough" /><Run Text=" → " Foreground="{DynamicResource Text.Tertiary}" /><Run Text="{Binding SelectedFile.PathChange.NewMiddle, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Diff.Added.Sign}" Background="{DynamicResource Diff.Added.Bg}" FontWeight="Medium" /><Run Text="{Binding SelectedFile.PathChange.Tail, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Text.Tertiary}" /></TextBlock>
-
-          <Grid Name="WhyHere" Grid.Row="2" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" Margin="0,4,0,0"
-                IsVisible="{Binding Slices.CurrentSliceFile, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}"
-                       Text="{Binding Slices.CurrentSliceFile.PositionLabel, FallbackValue='', StringFormat='{}{0} · '}" />
-            <TextBlock Grid.Column="1" Classes="caption" TextWrapping="Wrap" views:CodeText.Text="{Binding Slices.CurrentSliceFile.WhyLine, FallbackValue=''}" />
-          </Grid>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="16,0,0,0">
-            <!-- Back / forward through jumps (Alt+Left / Alt+Right, the mouse's back and forward buttons) -->
-            <StackPanel Orientation="Horizontal" Spacing="0" Margin="0,0,6,0">
-              <Button Name="NavBack" Classes="subtle" Padding="7,5" Command="{Binding GoBackCommand}" ToolTip.Tip="{Binding BackTip}">
-                <Path Data="{StaticResource Icon.Back}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="12" Height="12" />
-              </Button>
-              <Button Name="NavForward" Classes="subtle" Padding="7,5" Command="{Binding GoForwardCommand}" ToolTip.Tip="{Binding ForwardTip}">
-                <Path Data="{StaticResource Icon.Forward}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="12" Height="12" />
-              </Button>
-            </StackPanel>
-            <!-- Only the hunks, or the whole file with the changes in place (X toggles) -->
-            <Border Classes="segmented" VerticalAlignment="Center" Margin="0,0,6,0">
-              <StackPanel Orientation="Horizontal" Spacing="2">
-                <RadioButton Name="ShowChanges" Classes="segment" GroupName="DiffScope" Content="Changes"
-                             IsChecked="{Binding !ShowFullFile, Mode=OneWay}" ToolTip.Tip="Show only the changed hunks (X)" />
-                <RadioButton Name="ShowFullFile" Classes="segment" GroupName="DiffScope" Content="Full file"
-                             IsChecked="{Binding ShowFullFile}" ToolTip.Tip="Show the whole file with the changes in place (X)" />
-              </StackPanel>
-            </Border>
-            <Button Classes="subtle" Padding="7,5" Command="{Binding PreviousFileCommand}" ToolTip.Tip="Previous file in reading order (P)">
-              <Path Data="{StaticResource Icon.ChevronLeft}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="12" Height="12" />
-            </Button>
-            <Border Padding="6,0" VerticalAlignment="Center">
-              <TextBlock FontSize="12.5">
-                <Run Text="File " Foreground="{DynamicResource Text.Secondary}" /><Run Text="{Binding FilePositionLabel, Mode=OneWay}" />
-              </TextBlock>
-            </Border>
-            <Button Classes="subtle" Padding="7,5" Command="{Binding NextFileCommand}" ToolTip.Tip="Next file in reading order (N)">
-              <Path Data="{StaticResource Icon.ChevronRight}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="12" Height="12" />
-            </Button>
-          </StackPanel>
-          <!-- The file outline, Visual Studio's navigation bar: names the member the reader is in; opens the outline (Ctrl+F2) -->
-          <Grid Grid.Row="3" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-          <Button Name="OutlineButton" Margin="0,6,0,0" Classes="subtle" Padding="8,3" HorizontalAlignment="Left" VerticalAlignment="Center" MaxWidth="300"
-                  Command="{Binding ToggleOutlineCommand}" ToolTip.Tip="File outline: types and members, changed ones marked (Ctrl+F2)">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Text="{Binding CurrentMemberLabel}" FontFamily="{StaticResource CodeFont}" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-              <Path Data="{StaticResource Icon.ChevronDown}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="9" Height="9" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <!-- Scope and view options -->
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" Margin="0,6,2,0">
-            <!-- Step through this file's changes ([ and ]); the ruler beside the diff shows where they are -->
-            <StackPanel Name="ChangeNav" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0" VerticalAlignment="Center" IsVisible="{Binding HasChanges}">
-              <Button Classes="ghost" Padding="5" Command="{Binding PreviousChangeCommand}" ToolTip.Tip="Previous change ([)">
-                <Path Data="{StaticResource Icon.ChevronUp}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="10" Height="10" />
-              </Button>
-              <TextBlock Name="ChangePosition" Classes="caption" FontSize="11.5" MinWidth="78" TextAlignment="Center" VerticalAlignment="Center"
-                         Text="{Binding ChangePositionLabel}" />
-              <Button Classes="ghost" Padding="5" Command="{Binding NextChangeCommand}" ToolTip.Tip="Next change (])">
-                <Path Data="{StaticResource Icon.ChevronDown}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="10" Height="10" />
-              </Button>
-            </StackPanel>
-            <ToggleButton Name="SinceLastReview" Classes="ghost chip" IsChecked="{Binding ShowSinceLastReview}" IsEnabled="{Binding CanShowSinceLastReview}" IsVisible="{Binding CanPost}"
-                          ToolTip.Tip="{Binding LastReviewedLabel}" Padding="8,2">
-              <TextBlock Text="Since last review" FontSize="11.5" />
-            </ToggleButton>
-            <ToggleButton Name="IgnoreWhitespace" Classes="ghost chip" IsChecked="{Binding IgnoreWhitespace}" Padding="8,2"
-                          ToolTip.Tip="Hide whitespace-only changes (W)">
-              <TextBlock Text="Ignore whitespace" FontSize="11.5" />
-            </ToggleButton>
-            <ToggleButton Name="SplitView" Classes="ghost chip" IsChecked="{Binding IsSplitView}" Padding="8,2" ToolTip.Tip="Side by side (S)">
-              <StackPanel Orientation="Horizontal" Spacing="5">
-                <Path Data="{StaticResource Icon.Split}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="11" Height="11" VerticalAlignment="Center" />
-                <TextBlock Text="Split" FontSize="11.5" />
-              </StackPanel>
-            </ToggleButton>
-            <ToggleButton Name="WordWrap" Classes="ghost chip" IsChecked="{Binding WordWrap}" Padding="8,2" ToolTip.Tip="{Binding WordWrapTip}">
-              <TextBlock Text="Wrap" FontSize="11.5" />
-            </ToggleButton>
-          </StackPanel>
-          </Grid>
-        </Grid>
 
         <!-- A file outside the change (go to definition landed there): read-only, at head, nothing to comment on -->
         <Grid Name="SourceHeader" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" Margin="22,12,22,8" IsVisible="{Binding IsSourceView}">
@@ -597,17 +615,6 @@
               <Path Data="{StaticResource Icon.ChevronDown}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="9" Height="9" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="16,0,0,0">
-            <!-- Back / forward through jumps (Alt+Left / Alt+Right, the mouse's back and forward buttons) -->
-            <StackPanel Orientation="Horizontal" Spacing="0" Margin="0,0,6,0">
-              <Button Name="SourceBack" Classes="subtle" Padding="7,5" Command="{Binding GoBackCommand}" ToolTip.Tip="{Binding BackTip}">
-                <Path Data="{StaticResource Icon.Back}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="12" Height="12" />
-              </Button>
-              <Button Name="SourceForward" Classes="subtle" Padding="7,5" Command="{Binding GoForwardCommand}" ToolTip.Tip="{Binding ForwardTip}">
-                <Path Data="{StaticResource Icon.Forward}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="12" Height="12" />
-              </Button>
-            </StackPanel>
-          </StackPanel>
           <Border Name="SourceBanner" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,10,0,0" Padding="12,7,8,7" CornerRadius="{StaticResource Radius.Card}"
                   Background="{DynamicResource Surface.Sunken}" BorderBrush="{DynamicResource Accent}" BorderThickness="2,0,0,0">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">

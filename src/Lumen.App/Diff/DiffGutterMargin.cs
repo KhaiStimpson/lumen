@@ -80,6 +80,7 @@ internal sealed class DiffGutterMargin : AbstractMargin
         IBrush removedGutter = _owner.Brush("Diff.Removed.Gutter");
         IBrush hunk = _owner.Brush("Diff.Hunk.Bg");
         ILookup<int, GutterMarker> markers = _owner.Markers.ToLookup(m => m.NewLine);
+        bool allAdded = _owner.Diff.IsAllAdded;
 
         foreach (VisualLine line in view.VisualLines)
         {
@@ -93,7 +94,7 @@ internal sealed class DiffGutterMargin : AbstractMargin
             Rect rowRect = new(MarkerWidth, y, Bounds.Width - MarkerWidth, line.Height);
             switch (row.Kind)
             {
-                case DiffRowKind.Added:
+                case DiffRowKind.Added when !allAdded:
                     context.FillRectangle(addedGutter, rowRect);
                     break;
                 case DiffRowKind.Removed:
@@ -122,7 +123,7 @@ internal sealed class DiffGutterMargin : AbstractMargin
                 DrawRight(context, row.NewNumber.ToString(CultureInfo.InvariantCulture), MarkerWidth + (ColumnWidth * Columns) - 6, textY, numberBrush);
             }
 
-            if (row.Kind is DiffRowKind.Added or DiffRowKind.Removed)
+            if ((row.Kind == DiffRowKind.Added && !allAdded) || row.Kind == DiffRowKind.Removed)
             {
                 FormattedText sign = Text(row.Kind == DiffRowKind.Added ? "+" : "−", row.Kind == DiffRowKind.Added ? addedSign : removedSign);
                 context.DrawText(sign, new Point(MarkerWidth + (ColumnWidth * Columns) + 4, textY));

@@ -370,4 +370,18 @@ public sealed class InboxWorkbenchTests
             window.Close();
         }
     }
+
+    [Fact]
+    public void OnlyAFailingCheckIsColouredAndYourTurnIsBoldNotAWarning()
+    {
+        static InboxRowViewModel Row(InboxCheckState checks, InboxReviewState review, InboxRowSource source) =>
+            new(new InboxRow { Key = "row", Checks = checks, Review = review, Source = source }, [], DateTimeOffset.UnixEpoch, false, _ => { }, _ => Task.CompletedTask);
+
+        Assert.Equal("crit", Row(InboxCheckState.Failure, InboxReviewState.Awaiting, InboxRowSource.Watched).ChecksTone);
+        Assert.Equal("", Row(InboxCheckState.Success, InboxReviewState.Approved, InboxRowSource.Watched).ChecksTone);
+        Assert.Equal("", Row(InboxCheckState.Pending, InboxReviewState.Approved, InboxRowSource.Watched).ChecksTone);
+        Assert.Equal("you", Row(InboxCheckState.Success, InboxReviewState.Awaiting, InboxRowSource.Requested).ReviewTone);
+        Assert.Equal("", Row(InboxCheckState.Success, InboxReviewState.Approved, InboxRowSource.Requested).ReviewTone);
+        Assert.Equal("", Row(InboxCheckState.Success, InboxReviewState.ChangesRequested, InboxRowSource.Watched).ReviewTone);
+    }
 }

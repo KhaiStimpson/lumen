@@ -522,7 +522,8 @@ public sealed partial class DiffEditor : UserControl
                 return;
             }
 
-            IBrush added = owner.Brush("Diff.Added.Bg");
+            // A new file is all added: tinting every line says nothing, so it reads as plain code under the header's "New file".
+            IBrush? added = owner.Diff.IsAllAdded ? null : owner.Brush("Diff.Added.Bg");
             IBrush removed = owner.Brush("Diff.Removed.Bg");
             IBrush hunk = owner.Brush("Diff.Hunk.Bg");
             IBrush focus = owner.Brush("Diff.Focus.Bg");

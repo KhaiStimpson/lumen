@@ -100,7 +100,12 @@ public sealed class ContextTests
         Assert.True(pr.CanShowSinceLastReview);
         Assert.Equal("Since your last review (5e6f708)", pr.LastReviewedLabel);
 
-        await session.ClickAsync(session.Find<Avalonia.Controls.Primitives.ToggleButton>("SinceLastReview"));
+        // The view options sit behind View on the file header; pressing it shows them.
+        Avalonia.Controls.Primitives.ToggleButton sinceLastReview = session.Find<Avalonia.Controls.Primitives.ToggleButton>("SinceLastReview");
+        Assert.False(sinceLastReview.IsEffectivelyVisible);
+        await session.ClickAsync(session.Find<Avalonia.Controls.Primitives.ToggleButton>("ViewOptions"));
+        Assert.True(sinceLastReview.IsEffectivelyVisible);
+        await session.ClickAsync(sinceLastReview);
         await Fixture.WaitUntilAsync(() => pr.HasScope);
 
         Assert.True(pr.ShowSinceLastReview);

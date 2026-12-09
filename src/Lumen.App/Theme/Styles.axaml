@@ -325,6 +325,21 @@
   <Style Selector="Button.row.current Border.pill.Medium > TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource Selection.Warn}" />
   </Style>
+  <!-- The group row of the selection (the open slice while one of its files is selected): current, not selected.
+       Gauge "parent of the selection": bg-3, fg-0, a 2px fg-2 leading edge. One sel fill per view. -->
+  <Style Selector="Button.row.parent /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Text.Secondary}" />
+    <Setter Property="BorderThickness" Value="2,0,0,0" />
+  </Style>
+  <Style Selector="Button.row.parent TextBlock.title, Button.row.current TextBlock.title">
+    <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <!-- fg-3 drops below 4.5:1 on bg-3: quiet text steps up to fg-2 on the current row. -->
+  <Style Selector="Button.row.parent TextBlock.tertiary">
+    <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+  </Style>
 
   <!-- Settings switches: no On/Off captions (the row says what it does), accent when on -->
   <Style Selector="ToggleSwitch.setting">
@@ -616,9 +631,9 @@
     <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
+  <!-- "Ready" is a neutral state: plain text, no colour (Gauge: colour only what asks for action). -->
   <Style Selector="Border.statusbar TextBlock.ok">
-    <Setter Property="Foreground" Value="{DynamicResource Diff.Added.Sign}" />
-    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
   </Style>
 
   <!-- Nav rail (Gauge g-nav): sections down the left; the current one has the active fill -->

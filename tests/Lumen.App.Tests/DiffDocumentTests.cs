@@ -279,4 +279,18 @@ public sealed class DiffDocumentTests
         Assert.Equal(doc.DocumentLineForNewLine(5), lines[4]);
         Assert.Equal(lines[4], lines[1]);
     }
+
+    [Fact]
+    public void ANewFileIsAllAddedAndAModifiedFileIsNot()
+    {
+        DiffHunk hunk = new() { Header = "@@ -0,0 +1,2 @@" };
+        hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, OldNumber = 0, NewNumber = 1, Text = "class Foo" });
+        hunk.Lines.Add(new DiffLine { Kind = DiffLineKind.Added, OldNumber = 0, NewNumber = 2, Text = "{ }" });
+        FileDiff added = new() { Path = "src/Foo.cs" };
+        added.Hunks.Add(hunk);
+
+        Assert.True(DiffDocument.Build(added, [("card", 1)]).IsAllAdded);
+        Assert.False(DiffDocument.Build(Sample(), NoCards).IsAllAdded);
+        Assert.False(DiffDocument.Build(new FileDiff { Path = "src/Empty.cs" }, NoCards).IsAllAdded);
+    }
 }

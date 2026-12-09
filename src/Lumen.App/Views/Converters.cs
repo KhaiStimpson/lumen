@@ -24,10 +24,18 @@ public static class Converters
     public static readonly IValueConverter NotEmpty =
         new FuncValueConverter<string?, bool>(s => !string.IsNullOrEmpty(s));
 
+    /// <summary>The View button's label: "View", or "View · 2" when two of its options are on, so a hidden option still shows.</summary>
+    public static readonly IMultiValueConverter ViewOptionsLabel =
+        new FuncMultiValueConverter<object?, string>(values =>
+        {
+            int on = values.Count(v => v is true);
+            return on == 0 ? "View" : string.Create(CultureInfo.InvariantCulture, $"View · {on}");
+        });
+
     /// <summary>Check state ("success", "failure", "pending") → status dot. The tooltip and label carry it too.</summary>
     public static readonly IValueConverter CheckToBrush = new ResourceConverter(state => state switch
     {
-        "success" or "Success" => "Marker.Verified",
+        "success" or "Success" => "Text.Tertiary",
         "failure" or "Failure" => "Severity.High",
         "pending" or "Pending" => "Severity.Medium",
         _ => "Border.Strong",

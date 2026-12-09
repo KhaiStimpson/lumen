@@ -83,9 +83,8 @@ public sealed partial class InboxRowViewModel(
     /// <summary>"crit", "warn", "ok" or "" for the label colour.</summary>
     public string ChecksTone => row.Checks switch
     {
+        // Only a failure asks for action; running and passing checks are plain text (Gauge: colour only what needs you).
         InboxCheckState.Failure => "crit",
-        InboxCheckState.Pending => "warn",
-        InboxCheckState.Success => "ok",
         _ => "",
     };
 
@@ -97,13 +96,8 @@ public sealed partial class InboxRowViewModel(
         _ => "—",
     };
 
-    public string ReviewTone => row.Review switch
-    {
-        InboxReviewState.Approved => "ok",
-        InboxReviewState.ChangesRequested => "crit",
-        InboxReviewState.Awaiting => "warn",
-        _ => "",
-    };
+    /// <summary>"you" when the review waits on you (bold, not a warning colour); every other review state is plain text.</summary>
+    public string ReviewTone => row.Review == InboxReviewState.Awaiting && row.Source == InboxRowSource.Requested ? "you" : "";
 
     public string Tip => row.Local is null ? row.Reference : row.Local.Ref.ClonePath;
 

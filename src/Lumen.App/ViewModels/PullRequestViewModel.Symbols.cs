@@ -27,20 +27,22 @@ public sealed partial class PullRequestViewModel
 
     /// <summary>The workspace: "Loading symbols: reading 67 C# files…", "Symbols ready: …", or why there are none. Empty before any word.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SymbolsStatusLabel), nameof(HasSymbolsStatus))]
+    [NotifyPropertyChangedFor(nameof(SymbolsStatusLabel), nameof(HasSymbolsStatus), nameof(SymbolsShortLabel), nameof(SymbolsTip))]
     public partial string SymbolsStatus { get; private set; } = "";
 
     /// <summary>The workspace is still being built.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SymbolsShortLabel))]
     public partial bool IsLoadingSymbols { get; private set; }
 
     /// <summary>Notes and skipped projects from <see cref="SymbolsReady"/>, one per line, for the status line's tooltip.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SymbolsTip))]
     public partial string? SymbolsDetail { get; private set; }
 
     /// <summary>Why the shown file has no symbols ("No symbols for this kind of file yet."), or null when it has them.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SymbolsStatusLabel), nameof(HasSymbolsStatus))]
+    [NotifyPropertyChangedFor(nameof(SymbolsStatusLabel), nameof(HasSymbolsStatus), nameof(SymbolsShortLabel), nameof(SymbolsTip))]
     public partial string? FileSymbolsNote { get; private set; }
 
     /// <summary>What the status line shows: the workspace's state, then the shown file's reason when it has none.</summary>
@@ -53,6 +55,15 @@ public sealed partial class PullRequestViewModel
     };
 
     public bool HasSymbolsStatus => SymbolsStatusLabel.Length > 0;
+
+    /// <summary>The status bar's word for it: the progress while loading, then "Symbols ready" or "No symbols". The why is in <see cref="SymbolsTip"/>.</summary>
+    public string SymbolsShortLabel => IsLoadingSymbols ? SymbolsStatus
+        : !HasSymbolsStatus ? ""
+        : FileSymbolsNote is not null || SymbolsStatus.StartsWith("No symbols", StringComparison.Ordinal) ? "No symbols"
+        : "Symbols ready";
+
+    /// <summary>The full symbols status and its notes, for the status bar's tooltip.</summary>
+    public string SymbolsTip => string.IsNullOrEmpty(SymbolsDetail) ? SymbolsStatusLabel : SymbolsStatusLabel + Environment.NewLine + SymbolsDetail;
 
     private void OnSymbolsProgress(string message)
     {

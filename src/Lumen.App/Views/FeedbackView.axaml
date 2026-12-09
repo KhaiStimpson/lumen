@@ -38,11 +38,13 @@
       <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <!-- "Looks addressed" is a hint, not a verdict: plain text that stands out by weight, not by colour. -->
     <Style Selector="TextBlock.addressed">
-      <Setter Property="Foreground" Value="{DynamicResource Gauge.Ok}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
     </Style>
     <Style Selector="Run.addressed">
-      <Setter Property="Foreground" Value="{DynamicResource Gauge.Ok}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Border.avatar">
       <Setter Property="Width" Value="22" />
@@ -81,8 +83,8 @@
       <Setter Property="Foreground" Value="{DynamicResource Diff.Removed.Sign}" />
     </Style>
     <Style Selector="Border.hint">
-      <Setter Property="Background" Value="{DynamicResource Gauge.OkDim}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Gauge.Ok}" />
+      <Setter Property="Background" Value="{DynamicResource Surface.Chrome}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border.Strong}" />
       <Setter Property="BorderThickness" Value="2,1,1,1" />
       <Setter Property="CornerRadius" Value="{StaticResource Radius.Card}" />
       <Setter Property="Padding" Value="11,8" />
@@ -175,7 +177,7 @@
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="16">
         <StackPanel Name="ReadinessText" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
           <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding Feedback.ReadinessVerdict}" IsVisible="{Binding Feedback.ReadinessIsBlocked}" />
-          <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Ok}" Text="{Binding Feedback.ReadinessVerdict}" IsVisible="{Binding Feedback.ReadinessIsApproved}" />
+          <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="{Binding Feedback.ReadinessVerdict}" IsVisible="{Binding Feedback.ReadinessIsApproved}" />
           <TextBlock FontSize="13.5" FontWeight="SemiBold" Text="{Binding Feedback.ReadinessVerdict}" IsVisible="{Binding Feedback.ReadinessIsNeutral}" />
           <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="{Binding Feedback.ReadinessDetail}" />
         </StackPanel>
@@ -200,7 +202,7 @@
         </StackPanel>
         <StackPanel Grid.Column="2" Name="ReadinessChecks" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
           <TextBlock FontSize="12.5" Foreground="{DynamicResource Text.Secondary}" Text="Checks" />
-          <TextBlock FontSize="12.5" Foreground="{DynamicResource Gauge.Ok}" Text="{Binding Feedback.ChecksSummaryLabel}" IsVisible="{Binding !ChecksFailing}" />
+          <TextBlock FontSize="12.5" Foreground="{DynamicResource Text.Secondary}" Text="{Binding Feedback.ChecksSummaryLabel}" IsVisible="{Binding !ChecksFailing}" />
           <TextBlock FontSize="12.5" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding Feedback.ChecksSummaryLabel}" IsVisible="{Binding ChecksFailing}" />
         </StackPanel>
         <Button Grid.Column="3" Name="Rerequest" Classes="subtle" Content="Re-request review" IsVisible="{Binding Feedback.CanRerequest}"
@@ -372,7 +374,7 @@
               <!-- "Looks addressed", written as a hint -->
               <Border Name="LooksAddressed" Classes="hint" IsVisible="{Binding Feedback.SelectedFeedback.HasLooksAddressedHint, FallbackValue=False}">
                 <TextBlock TextWrapping="Wrap" FontSize="12.5">
-                  <Run Text="Looks addressed. " FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Ok}" /><Run Text="{Binding Feedback.SelectedFeedback.LooksAddressedHint, FallbackValue='', Mode=OneWay}" />
+                  <Run Text="Looks addressed. " FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" /><Run Text="{Binding Feedback.SelectedFeedback.LooksAddressedHint, FallbackValue='', Mode=OneWay}" />
                 </TextBlock>
               </Border>
 
@@ -428,10 +430,9 @@
               <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding Feedback.SelectedFeedback.Thread.Error, FallbackValue=''}"
                          IsVisible="{Binding Feedback.SelectedFeedback.Thread.Error, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
               <TextBlock Name="FeedbackReplyNote" Classes="caption" TextWrapping="Wrap" Text="{Binding Feedback.FeedbackReplyNote}" />
-              <Border BorderBrush="{DynamicResource Accent}" BorderThickness="2,0,0,0" Padding="9,2" Margin="0,4,0,0">
-                <TextBlock Classes="caption" TextWrapping="Wrap"
-                           Text="J / K move · R reply · E resolve · Enter opens the line in Review · Shift+F takes you back to Review where you left it." />
-              </Border>
+              <!-- Keys, said quietly: the accent is for links, focus and the primary action -->
+              <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Margin="0,4,0,0"
+                         Text="J / K move · R reply · E resolve · Enter opens the line in Review · Shift+F takes you back to Review where you left it." />
             </StackPanel>
           </ScrollViewer>
         </Border>
@@ -548,7 +549,7 @@
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:ChecklistItemViewModel">
                       <Grid ColumnDefinitions="18,*" Margin="0,3">
-                        <TextBlock FontWeight="SemiBold" Text="{Binding Mark}" Foreground="{DynamicResource Gauge.Ok}" IsVisible="{Binding IsOk}" />
+                        <TextBlock FontWeight="SemiBold" Text="{Binding Mark}" Foreground="{DynamicResource Text.Secondary}" IsVisible="{Binding IsOk}" />
                         <TextBlock FontWeight="SemiBold" Text="{Binding Mark}" Foreground="{DynamicResource Gauge.Crit}" IsVisible="{Binding IsCrit}" />
                         <TextBlock FontWeight="SemiBold" Text="{Binding Mark}" Foreground="{DynamicResource Text.Tertiary}" IsVisible="{Binding IsNeutral}" />
                         <TextBlock Grid.Column="1" FontSize="12.5" TextWrapping="Wrap">
