@@ -1,30 +1,5 @@
 namespace Lumen.Domain;
 
-public enum FileChangeKind
-{
-    Modified,
-    Added,
-    Deleted,
-    Renamed,
-}
-
-public enum DiffLineKind
-{
-    Context,
-    Added,
-    Removed,
-}
-
-public sealed record DiffLine(DiffLineKind Kind, int? OldNumber, int? NewNumber, string Text);
-
-public sealed record DiffHunk(
-    int OldStart,
-    int OldCount,
-    int NewStart,
-    int NewCount,
-    string Header,
-    IReadOnlyList<DiffLine> Lines);
-
 public sealed record ChangedFile(
     string Path,
     string? OldPath,
@@ -49,9 +24,4 @@ public sealed record ChangedFile(
     /// <summary>Head-side line numbers that were added or modified by this change.</summary>
     public IEnumerable<int> AddedLines() =>
         Hunks.SelectMany(h => h.Lines).Where(l => l.Kind == DiffLineKind.Added).Select(l => l.NewNumber!.Value);
-}
-
-public sealed record MechanicalClassification(bool IsMechanical, string? Reason)
-{
-    public static readonly MechanicalClassification None = new(false, null);
 }

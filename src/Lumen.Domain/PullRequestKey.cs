@@ -1,12 +1,5 @@
 namespace Lumen.Domain;
 
-public sealed record RepositoryRef(string Owner, string Name)
-{
-    public string FullName => $"{Owner}/{Name}";
-
-    public override string ToString() => FullName;
-}
-
 public sealed record PullRequestKey(RepositoryRef Repository, int Number)
 {
     public override string ToString() => $"{Repository.FullName}#{Number}";
@@ -63,36 +56,4 @@ public sealed record PullRequestKey(RepositoryRef Repository, int Number)
         key = new PullRequestKey(new RepositoryRef(owner, name), n);
         return true;
     }
-}
-
-public sealed record PullRequestMetadata(
-    string Title,
-    string Author,
-    string State,
-    bool IsDraft,
-    string BaseRef,
-    string HeadRef,
-    string Url,
-    string? Body,
-    DateTimeOffset UpdatedAt);
-
-/// <summary>Immutable view of a pull request at a specific head commit.</summary>
-public sealed record PullRequestSnapshot(
-    PullRequestKey Key,
-    string BaseSha,
-    string HeadSha,
-    string MergeBaseSha,
-    PullRequestMetadata Metadata,
-    IReadOnlyList<ChangedFile> Files,
-    IReadOnlyList<ReviewThread> Threads)
-{
-    /// <summary>What is being reviewed; a pull request unless a local session set it.</summary>
-    public ReviewTarget Target
-    {
-        get => field ??= new PullRequestTarget(Key);
-        init;
-    }
-
-    public ChangedFile? FindFile(string path) =>
-        Files.FirstOrDefault(f => string.Equals(f.Path, path, StringComparison.Ordinal));
 }
