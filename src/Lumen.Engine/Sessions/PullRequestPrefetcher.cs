@@ -53,7 +53,9 @@ public sealed partial class PullRequestPrefetcher(
                     _slots.Release();
                 }
             }
+#pragma warning disable CA1031 // A failed prefetch is logged; opening the pull request loads it again.
             catch (Exception ex)
+#pragma warning restore CA1031
             {
                 LogPrefetchFailed(logger, ex, key);
             }

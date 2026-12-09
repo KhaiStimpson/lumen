@@ -198,7 +198,9 @@ public static class SymbolRequests
                     channel.Writer.TryWrite(last);
                     channel.Writer.TryComplete();
                 }
+#pragma warning disable CA1031 // Handed to the reader of the channel, which rethrows it.
                 catch (Exception ex)
+#pragma warning restore CA1031
                 {
                     channel.Writer.TryComplete(ex);
                 }

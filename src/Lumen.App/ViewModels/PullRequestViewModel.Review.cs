@@ -235,6 +235,7 @@ public sealed partial class PullRequestViewModel
             }
             catch (RpcException)
             {
+                // The refresh is a courtesy; the details already on screen stay.
             }
 
             return true;

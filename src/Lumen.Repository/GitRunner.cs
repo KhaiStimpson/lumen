@@ -109,6 +109,7 @@ internal sealed class GitRunner
         }
         catch (IOException)
         {
+            // git stopped reading its input; its exit code and stderr tell the story.
         }
     }
 
@@ -123,6 +124,7 @@ internal sealed class GitRunner
         }
         catch (InvalidOperationException)
         {
+            // The process already exited.
         }
     }
 }

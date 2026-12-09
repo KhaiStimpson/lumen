@@ -90,7 +90,9 @@ public sealed class SymbolSource : IDisposable
                 source.Problem = "Symbol loading was stopped.";
                 return null;
             }
+#pragma warning disable CA1031 // Roslyn over any repository: the failure is reported as the symbols problem.
             catch (Exception ex)
+#pragma warning restore CA1031
             {
                 source.Problem = $"Symbols couldn't be loaded ({ex.GetType().Name}: {ex.Message}).";
                 failed?.Invoke(ex);
@@ -139,7 +141,9 @@ public sealed class SymbolSource : IDisposable
                             BaseProblem = "Loading the base side's symbols was stopped.";
                             return null;
                         }
+#pragma warning disable CA1031 // Roslyn over any repository: the failure is reported as the symbols problem.
                         catch (Exception ex)
+#pragma warning restore CA1031
                         {
                             BaseProblem = $"The base side's symbols couldn't be loaded ({ex.GetType().Name}: {ex.Message}).";
                             _failed?.Invoke(ex);
