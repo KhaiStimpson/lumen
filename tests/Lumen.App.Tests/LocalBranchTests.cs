@@ -9,7 +9,7 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
-/// <summary>Phase 2: local branches on the inbox, opening one from the go-to box, and posting controls hidden.</summary>
+/// <summary>Local branches on the inbox, opening one from the go-to box, and posting controls hidden.</summary>
 public sealed class LocalBranchTests
 {
     [Fact]

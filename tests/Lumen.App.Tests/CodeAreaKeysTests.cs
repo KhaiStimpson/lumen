@@ -284,7 +284,7 @@ public sealed class CodeAreaKeysTests
         Assert.Contains("Ctrl+M, M", keys);
         Assert.Contains("Alt+C W E", keys);
 
-        // Part 4's: references, implementation, callers, base, results, symbol, outline, lens.
+        // Symbol navigation: references, implementation, callers, base, results, symbol, outline, lens.
         Assert.Contains("⇧F12", keys);
         Assert.Contains("F8  ⇧F8", keys);
         Assert.Contains("Ctrl+F12", keys);

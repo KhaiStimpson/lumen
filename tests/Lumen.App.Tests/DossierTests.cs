@@ -20,8 +20,6 @@ public sealed class DossierTests
     private const string OrderService = "src/Shop.Web/Services/OrderService.cs";
     private const string OrderServiceInterface = "src/Shop.Web/Services/IOrderService.cs";
 
-    // ------------------------------------------------------------------------------------- labels
-
     [Theory]
     [InlineData("The signature changed to `SaveAsync(Order)`, but:", "The signature changed to SaveAsync(Order), but:")]
     [InlineData("**Must** see [the docs](https://example.com) and __this__", "Must see the docs and this")]
@@ -60,8 +58,6 @@ public sealed class DossierTests
         Assert.Equal("the callers", draft.Body);
     }
 
-    // ------------------------------------------------------------------------------------- signatures
-
     private static OutlineItem Item(string name, string detail, int line, int endLine, int depth, CodeSymbolKind kind = CodeSymbolKind.Method) =>
         new() { Name = name, Detail = detail, Line = line, EndLine = endLine, Depth = depth, Kind = kind };
 
@@ -90,8 +86,6 @@ public sealed class DossierTests
         Assert.Equal(SignatureState.Unknown, DossierAnalysis.CompareSignature(head, headOutline, overloads).State);
         Assert.Equal(SignatureState.Unknown, DossierAnalysis.CompareSignature(head, headOutline, null).State);
     }
-
-    // ------------------------------------------------------------------------------------- findings
 
     [Fact]
     public void TheFindingIsAPlainVerdictFromTheSignatureAndWhereTheCallersStand()
@@ -145,8 +139,6 @@ public sealed class DossierTests
         Assert.True(callers[0].NeedsLook);
         Assert.False(callers[1].NeedsLook);
     }
-
-    // ------------------------------------------------------------------------------------- the window
 
     /// <summary>Waits until the Dossier is on <paramref name="member"/> and its caller search has answered.</summary>
     private static async Task WaitForDossierAsync(PullRequestViewModel pr, string member)

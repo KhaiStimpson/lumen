@@ -24,8 +24,6 @@ public sealed class ReviewClientTests
         await Fixture.PumpAsync(5);
     }
 
-    // ---------------------------------------------------------------- M3
-
     [AvaloniaFact]
     public async Task ClickingTheGutterOpensAComposerThatCtrlEnterAddsToTheReview()
     {
@@ -202,8 +200,6 @@ public sealed class ReviewClientTests
         Assert.Equal(PullRequestTab.Files, pr.Tab);
         Assert.Equal(pr.Threads[0].Path, pr.SelectedFile!.Path);
     }
-
-    // ---------------------------------------------------------------- M5
 
     [AvaloniaFact]
     public async Task TheTrayEditsDeletesAndSubmitsAnApproval()

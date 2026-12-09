@@ -13,10 +13,9 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
-/// <summary>Diff upgrades, the fast model's connection (M7) and the walkthrough (M8).</summary>
+/// <summary>Diff upgrades, the fast model's connection and the walkthrough.</summary>
 public sealed class DiffUpgradeAndWalkthroughTests
 {
-    // ---------------------------------------------------------------- M6
 
     [AvaloniaFact]
     public async Task SplitViewPairsTheSidesAndIsRemembered()
@@ -172,8 +171,6 @@ public sealed class DiffUpgradeAndWalkthroughTests
         Assert.True(pr.IgnoreWhitespace);
         Assert.Equal(pr.SelectedFile!.Path, session.Source.DiffRequests.Last().Path);
     }
-
-    // ---------------------------------------------------------------- M8
 
     [AvaloniaFact]
     public async Task DarkThemeRendersTheNewPanels()

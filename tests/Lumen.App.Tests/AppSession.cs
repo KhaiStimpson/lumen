@@ -51,7 +51,7 @@ internal sealed class AppSession : IAsyncDisposable
         await Fixture.WaitUntilAsync(() => !pr.IsAnalysing && pr.HasDetails);
         Assert.Null(pr.Error);
 
-        // The recording has no slices, so start where the review-point era did: the file the tests are written around.
+        // The recording has no slices, so start on the file the tests are written around.
         if (pr.Files.FirstOrDefault(f => f.Path == Fixture.TopPointPath) is { } top && fixtureDirectory is null)
         {
             await pr.SelectFileAsync(top);

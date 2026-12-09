@@ -41,8 +41,6 @@ public sealed class FeedbackTests
         return thread;
     }
 
-    // ---------------------------------------------------------------- who has the last word
-
     [Fact]
     public void AThreadWaitsOnTheAuthorWhileAReviewerHasTheLastWord()
     {
@@ -67,8 +65,6 @@ public sealed class FeedbackTests
         Assert.True(FeedbackRules.IsDraftOnly(Thread(("alex-r", true))));
         Assert.False(FeedbackRules.IsDraftOnly(Thread(("priya-n", false), ("alex-r", true))));
     }
-
-    // ---------------------------------------------------------------- labels and the filter
 
     [Fact]
     public void LabelsComeFromTheBoldPrefixAndBotsAreBots()
@@ -105,8 +101,6 @@ public sealed class FeedbackTests
         Assert.Equal("Retry", string.Join("|", parsed.Files));
         Assert.Equal("words|here", string.Join("|", parsed.Words));
     }
-
-    // ---------------------------------------------------------------- where a pull request opens
 
     [Fact]
     public void WhereAPullRequestOpensFollowsTheTableAndAChoiceByHandWins()
@@ -162,8 +156,6 @@ public sealed class FeedbackTests
         Assert.True(pr.Feedback.ShowAlreadyReviewed);
         await pr.DisposeAsync();
     }
-
-    // ---------------------------------------------------------------- the queue
 
     [AvaloniaFact]
     public async Task OnTheirOwnPullRequestTheAuthorSeesNeedsYouWaitingOnReviewerAndResolved()
@@ -239,8 +231,6 @@ public sealed class FeedbackTests
         Assert.All(pr.Feedback.FeedbackGroups, g => Assert.All(g.Items, i => Assert.Equal(g.Title, i.Path)));
         await pr.DisposeAsync();
     }
-
-    // ---------------------------------------------------------------- replying
 
     [AvaloniaFact]
     public async Task QueueReplyAndResolveThenPostingSendsTheResolvesAndTheReRequestWithTheReview()
@@ -320,8 +310,6 @@ public sealed class FeedbackTests
         await pr.DisposeAsync();
     }
 
-    // ---------------------------------------------------------------- Shift+F and where Review was left
-
     [AvaloniaFact]
     public async Task ShiftFGoesToTheThreadAtTheCaretAndComesBackToTheSameFileAndPlace()
     {
@@ -386,8 +374,6 @@ public sealed class FeedbackTests
         Assert.Equal(first.Path, pr.SelectedFile!.Path);
         Assert.NotNull(shown);
     }
-
-    // ---------------------------------------------------------------- "Already reviewed by N people"
 
     [AvaloniaFact]
     public async Task TheAlreadyReviewedCardShowsForAnotherReviewerUntilTheyOpenFeedback()

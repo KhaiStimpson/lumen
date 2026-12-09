@@ -85,8 +85,6 @@ internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbo
 
     public SymbolSource Symbols => symbols;
 
-    // ---- symbols: the engine's own handlers over the workspace ----
-
     public Task<FileSymbols> GetFileSymbolsAsync(FileSymbolsRequest request, CancellationToken cancellationToken) =>
         SymbolRequests.GetFileSymbolsAsync(symbols, request, cancellationToken);
 
@@ -107,8 +105,6 @@ internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbo
 
     public Task<MemberLenses> GetMemberLensesAsync(MemberLensesRequest request, CancellationToken cancellationToken) =>
         SymbolRequests.GetMemberLensesAsync(symbols, request, cancellationToken);
-
-    // ---- everything else: the inner source ----
 
     public IAsyncEnumerable<PullRequestEvent> WatchAsync(PullRequestRef pullRequest, bool refresh, CancellationToken cancellationToken) =>
         inner.WatchAsync(pullRequest, refresh, cancellationToken);

@@ -132,7 +132,7 @@ public sealed class DiffDocumentTests
         Assert.Equal("h5", lines[doc.DocumentLineForNewLine(5)!.Value - 1]);
         Assert.Equal("h14", lines[^1]);
 
-        // Cards can now sit under lines outside the hunks.
+        // Cards sit under lines outside the hunks too.
         Assert.Equal(doc.DocumentLineForNewLine(7) + 1, doc.CardLine("p2"));
         Assert.Equal(doc.DocumentLineForNewLine(3) + 1, doc.CardLine("p1"));
     }

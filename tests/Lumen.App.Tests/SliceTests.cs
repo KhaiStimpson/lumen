@@ -8,7 +8,7 @@ using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
-/// <summary>Phase 4 and 6 in the app: the slice list, one slice at a time in reading order, marks, and the fallback.</summary>
+/// <summary>The slice list, one slice at a time in reading order, marks, and the fallback.</summary>
 public sealed class SliceTests
 {
     /// <summary>A small slicing of the contoso/shop#42 recording: one page slice, Shared and Unlinked.</summary>
