@@ -10,13 +10,13 @@
   <DockPanel>
     <Border DockPanel.Dock="Bottom" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="14,9">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-        <TextBlock Name="ReviewFooter" Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding ReviewFooterLabel}" IsVisible="{Binding IsVerdictReviewTab}" />
-        <Button Name="PostReplies" Grid.Column="1" Classes="primary" Command="{Binding PostRepliesFromTabCommand}" IsVisible="{Binding IsRepliesTab}"
+        <TextBlock Name="ReviewFooter" Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding ReviewFooterLabel}" IsVisible="{Binding Feedback.IsVerdictReviewTab}" />
+        <Button Name="PostReplies" Grid.Column="1" Classes="primary" Command="{Binding Feedback.PostRepliesFromTabCommand}" IsVisible="{Binding Feedback.IsRepliesTab}"
                 IsEnabled="{Binding !IsSubmitting}" ToolTip.Tip="Post your queued replies (and comments) together, then resolve and re-request">
-          <TextBlock Text="{Binding PostRepliesLabel}" Foreground="{DynamicResource Accent.OnAccent}" />
+          <TextBlock Text="{Binding Feedback.PostRepliesLabel}" Foreground="{DynamicResource Accent.OnAccent}" />
         </Button>
         <Button Name="OpenSubmit" Grid.Column="1" Classes="primary" Command="{Binding OpenSubmitDialogCommand}" ToolTip.Tip="Check and submit your review (Ctrl+Enter)"
-                IsVisible="{Binding IsVerdictReviewTab}">
+                IsVisible="{Binding Feedback.IsVerdictReviewTab}">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <TextBlock Text="Submit…" Foreground="{DynamicResource Accent.OnAccent}" />
             <TextBlock Text="Ctrl ↵" FontSize="10.5" Opacity="0.75" Foreground="{DynamicResource Accent.OnAccent}" VerticalAlignment="Center" />
@@ -29,10 +29,10 @@
       <StackPanel Margin="14,14,14,16" Spacing="18">
         <!-- Others reviewed first: what they said is one key away (Shift+F). Gone once Feedback was opened here. -->
         <Border Name="AlreadyReviewed" Background="{DynamicResource Accent.Soft}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
-                CornerRadius="{StaticResource Radius.Card}" Padding="12,10" IsVisible="{Binding ShowAlreadyReviewed}">
+                CornerRadius="{StaticResource Radius.Card}" Padding="12,10" IsVisible="{Binding Feedback.ShowAlreadyReviewed}">
           <StackPanel Spacing="7">
-            <TextBlock FontWeight="SemiBold" Text="{Binding AlreadyReviewedTitle}" />
-            <ItemsControl ItemsSource="{Binding AlreadyReviewers}">
+            <TextBlock FontWeight="SemiBold" Text="{Binding Feedback.AlreadyReviewedTitle}" />
+            <ItemsControl ItemsSource="{Binding Feedback.AlreadyReviewers}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:FeedbackReviewerViewModel">
                   <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,2">
@@ -47,8 +47,8 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock FontSize="12.5" TextWrapping="Wrap" Text="{Binding AlreadyReviewedText}" />
-            <Button Name="ReadTheFeedback" Classes="subtle" HorizontalAlignment="Left" Command="{Binding ShowFeedbackModeCommand}">
+            <TextBlock FontSize="12.5" TextWrapping="Wrap" Text="{Binding Feedback.AlreadyReviewedText}" />
+            <Button Name="ReadTheFeedback" Classes="subtle" HorizontalAlignment="Left" Command="{Binding Feedback.ShowFeedbackModeCommand}">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <TextBlock Text="Read the feedback" VerticalAlignment="Center" />
                 <Border Classes="kbd"><TextBlock Text="Shift+F" /></Border>
@@ -58,14 +58,14 @@
         </Border>
 
         <!-- Your own pull request: the replies you queued in Feedback, and who to ask to look again -->
-        <StackPanel Name="RepliesSection" Spacing="6" IsVisible="{Binding IsRepliesTab}">
+        <StackPanel Name="RepliesSection" Spacing="6" IsVisible="{Binding Feedback.IsRepliesTab}">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Classes="section" Text="Queued replies" />
-            <TextBlock Grid.Column="1" Classes="caption tertiary" Text="only you can see them" IsVisible="{Binding HasQueuedReplies}" />
+            <TextBlock Grid.Column="1" Classes="caption tertiary" Text="only you can see them" IsVisible="{Binding Feedback.HasQueuedReplies}" />
           </Grid>
-          <TextBlock Classes="caption tertiary" TextWrapping="Wrap" IsVisible="{Binding !HasQueuedReplies}"
+          <TextBlock Classes="caption tertiary" TextWrapping="Wrap" IsVisible="{Binding !Feedback.HasQueuedReplies}"
                      Text="No replies queued. Reply to the review in Feedback (Shift+F); replies wait here until you post them together." />
-          <ItemsControl Name="QueuedReplies" ItemsSource="{Binding QueuedReplies}">
+          <ItemsControl Name="QueuedReplies" ItemsSource="{Binding Feedback.QueuedReplies}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:QueuedReplyViewModel">
                 <Border Classes="card" Padding="10,7" Margin="0,0,0,6">
@@ -82,9 +82,9 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <StackPanel Spacing="4" IsVisible="{Binding CanRerequest}" Margin="0,4,0,0">
+          <StackPanel Spacing="4" IsVisible="{Binding Feedback.CanRerequest}" Margin="0,4,0,0">
             <TextBlock Classes="caption" FontWeight="SemiBold" Text="Re-request review from" />
-            <ItemsControl Name="RerequestChoices" ItemsSource="{Binding RerequestChoices}">
+            <ItemsControl Name="RerequestChoices" ItemsSource="{Binding Feedback.RerequestChoices}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:RerequestChoiceViewModel">
                   <CheckBox IsChecked="{Binding IsChecked}" Content="{Binding Login}" FontSize="12.5" />
@@ -92,7 +92,7 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
-          <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding FollowUpError}" IsVisible="{Binding HasFollowUpError}" />
+          <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding Feedback.FollowUpError}" IsVisible="{Binding Feedback.HasFollowUpError}" />
         </StackPanel>
 
         <!-- Still open -->
@@ -118,7 +118,7 @@
         </StackPanel>
 
         <!-- Comments (on your own pull request, the ones that aren't replies) -->
-        <StackPanel Spacing="6" IsVisible="{Binding ShowsCommentsSection}">
+        <StackPanel Spacing="6" IsVisible="{Binding Feedback.ShowsCommentsSection}">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Classes="section" Text="Comments" />
             <TextBlock Grid.Column="1" Classes="caption tertiary" Text="in reading order" IsVisible="{Binding HasPendingComments}" />

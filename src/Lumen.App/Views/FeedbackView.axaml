@@ -157,11 +157,11 @@
           <TextBlock FontSize="12.5" TextWrapping="Wrap" MaxLines="2" TextTrimming="WordEllipsis" Text="{Binding Text}" />
           <StackPanel Orientation="Horizontal" Spacing="12">
             <Button Classes="link" Content="Edit queued reply" IsVisible="{Binding IsReplyQueued}"
-                    Command="{Binding $parent[views:FeedbackView].((vm:PullRequestViewModel)DataContext).OpenInCommentsCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+                    Command="{Binding $parent[views:FeedbackView].((vm:PullRequestViewModel)DataContext).Feedback.OpenInCommentsCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
             <Button Classes="link" Content="Write a reply" IsVisible="{Binding !IsReplyQueued}"
-                    Command="{Binding $parent[views:FeedbackView].((vm:PullRequestViewModel)DataContext).OpenInCommentsCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+                    Command="{Binding $parent[views:FeedbackView].((vm:PullRequestViewModel)DataContext).Feedback.OpenInCommentsCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
             <Button Classes="link" Content="Open in diff"
-                    Command="{Binding $parent[views:FeedbackView].((vm:PullRequestViewModel)DataContext).OpenFeedbackInReviewCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+                    Command="{Binding $parent[views:FeedbackView].((vm:PullRequestViewModel)DataContext).Feedback.OpenFeedbackInReviewCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
           </StackPanel>
         </StackPanel>
       </Border>
@@ -174,13 +174,13 @@
             BorderThickness="0,0,0,1" Padding="16,8">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="16">
         <StackPanel Name="ReadinessText" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-          <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding ReadinessVerdict}" IsVisible="{Binding ReadinessIsBlocked}" />
-          <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Ok}" Text="{Binding ReadinessVerdict}" IsVisible="{Binding ReadinessIsApproved}" />
-          <TextBlock FontSize="13.5" FontWeight="SemiBold" Text="{Binding ReadinessVerdict}" IsVisible="{Binding ReadinessIsNeutral}" />
-          <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="{Binding ReadinessDetail}" />
+          <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding Feedback.ReadinessVerdict}" IsVisible="{Binding Feedback.ReadinessIsBlocked}" />
+          <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Ok}" Text="{Binding Feedback.ReadinessVerdict}" IsVisible="{Binding Feedback.ReadinessIsApproved}" />
+          <TextBlock FontSize="13.5" FontWeight="SemiBold" Text="{Binding Feedback.ReadinessVerdict}" IsVisible="{Binding Feedback.ReadinessIsNeutral}" />
+          <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="{Binding Feedback.ReadinessDetail}" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" ClipToBounds="True" VerticalAlignment="Center">
-          <ItemsControl Name="ReadinessReviewers" ItemsSource="{Binding ReadinessReviewers}">
+          <ItemsControl Name="ReadinessReviewers" ItemsSource="{Binding Feedback.ReadinessReviewers}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="14" /></ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
@@ -196,29 +196,29 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <TextBlock Classes="caption" Text="{Binding ViewerReviewNote}" IsVisible="{Binding HasViewerReviewNote}" VerticalAlignment="Center" />
+          <TextBlock Classes="caption" Text="{Binding Feedback.ViewerReviewNote}" IsVisible="{Binding Feedback.HasViewerReviewNote}" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Column="2" Name="ReadinessChecks" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
           <TextBlock FontSize="12.5" Foreground="{DynamicResource Text.Secondary}" Text="Checks" />
-          <TextBlock FontSize="12.5" Foreground="{DynamicResource Gauge.Ok}" Text="{Binding ChecksSummaryLabel}" IsVisible="{Binding !ChecksFailing}" />
-          <TextBlock FontSize="12.5" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding ChecksSummaryLabel}" IsVisible="{Binding ChecksFailing}" />
+          <TextBlock FontSize="12.5" Foreground="{DynamicResource Gauge.Ok}" Text="{Binding Feedback.ChecksSummaryLabel}" IsVisible="{Binding !ChecksFailing}" />
+          <TextBlock FontSize="12.5" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding Feedback.ChecksSummaryLabel}" IsVisible="{Binding ChecksFailing}" />
         </StackPanel>
-        <Button Grid.Column="3" Name="Rerequest" Classes="subtle" Content="Re-request review" IsVisible="{Binding CanRerequest}"
+        <Button Grid.Column="3" Name="Rerequest" Classes="subtle" Content="Re-request review" IsVisible="{Binding Feedback.CanRerequest}"
                 ToolTip.Tip="Ask someone who already reviewed to look again">
           <Button.Flyout>
             <Flyout Placement="BottomEdgeAlignedRight">
               <StackPanel MinWidth="220" Spacing="2">
                 <TextBlock Classes="section" Text="Ask again" Margin="8,4,8,4" />
-                <ItemsControl ItemsSource="{Binding RerequestCandidates}">
+                <ItemsControl ItemsSource="{Binding Feedback.RerequestCandidates}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="x:String">
                       <Button Classes="row" Padding="8,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding}"
-                              Command="{Binding $parent[views:FeedbackView].((vm:PullRequestViewModel)DataContext).RerequestCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+                              Command="{Binding $parent[views:FeedbackView].((vm:PullRequestViewModel)DataContext).Feedback.RerequestCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <Button Classes="row" Padding="8,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Everyone who reviewed"
-                        Command="{Binding RerequestCommand}" CommandParameter="{x:Null}" />
+                        Command="{Binding Feedback.RerequestCommand}" CommandParameter="{x:Null}" />
               </StackPanel>
             </Flyout>
           </Button.Flyout>
@@ -228,12 +228,12 @@
 
     <Panel>
       <!-- ===================== Comments ===================== -->
-      <Grid Name="CommentsPage" ColumnDefinitions="*,Auto,380" IsVisible="{Binding IsFeedbackComments}">
+      <Grid Name="CommentsPage" ColumnDefinitions="*,Auto,380" IsVisible="{Binding Feedback.IsFeedbackComments}">
         <DockPanel Background="{DynamicResource Surface.Window}">
           <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="14,9">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
               <Panel>
-                <TextBox Name="FeedbackFilter" Classes="search" Text="{Binding FeedbackFilterText}"
+                <TextBox Name="FeedbackFilter" Classes="search" Text="{Binding Feedback.FeedbackFilterText}"
                          PlaceholderText="Filter comments…   reviewer:  label:must  file:Export" />
                 <Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Text.Tertiary}" Classes="stroke" Width="12" Height="12"
                       HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False" />
@@ -241,12 +241,12 @@
               <TextBlock Grid.Column="1" Classes="caption" Text="Group" VerticalAlignment="Center" />
               <Border Grid.Column="2" Classes="segmented" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal">
-                  <RadioButton Name="GroupState" Classes="segment" GroupName="FeedbackGroup" Content="State" IsChecked="{Binding IsGroupByState, Mode=OneWay}"
-                               Command="{Binding GroupFeedbackCommand}" CommandParameter="{x:Static vm:FeedbackGrouping.State}" />
-                  <RadioButton Name="GroupReviewer" Classes="segment" GroupName="FeedbackGroup" Content="Reviewer" IsChecked="{Binding IsGroupByReviewer, Mode=OneWay}"
-                               Command="{Binding GroupFeedbackCommand}" CommandParameter="{x:Static vm:FeedbackGrouping.Reviewer}" />
-                  <RadioButton Name="GroupFile" Classes="segment" GroupName="FeedbackGroup" Content="File" IsChecked="{Binding IsGroupByFile, Mode=OneWay}"
-                               Command="{Binding GroupFeedbackCommand}" CommandParameter="{x:Static vm:FeedbackGrouping.File}" />
+                  <RadioButton Name="GroupState" Classes="segment" GroupName="FeedbackGroup" Content="State" IsChecked="{Binding Feedback.IsGroupByState, Mode=OneWay}"
+                               Command="{Binding Feedback.GroupFeedbackCommand}" CommandParameter="{x:Static vm:FeedbackGrouping.State}" />
+                  <RadioButton Name="GroupReviewer" Classes="segment" GroupName="FeedbackGroup" Content="Reviewer" IsChecked="{Binding Feedback.IsGroupByReviewer, Mode=OneWay}"
+                               Command="{Binding Feedback.GroupFeedbackCommand}" CommandParameter="{x:Static vm:FeedbackGrouping.Reviewer}" />
+                  <RadioButton Name="GroupFile" Classes="segment" GroupName="FeedbackGroup" Content="File" IsChecked="{Binding Feedback.IsGroupByFile, Mode=OneWay}"
+                               Command="{Binding Feedback.GroupFeedbackCommand}" CommandParameter="{x:Static vm:FeedbackGrouping.File}" />
                 </StackPanel>
               </Border>
             </Grid>
@@ -254,7 +254,7 @@
 
           <ScrollViewer Name="FeedbackScroll">
             <StackPanel Margin="0,0,0,24">
-              <ItemsControl Name="FeedbackGroups" ItemsSource="{Binding FeedbackGroups}">
+              <ItemsControl Name="FeedbackGroups" ItemsSource="{Binding Feedback.FeedbackGroups}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:FeedbackGroupViewModel">
                     <StackPanel>
@@ -302,8 +302,8 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <TextBlock Name="FeedbackEmpty" Classes="caption" Margin="16,18" TextWrapping="Wrap" Text="{Binding FeedbackEmptyText}"
-                         IsVisible="{Binding ShowFeedbackEmpty}" />
+              <TextBlock Name="FeedbackEmpty" Classes="caption" Margin="16,18" TextWrapping="Wrap" Text="{Binding Feedback.FeedbackEmptyText}"
+                         IsVisible="{Binding Feedback.ShowFeedbackEmpty}" />
             </StackPanel>
           </ScrollViewer>
         </DockPanel>
@@ -313,21 +313,21 @@
         <!-- The inspector: the thread, what the reviewer saw against now, the hint, and the reply -->
         <Border Grid.Column="2" Name="FeedbackInspector" Classes="pane">
           <ScrollViewer>
-            <StackPanel Margin="14,12,14,18" Spacing="10" IsVisible="{Binding HasSelectedFeedback}">
+            <StackPanel Margin="14,12,14,18" Spacing="10" IsVisible="{Binding Feedback.HasSelectedFeedback}">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Classes="section" Text="Comment" />
-                <TextBlock Grid.Column="1" Classes="caption tertiary" Text="{Binding FeedbackPositionLabel}" />
+                <TextBlock Grid.Column="1" Classes="caption tertiary" Text="{Binding Feedback.FeedbackPositionLabel}" />
               </Grid>
               <Border Classes="card" Padding="0">
                 <StackPanel>
                   <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="10,7">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                       <TextBlock Classes="loc" Foreground="{DynamicResource Text.Primary}" TextTrimming="CharacterEllipsis"
-                                 Text="{Binding SelectedFeedback.ShortPathLabel, FallbackValue=''}" ToolTip.Tip="{Binding SelectedFeedback.Path, FallbackValue=''}" />
-                      <ContentControl Grid.Column="1" Content="{Binding SelectedFeedback}" ContentTemplate="{StaticResource LabelTag}" />
+                                 Text="{Binding Feedback.SelectedFeedback.ShortPathLabel, FallbackValue=''}" ToolTip.Tip="{Binding Feedback.SelectedFeedback.Path, FallbackValue=''}" />
+                      <ContentControl Grid.Column="1" Content="{Binding Feedback.SelectedFeedback}" ContentTemplate="{StaticResource LabelTag}" />
                     </Grid>
                   </Border>
-                  <ItemsControl Name="FeedbackComments" ItemsSource="{Binding SelectedFeedback.Comments, FallbackValue={x:Null}}">
+                  <ItemsControl Name="FeedbackComments" ItemsSource="{Binding Feedback.SelectedFeedback.Comments, FallbackValue={x:Null}}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:ThreadCommentViewModel">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" Margin="10,8,12,8">
@@ -348,14 +348,14 @@
               </Border>
 
               <!-- What the reviewer saw, and what stands there now -->
-              <StackPanel Spacing="4" IsVisible="{Binding SelectedFeedback.HasMiniDiff, FallbackValue=False}">
+              <StackPanel Spacing="4" IsVisible="{Binding Feedback.SelectedFeedback.HasMiniDiff, FallbackValue=False}">
                 <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Classes="caption" Text="{Binding SelectedFeedback.SawLabel, FallbackValue=''}" />
-                  <TextBlock Grid.Column="1" Classes="caption" Text="{Binding SelectedFeedback.NowLabel, FallbackValue=''}" />
+                  <TextBlock Classes="caption" Text="{Binding Feedback.SelectedFeedback.SawLabel, FallbackValue=''}" />
+                  <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Feedback.SelectedFeedback.NowLabel, FallbackValue=''}" />
                 </Grid>
                 <Border Background="{DynamicResource Surface.Sunken}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
                         CornerRadius="{StaticResource Radius.Card}" ClipToBounds="True" Padding="0,3">
-                  <ItemsControl Name="MiniDiff" ItemsSource="{Binding SelectedFeedback.MiniDiff, FallbackValue={x:Null}}">
+                  <ItemsControl Name="MiniDiff" ItemsSource="{Binding Feedback.SelectedFeedback.MiniDiff, FallbackValue={x:Null}}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:MiniDiffLineViewModel">
                         <Grid Classes="dline" Classes.add="{Binding IsAdded}" Classes.del="{Binding IsRemoved}" ColumnDefinitions="34,16,*" Height="19">
@@ -370,64 +370,64 @@
               </StackPanel>
 
               <!-- "Looks addressed", written as a hint -->
-              <Border Name="LooksAddressed" Classes="hint" IsVisible="{Binding SelectedFeedback.HasLooksAddressedHint, FallbackValue=False}">
+              <Border Name="LooksAddressed" Classes="hint" IsVisible="{Binding Feedback.SelectedFeedback.HasLooksAddressedHint, FallbackValue=False}">
                 <TextBlock TextWrapping="Wrap" FontSize="12.5">
-                  <Run Text="Looks addressed. " FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Ok}" /><Run Text="{Binding SelectedFeedback.LooksAddressedHint, FallbackValue='', Mode=OneWay}" />
+                  <Run Text="Looks addressed. " FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Ok}" /><Run Text="{Binding Feedback.SelectedFeedback.LooksAddressedHint, FallbackValue='', Mode=OneWay}" />
                 </TextBlock>
               </Border>
 
               <!-- The author's reply already queued on this thread: edit it here -->
-              <Border Name="QueuedReply" Classes="card" Padding="10,8" IsVisible="{Binding HasSelectedQueuedReply}">
+              <Border Name="QueuedReply" Classes="card" Padding="10,8" IsVisible="{Binding Feedback.HasSelectedQueuedReply}">
                 <StackPanel Spacing="6">
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                       <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="Your queued reply" />
-                      <Border Classes="tag acc" IsVisible="{Binding SelectedFeedback.IsResolveQueued, FallbackValue=False}"><TextBlock Text="then resolve" /></Border>
+                      <Border Classes="tag acc" IsVisible="{Binding Feedback.SelectedFeedback.IsResolveQueued, FallbackValue=False}"><TextBlock Text="then resolve" /></Border>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" IsVisible="{Binding !SelectedQueuedReply.IsEditing, FallbackValue=False}">
-                      <Button Classes="ghost" Padding="6,1" Content="Edit" Command="{Binding EditPendingCommand}" CommandParameter="{Binding SelectedQueuedReply}" />
-                      <Button Classes="ghost" Padding="6,1" Content="Delete" Command="{Binding DeletePendingCommand}" CommandParameter="{Binding SelectedQueuedReply}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" IsVisible="{Binding !Feedback.SelectedQueuedReply.IsEditing, FallbackValue=False}">
+                      <Button Classes="ghost" Padding="6,1" Content="Edit" Command="{Binding EditPendingCommand}" CommandParameter="{Binding Feedback.SelectedQueuedReply}" />
+                      <Button Classes="ghost" Padding="6,1" Content="Delete" Command="{Binding DeletePendingCommand}" CommandParameter="{Binding Feedback.SelectedQueuedReply}" />
                     </StackPanel>
                   </Grid>
-                  <TextBlock FontSize="12.5" TextWrapping="Wrap" Text="{Binding SelectedQueuedReply.Body, FallbackValue=''}"
-                             IsVisible="{Binding !SelectedQueuedReply.IsEditing, FallbackValue=False}" />
-                  <StackPanel Spacing="6" IsVisible="{Binding SelectedQueuedReply.IsEditing, FallbackValue=False}">
-                    <TextBox Classes="composer pending" Text="{Binding SelectedQueuedReply.EditBody, FallbackValue=''}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" FontSize="12.5" />
+                  <TextBlock FontSize="12.5" TextWrapping="Wrap" Text="{Binding Feedback.SelectedQueuedReply.Body, FallbackValue=''}"
+                             IsVisible="{Binding !Feedback.SelectedQueuedReply.IsEditing, FallbackValue=False}" />
+                  <StackPanel Spacing="6" IsVisible="{Binding Feedback.SelectedQueuedReply.IsEditing, FallbackValue=False}">
+                    <TextBox Classes="composer pending" Text="{Binding Feedback.SelectedQueuedReply.EditBody, FallbackValue=''}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" FontSize="12.5" />
                     <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
-                      <Button Classes="ghost" Content="Cancel" Command="{Binding CancelEditPendingCommand}" CommandParameter="{Binding SelectedQueuedReply}" />
-                      <Button Classes="subtle" Content="Save" Command="{Binding SavePendingCommand}" CommandParameter="{Binding SelectedQueuedReply}" />
+                      <Button Classes="ghost" Content="Cancel" Command="{Binding CancelEditPendingCommand}" CommandParameter="{Binding Feedback.SelectedQueuedReply}" />
+                      <Button Classes="subtle" Content="Save" Command="{Binding SavePendingCommand}" CommandParameter="{Binding Feedback.SelectedQueuedReply}" />
                     </StackPanel>
                   </StackPanel>
                 </StackPanel>
               </Border>
 
               <!-- The reply -->
-              <TextBox Name="FeedbackReply" Classes="composer feedback" Text="{Binding SelectedFeedback.Thread.ReplyDraft, FallbackValue=''}"
+              <TextBox Name="FeedbackReply" Classes="composer feedback" Text="{Binding Feedback.SelectedFeedback.Thread.ReplyDraft, FallbackValue=''}"
                        AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="200" FontSize="12.5"
-                       PlaceholderText="Reply to the thread…" IsVisible="{Binding ShowsFeedbackReplyBox}" />
+                       PlaceholderText="Reply to the thread…" IsVisible="{Binding Feedback.ShowsFeedbackReplyBox}" />
               <WrapPanel ItemSpacing="8" LineSpacing="8">
-                <Button Name="FeedbackPrimary" Classes="primary" IsVisible="{Binding ShowsFeedbackReplyBox}" IsEnabled="{Binding !SelectedFeedback.Thread.IsBusy, FallbackValue=True}"
+                <Button Name="FeedbackPrimary" Classes="primary" IsVisible="{Binding Feedback.ShowsFeedbackReplyBox}" IsEnabled="{Binding !Feedback.SelectedFeedback.Thread.IsBusy, FallbackValue=True}"
                         Click="OnPrimaryClick">
                   <StackPanel Orientation="Horizontal" Spacing="7">
-                    <TextBlock Text="{Binding FeedbackPrimaryLabel}" />
+                    <TextBlock Text="{Binding Feedback.FeedbackPrimaryLabel}" />
                     <Border BorderBrush="{DynamicResource Accent.OnAccent}" BorderThickness="1" CornerRadius="3" Padding="4,0" VerticalAlignment="Center" Opacity="0.85">
                       <TextBlock Text="Ctrl+Enter" FontSize="10.5" FontFamily="{StaticResource CodeFont}" />
                     </Border>
                   </StackPanel>
                 </Button>
-                <Button Name="QueueReply" Classes="subtle" Content="Queue reply" Command="{Binding QueueReplyCommand}" IsVisible="{Binding ShowsQueueReply}" />
-                <Button Name="FeedbackResolve" Classes="subtle" Content="Resolve" Command="{Binding ResolveFeedbackCommand}" IsVisible="{Binding CanResolveSelected}" />
-                <Button Name="FeedbackOpenInReview" Classes="subtle" Command="{Binding OpenFeedbackInReviewCommand}" CommandParameter="{x:Null}">
+                <Button Name="QueueReply" Classes="subtle" Content="Queue reply" Command="{Binding Feedback.QueueReplyCommand}" IsVisible="{Binding Feedback.ShowsQueueReply}" />
+                <Button Name="FeedbackResolve" Classes="subtle" Content="Resolve" Command="{Binding Feedback.ResolveFeedbackCommand}" IsVisible="{Binding Feedback.CanResolveSelected}" />
+                <Button Name="FeedbackOpenInReview" Classes="subtle" Command="{Binding Feedback.OpenFeedbackInReviewCommand}" CommandParameter="{x:Null}">
                   <StackPanel Orientation="Horizontal" Spacing="7">
-                    <TextBlock Text="Open in diff" IsVisible="{Binding IsRepliesTab}" />
-                    <TextBlock Text="Open in Review" IsVisible="{Binding IsVerdictReviewTab}" />
+                    <TextBlock Text="Open in diff" IsVisible="{Binding Feedback.IsRepliesTab}" />
+                    <TextBlock Text="Open in Review" IsVisible="{Binding Feedback.IsVerdictReviewTab}" />
                     <Border Classes="kbd" VerticalAlignment="Center"><TextBlock Text="Enter" /></Border>
                   </StackPanel>
                 </Button>
               </WrapPanel>
-              <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding SelectedFeedback.Thread.Error, FallbackValue=''}"
-                         IsVisible="{Binding SelectedFeedback.Thread.Error, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
-              <TextBlock Name="FeedbackReplyNote" Classes="caption" TextWrapping="Wrap" Text="{Binding FeedbackReplyNote}" />
+              <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding Feedback.SelectedFeedback.Thread.Error, FallbackValue=''}"
+                         IsVisible="{Binding Feedback.SelectedFeedback.Thread.Error, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+              <TextBlock Name="FeedbackReplyNote" Classes="caption" TextWrapping="Wrap" Text="{Binding Feedback.FeedbackReplyNote}" />
               <Border BorderBrush="{DynamicResource Accent}" BorderThickness="2,0,0,0" Padding="9,2" Margin="0,4,0,0">
                 <TextBlock Classes="caption" TextWrapping="Wrap"
                            Text="J / K move · R reply · E resolve · Enter opens the line in Review · Shift+F takes you back to Review where you left it." />
@@ -438,11 +438,11 @@
       </Grid>
 
       <!-- ===================== Since review ===================== -->
-      <Grid Name="SincePage" ColumnDefinitions="*,Auto,380" IsVisible="{Binding IsFeedbackSince}">
+      <Grid Name="SincePage" ColumnDefinitions="*,Auto,380" IsVisible="{Binding Feedback.IsFeedbackSince}">
         <DockPanel Background="{DynamicResource Surface.Window}">
           <!-- When things happened: opened, pushes, each review, now -->
           <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="18,12,18,10">
-            <ItemsControl Name="SinceTimeline" ItemsSource="{Binding SinceTimeline}">
+            <ItemsControl Name="SinceTimeline" ItemsSource="{Binding Feedback.SinceTimeline}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="0" /></ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
@@ -465,17 +465,17 @@
           <!-- Which review to compare from -->
           <Border DockPanel.Dock="Top" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="16,8">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-              <TextBlock Name="SinceTitle" FontWeight="SemiBold" Text="{Binding SinceTitle}" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Classes="caption" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding SinceRangeLabel}"
+              <TextBlock Name="SinceTitle" FontWeight="SemiBold" Text="{Binding Feedback.SinceTitle}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Classes="caption" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding Feedback.SinceRangeLabel}"
                          VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-              <ItemsControl Grid.Column="2" Name="SinceChips" ItemsSource="{Binding SinceChips}">
+              <ItemsControl Grid.Column="2" Name="SinceChips" ItemsSource="{Binding Feedback.SinceChips}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:SinceChipViewModel">
                     <ToggleButton Classes="ghost chip" Padding="9,2" IsChecked="{Binding IsSelected, Mode=OneWay}"
-                                  Command="{Binding $parent[views:FeedbackView].((vm:PullRequestViewModel)DataContext).SelectSinceChipCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                                  Command="{Binding $parent[views:FeedbackView].((vm:PullRequestViewModel)DataContext).Feedback.SelectSinceChipCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
                       <TextBlock Text="{Binding Label}" FontSize="11.5" />
                     </ToggleButton>
                   </DataTemplate>
@@ -484,14 +484,14 @@
             </Grid>
           </Border>
 
-          <Border DockPanel.Dock="Top" Classes="callout" Margin="16,10,16,0" IsVisible="{Binding SinceNote, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding SinceNote}" />
+          <Border DockPanel.Dock="Top" Classes="callout" Margin="16,10,16,0" IsVisible="{Binding Feedback.SinceNote, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Feedback.SinceNote}" />
           </Border>
 
           <ScrollViewer>
             <StackPanel Margin="0,0,0,24">
-              <TextBlock Classes="caption" Margin="16,14" Text="Comparing…" IsVisible="{Binding IsSinceLoading}" />
-              <ItemsControl Name="SinceFiles" ItemsSource="{Binding SinceFiles}">
+              <TextBlock Classes="caption" Margin="16,14" Text="Comparing…" IsVisible="{Binding Feedback.IsSinceLoading}" />
+              <ItemsControl Name="SinceFiles" ItemsSource="{Binding Feedback.SinceFiles}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:SinceFileViewModel">
                     <StackPanel>
@@ -521,16 +521,16 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <TextBlock Classes="caption" Margin="16,14" TextWrapping="Wrap" Text="No files changed since that review." IsVisible="{Binding ShowsSinceEmpty}" />
+              <TextBlock Classes="caption" Margin="16,14" TextWrapping="Wrap" Text="No files changed since that review." IsVisible="{Binding Feedback.ShowsSinceEmpty}" />
 
-              <StackPanel IsVisible="{Binding HasSinceUntouched}" Margin="0,14,0,0">
+              <StackPanel IsVisible="{Binding Feedback.HasSinceUntouched}" Margin="0,14,0,0">
                 <Border Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,1" Padding="16,6">
                   <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Classes="loc" Foreground="{DynamicResource Text.Primary}" Text="{Binding SinceUntouchedTitle}" />
-                    <TextBlock Grid.Column="1" Classes="loc" Text="{Binding SinceUntouched.Count}" />
+                    <TextBlock Classes="loc" Foreground="{DynamicResource Text.Primary}" Text="{Binding Feedback.SinceUntouchedTitle}" />
+                    <TextBlock Grid.Column="1" Classes="loc" Text="{Binding Feedback.SinceUntouched.Count}" />
                   </Grid>
                 </Border>
-                <ItemsControl Name="SinceUntouched" ItemsSource="{Binding SinceUntouched}" ItemTemplate="{StaticResource SinceCard}" />
+                <ItemsControl Name="SinceUntouched" ItemsSource="{Binding Feedback.SinceUntouched}" ItemTemplate="{StaticResource SinceCard}" />
               </StackPanel>
             </StackPanel>
           </ScrollViewer>
@@ -542,9 +542,9 @@
         <Border Grid.Column="2" Name="SincePanel" Classes="pane">
           <ScrollViewer>
             <StackPanel Margin="14,12,14,18" Spacing="12">
-              <StackPanel Spacing="5" IsVisible="{Binding HasSinceBase}">
-                <TextBlock Classes="section" Text="{Binding ChecklistTitle}" />
-                <ItemsControl Name="SinceChecklist" ItemsSource="{Binding SinceChecklist}">
+              <StackPanel Spacing="5" IsVisible="{Binding Feedback.HasSinceBase}">
+                <TextBlock Classes="section" Text="{Binding Feedback.ChecklistTitle}" />
+                <ItemsControl Name="SinceChecklist" ItemsSource="{Binding Feedback.SinceChecklist}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:ChecklistItemViewModel">
                       <Grid ColumnDefinitions="18,*" Margin="0,3">
@@ -560,14 +560,14 @@
                 </ItemsControl>
               </StackPanel>
 
-              <StackPanel Spacing="6" IsVisible="{Binding IsRepliesTab}">
+              <StackPanel Spacing="6" IsVisible="{Binding Feedback.IsRepliesTab}">
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Classes="section" Text="Queued replies" />
-                  <TextBlock Grid.Column="1" Classes="caption tertiary" Text="only you can see them" IsVisible="{Binding HasQueuedReplies}" />
+                  <TextBlock Grid.Column="1" Classes="caption tertiary" Text="only you can see them" IsVisible="{Binding Feedback.HasQueuedReplies}" />
                 </Grid>
-                <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding !HasQueuedReplies}"
+                <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding !Feedback.HasQueuedReplies}"
                            Text="No replies queued. Reply in Comments; they wait here until you post them together." />
-                <ItemsControl Name="SinceQueued" ItemsSource="{Binding QueuedReplies}">
+                <ItemsControl Name="SinceQueued" ItemsSource="{Binding Feedback.QueuedReplies}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:QueuedReplyViewModel">
                       <Border Classes="card" Padding="10,7" Margin="0,0,0,6">
@@ -582,28 +582,28 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Border Classes="callout warn" IsVisible="{Binding HasSinceMustFixWarning}">
-                  <TextBlock FontSize="12.5" TextWrapping="Wrap" Text="{Binding SinceMustFixWarning}" />
+                <Border Classes="callout warn" IsVisible="{Binding Feedback.HasSinceMustFixWarning}">
+                  <TextBlock FontSize="12.5" TextWrapping="Wrap" Text="{Binding Feedback.SinceMustFixWarning}" />
                 </Border>
                 <WrapPanel ItemSpacing="8" LineSpacing="8" Margin="0,4,0,0">
-                  <Button Name="PostAndRerequest" Classes="primary" Command="{Binding PostRepliesAndRerequestCommand}" IsEnabled="{Binding !IsSubmitting}">
-                    <TextBlock Text="{Binding SinceRerequestLabel}" />
+                  <Button Name="PostAndRerequest" Classes="primary" Command="{Binding Feedback.PostRepliesAndRerequestCommand}" IsEnabled="{Binding !IsSubmitting}">
+                    <TextBlock Text="{Binding Feedback.SinceRerequestLabel}" />
                   </Button>
-                  <Button Name="PostRepliesOnly" Classes="subtle" Content="Post replies only" Command="{Binding PostRepliesOnlyCommand}" IsEnabled="{Binding !IsSubmitting}" />
+                  <Button Name="PostRepliesOnly" Classes="subtle" Content="Post replies only" Command="{Binding Feedback.PostRepliesOnlyCommand}" IsEnabled="{Binding !IsSubmitting}" />
                 </WrapPanel>
-                <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding FollowUpError}" IsVisible="{Binding HasFollowUpError}" />
+                <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding Feedback.FollowUpError}" IsVisible="{Binding Feedback.HasFollowUpError}" />
                 <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding SubmitError}" IsVisible="{Binding HasSubmitError}" />
               </StackPanel>
 
-              <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding IsVerdictReviewTab}"
+              <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding Feedback.IsVerdictReviewTab}"
                          Text="Reply from Comments. Replies post at once, or go into your review when you have one in progress." />
             </StackPanel>
           </ScrollViewer>
         </Border>
       </Grid>
 
-      <views:ConversationView Name="FeedbackConversation" IsVisible="{Binding IsFeedbackConversation}" />
-      <views:ChecksView Name="FeedbackChecks" IsVisible="{Binding IsFeedbackChecks}" />
+      <views:ConversationView Name="FeedbackConversation" IsVisible="{Binding Feedback.IsFeedbackConversation}" />
+      <views:ChecksView Name="FeedbackChecks" IsVisible="{Binding Feedback.IsFeedbackChecks}" />
     </Panel>
   </DockPanel>
 </UserControl>

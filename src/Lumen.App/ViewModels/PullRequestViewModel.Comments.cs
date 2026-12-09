@@ -85,6 +85,8 @@ public sealed partial class PullRequestViewModel
 {
     private int _draftIds;
 
+    internal string NextDraftId() => string.Create(CultureInfo.InvariantCulture, $"draft:{++_draftIds}");
+
     public ObservableCollection<CommentDraftViewModel> Drafts { get; } = [];
 
     /// <summary>Asks the view to focus a draft's composer once its card exists.</summary>
@@ -124,7 +126,7 @@ public sealed partial class PullRequestViewModel
         }
 
         CommentDraftViewModel draft = new(
-            string.Create(CultureInfo.InvariantCulture, $"draft:{++_draftIds}"),
+            NextDraftId(),
             file.Path,
             side,
             line,
@@ -137,7 +139,7 @@ public sealed partial class PullRequestViewModel
     }
 
     /// <summary>Head-side text of lines <paramref name="from"/>..<paramref name="to"/> from the loaded diff.</summary>
-    private string? LinesText(string path, int from, int to)
+    internal string? LinesText(string path, int from, int to)
     {
         if (!_diffCache.TryGetValue(DiffKey(path), out FileDiff? diff))
         {
@@ -155,6 +157,28 @@ public sealed partial class PullRequestViewModel
 
     private IEnumerable<CardAnchor> DraftAnchors(string path) =>
         Drafts.Where(d => d.Path == path && !d.IsInPane).Select(d => new CardAnchor(d.Id, d.Side, d.Line));
+
+    /// <summary>Starts a comment on the last line of the current change (C), on the side that change is on.</summary>
+    [RelayCommand]
+    public void CommentOnCurrentChange()
+    {
+        if (CurrentDiff is not { Changes.Count: > 0 } diff)
+        {
+            return;
+        }
+
+        DiffChange change = diff.Changes[Math.Clamp(_currentChange, 0, diff.Changes.Count - 1)];
+        List<DiffRow> rows = diff.Rows.Skip(change.StartLine - 1).Take(change.EndLine - change.StartLine + 1).ToList();
+        if (rows.LastOrDefault(r => r.NewNumber > 0) is { } added)
+        {
+            int? first = rows.FirstOrDefault(r => r.NewNumber > 0)?.NewNumber;
+            StartLineComment(LineSide.Right, added.NewNumber, first is { } f && f != added.NewNumber ? f : null);
+        }
+        else if (rows.LastOrDefault(r => r.OldNumber > 0) is { } removed)
+        {
+            StartLineComment(LineSide.Left, removed.OldNumber);
+        }
+    }
 
     [RelayCommand]
     public void CancelDraft(CommentDraftViewModel? draft)

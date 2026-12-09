@@ -22,6 +22,11 @@ public sealed partial class PullRequestViewModel
     /// <summary>A Dossier finding to look at, kept for the checks after the caret moves on.</summary>
     private sealed record MemberCheck(string Path, int Line, int EndLine, int Column, string Name, int NotChanged);
 
+    internal void RememberMemberCheck(string key, string path, int line, int endLine, int column, string name, int notChanged) =>
+        _memberChecks[key] = new MemberCheck(path, line, endLine, column, name, notChanged);
+
+    internal void ForgetMemberCheck(string key) => _memberChecks.Remove(key);
+
     public ObservableCollection<ReviewCheckViewModel> ReviewChecks { get; } = [];
 
     public ObservableCollection<ReviewDraftGroupViewModel> ReviewGroups { get; } = [];
@@ -36,7 +41,7 @@ public sealed partial class PullRequestViewModel
         $"{PendingComments.Count} {(PendingComments.Count == 1 ? "comment" : "comments")} · {(OpenCheckCount == 0 ? "nothing open" : $"{OpenCheckCount} open")}");
 
     /// <summary>Rebuilds the checks, the groups and the Dossier's comments; cheap, and called whenever one of their inputs moves.</summary>
-    private void RefreshReviewPane()
+    internal void RefreshReviewPane()
     {
         if (_refreshingReview)
         {
@@ -46,8 +51,8 @@ public sealed partial class PullRequestViewModel
         _refreshingReview = true;
         try
         {
-            RefreshDossierDrafts();
-            RefreshDossierRead();
+            Dossier.RefreshDossierDrafts();
+            Dossier.RefreshDossierRead();
             BuildReviewChecks();
             BuildReviewGroups();
             OnPropertyChanged(nameof(OpenCheckCount));
@@ -66,11 +71,11 @@ public sealed partial class PullRequestViewModel
     private void BuildReviewChecks()
     {
         List<ReviewCheckViewModel> checks = new();
-        List<SliceViewModel> counted = _slices.Where(s => !s.IsMechanicalOnly).ToList();
+        List<SliceViewModel> counted = Slices.All.Where(s => !s.IsMechanicalOnly).ToList();
         if (counted.Count > 0)
         {
             int done = counted.Count(s => s.IsReviewed);
-            SliceViewModel? next = SliceOrder().FirstOrDefault(s => !s.IsReviewed && !s.IsMechanicalOnly);
+            SliceViewModel? next = Slices.SliceOrder().FirstOrDefault(s => !s.IsReviewed && !s.IsMechanicalOnly);
             checks.Add(done == counted.Count
                 ? new ReviewCheckViewModel(true, counted.Count == 1 ? "The slice is marked reviewed" : string.Create(CultureInfo.InvariantCulture, $"All {counted.Count} slices marked reviewed"))
                 : new ReviewCheckViewModel(false, string.Create(CultureInfo.InvariantCulture, $"{done} of {counted.Count} slices marked reviewed"), next is null ? null : () => GoToSliceAsync(next)));
@@ -84,12 +89,12 @@ public sealed partial class PullRequestViewModel
                 : new ReviewCheckViewModel(false, string.Create(CultureInfo.InvariantCulture, $"{viewed} of {Files.Count} files viewed"), next is null ? null : () => GoToFileAsync(next)));
         }
 
-        if (Flags.Count > 0)
+        if (Slices.Flags.Count > 0)
         {
-            List<FlagViewModel> silent = FlagOrder().Where(f => !PendingComments.Any(c => c.Path == f.Path && Math.Abs(c.Line - f.Line) <= 3)).ToList();
+            List<FlagViewModel> silent = Slices.FlagOrder().Where(f => !PendingComments.Any(c => c.Path == f.Path && Math.Abs(c.Line - f.Line) <= 3)).ToList();
             checks.Add(silent.Count == 0
-                ? new ReviewCheckViewModel(true, Flags.Count == 1 ? "The flag has a comment near it" : "Every flag has a comment near it")
-                : new ReviewCheckViewModel(false, silent.Count == 1 ? "1 flag has no comment near it" : string.Create(CultureInfo.InvariantCulture, $"{silent.Count} flags have no comment near them"), () => SelectFlagAsync(silent[0])));
+                ? new ReviewCheckViewModel(true, Slices.Flags.Count == 1 ? "The flag has a comment near it" : "Every flag has a comment near it")
+                : new ReviewCheckViewModel(false, silent.Count == 1 ? "1 flag has no comment near it" : string.Create(CultureInfo.InvariantCulture, $"{silent.Count} flags have no comment near them"), () => Slices.SelectFlagAsync(silent[0])));
         }
 
         foreach (MemberCheck check in _memberChecks.Values.OrderBy(c => c.Path, StringComparer.Ordinal).ThenBy(c => c.Line))
@@ -107,7 +112,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>Comments grouped by the slice their file is in, in reading order; files in no slice last.</summary>
     private void BuildReviewGroups()
     {
-        List<SliceViewModel> order = SliceOrder();
+        List<SliceViewModel> order = Slices.SliceOrder();
         List<ReviewDraftGroupViewModel> groups = PendingComments
             .Where(c => !(ViewerIsAuthor && c.Model.IsReply))
             .Select(c =>
@@ -150,7 +155,7 @@ public sealed partial class PullRequestViewModel
     {
         CloseSubmit();
         ShowTab(PullRequestTab.Files);
-        await SelectSliceAsync(slice).ConfigureAwait(true);
+        await Slices.SelectSliceAsync(slice).ConfigureAwait(true);
     }
 
     private async Task GoToFileAsync(FileEntryViewModel file)

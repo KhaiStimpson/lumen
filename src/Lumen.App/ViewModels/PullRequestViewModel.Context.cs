@@ -11,7 +11,7 @@ namespace Lumen.App.ViewModels;
 /// <summary>Pull request context: conversation, commits, checks, and limiting the diff to a range.</summary>
 public sealed partial class PullRequestViewModel
 {
-    private DateTimeOffset Now => _time.GetUtcNow();
+    internal DateTimeOffset Now => _time.GetUtcNow();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFilesTab), nameof(IsConversationTab), nameof(IsCommitsTab), nameof(IsChecksTab),
@@ -45,6 +45,17 @@ public sealed partial class PullRequestViewModel
         ShowFileList = true;
         ShowTab(PullRequestTab.Files);
     }
+
+    /// <summary>Slices or the file tree (T).</summary>
+    [RelayCommand]
+    public void ToggleFileList()
+    {
+        ShowFileList = Slices.HasSlices && !ShowFileList;
+        ShowTab(PullRequestTab.Files);
+    }
+
+    /// <summary>The file tree shows when chosen, or when there are no slices to show instead.</summary>
+    public bool ShowsFileTree => ShowFileList || !Slices.HasSlices;
 
     public bool IsFilesTab => Tab == PullRequestTab.Files;
 
@@ -156,7 +167,7 @@ public sealed partial class PullRequestViewModel
 
         OnPropertyChanged(nameof(ConversationLabel));
         OnPropertyChanged(nameof(ConversationCount));
-        RefreshFeedback();
+        Feedback.RefreshFeedback();
     }
 
     /// <summary>Nav rail count: the number of conversation items, or nothing.</summary>
@@ -306,6 +317,32 @@ public sealed partial class PullRequestViewModel
         }
     }
 
+    /// <summary>Since my last look: each file reduced to its range diff, from the engine's per-file comparison.</summary>
+    internal void ApplySinceLookScope(SinceLastLook since, string label, string? note)
+    {
+        string key = $"since:{since.OldHeadSha}..{since.NewHeadSha}";
+        DiffScope scope = new(since.OldHeadSha, since.NewHeadSha, label, IsSinceLastReview: true) { Note = note, KeyOverride = key };
+        foreach (FileDiff file in since.Files)
+        {
+            _diffCache[$"{key}|{(IgnoreWhitespace ? "w" : "")}|{file.Path}"] = file;
+        }
+
+        ScopeFiles.ReplaceWith(since.Files
+            .Select(f => Files.FirstOrDefault(e => e.Path == f.Path))
+            .OfType<FileEntryViewModel>());
+        _applyingScope = true;
+        try
+        {
+            Scope = scope;
+        }
+        finally
+        {
+            _applyingScope = false;
+        }
+
+        RebuildTree();
+    }
+
     /// <summary>Back to the whole pull request.</summary>
     [RelayCommand]
     public async Task ClearScopeAsync()
@@ -372,7 +409,7 @@ public sealed partial class PullRequestViewModel
         OnPropertyChanged(nameof(ChecksSummaryKind));
         OnPropertyChanged(nameof(ChecksCount));
         OnPropertyChanged(nameof(ChecksFailing));
-        OnPropertyChanged(nameof(ChecksSummaryLabel));
+        Feedback.Raise(nameof(FeedbackViewModel.ChecksSummaryLabel));
     }
 
     // New commits ----------------------------------------------------------------------------------
@@ -383,10 +420,7 @@ public sealed partial class PullRequestViewModel
     private void ApplyHeadChanged(HeadChanged changed)
     {
         NewHeadLabel = $"New commits were pushed ({Short(changed.OldSha)} → {Short(changed.NewSha)}). Reload to review them.";
-
-        // What changed since each comment is worked out against the head: ask again.
-        _changesSignature = "";
-        RequestThreadChanges();
+        Feedback.RecheckThreadChanges();
     }
 
     // Loading --------------------------------------------------------------------------------------
@@ -446,10 +480,9 @@ public sealed partial class PullRequestViewModel
             ApplyChecks(details.Checks);
         }
 
-        _reviewerModels = [.. details.Reviewers];
-        RefreshFeedback();
-        ApplyInitialMode();
+        Feedback.RefreshFeedback();
+        Feedback.ApplyInitialMode();
     }
 
-    private static string Short(string sha) => sha.Length > 7 ? sha[..7] : sha;
+    internal static string Short(string sha) => sha.Length > 7 ? sha[..7] : sha;
 }

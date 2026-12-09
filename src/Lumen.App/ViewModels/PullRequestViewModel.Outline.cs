@@ -214,11 +214,13 @@ public sealed partial class PullRequestViewModel
         }
     }
 
+    partial void OnCurrentMemberChanged(OutlineItem? value) => Dossier.UpdateDossier();
+
     /// <summary>The side the shown file's outline is read from: a base-side source view's own, else the head's.</summary>
-    private CodeSide OutlineSide => Source is { Side: LineSide.Left } ? CodeSide.Base : CodeSide.Head;
+    internal CodeSide OutlineSide => Source is { Side: LineSide.Left } ? CodeSide.Base : CodeSide.Head;
 
     /// <summary>The shown file's outline (types and members), or null while it loads or when the file has none.</summary>
-    private Google.Protobuf.Collections.RepeatedField<OutlineItem>? OutlineItems() =>
+    internal Google.Protobuf.Collections.RepeatedField<OutlineItem>? OutlineItems() =>
         ShownPath is { } path && CurrentSymbols.Path == path && CurrentSymbols.For(OutlineSide == CodeSide.Base ? LineSide.Left : LineSide.Right) is { Status: SymbolStatus.Ready } symbols
             ? symbols.Outline
             : null;
@@ -301,7 +303,7 @@ public sealed partial class PullRequestViewModel
     {
         UpdateCurrentMember();
         OnPropertyChanged(nameof(CurrentMemberLabel));
-        RefreshDossierSignature();
+        Dossier.RefreshDossierSignature();
         OnLensSymbolsChanged(value);
     }
 

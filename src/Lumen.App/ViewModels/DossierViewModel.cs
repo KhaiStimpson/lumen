@@ -11,64 +11,41 @@ using Lumen.Contracts;
 
 namespace Lumen.App.ViewModels;
 
-/// <summary>The right pane's two tabs.</summary>
-public enum PaneTab
-{
-    /// <summary>What the member at the caret touches, and comments on it.</summary>
-    Dossier,
-
-    /// <summary>Every pending comment, what's still open, and Submit.</summary>
-    Review,
-}
-
 /// <summary>
 /// The Dossier: the right pane follows the member the caret is in. It says how its declaration compares with the base,
 /// lists its callers and whether this change touched each call, leads with one plain finding when there is one, shows
 /// your pending comments on it, and lets you write one next to the evidence. Off a member (between members, a view,
-/// a script) it shows the slice. P pins it to the member while you look elsewhere.
+/// a script) it shows the slice. P pins it to the member while you look elsewhere. The review owns the caret's member,
+/// the symbols and the pending comments; this follows them.
 /// </summary>
-public sealed partial class PullRequestViewModel
+public sealed partial class DossierViewModel : ObservableObject
 {
+    private readonly PullRequestViewModel _review;
+    private readonly IReviewSource _source;
+    private readonly CancellationToken _lifetime;
     private readonly Dictionary<string, IReadOnlyList<SymbolUsage>> _callerCache = new(StringComparer.Ordinal);
     private CancellationTokenSource? _callersLoad;
     private IReadOnlyList<SymbolUsage>? _dossierUsages;
 
-    /// <summary>The tab the right pane shows. Without posting (a local branch) there is only the Dossier.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDossierTab), nameof(IsReviewTab), nameof(IsTrayOpen))]
-    public partial PaneTab PaneTab { get; set; }
-
-    public bool IsDossierTab => PaneTab == PaneTab.Dossier || !CanPost;
-
-    public bool IsReviewTab => PaneTab == PaneTab.Review && CanPost;
-
-    partial void OnIsRightPaneOpenChanged(bool value) => OnPropertyChanged(nameof(IsTrayOpen));
-
-    /// <summary>The Review tab shows fresh quotes and checks each time it opens.</summary>
-    partial void OnPaneTabChanged(PaneTab value)
+    internal DossierViewModel(PullRequestViewModel review, IReviewSource source, CancellationToken lifetime)
     {
-        if (value == PaneTab.Review)
+        _review = review;
+        _source = source;
+        _lifetime = lifetime;
+        review.PropertyChanged += (_, e) =>
         {
-            RefreshReviewPane();
-        }
-    }
-
-    /// <summary>D: the Dossier tab (opening the pane if it is closed).</summary>
-    [RelayCommand]
-    public void ShowDossier()
-    {
-        IsRightPaneOpen = true;
-        PaneTab = PaneTab.Dossier;
-    }
-
-    /// <summary>The Review tab (opening the pane if it is closed).</summary>
-    [RelayCommand]
-    public void ShowReview()
-    {
-        if (CanPost)
+            if (e.PropertyName == nameof(PullRequestViewModel.ViewedSummary))
+            {
+                RefreshDossierRead();
+            }
+        };
+        review.Drafts.CollectionChanged += OnDraftsChanged;
+        DossierCallers.CollectionChanged += (_, _) =>
         {
-            IsTrayOpen = true;
-        }
+            OnPropertyChanged(nameof(DossierCallersHeading));
+            OnPropertyChanged(nameof(HasDossierCallers));
+            OnPropertyChanged(nameof(DossierPeekKeysLabel));
+        };
     }
 
     // The member -------------------------------------------------------------------------------------
@@ -110,7 +87,7 @@ public sealed partial class PullRequestViewModel
     {
         if (!IsDossierPinned && DossierMember is null)
         {
-            Toast = "Put the caret in a member to pin the Dossier to it.";
+            _review.Toast = "Put the caret in a member to pin the Dossier to it.";
             return;
         }
 
@@ -121,10 +98,8 @@ public sealed partial class PullRequestViewModel
         }
     }
 
-    partial void OnCurrentMemberChanged(OutlineItem? value) => UpdateDossier();
-
     /// <summary>Follows the caret's member (unless pinned): a new member starts its caller search.</summary>
-    private void UpdateDossier()
+    internal void UpdateDossier()
     {
         // Pinned, or a comment being written here: the Dossier stays on its member while the caret moves on.
         if ((IsDossierPinned || DossierComposer is not null) && DossierMember is not null)
@@ -133,9 +108,9 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        string? path = ShownPath;
-        OutlineItem? member = CurrentMember;
-        if (path is null || member is null || OutlineSide == CodeSide.Base || !DossierAnalysis.Follows(path, member.Kind))
+        string? path = _review.ShownPath;
+        OutlineItem? member = _review.CurrentMember;
+        if (path is null || member is null || _review.OutlineSide == CodeSide.Base || !DossierAnalysis.Follows(path, member.Kind))
         {
             if (DossierMember is not null)
             {
@@ -152,7 +127,7 @@ public sealed partial class PullRequestViewModel
         }
 
         DossierPath = path;
-        _dossierParents = OutlineItems() is { } items ? DossierAnalysis.Parents(items, member) : [];
+        _dossierParents = _review.OutlineItems() is { } items ? DossierAnalysis.Parents(items, member) : [];
         DossierMember = member;
         _dossierUsages = null;
         DossierCallers.Clear();
@@ -205,16 +180,16 @@ public sealed partial class PullRequestViewModel
     };
 
     /// <summary>Compares the member with the base once both outlines are here (the base arrives after the head).</summary>
-    private void RefreshDossierSignature()
+    internal void RefreshDossierSignature()
     {
-        if (DossierMember is not { } member || DossierPath is not { } path || CurrentSymbols.Path != path
-            || CurrentSymbols.Head is not { Status: SymbolStatus.Ready } head)
+        if (DossierMember is not { } member || DossierPath is not { } path || _review.CurrentSymbols.Path != path
+            || _review.CurrentSymbols.Head is not { Status: SymbolStatus.Ready } head)
         {
             return;
         }
 
-        bool isAdded = Files.FirstOrDefault(f => f.Path == path)?.Model.Kind == FileChangeKind.Added;
-        RepeatedField<OutlineItem>? baseOutline = isAdded ? [] : CurrentSymbols.Base is { Status: SymbolStatus.Ready } @base ? @base.Outline : null;
+        bool isAdded = _review.Files.FirstOrDefault(f => f.Path == path)?.Model.Kind == FileChangeKind.Added;
+        RepeatedField<OutlineItem>? baseOutline = isAdded ? [] : _review.CurrentSymbols.Base is { Status: SymbolStatus.Ready } @base ? @base.Outline : null;
         (SignatureState state, string? baseDetail) = DossierAnalysis.CompareSignature(member, head.Outline, baseOutline);
         DossierHeadSignature = member.Detail.Length > 0 ? member.Detail : member.Name;
         DossierBaseSignature = baseDetail ?? "";
@@ -273,7 +248,7 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        CancellationTokenSource load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        CancellationTokenSource load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
         _callersLoad = load;
         CancellationToken token = load.Token;
         DossierCallersStatus = "Looking for callers…";
@@ -331,7 +306,7 @@ public sealed partial class PullRequestViewModel
     private async Task<(List<SymbolUsage> Usages, string? Problem)> SearchUsagesAsync(string path, int line, int column, UsageSearch search, CancellationToken token)
     {
         List<SymbolUsage> found = new();
-        FindUsagesRequest request = new() { PullRequest = Ref, Path = path, Side = CodeSide.Head, Line = line, Column = column, Search = search };
+        FindUsagesRequest request = new() { PullRequest = _review.Ref, Path = path, Side = CodeSide.Head, Line = line, Column = column, Search = search };
         await foreach (UsagesUpdate update in _source.FindUsagesAsync(request, token).ConfigureAwait(true))
         {
             if (update.Status != SymbolStatus.Ready)
@@ -367,7 +342,7 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        List<SliceViewModel> order = SliceOrder();
+        List<SliceViewModel> order = _review.Slices.SliceOrder();
         bool changed = DossierSignature == SignatureState.Changed;
         int number = 0;
         foreach (SymbolUsage usage in calls
@@ -394,15 +369,15 @@ public sealed partial class PullRequestViewModel
     };
 
     /// <summary>Each caller in the PR is read once its file is marked reviewed in a slice or ticked Viewed.</summary>
-    private void RefreshDossierRead()
+    internal void RefreshDossierRead()
     {
         if (DossierCallers.Count == 0)
         {
             return;
         }
 
-        HashSet<string> marked = SliceOrder().SelectMany(s => s.Files).Where(f => f.IsMarked).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-        HashSet<string> viewed = Files.Where(f => f.IsViewed).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> marked = _review.Slices.SliceOrder().SelectMany(s => s.Files).Where(f => f.IsMarked).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> viewed = _review.Files.Where(f => f.IsViewed).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         foreach (DossierCallerViewModel caller in DossierCallers)
         {
             caller.IsRead = caller.State == CallerState.Outside ? null : marked.Contains(caller.Location.Path) || viewed.Contains(caller.Location.Path);
@@ -412,22 +387,22 @@ public sealed partial class PullRequestViewModel
     /// <summary>1 to 9: peeks at that caller in a card under the caret's line; Enter goes there, Esc closes it.</summary>
     public async Task<bool> PeekCallerAsync(int number)
     {
-        if (!IsDossierTab || !IsRightPaneOpen || number < 1 || number > DossierCallers.Count)
+        if (!_review.IsDossierTab || !_review.IsRightPaneOpen || number < 1 || number > DossierCallers.Count)
         {
             return false;
         }
 
         SymbolLocation target = DossierCallers[number - 1].Location;
-        if (CodePositionProvider?.Invoke(false) is not { } at)
+        if (_review.CodePositionProvider?.Invoke(false) is not { } at)
         {
             return await OpenCallerAsync(target).ConfigureAwait(true);
         }
 
-        return await PeekAtAsync(target, at, 0).ConfigureAwait(true);
+        return await _review.PeekAtAsync(target, at, 0).ConfigureAwait(true);
     }
 
     private Task<bool> OpenCallerAsync(SymbolLocation location) =>
-        NavigateToAsync(location, DossierMember is { } member ? $"Calls {member.Name}." : null);
+        _review.NavigateToAsync(location, DossierMember is { } member ? $"Calls {member.Name}." : null);
 
     /// <summary>The finding from what is known now; a Check is remembered for the Review tab's open checks.</summary>
     private void ReassessDossier()
@@ -449,14 +424,14 @@ public sealed partial class PullRequestViewModel
         string key = CallerKey(path, member);
         if (DossierFinding is { IsCheck: true } && states is not null)
         {
-            _memberChecks[key] = new MemberCheck(path, member.Line, member.EndLine, member.Column, DossierTitle, states.Count(s => s != CallerState.Changed));
+            _review.RememberMemberCheck(key, path, member.Line, member.EndLine, member.Column, DossierTitle, states.Count(s => s != CallerState.Changed));
         }
         else
         {
-            _memberChecks.Remove(key);
+            _review.ForgetMemberCheck(key);
         }
 
-        RefreshReviewPane();
+        _review.RefreshReviewPane();
     }
 
     // Comments on the member ------------------------------------------------------------------------
@@ -476,12 +451,12 @@ public sealed partial class PullRequestViewModel
     /// <summary>Asks the view to put the keyboard in the Dossier's composer.</summary>
     public event EventHandler? DossierComposerOpened;
 
-    private void RefreshDossierDrafts()
+    internal void RefreshDossierDrafts()
     {
         List<PendingCommentViewModel> inMember = DossierMember is { } member && DossierPath is { } path
-            ? PendingComments.Where(c => c.Path == path && c.Side == LineSide.Right && c.Line >= member.Line && c.Line <= member.EndLine).ToList()
+            ? _review.PendingComments.Where(c => c.Path == path && c.Side == LineSide.Right && c.Line >= member.Line && c.Line <= member.EndLine).ToList()
             : [];
-        foreach (PendingCommentViewModel comment in PendingComments)
+        foreach (PendingCommentViewModel comment in _review.PendingComments)
         {
             comment.IsAtCaret = inMember.Contains(comment);
         }
@@ -510,9 +485,9 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
-        if (IsSourceView || SelectedFile?.Path != path || CurrentDiff is not { } diff || !ScopeEndsAtHead)
+        if (_review.IsSourceView || _review.SelectedFile?.Path != path || _review.CurrentDiff is not { } diff || !_review.ScopeEndsAtHead)
         {
-            Toast = IsSourceView
+            _review.Toast = _review.IsSourceView
                 ? "This file isn't part of the change, so there's nothing to comment on here."
                 : "Comments attach to the latest commit: show all changes or a range ending at the head first.";
             return;
@@ -521,18 +496,18 @@ public sealed partial class PullRequestViewModel
         int line = Enumerable.Range(member.Line, Math.Max(1, member.EndLine - member.Line + 1)).FirstOrDefault(l => diff.Contains(LineSide.Right, l));
         if (line == 0)
         {
-            Toast = "None of this member's lines are in the diff, so GitHub can't attach a comment to it.";
+            _review.Toast = "None of this member's lines are in the diff, so GitHub can't attach a comment to it.";
             return;
         }
 
-        CommentDraftViewModel? draft = Drafts.FirstOrDefault(d => d.Path == path && d.Side == LineSide.Right && d.Line == line);
+        CommentDraftViewModel? draft = _review.Drafts.FirstOrDefault(d => d.Path == path && d.Side == LineSide.Right && d.Line == line);
         if (draft is null)
         {
-            draft = new CommentDraftViewModel(string.Create(CultureInfo.InvariantCulture, $"draft:{++_draftIds}"), path, LineSide.Right, line, null, LinesText(path, line, line))
+            draft = new CommentDraftViewModel(_review.NextDraftId(), path, LineSide.Right, line, null, _review.LinesText(path, line, line))
             {
                 IsInPane = true,
             };
-            Drafts.Add(draft);
+            _review.Drafts.Add(draft);
         }
 
         if (draft.Body.Length == 0 && DossierFinding is { IsCheck: true })
@@ -543,7 +518,7 @@ public sealed partial class PullRequestViewModel
         if (!draft.IsInPane)
         {
             draft.IsInPane = true;
-            RebuildCurrentDiff();
+            _review.RebuildCurrentDiff();
         }
 
         DossierComposer = draft;
@@ -552,15 +527,15 @@ public sealed partial class PullRequestViewModel
 
     /// <summary>Ctrl+Enter in the Dossier's composer.</summary>
     [RelayCommand]
-    public Task AddDossierCommentAsync() => AddDraftToReviewAsync(DossierComposer);
+    public Task AddDossierCommentAsync() => _review.AddDraftToReviewAsync(DossierComposer);
 
     /// <summary>Esc in the Dossier's composer.</summary>
     [RelayCommand]
-    public void CancelDossierComment() => CancelDraft(DossierComposer);
+    public void CancelDossierComment() => _review.CancelDraft(DossierComposer);
 
     private void OnDraftsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (DossierComposer is { } composer && !Drafts.Contains(composer))
+        if (DossierComposer is { } composer && !_review.Drafts.Contains(composer))
         {
             // Added or cancelled: the Dossier stays on the member (adding rebuilds the diff, which moves nothing the
             // reader did) and follows the caret again from its next move.
@@ -569,28 +544,11 @@ public sealed partial class PullRequestViewModel
         }
     }
 
-    private void InitialiseDossier()
-    {
-        PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(ViewedSummary))
-            {
-                RefreshDossierRead();
-            }
-        };
-        Drafts.CollectionChanged += OnDraftsChanged;
-        DossierCallers.CollectionChanged += (_, _) =>
-        {
-            OnPropertyChanged(nameof(DossierCallersHeading));
-            OnPropertyChanged(nameof(HasDossierCallers));
-            OnPropertyChanged(nameof(DossierPeekKeysLabel));
-        };
-    }
+    internal void Dispose() => _callersLoad?.Dispose();
 
-    private void ResetDossier()
+    internal void Reset()
     {
         _callerCache.Clear();
-        _memberChecks.Clear();
         ClearDossier();
     }
 }

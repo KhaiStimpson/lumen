@@ -343,6 +343,8 @@ public sealed partial class PullRequestViewModel
     /// <summary>Asks the view to put the reader back exactly where a place says (file already shown).</summary>
     public event EventHandler<NavigationPlace>? PlaceRestoreRequested;
 
+    internal void RequestPlaceRestore(NavigationPlace place) => PlaceRestoreRequested?.Invoke(this, place);
+
     public bool CanGoBack => History.CanGoBack;
 
     public bool CanGoForward => History.CanGoForward;
@@ -465,7 +467,7 @@ public sealed partial class PullRequestViewModel
     }
 
     /// <summary>Shows <paramref name="target"/> in the peek card under the line <paramref name="at"/> is on.</summary>
-    private async Task<bool> PeekAtAsync(SymbolLocation target, SymbolPointer at, int others)
+    internal async Task<bool> PeekAtAsync(SymbolLocation target, SymbolPointer at, int others)
     {
         DiffDocument? document = await PeekDocumentAsync(target).ConfigureAwait(true);
         if (document is null)
@@ -709,7 +711,7 @@ public sealed partial class PullRequestViewModel
         }
 
         // The find and go-to-line bars close before the panel under them.
-        if (References is not null && !IsFindOpen && !IsGoToLineOpen)
+        if (References is not null && !Find.IsFindOpen && !IsGoToLineOpen)
         {
             CloseReferencesPanel();
             return true;
@@ -729,6 +731,7 @@ public sealed partial class PullRequestViewModel
         ResetReferences();
         ResetOutline();
         ResetLenses();
-        ResetDossier();
+        _memberChecks.Clear();
+        Dossier.Reset();
     }
 }

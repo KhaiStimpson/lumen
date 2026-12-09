@@ -14,31 +14,42 @@ namespace Lumen.App.ViewModels;
 /// <summary>
 /// Feature slices, red flags, reviewed marks and since-my-last-look. Slices replace the review
 /// plan: the left pane lists them, the centre shows one slice at a time with its files in reading order, and the right
-/// pane says why the files belong together and which flags they carry.
+/// pane says why the files belong together and which flags they carry. The review owns the files, the diff and the
+/// folds; this asks it to open a file, rebuild the diff or narrow it to a range.
 /// </summary>
-public sealed partial class PullRequestViewModel
+public sealed partial class SlicesViewModel : ObservableObject
 {
     private const string FlagCardPrefix = "flag:";
+    private readonly PullRequestViewModel _review;
+    private readonly IReviewSource _source;
+    private readonly CancellationToken _lifetime;
     private readonly List<SliceViewModel> _slices = [];
     private readonly Dictionary<string, UnitFingerprint> _units = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _marks = new(StringComparer.Ordinal);
     private SinceLastLook? _sinceLook;
 
+    internal SlicesViewModel(PullRequestViewModel review, IReviewSource source, CancellationToken lifetime)
+    {
+        _review = review;
+        _source = source;
+        _lifetime = lifetime;
+    }
+
     // Slices ---------------------------------------------------------------------------------------
 
     public ObservableCollection<SliceGroupViewModel> SliceGroups { get; } = [];
 
-    public IReadOnlyList<SliceViewModel> Slices => _slices;
+    public IReadOnlyList<SliceViewModel> All => _slices;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsFileTree), nameof(SliceCountLabel))]
+    [NotifyPropertyChangedFor(nameof(SliceCountLabel))]
     public partial bool HasSlices { get; private set; }
 
     /// <summary>Slicing ran but fell back to the file list (not Razor/WebForms-shaped, failed or over budget).</summary>
     [ObservableProperty]
     public partial string? SliceFallbackReason { get; private set; }
 
-    /// <summary>The engine's progress stage while it builds slices (OverhaulAnalysis.SlicesStage).</summary>
+    /// <summary>The engine's slices stage: its progress messages while it builds slices.</summary>
     internal const string SlicesStage = "slices";
 
     private readonly Stopwatch _slicingClock = new();
@@ -59,7 +70,7 @@ public sealed partial class PullRequestViewModel
     [ObservableProperty]
     public partial string SlicingElapsedLabel { get; private set; } = "";
 
-    private void OnSlicingProgress(string message)
+    internal void OnSlicingProgress(string message)
     {
         SlicingStatus = message;
         if (IsSlicing)
@@ -79,7 +90,9 @@ public sealed partial class PullRequestViewModel
     internal static string FormatElapsed(TimeSpan elapsed) =>
         string.Create(CultureInfo.InvariantCulture, $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}");
 
-    private void StopSlicing()
+    internal void StopClock() => _slicingTimer?.Stop();
+
+    internal void StopSlicing()
     {
         _slicingTimer?.Stop();
         _slicingClock.Reset();
@@ -88,13 +101,7 @@ public sealed partial class PullRequestViewModel
         SlicingElapsedLabel = "";
     }
 
-    /// <summary>The file tree shows when chosen, or when there are no slices to show instead.</summary>
-    public bool ShowsFileTree => ShowFileList || !HasSlices;
-
     public string SliceCountLabel => HasSlices ? _slices.Count(s => !s.IsMechanicalOnly).ToString(CultureInfo.InvariantCulture) : "";
-
-    /// <summary>"Pull request" or "Local branch", over the details in the file list.</summary>
-    public string ReviewKindLabel => IsLocal ? "Local branch" : "Pull request";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasCurrentSlice), nameof(CurrentSliceFlags), nameof(CurrentSliceFlagCount), nameof(IsMechanicalSlice), nameof(MechanicalGroups))]
@@ -112,7 +119,7 @@ public sealed partial class PullRequestViewModel
     {
         get
         {
-            if (CurrentSlice is not { IsMechanicalOnly: true } slice || Triage is not { } triage)
+            if (CurrentSlice is not { IsMechanicalOnly: true } slice || _review.Triage is not { } triage)
             {
                 return [];
             }
@@ -166,7 +173,7 @@ public sealed partial class PullRequestViewModel
     [RelayCommand]
     public void UseTestsInOneSlice() => TestsInOneSlice = true;
 
-    partial void ApplySlices(SlicesReady slices)
+    internal void ApplySlices(SlicesReady slices)
     {
         _slicesReady = slices;
         BuildSlices(slices, keepPlace: false);
@@ -174,7 +181,7 @@ public sealed partial class PullRequestViewModel
 
     private void BuildSlices(SlicesReady slices, bool keepPlace)
     {
-        string? place = keepPlace ? SelectedFile?.Path : null;
+        string? place = keepPlace ? _review.SelectedFile?.Path : null;
         StopSlicing();
         _slices.Clear();
         _units.Clear();
@@ -197,7 +204,7 @@ public sealed partial class PullRequestViewModel
         {
             // Tests are read last in a slice, after the code they test.
             List<SliceFileViewModel> files = slice.Files.OrderBy(f => Domain.TestPaths.IsTest(f.Path)).ThenBy(f => f.Order).ThenBy(f => f.Path, StringComparer.Ordinal)
-                .Select((f, i) => new SliceFileViewModel(f, Files.FirstOrDefault(e => e.Path == f.Path), i + 1))
+                .Select((f, i) => new SliceFileViewModel(f, _review.Files.FirstOrDefault(e => e.Path == f.Path), i + 1))
                 .ToList();
             HashSet<string> paths = files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
             SliceViewModel vm = new(slice, files, [.. edges.Where(e => paths.Contains(PathOf(e.Model.From)) && paths.Contains(PathOf(e.Model.To)) && !e.IsPossible)]);
@@ -233,7 +240,7 @@ public sealed partial class PullRequestViewModel
         RecomputeReviewed();
         if (HasSlices)
         {
-            ShowFileList = false;
+            _review.ShowFileList = false;
             SliceViewModel? kept = place is null ? null : _slices.FirstOrDefault(s => !s.IsMechanicalOnly && s.Files.Any(f => f.Path == place));
             SliceViewModel? start = StartSliceId is { } wanted ? _slices.FirstOrDefault(s => s.Id == wanted) : null;
             StartSliceId = null;
@@ -350,14 +357,14 @@ public sealed partial class PullRequestViewModel
     }
 
     /// <summary>Lines and flags per slice and file, from the triage's fold lines and the flags.</summary>
-    private void RecountSlices()
+    internal void RecountSlices()
     {
         foreach (SliceViewModel slice in _slices)
         {
             int open = 0, changed = 0, boilerplate = 0, mechanical = 0;
             foreach (SliceFileViewModel file in slice.Files)
             {
-                FoldLines? lines = Triage?.Files.FirstOrDefault(f => f.Path == file.Path)?.FoldLines;
+                FoldLines? lines = _review.Triage?.Files.FirstOrDefault(f => f.Path == file.Path)?.FoldLines;
                 int fileOpen = slice.Units.Where(u => u == file.Path || u.StartsWith(file.Path + "::", StringComparison.Ordinal))
                     .Sum(u => _units.TryGetValue(u, out UnitFingerprint? fp) ? fp.OpenLines : 0);
                 if (fileOpen == 0 && lines is not null)
@@ -384,7 +391,7 @@ public sealed partial class PullRequestViewModel
             slice.FlagCount = slice.Files.Sum(f => f.FlagCount);
         }
 
-        foreach (FileEntryViewModel file in Files)
+        foreach (FileEntryViewModel file in _review.Files)
         {
             file.FlagCount = Flags.Count(f => f.Path == file.Path);
         }
@@ -393,8 +400,6 @@ public sealed partial class PullRequestViewModel
         OnPropertyChanged(nameof(CurrentSliceFlagCount));
         UpdateMarkReviewed();
     }
-
-    partial void OnTriageApplied() => RecountSlices();
 
     /// <summary>The slice to open at once slices arrive (the inbox's "open at slice"); used once.</summary>
     public string? StartSliceId { get; set; }
@@ -416,14 +421,14 @@ public sealed partial class PullRequestViewModel
         CurrentSlice = slice;
         MarkReviewed.IsArmed = false;
         UpdateMarkReviewed();
-        ShowTab(PullRequestTab.Files);
-        if (slice.Files.FirstOrDefault(f => f.File is not null)?.File is { } first && slice.Files.All(f => f.Path != SelectedFile?.Path))
+        _review.ShowTab(PullRequestTab.Files);
+        if (slice.Files.FirstOrDefault(f => f.File is not null)?.File is { } first && slice.Files.All(f => f.Path != _review.SelectedFile?.Path))
         {
-            await SelectFileAsync(first).ConfigureAwait(true);
+            await _review.SelectFileAsync(first).ConfigureAwait(true);
         }
 
         HighlightSliceFile();
-        OnPropertyChanged(nameof(FilePositionLabel));
+        _review.NotifyFilePositionChanged();
     }
 
     /// <summary>A click on a slice in the list: opens it with its files showing, or folds its files away if it is already open.</summary>
@@ -441,10 +446,10 @@ public sealed partial class PullRequestViewModel
 
     [RelayCommand]
     public Task SelectSliceFileAsync(SliceFileViewModel? file) =>
-        file?.File is { } entry ? SelectFileAsync(entry) : Task.CompletedTask;
+        file?.File is { } entry ? _review.SelectFileAsync(entry) : Task.CompletedTask;
 
     /// <summary>The slices J/K walk, in list order.</summary>
-    private List<SliceViewModel> SliceOrder() => [.. SliceGroups.SelectMany(g => g.Slices)];
+    internal List<SliceViewModel> SliceOrder() => [.. SliceGroups.SelectMany(g => g.Slices)];
 
     [RelayCommand]
     public Task NextSliceAsync() => StepSliceAsync(+1, landOnLast: false);
@@ -472,17 +477,17 @@ public sealed partial class PullRequestViewModel
         SliceFileViewModel? target = landOnLast ? slice.Files.LastOrDefault(f => f.File is not null) : slice.Files.FirstOrDefault(f => f.File is not null);
         if (target?.File is { } entry)
         {
-            await SelectFileAsync(entry).ConfigureAwait(true);
+            await _review.SelectFileAsync(entry).ConfigureAwait(true);
         }
     }
 
-    private List<FileEntryViewModel> SliceFileOrder() =>
-        CurrentSlice is null || Scope is not null ? [] : [.. CurrentSlice.Files.Select(f => f.File).OfType<FileEntryViewModel>()];
+    internal List<FileEntryViewModel> SliceFileOrder() =>
+        CurrentSlice is null || _review.Scope is not null ? [] : [.. CurrentSlice.Files.Select(f => f.File).OfType<FileEntryViewModel>()];
 
     /// <summary>Past the last file of a slice, N goes on to the next slice (and P back to the previous one's last file).</summary>
-    private Task StepPastSliceAsync(int direction) => HasSlices ? StepSliceAsync(direction, landOnLast: direction < 0) : Task.CompletedTask;
+    internal Task StepPastSliceAsync(int direction) => HasSlices ? StepSliceAsync(direction, landOnLast: direction < 0) : Task.CompletedTask;
 
-    partial void OnFileSelected(FileEntryViewModel file)
+    internal void OnFileSelected(FileEntryViewModel file)
     {
         if (HasSlices && CurrentSlice?.Files.Any(f => f.Path == file.Path) != true
             && _slices.FirstOrDefault(s => s.Files.Any(f => f.Path == file.Path)) is { } owner)
@@ -505,77 +510,18 @@ public sealed partial class PullRequestViewModel
         {
             foreach (SliceFileViewModel file in slice.Files)
             {
-                file.IsCurrent = slice == CurrentSlice && file.Path == SelectedFile?.Path;
+                file.IsCurrent = slice == CurrentSlice && file.Path == _review.SelectedFile?.Path;
             }
         }
 
         OnPropertyChanged(nameof(CurrentSliceFile));
 
         // The slice may have changed with the file: its reading order decides "File 3 of 7".
-        OnPropertyChanged(nameof(FilePositionLabel));
+        _review.NotifyFilePositionChanged();
     }
 
     /// <summary>The selected file as a member of the current slice: its place in the reading order and why it is there.</summary>
-    public SliceFileViewModel? CurrentSliceFile => CurrentSlice?.Files.FirstOrDefault(f => f.Path == SelectedFile?.Path);
-
-    /// <summary>Open every fold in the current slice's files (Shift+O).</summary>
-    [RelayCommand]
-    public void OpenSliceFolds()
-    {
-        IEnumerable<string> paths = CurrentSlice is { } slice ? slice.Files.Select(f => f.Path) : SelectedFile is { } file ? [file.Path] : [];
-        OpenFolds(paths);
-    }
-
-    /// <summary>Open the current file's folds, or close them if all are open (O).</summary>
-    [RelayCommand]
-    public void ToggleFileFolds()
-    {
-        if (SelectedFile is not { } file || Triage is null)
-        {
-            return;
-        }
-
-        List<string> ids = Triage.Hunks.Where(h => h.Path == file.Path && DiffFolds.Folds(h)).Select(DiffFolds.IdFor).ToList();
-        if (ids.Count == 0)
-        {
-            return;
-        }
-
-        if (ids.All(_expandedFolds.Contains))
-        {
-            ids.ForEach(id => _expandedFolds.Remove(id));
-        }
-        else
-        {
-            foreach (string id in ids)
-            {
-                _expandedFolds.Add(id);
-                _openedFolds.Add(id);
-            }
-        }
-
-        RebuildCurrentDiff();
-        OnFoldsChanged();
-    }
-
-    partial void OnFoldsChanged() => UpdateMarkReviewed();
-
-    // Right pane -----------------------------------------------------------------------------------
-
-    /// <summary>Collapsible; the view starts it closed below about 1400px wide. Flags stay reachable from the slice header.</summary>
-    [ObservableProperty]
-    public partial bool IsRightPaneOpen { get; set; } = true;
-
-    [RelayCommand]
-    public void ToggleRightPane() => IsRightPaneOpen = !IsRightPaneOpen;
-
-    /// <summary>Slices or the file tree (T).</summary>
-    [RelayCommand]
-    public void ToggleFileList()
-    {
-        ShowFileList = HasSlices && !ShowFileList;
-        ShowTab(PullRequestTab.Files);
-    }
+    public SliceFileViewModel? CurrentSliceFile => CurrentSlice?.Files.FirstOrDefault(f => f.Path == _review.SelectedFile?.Path);
 
     // Red flags ------------------------------------------------------------------------------------
 
@@ -595,18 +541,18 @@ public sealed partial class PullRequestViewModel
 
     public bool HasFlags => Flags.Count > 0;
 
-    partial void ApplyFlags(FlagsReady flags)
+    internal void ApplyFlags(FlagsReady flags)
     {
         Flags.ReplaceWith(flags.Flags.Select(f => new FlagViewModel(f)));
         OnPropertyChanged(nameof(HasFlags));
         ApplyFlagChanges();
         RecountSlices();
-        RebuildCurrentDiff();
-        RefreshReviewPane();
+        _review.RebuildCurrentDiff();
+        _review.RefreshReviewPane();
     }
 
     /// <summary>Flags in reading order: the slice order, then each file's order, then the line.</summary>
-    private IEnumerable<FlagViewModel> FlagOrder()
+    internal IEnumerable<FlagViewModel> FlagOrder()
     {
         Dictionary<string, int> rank = new(StringComparer.Ordinal);
         int i = 0;
@@ -618,15 +564,15 @@ public sealed partial class PullRequestViewModel
         return Flags.OrderBy(f => rank.GetValueOrDefault(f.Path, int.MaxValue)).ThenBy(f => f.Path, StringComparer.Ordinal).ThenBy(f => f.Line);
     }
 
-    private IEnumerable<CardAnchor> FlagAnchors(string path) =>
+    internal IEnumerable<CardAnchor> FlagAnchors(string path) =>
         Flags.Where(f => f.Path == path).Select(f => new CardAnchor(FlagCardPrefix + f.Id, f.IsOldSide ? LineSide.Left : LineSide.Right, f.Line));
 
-    private IEnumerable<GutterMarker> FlagMarkers(string path) =>
+    internal IEnumerable<GutterMarker> FlagMarkers(string path) =>
         Flags.Where(f => f.Path == path && !f.IsOldSide).Select(f => new GutterMarker(f.Id, f.Line, "flag", f == CurrentFlag, false, false));
 
     public FlagCardContext? ResolveFlagCard(string cardId) =>
         cardId.StartsWith(FlagCardPrefix, StringComparison.Ordinal) && Flags.FirstOrDefault(f => f.Id == cardId[FlagCardPrefix.Length..]) is { } flag
-            ? new FlagCardContext(this, flag)
+            ? new FlagCardContext(_review, flag)
             : null;
 
     [RelayCommand]
@@ -638,14 +584,13 @@ public sealed partial class PullRequestViewModel
         }
 
         CurrentFlag = flag;
-        if (Files.FirstOrDefault(f => f.Path == flag.Path) is { } file && SelectedFile?.Path != flag.Path)
+        if (_review.Files.FirstOrDefault(f => f.Path == flag.Path) is { } file && _review.SelectedFile?.Path != flag.Path)
         {
-            await SelectFileAsync(file).ConfigureAwait(true);
+            await _review.SelectFileAsync(file).ConfigureAwait(true);
         }
 
-        UpdateMarkers();
-        FocusRange = (flag.Line, flag.Line);
-        LineFocusRequested?.Invoke(this, (flag.Line, flag.IsOldSide));
+        _review.UpdateMarkers();
+        _review.FocusLines(flag.Line, flag.Line, flag.IsOldSide);
     }
 
     [RelayCommand]
@@ -663,7 +608,7 @@ public sealed partial class PullRequestViewModel
         List<FlagViewModel> order = FlagOrder().ToList();
         if (order.Count == 0)
         {
-            Toast = "No red flags in this change.";
+            _review.Toast = "No red flags in this change.";
             return Task.CompletedTask;
         }
 
@@ -674,7 +619,7 @@ public sealed partial class PullRequestViewModel
 
     // Marks ----------------------------------------------------------------------------------------
 
-    partial void ApplyMarks(MarksUpdated marks)
+    internal void ApplyMarks(MarksUpdated marks)
     {
         _marks.Clear();
         foreach (ReviewMark mark in marks.Marks)
@@ -684,7 +629,7 @@ public sealed partial class PullRequestViewModel
 
         foreach (string path in marks.ViewedPaths)
         {
-            if (Files.FirstOrDefault(f => f.Path == path) is { } file)
+            if (_review.Files.FirstOrDefault(f => f.Path == path) is { } file)
             {
                 file.IsViewed = true;
             }
@@ -692,8 +637,7 @@ public sealed partial class PullRequestViewModel
 
         if (marks.ViewedPaths.Count > 0)
         {
-            OnPropertyChanged(nameof(ViewedSummary));
-            OnPropertyChanged(nameof(ViewedCount));
+            _review.NotifyViewedChanged();
         }
 
         RecomputeReviewed();
@@ -722,14 +666,14 @@ public sealed partial class PullRequestViewModel
             : string.Create(CultureInfo.InvariantCulture, $"{ReviewedSliceCount} of {counted.Count} slices reviewed · {left:N0} lines left")
               + (changed > 0 ? string.Create(CultureInfo.InvariantCulture, $" · {changed} changed since you marked {(changed == 1 ? "it" : "them")}") : "");
         UpdateMarkReviewed();
-        RefreshReviewPane();
+        _review.RefreshReviewPane();
     }
 
     private string Fingerprint(string unit) => _units.TryGetValue(unit, out UnitFingerprint? fp) ? fp.Fingerprint : "";
 
     private bool IsUnitReviewed(string unit) => _marks.TryGetValue(unit, out string? fp) && fp == Fingerprint(unit);
 
-    private void UpdateMarkReviewed()
+    internal void UpdateMarkReviewed()
     {
         if (CurrentSlice is not { } slice)
         {
@@ -744,7 +688,7 @@ public sealed partial class PullRequestViewModel
         HashSet<string> paths = slice.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
 
         // Summarised (boilerplate) folds count; proven-mechanical ones are proven, so nobody has to open them.
-        MarkReviewed.UnopenedFolds = Triage?.Hunks.Count(h => paths.Contains(h.Path) && h.Fold == FoldKind.Boilerplate && !_openedFolds.Contains(DiffFolds.IdFor(h))) ?? 0;
+        MarkReviewed.UnopenedFolds = _review.Triage?.Hunks.Count(h => paths.Contains(h.Path) && h.Fold == FoldKind.Boilerplate && !_review.IsFoldOpened(DiffFolds.IdFor(h))) ?? 0;
     }
 
     /// <summary>
@@ -782,19 +726,19 @@ public sealed partial class PullRequestViewModel
 
     private async Task SetMarkedAsync(IEnumerable<string> units, bool marked)
     {
-        SetMarkedRequest request = new() { PullRequest = Ref, Marked = marked };
+        SetMarkedRequest request = new() { PullRequest = _review.Ref, Marked = marked };
         request.Units.AddRange(units);
         try
         {
-            ApplyMarks(await _source.SetMarkedAsync(request, _lifetime.Token).ConfigureAwait(true));
+            ApplyMarks(await _source.SetMarkedAsync(request, _lifetime).ConfigureAwait(true));
         }
         catch (RpcException ex) when (!(ex.StatusCode == StatusCode.Cancelled && _lifetime.IsCancellationRequested))
         {
-            Toast = $"Couldn't save the mark: {ex.Status.Detail}";
+            _review.Toast = $"Couldn't save the mark: {ex.Status.Detail}";
         }
         catch (EngineUnavailableException ex)
         {
-            Toast = $"Couldn't save the mark: {ex.Message}";
+            _review.Toast = $"Couldn't save the mark: {ex.Message}";
         }
     }
 
@@ -848,9 +792,9 @@ public sealed partial class PullRequestViewModel
             IsHistoryRewritten = false;
             SinceLookSummary = "";
             RebuildSliceGroups();
-            if (Scope?.Key.StartsWith("since:", StringComparison.Ordinal) == true)
+            if (_review.Scope?.Key.StartsWith("since:", StringComparison.Ordinal) == true)
             {
-                await ClearScopeAsync().ConfigureAwait(true);
+                await _review.ClearScopeAsync().ConfigureAwait(true);
             }
 
             return;
@@ -858,17 +802,17 @@ public sealed partial class PullRequestViewModel
 
         try
         {
-            SinceLastLook since = await _source.GetSinceLastLookAsync(Ref, _lifetime.Token).ConfigureAwait(true);
+            SinceLastLook since = await _source.GetSinceLastLookAsync(_review.Ref, _lifetime).ConfigureAwait(true);
             ApplySinceLastLook(since);
         }
         catch (RpcException ex) when (!(ex.StatusCode == StatusCode.Cancelled && _lifetime.IsCancellationRequested))
         {
-            Toast = $"Couldn't compare with your last look: {ex.Status.Detail}";
+            _review.Toast = $"Couldn't compare with your last look: {ex.Status.Detail}";
             ShowSinceLastLook = false;
         }
         catch (EngineUnavailableException ex)
         {
-            Toast = ex.Message;
+            _review.Toast = ex.Message;
             ShowSinceLastLook = false;
         }
     }
@@ -884,7 +828,7 @@ public sealed partial class PullRequestViewModel
         }
         else
         {
-            SinceLookLabel = $"Since your last look · {Short(since.OldHeadSha)} → {Short(since.NewHeadSha)}";
+            SinceLookLabel = $"Since your last look · {PullRequestViewModel.Short(since.OldHeadSha)} → {PullRequestViewModel.Short(since.NewHeadSha)}";
         }
 
         Dictionary<string, int> lines = since.Files.ToDictionary(f => f.Path, f => f.Hunks.Sum(h => h.Lines.Count(l => l.Kind != DiffLineKind.Context)), StringComparer.Ordinal);
@@ -900,36 +844,15 @@ public sealed partial class PullRequestViewModel
         ApplyFlagChanges();
         RebuildSliceGroups();
 
-        // The diff shows each file reduced to its range diff, from the engine's per-file comparison.
-        string key = $"since:{since.OldHeadSha}..{since.NewHeadSha}";
-        DiffScope scope = new(since.OldHeadSha, since.NewHeadSha, SinceLookLabel, IsSinceLastReview: true) { Note = SinceLookNote, KeyOverride = key };
-        foreach (FileDiff file in since.Files)
-        {
-            _diffCache[$"{key}|{(IgnoreWhitespace ? "w" : "")}|{file.Path}"] = file;
-        }
-
-        ScopeFiles.ReplaceWith(since.Files
-            .Select(f => Files.FirstOrDefault(e => e.Path == f.Path))
-            .OfType<FileEntryViewModel>());
-        _applyingScope = true;
-        try
-        {
-            Scope = scope;
-        }
-        finally
-        {
-            _applyingScope = false;
-        }
-
-        RebuildTree();
+        _review.ApplySinceLookScope(since, SinceLookLabel, SinceLookNote);
         if (SliceOrder().FirstOrDefault() is { } first)
         {
             _ = SelectSliceAsync(first);
         }
 
-        if (ScopeFiles.FirstOrDefault() is { } firstFile)
+        if (_review.ScopeFiles.FirstOrDefault() is { } firstFile)
         {
-            _ = SelectFileAsync(firstFile);
+            _ = _review.SelectFileAsync(firstFile);
         }
     }
 
@@ -955,31 +878,7 @@ public sealed partial class PullRequestViewModel
         FixedFlags.ReplaceWith(since.FixedFlags.Select(f => new FlagViewModel(f) { ChangeLabel = "Fixed" }));
     }
 
-    // Comment (C) ----------------------------------------------------------------------------------
-
-    /// <summary>Starts a comment on the last line of the current change (C), on the side that change is on.</summary>
-    [RelayCommand]
-    public void CommentOnCurrentChange()
-    {
-        if (CurrentDiff is not { Changes.Count: > 0 } diff)
-        {
-            return;
-        }
-
-        DiffChange change = diff.Changes[Math.Clamp(_currentChange, 0, diff.Changes.Count - 1)];
-        List<DiffRow> rows = diff.Rows.Skip(change.StartLine - 1).Take(change.EndLine - change.StartLine + 1).ToList();
-        if (rows.LastOrDefault(r => r.NewNumber > 0) is { } added)
-        {
-            int? first = rows.FirstOrDefault(r => r.NewNumber > 0)?.NewNumber;
-            StartLineComment(LineSide.Right, added.NewNumber, first is { } f && f != added.NewNumber ? f : null);
-        }
-        else if (rows.LastOrDefault(r => r.OldNumber > 0) is { } removed)
-        {
-            StartLineComment(LineSide.Left, removed.OldNumber);
-        }
-    }
-
-    partial void ResetOverhaulState()
+    internal void Reset()
     {
         StopSlicing();
         _slices.Clear();
@@ -987,7 +886,6 @@ public sealed partial class PullRequestViewModel
         _units.Clear();
         _marks.Clear();
         _sinceLook = null;
-        _openedFolds.Clear();
         SliceGroups.Clear();
         HasSlices = false;
         SliceFallbackReason = null;

@@ -26,7 +26,7 @@
          The file open in the diff also says why it is in the slice. -->
     <DataTemplate x:Key="SliceFileRow" x:DataType="vm:SliceFileViewModel">
       <Button Classes="row file" Classes.current="{Binding IsCurrent}" Padding="14,3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-              Command="{Binding $parent[views:SliceListView].((vm:PullRequestViewModel)DataContext).SelectSliceFileCommand}"
+              Command="{Binding $parent[views:SliceListView].((vm:PullRequestViewModel)DataContext).Slices.SelectSliceFileCommand}"
               CommandParameter="{Binding}" ToolTip.Tip="{Binding Path}">
         <Grid ColumnDefinitions="36,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
           <TextBlock Classes="caption tertiary" HorizontalAlignment="Right" Text="{Binding PositionLabel}" IsVisible="{Binding !IsMarked}" />
@@ -55,18 +55,18 @@
           <Button.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedRight">
               <MenuItem Header="Tests go with the code they test" ToggleType="Radio" GroupName="TestsPlacement"
-                        IsChecked="{Binding !TestsInOneSlice, Mode=OneWay}" Command="{Binding UseTestsWithCodeCommand}" />
+                        IsChecked="{Binding !Slices.TestsInOneSlice, Mode=OneWay}" Command="{Binding Slices.UseTestsWithCodeCommand}" />
               <MenuItem Header="Tests go in one Tests slice" ToggleType="Radio" GroupName="TestsPlacement"
-                        IsChecked="{Binding TestsInOneSlice, Mode=OneWay}" Command="{Binding UseTestsInOneSliceCommand}" />
+                        IsChecked="{Binding Slices.TestsInOneSlice, Mode=OneWay}" Command="{Binding Slices.UseTestsInOneSliceCommand}" />
             </MenuFlyout>
           </Button.Flyout>
         </Button>
         <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="2">
             <RadioButton Name="SlicesAll" Classes="segment" GroupName="SliceMode" Content="All"
-                         IsChecked="{Binding IsAllSlices, Mode=OneWay}" Command="{Binding ShowAllSlicesCommand}" />
+                         IsChecked="{Binding Slices.IsAllSlices, Mode=OneWay}" Command="{Binding Slices.ShowAllSlicesCommand}" />
             <RadioButton Name="SlicesSince" Classes="segment" GroupName="SliceMode" Content="Since last look"
-                         IsChecked="{Binding ShowSinceLastLook}" ToolTip.Tip="Only what changed since your last look (U)" />
+                         IsChecked="{Binding Slices.ShowSinceLastLook}" ToolTip.Tip="Only what changed since your last look (U)" />
           </StackPanel>
         </Border>
       </Grid>
@@ -74,17 +74,17 @@
 
     <!-- Progress, or the since-my-last-look summary -->
     <StackPanel Grid.Row="1" Margin="14,10,14,4" Spacing="4">
-      <TextBlock Name="SliceProgress" Classes="caption" Text="{Binding SliceProgressLabel}" TextWrapping="Wrap" IsVisible="{Binding IsAllSlices}" />
-      <StackPanel Spacing="3" IsVisible="{Binding ShowSinceLastLook}">
-        <TextBlock Name="SinceSummary" Classes="caption" Text="{Binding SinceLookSummary}" TextWrapping="Wrap" />
-        <Border Name="RewrittenHistory" Classes="callout warn" IsVisible="{Binding IsHistoryRewritten}" Padding="8,6">
-          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding SinceLookNote}" />
+      <TextBlock Name="SliceProgress" Classes="caption" Text="{Binding Slices.SliceProgressLabel}" TextWrapping="Wrap" IsVisible="{Binding Slices.IsAllSlices}" />
+      <StackPanel Spacing="3" IsVisible="{Binding Slices.ShowSinceLastLook}">
+        <TextBlock Name="SinceSummary" Classes="caption" Text="{Binding Slices.SinceLookSummary}" TextWrapping="Wrap" />
+        <Border Name="RewrittenHistory" Classes="callout warn" IsVisible="{Binding Slices.IsHistoryRewritten}" Padding="8,6">
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Slices.SinceLookNote}" />
         </Border>
       </StackPanel>
     </StackPanel>
 
     <ScrollViewer Grid.Row="2">
-      <ItemsControl Name="SliceGroups" ItemsSource="{Binding SliceGroups}" Margin="0,4,0,12">
+      <ItemsControl Name="SliceGroups" ItemsSource="{Binding Slices.SliceGroups}" Margin="0,4,0,12">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:SliceGroupViewModel">
             <StackPanel Spacing="1" Margin="0,6,0,0">
@@ -95,7 +95,7 @@
                     <StackPanel>
                       <Button Classes="row slice" Classes.current="{Binding IsCurrent}" Padding="14,7" HorizontalAlignment="Stretch"
                               HorizontalContentAlignment="Stretch"
-                              Command="{Binding $parent[views:SliceListView].((vm:PullRequestViewModel)DataContext).OpenSliceFromListCommand}"
+                              Command="{Binding $parent[views:SliceListView].((vm:PullRequestViewModel)DataContext).Slices.OpenSliceFromListCommand}"
                               CommandParameter="{Binding}" ToolTip.Tip="{Binding Caption}">
                         <StackPanel Spacing="2">
                           <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="0">

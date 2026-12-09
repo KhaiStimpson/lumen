@@ -78,28 +78,28 @@ public sealed class LocalBranchTests
         pr.Start();
         try
         {
-            await Fixture.WaitUntilAsync(() => !pr.IsAnalysing && pr.HasSlices);
+            await Fixture.WaitUntilAsync(() => !pr.IsAnalysing && pr.Slices.HasSlices);
             Assert.True(pr.IsLocal);
             Assert.False(pr.CanPost);
             // Nine pages changed; the two that changed only themselves are read together. Shared code is named groups.
-            Assert.Equal(8, pr.SliceGroups.SelectMany(g => g.Slices).Count(s => s.Kind == SliceKind.Feature));
-            Assert.Equal(["Pages", "Shared code", "No changed entry point", "Supporting files", "Nothing to read"], pr.SliceGroups.Select(g => g.Title));
-            Assert.Contains(pr.Slices, s => s.IsShared && s.Title.StartsWith("OrderService and ", StringComparison.Ordinal) && s.Caption.StartsWith("used by ", StringComparison.Ordinal));
-            Assert.Contains(pr.Slices, s => s.IsSupporting && s.Title == "Site-wide and startup");
-            Assert.Contains("OrderService and ", pr.Slices.Single(s => s.Title == "Orders / Edit").UsesSuffix, StringComparison.Ordinal);
-            Assert.Equal(17, pr.Flags.Count);
+            Assert.Equal(8, pr.Slices.SliceGroups.SelectMany(g => g.Slices).Count(s => s.Kind == SliceKind.Feature));
+            Assert.Equal(["Pages", "Shared code", "No changed entry point", "Supporting files", "Nothing to read"], pr.Slices.SliceGroups.Select(g => g.Title));
+            Assert.Contains(pr.Slices.All, s => s.IsShared && s.Title.StartsWith("OrderService and ", StringComparison.Ordinal) && s.Caption.StartsWith("used by ", StringComparison.Ordinal));
+            Assert.Contains(pr.Slices.All, s => s.IsSupporting && s.Title == "Site-wide and startup");
+            Assert.Contains("OrderService and ", pr.Slices.All.Single(s => s.Title == "Orders / Edit").UsesSuffix, StringComparison.Ordinal);
+            Assert.Equal(17, pr.Slices.Flags.Count);
 
             // Orders / Edit was marked before the follow-up push touched it.
-            SliceViewModel edit = pr.SliceGroups.SelectMany(g => g.Slices).Single(s => s.Title == "Orders / Edit");
+            SliceViewModel edit = pr.Slices.SliceGroups.SelectMany(g => g.Slices).Single(s => s.Title == "Orders / Edit");
             await Fixture.WaitUntilAsync(() => edit.ChangedSinceMark);
             Assert.Equal("Changed after review", edit.StateLabel);
 
             // The follow-up commit: three files, two flags fixed and one new.
-            pr.ShowSinceLastLook = true;
-            await Fixture.WaitUntilAsync(() => pr.FixedFlags.Count > 0);
-            Assert.Equal(2, pr.FixedFlags.Count);
-            Assert.Single(pr.Flags, f => f.ChangeLabel == "New");
-            Assert.False(pr.IsHistoryRewritten);
+            pr.Slices.ShowSinceLastLook = true;
+            await Fixture.WaitUntilAsync(() => pr.Slices.FixedFlags.Count > 0);
+            Assert.Equal(2, pr.Slices.FixedFlags.Count);
+            Assert.Single(pr.Slices.Flags, f => f.ChangeLabel == "New");
+            Assert.False(pr.Slices.IsHistoryRewritten);
         }
         finally
         {

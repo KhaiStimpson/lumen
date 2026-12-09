@@ -152,7 +152,7 @@ public sealed partial class SliceViewModel : ObservableObject
     public string TestHeading => string.Create(CultureInfo.InvariantCulture, $"Tests · {TestFiles.Count}");
 
     /// <summary>The one slice gathering every changed test (the "In one Tests slice" setting).</summary>
-    public bool IsTestsSlice => Id == PullRequestViewModel.TestsSliceId;
+    public bool IsTestsSlice => Id == SlicesViewModel.TestsSliceId;
 
     /// <summary>The caption line under the slice's title: for Shared, Unlinked, Deleted, Mechanical only and Tests.</summary>
     public bool ShowsCaption => !IsFeature || IsTestsSlice;

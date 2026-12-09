@@ -93,45 +93,45 @@ internal static class DevCapture
                 break;
 
             // Slices, folds, flags and marks.
-            case "slice" when pr is { HasSlices: true }:
+            case "slice" when pr is { Slices.HasSlices: true }:
                 pr.ShowSlices();
                 break;
             case var s when s.StartsWith("slice:", StringComparison.Ordinal) && pr is not null
-                            && int.TryParse(s["slice:".Length..], out int n) && n >= 1 && n <= pr.Slices.Count:
-                await pr.SelectSliceAsync(pr.Slices[n - 1]).ConfigureAwait(true);
+                            && int.TryParse(s["slice:".Length..], out int n) && n >= 1 && n <= pr.Slices.All.Count:
+                await pr.Slices.SelectSliceAsync(pr.Slices.All[n - 1]).ConfigureAwait(true);
                 break;
-            case var s when s.StartsWith("slicefile:", StringComparison.Ordinal) && pr?.CurrentSlice is { } current:
-                await pr.SelectSliceFileAsync(current.Files.FirstOrDefault(f => f.Name == s["slicefile:".Length..])).ConfigureAwait(true);
+            case var s when s.StartsWith("slicefile:", StringComparison.Ordinal) && pr?.Slices.CurrentSlice is { } current:
+                await pr.Slices.SelectSliceFileAsync(current.Files.FirstOrDefault(f => f.Name == s["slicefile:".Length..])).ConfigureAwait(true);
                 break;
             case "testsone" when pr is not null:
-                pr.TestsInOneSlice = true;
+                pr.Slices.TestsInOneSlice = true;
                 break;
             case "testswith" when pr is not null:
-                pr.TestsInOneSlice = false;
+                pr.Slices.TestsInOneSlice = false;
                 break;
             case "nextslice" when pr is not null:
-                await pr.NextSliceAsync().ConfigureAwait(true);
+                await pr.Slices.NextSliceAsync().ConfigureAwait(true);
                 break;
             case "nextfile" when pr is not null:
                 await pr.NextFileAsync().ConfigureAwait(true);
                 break;
-            case "shared" when pr?.Slices.FirstOrDefault(x => x.IsShared) is { } shared:
-                await pr.SelectSliceAsync(shared).ConfigureAwait(true);
+            case "shared" when pr?.Slices.All.FirstOrDefault(x => x.IsShared) is { } shared:
+                await pr.Slices.SelectSliceAsync(shared).ConfigureAwait(true);
                 break;
-            case "group" when pr?.Slices.FirstOrDefault(x => x.IsGroup) is { } group:
-                await pr.SelectSliceAsync(group).ConfigureAwait(true);
+            case "group" when pr?.Slices.All.FirstOrDefault(x => x.IsGroup) is { } group:
+                await pr.Slices.SelectSliceAsync(group).ConfigureAwait(true);
                 break;
-            case "supporting" when pr?.Slices.FirstOrDefault(x => x.IsSupporting) is { } supporting:
-                await pr.SelectSliceAsync(supporting).ConfigureAwait(true);
+            case "supporting" when pr?.Slices.All.FirstOrDefault(x => x.IsSupporting) is { } supporting:
+                await pr.Slices.SelectSliceAsync(supporting).ConfigureAwait(true);
                 break;
-            case "unlinked" when pr?.Slices.FirstOrDefault(x => x.IsUnlinked) is { } unlinked:
-                await pr.SelectSliceAsync(unlinked).ConfigureAwait(true);
+            case "unlinked" when pr?.Slices.All.FirstOrDefault(x => x.IsUnlinked) is { } unlinked:
+                await pr.Slices.SelectSliceAsync(unlinked).ConfigureAwait(true);
                 break;
-            case "deleted" when pr?.Slices.FirstOrDefault(x => x.IsDeleted) is { } deleted:
-                await pr.SelectSliceAsync(deleted).ConfigureAwait(true);
+            case "deleted" when pr?.Slices.All.FirstOrDefault(x => x.IsDeleted) is { } deleted:
+                await pr.Slices.SelectSliceAsync(deleted).ConfigureAwait(true);
                 break;
-            case "mechanical" when pr?.Slices.FirstOrDefault(x => x.IsMechanicalOnly) is { } mechanical:
-                await pr.SelectSliceAsync(mechanical).ConfigureAwait(true);
+            case "mechanical" when pr?.Slices.All.FirstOrDefault(x => x.IsMechanicalOnly) is { } mechanical:
+                await pr.Slices.SelectSliceAsync(mechanical).ConfigureAwait(true);
                 break;
             case "fold" when pr is not null:
                 pr.ToggleFileFolds();
@@ -140,17 +140,17 @@ internal static class DevCapture
                 pr.OpenSliceFolds();
                 break;
             case "flag" when pr is not null:
-                await pr.NextFlagAsync().ConfigureAwait(true);
+                await pr.Slices.NextFlagAsync().ConfigureAwait(true);
                 break;
             case "mark" when pr is not null:
-                await pr.MarkSliceReviewedAsync().ConfigureAwait(true);
+                await pr.Slices.MarkSliceReviewedAsync().ConfigureAwait(true);
                 break;
             case "since" when pr is not null:
-                pr.ShowSinceLastLook = true;
+                pr.Slices.ShowSinceLastLook = true;
                 await Task.Delay(800).ConfigureAwait(true);
                 break;
             case "all" when pr is not null:
-                pr.ShowSinceLastLook = false;
+                pr.Slices.ShowSinceLastLook = false;
                 await pr.ClearScopeAsync().ConfigureAwait(true);
                 break;
             case "pane" when pr is not null:
@@ -165,7 +165,7 @@ internal static class DevCapture
 
                 await pr.ApplyAsync(new Contracts.PullRequestEvent
                 {
-                    Progress = new Contracts.AnalysisProgress { Stage = PullRequestViewModel.SlicesStage, Message = "Building feature slices: linking files…" },
+                    Progress = new Contracts.AnalysisProgress { Stage = SlicesViewModel.SlicesStage, Message = "Building feature slices: linking files…" },
                 }).ConfigureAwait(true);
                 await Task.Delay(2200).ConfigureAwait(true);
                 break;
@@ -196,20 +196,20 @@ internal static class DevCapture
             // The Dossier and submitting.
             case "dossier" when pr is not null:
                 pr.ShowDossier();
-                for (int waited = 0; waited < 60 && (pr.DossierCallersStatus == "Looking for callers…" || pr.CurrentSymbols.Path != pr.ShownPath); waited++)
+                for (int waited = 0; waited < 60 && (pr.Dossier.DossierCallersStatus == "Looking for callers…" || pr.CurrentSymbols.Path != pr.ShownPath); waited++)
                 {
                     await Task.Delay(500).ConfigureAwait(true);
                 }
 
                 break;
             case "dossiercomment" when pr is not null:
-                pr.StartDossierComment();
+                pr.Dossier.StartDossierComment();
                 break;
-            case var s when s.StartsWith("label:", StringComparison.Ordinal) && pr?.DossierComposer is { } composer:
+            case var s when s.StartsWith("label:", StringComparison.Ordinal) && pr?.Dossier.DossierComposer is { } composer:
                 composer.SetLabel(s["label:".Length..]);
                 break;
             case "addcomment" when pr is not null:
-                await pr.AddDossierCommentAsync().ConfigureAwait(true);
+                await pr.Dossier.AddDossierCommentAsync().ConfigureAwait(true);
                 break;
             case var s when s.StartsWith("summary:", StringComparison.Ordinal) && pr is not null:
                 pr.ReviewSummary = s["summary:".Length..];
@@ -224,8 +224,8 @@ internal static class DevCapture
                 pr.ToggleSplitView();
                 break;
             case "find" when pr is not null:
-                pr.OpenFind();
-                pr.FindQuery = "Order";
+                pr.Find.OpenFind();
+                pr.Find.FindQuery = "Order";
                 break;
             case "palette":
                 viewModel.Palette.Open();

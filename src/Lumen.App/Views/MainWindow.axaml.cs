@@ -187,7 +187,7 @@ public sealed partial class MainWindow : Window
         }
 
         // Feedback has its own keys (J / K, R, E, Enter, Esc, Shift+F); Review's never act under it.
-        if (pr.IsFeedbackMode)
+        if (pr.Feedback.IsFeedbackMode)
         {
             e.Handled = await OnFeedbackKeyAsync(pr, focused, e).ConfigureAwait(true);
             return;
@@ -198,7 +198,7 @@ public sealed partial class MainWindow : Window
             // Visual Studio pre-fills find with the selected text.
             string? selection = focused is null ? CodeView?.CodeSelection : null;
             pr.ShowTab(ViewModels.PullRequestTab.Files);
-            pr.OpenFindWith(selection);
+            pr.Find.OpenFindWith(selection);
             e.Handled = true;
             return;
         }
@@ -236,7 +236,7 @@ public sealed partial class MainWindow : Window
                     await pr.PreviousThreadAsync().ConfigureAwait(true);
                     break;
                 case Key.G:
-                    await pr.PreviousFlagAsync().ConfigureAwait(true);
+                    await pr.Slices.PreviousFlagAsync().ConfigureAwait(true);
                     break;
                 case Key.O:
                     pr.OpenSliceFolds();
@@ -244,9 +244,9 @@ public sealed partial class MainWindow : Window
                 case Key.OemQuestion:
                     pr.ToggleKeys();
                     break;
-                case Key.F when pr.HasFeedbackMode:
+                case Key.F when pr.Feedback.HasFeedbackMode:
                     // Shift+F: Feedback, on the thread at the caret if there is one (Ctrl+Shift+F stays Visual Studio's find in files).
-                    await pr.ToggleFeedbackAsync().ConfigureAwait(true);
+                    await pr.Feedback.ToggleFeedbackAsync().ConfigureAwait(true);
                     break;
                 default:
                     e.Handled = false;
@@ -303,10 +303,10 @@ public sealed partial class MainWindow : Window
         switch (e.Key)
         {
             case Key.J:
-                await pr.NextSliceAsync().ConfigureAwait(true);
+                await pr.Slices.NextSliceAsync().ConfigureAwait(true);
                 break;
             case Key.K:
-                await pr.PreviousSliceAsync().ConfigureAwait(true);
+                await pr.Slices.PreviousSliceAsync().ConfigureAwait(true);
                 break;
             case Key.OemPeriod:
                 await pr.NextFileAsync().ConfigureAwait(true);
@@ -315,16 +315,16 @@ public sealed partial class MainWindow : Window
                 await pr.PreviousFileAsync().ConfigureAwait(true);
                 break;
             case Key.G:
-                await pr.NextFlagAsync().ConfigureAwait(true);
+                await pr.Slices.NextFlagAsync().ConfigureAwait(true);
                 break;
             case Key.O:
                 pr.ToggleFileFolds();
                 break;
             case Key.M:
-                await pr.MarkSliceReviewedAsync().ConfigureAwait(true);
+                await pr.Slices.MarkSliceReviewedAsync().ConfigureAwait(true);
                 break;
             case Key.U:
-                pr.ToggleSinceLastLook();
+                pr.Slices.ToggleSinceLastLook();
                 break;
             case Key.T:
                 pr.ToggleFileList();
@@ -335,8 +335,8 @@ public sealed partial class MainWindow : Window
             case Key.Escape when pr.IsGoToLineOpen:
                 pr.CloseGoToLine();
                 break;
-            case Key.Escape when pr.IsFindOpen:
-                pr.CloseFind();
+            case Key.Escape when pr.Find.IsFindOpen:
+                pr.Find.CloseFind();
                 break;
             case Key.Escape when pr.IsTrayOpen:
                 pr.ShowDossier();
@@ -348,7 +348,7 @@ public sealed partial class MainWindow : Window
                 pr.ShowDossier();
                 break;
             case Key.P:
-                pr.ToggleDossierPin();
+                pr.Dossier.ToggleDossierPin();
                 break;
             case Key.C:
                 pr.CommentOnCurrentChange();
@@ -378,11 +378,11 @@ public sealed partial class MainWindow : Window
             case Key.W:
                 pr.ToggleIgnoreWhitespace();
                 break;
-            case >= Key.D1 and <= Key.D9 when e.Key - Key.D0 <= pr.DossierCallers.Count && pr.IsDossierTab && pr.IsRightPaneOpen:
-                await pr.PeekCallerAsync(e.Key - Key.D0).ConfigureAwait(true);
+            case >= Key.D1 and <= Key.D9 when e.Key - Key.D0 <= pr.Dossier.DossierCallers.Count && pr.IsDossierTab && pr.IsRightPaneOpen:
+                await pr.Dossier.PeekCallerAsync(e.Key - Key.D0).ConfigureAwait(true);
                 break;
-            case >= Key.NumPad1 and <= Key.NumPad9 when e.Key - Key.NumPad0 <= pr.DossierCallers.Count && pr.IsDossierTab && pr.IsRightPaneOpen:
-                await pr.PeekCallerAsync(e.Key - Key.NumPad0).ConfigureAwait(true);
+            case >= Key.NumPad1 and <= Key.NumPad9 when e.Key - Key.NumPad0 <= pr.Dossier.DossierCallers.Count && pr.IsDossierTab && pr.IsRightPaneOpen:
+                await pr.Dossier.PeekCallerAsync(e.Key - Key.NumPad0).ConfigureAwait(true);
                 break;
             default:
                 e.Handled = false;
@@ -403,11 +403,11 @@ public sealed partial class MainWindow : Window
             switch (focused.Name)
             {
                 case "FeedbackReply" when e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Control:
-                    await pr.SendFeedbackReplyAsync().ConfigureAwait(true);
+                    await pr.Feedback.SendFeedbackReplyAsync().ConfigureAwait(true);
                     Focus();
                     return true;
                 case "FeedbackFilter" when e.Key == Key.Escape:
-                    pr.ClearFeedbackFilter();
+                    pr.Feedback.ClearFeedbackFilter();
                     Focus();
                     return true;
                 case "FeedbackFilter" when plain && e.Key is Key.Enter or Key.Down:
@@ -435,11 +435,11 @@ public sealed partial class MainWindow : Window
         switch (e.Key)
         {
             case Key.F when e.KeyModifiers == KeyModifiers.Shift:
-                await pr.ToggleFeedbackAsync().ConfigureAwait(true);
+                await pr.Feedback.ToggleFeedbackAsync().ConfigureAwait(true);
                 return true;
             case Key.F when e.KeyModifiers == KeyModifiers.Control:
-                pr.FeedbackPage = ViewModels.FeedbackPage.Comments;
-                pr.FocusFeedbackFilter();
+                pr.Feedback.FeedbackPage = ViewModels.FeedbackPage.Comments;
+                pr.Feedback.FocusFeedbackFilter();
                 return true;
             case Key.OemQuestion when e.KeyModifiers == KeyModifiers.Shift:
                 pr.ToggleKeys();
@@ -459,23 +459,23 @@ public sealed partial class MainWindow : Window
             case Key.F1:
                 pr.ToggleKeys();
                 return true;
-            case Key.J when pr.IsFeedbackComments:
-                pr.MoveFeedback(+1);
+            case Key.J when pr.Feedback.IsFeedbackComments:
+                pr.Feedback.MoveFeedback(+1);
                 return true;
-            case Key.K when pr.IsFeedbackComments:
-                pr.MoveFeedback(-1);
+            case Key.K when pr.Feedback.IsFeedbackComments:
+                pr.Feedback.MoveFeedback(-1);
                 return true;
-            case Key.R when pr.IsFeedbackComments:
-                pr.FocusFeedbackReply();
+            case Key.R when pr.Feedback.IsFeedbackComments:
+                pr.Feedback.FocusFeedbackReply();
                 return true;
-            case Key.E when pr.IsFeedbackComments:
-                await pr.ResolveFeedbackAsync().ConfigureAwait(true);
+            case Key.E when pr.Feedback.IsFeedbackComments:
+                await pr.Feedback.ResolveFeedbackAsync().ConfigureAwait(true);
                 return true;
-            case Key.Enter when pr.IsFeedbackComments && pr.HasSelectedFeedback:
-                await pr.OpenFeedbackInReviewAsync(null).ConfigureAwait(true);
+            case Key.Enter when pr.Feedback.IsFeedbackComments && pr.Feedback.HasSelectedFeedback:
+                await pr.Feedback.OpenFeedbackInReviewAsync(null).ConfigureAwait(true);
                 return true;
-            case Key.Escape when pr.HasFeedbackFilter:
-                pr.ClearFeedbackFilter();
+            case Key.Escape when pr.Feedback.HasFeedbackFilter:
+                pr.Feedback.ClearFeedbackFilter();
                 return true;
             default:
                 return false;
@@ -524,13 +524,13 @@ public sealed partial class MainWindow : Window
                 switch (e.Key)
                 {
                     case Key.C:
-                        pr.ToggleFindMatchCase();
+                        pr.Find.ToggleFindMatchCase();
                         return true;
                     case Key.W:
-                        pr.ToggleFindWholeWord();
+                        pr.Find.ToggleFindWholeWord();
                         return true;
                     case Key.E:
-                        pr.ToggleFindUseRegex();
+                        pr.Find.ToggleFindUseRegex();
                         return true;
                 }
             }
@@ -538,13 +538,13 @@ public sealed partial class MainWindow : Window
             switch (e.Key)
             {
                 case Key.Enter when e.KeyModifiers == KeyModifiers.Shift:
-                    pr.FindPrevious();
+                    pr.Find.FindPrevious();
                     return true;
                 case Key.Enter:
-                    pr.FindNext();
+                    pr.Find.FindNext();
                     return true;
                 case Key.Escape:
-                    pr.CloseFind();
+                    pr.Find.CloseFind();
                     Focus();
                     return true;
                 default:
@@ -573,11 +573,11 @@ public sealed partial class MainWindow : Window
         {
             if (ctrlEnter)
             {
-                await pr.AddDossierCommentAsync().ConfigureAwait(true);
+                await pr.Dossier.AddDossierCommentAsync().ConfigureAwait(true);
             }
             else
             {
-                pr.CancelDossierComment();
+                pr.Dossier.CancelDossierComment();
             }
 
             Focus();
@@ -673,7 +673,7 @@ public sealed partial class MainWindow : Window
         if (e.Key == Key.F3 && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
         {
             pr.ShowTab(ViewModels.PullRequestTab.Files);
-            pr.FindAgain(e.KeyModifiers == KeyModifiers.Shift ? -1 : +1);
+            pr.Find.FindAgain(e.KeyModifiers == KeyModifiers.Shift ? -1 : +1);
             return true;
         }
 

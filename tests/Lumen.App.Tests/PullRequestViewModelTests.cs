@@ -57,9 +57,9 @@ public sealed class PullRequestViewModelTests
             await Fixture.WaitUntilAsync(() => !pr.IsAnalysing);
 
             Assert.Null(pr.Triage);
-            Assert.False(pr.HasSlices);
-            Assert.Empty(pr.Flags);
-            Assert.Equal("", pr.SliceProgressLabel);
+            Assert.False(pr.Slices.HasSlices);
+            Assert.Empty(pr.Slices.Flags);
+            Assert.Equal("", pr.Slices.SliceProgressLabel);
             Assert.Equal(remaining.Path, pr.SelectedFile?.Path);
             Assert.Same(Assert.Single(pr.Files), pr.SelectedFile);
             Assert.Equal(remaining.Path, pr.CurrentDiff?.Path);

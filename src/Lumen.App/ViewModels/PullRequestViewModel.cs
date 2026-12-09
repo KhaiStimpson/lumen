@@ -11,7 +11,7 @@ namespace Lumen.App.ViewModels;
 
 /// <summary>
 /// One open review: a GitHub pull request or a local branch. Its files and diff, folds, threads and the pending review;
-/// slices, flags and marks live in their own partials.
+/// slices, flags and marks are <see cref="Slices"/>, Feedback is <see cref="Feedback"/>, the Dossier is <see cref="Dossier"/>, find in file is <see cref="Find"/>.
 /// </summary>
 public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDisposable
 {
@@ -39,6 +39,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     {
         _time = time ?? TimeProvider.System;
         _source = source;
+        Feedback = new FeedbackViewModel(this, source, _lifetime.Token);
         _watchRequest = request.Clone();
         _watchRequest.Refresh = false;
         Ref = request.PullRequest ?? new PullRequestRef { Owner = "local", Name = LocalName(request.Local) };
@@ -46,8 +47,27 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         Title = Local is null ? $"{Ref.Owner}/{Ref.Name} #{Ref.Number}" : LocalName(Local);
         Status = "Connecting…";
         History.Changed += OnHistoryChanged;
+        Slices = new SlicesViewModel(this, source, _lifetime.Token);
+        Slices.PropertyChanged += OnSlicesPropertyChanged;
         InitialiseReferences();
-        InitialiseDossier();
+        Dossier = new DossierViewModel(this, source, _lifetime.Token);
+    }
+
+    /// <summary>The right pane's Dossier: the member at the caret, its callers and comments on it.</summary>
+    public DossierViewModel Dossier { get; }
+
+    /// <summary>The pull request's second mode: its review comments as a queue, and Since review.</summary>
+    public FeedbackViewModel Feedback { get; }
+
+    /// <summary>Feature slices, red flags, reviewed marks and since-my-last-look.</summary>
+    public SlicesViewModel Slices { get; }
+
+    private void OnSlicesPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SlicesViewModel.HasSlices))
+        {
+            OnPropertyChanged(nameof(ShowsFileTree));
+        }
     }
 
     private static string LocalName(LocalBranchRef? local) =>
@@ -58,8 +78,10 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>Set when reviewing a local branch: posting controls are hidden and nothing goes to GitHub.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsLocal), nameof(CanPost), nameof(NumberLabel), nameof(RepositoryLabel), nameof(LocalLabel), nameof(IsDossierTab), nameof(IsReviewTab), nameof(HasFeedbackMode))]
+    [NotifyPropertyChangedFor(nameof(IsLocal), nameof(CanPost), nameof(NumberLabel), nameof(RepositoryLabel), nameof(LocalLabel), nameof(IsDossierTab), nameof(IsReviewTab))]
     public partial LocalBranchRef? Local { get; private set; }
+
+    partial void OnLocalChanged(LocalBranchRef? value) => Feedback.Raise(nameof(FeedbackViewModel.HasFeedbackMode));
 
     public bool IsLocal => Local is not null;
 
@@ -72,6 +94,9 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>"C:\src\app · against main · Local branch: comments stay on this machine".</summary>
     public string LocalLabel => Local is null ? "" : $"{Local.ClonePath} · against {Local.BaseRef} · Local branch: nothing is posted";
+
+    /// <summary>"Pull request" or "Local branch", over the details in the file list.</summary>
+    public string ReviewKindLabel => IsLocal ? "Local branch" : "Pull request";
 
     // Header ---------------------------------------------------------------------------------------
 
@@ -164,7 +189,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         }
 
         RebuildCurrentDiff();
-        OnFoldsChanged();
+        Slices.UpdateMarkReviewed();
     }
 
     /// <summary>Opens every fold in the files given (the "open all folds in slice" key).</summary>
@@ -179,10 +204,49 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         }
 
         RebuildCurrentDiff();
-        OnFoldsChanged();
+        Slices.UpdateMarkReviewed();
     }
 
-    partial void OnFoldsChanged();
+    /// <summary>Open every fold in the current slice's files (Shift+O).</summary>
+    [RelayCommand]
+    public void OpenSliceFolds()
+    {
+        IEnumerable<string> paths = Slices.CurrentSlice is { } slice ? slice.Files.Select(f => f.Path) : SelectedFile is { } file ? [file.Path] : [];
+        OpenFolds(paths);
+    }
+
+    /// <summary>Open the current file's folds, or close them if all are open (O).</summary>
+    [RelayCommand]
+    public void ToggleFileFolds()
+    {
+        if (SelectedFile is not { } file || Triage is null)
+        {
+            return;
+        }
+
+        List<string> ids = Triage.Hunks.Where(h => h.Path == file.Path && DiffFolds.Folds(h)).Select(DiffFolds.IdFor).ToList();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        if (ids.All(_expandedFolds.Contains))
+        {
+            ids.ForEach(id => _expandedFolds.Remove(id));
+        }
+        else
+        {
+            foreach (string id in ids)
+            {
+                _expandedFolds.Add(id);
+                _openedFolds.Add(id);
+            }
+        }
+
+        RebuildCurrentDiff();
+        Slices.UpdateMarkReviewed();
+    }
+
 
     public FoldBadgeViewModel? ResolveFold(string cardId)
     {
@@ -214,12 +278,18 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
         int start = hunk.NewStart > 0 ? hunk.NewStart : hunk.OldStart;
         int end = hunk.NewEnd > 0 ? hunk.NewEnd : hunk.OldEnd;
-        FocusRange = (start, end);
-        LineFocusRequested?.Invoke(this, (start, hunk.NewStart == 0));
+        FocusLines(start, end, hunk.NewStart == 0);
     }
 
     /// <summary>Asks the view to scroll to a line (head side unless the flag says old).</summary>
     public event EventHandler<(int Line, bool OldSide)>? LineFocusRequested;
+
+    /// <summary>Highlights lines <paramref name="start"/> to <paramref name="end"/> and scrolls to the first.</summary>
+    internal void FocusLines(int start, int end, bool oldSide)
+    {
+        FocusRange = (start, end);
+        LineFocusRequested?.Invoke(this, (start, oldSide));
+    }
 
     partial void OnTriageChanged(TriageReady? value)
     {
@@ -230,10 +300,8 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         }
 
         OnPropertyChanged(nameof(GeneratedSummary));
-        OnTriageApplied();
+        Slices.RecountSlices();
     }
-
-    partial void OnTriageApplied();
 
     // Files ----------------------------------------------------------------------------------------
 
@@ -357,13 +425,12 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         Timeline.Clear();
         Checks.Clear();
         ResetReviewClientState();
-        ResetOverhaulState();
-        ResetFeedback();
+        Slices.Reset();
+        _openedFolds.Clear();
+        Feedback.Reset();
         ResetNavigation();
         ResetSymbols();
     }
-
-    partial void ResetOverhaulState();
 
     private async Task WatchAsync(bool refresh)
     {
@@ -397,7 +464,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     private void Fail(string message, bool isAuthentication)
     {
-        StopSlicing();
+        Slices.StopSlicing();
         Error = message;
         IsAuthenticationError = isAuthentication;
         IsAnalysing = false;
@@ -420,9 +487,9 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
             case PullRequestEvent.EventOneofCase.Progress:
                 Status = evt.Progress.Message;
-                if (evt.Progress.Stage == SlicesStage)
+                if (evt.Progress.Stage == SlicesViewModel.SlicesStage)
                 {
-                    OnSlicingProgress(evt.Progress.Message);
+                    Slices.OnSlicingProgress(evt.Progress.Message);
                 }
 
                 break;
@@ -436,15 +503,15 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
                 break;
 
             case PullRequestEvent.EventOneofCase.SlicesReady:
-                ApplySlices(evt.SlicesReady);
+                Slices.ApplySlices(evt.SlicesReady);
                 break;
 
             case PullRequestEvent.EventOneofCase.FlagsReady:
-                ApplyFlags(evt.FlagsReady);
+                Slices.ApplyFlags(evt.FlagsReady);
                 break;
 
             case PullRequestEvent.EventOneofCase.MarksUpdated:
-                ApplyMarks(evt.MarksUpdated);
+                Slices.ApplyMarks(evt.MarksUpdated);
                 break;
 
             case PullRequestEvent.EventOneofCase.FileViewed:
@@ -459,7 +526,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
             case PullRequestEvent.EventOneofCase.Complete:
                 IsAnalysing = false;
-                StopSlicing();
+                Slices.StopSlicing();
                 _completeStatus = string.Create(CultureInfo.InvariantCulture, $"Analysed in {evt.Complete.DurationMs / 1000.0:0.0}s");
                 Status = _completeStatus;
                 break;
@@ -489,12 +556,6 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
                 break;
         }
     }
-
-    partial void ApplySlices(SlicesReady slices);
-
-    partial void ApplyFlags(FlagsReady flags);
-
-    partial void ApplyMarks(MarksUpdated marks);
 
     private async Task ApplySnapshotAsync(Contracts.PullRequestSnapshot snapshot)
     {
@@ -529,8 +590,8 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         OnPropertyChanged(nameof(ViewerIsAuthor));
         OnPropertyChanged(nameof(CanApprove));
         OnPropertyChanged(nameof(ApproveHint));
-        OnPropertyChanged(nameof(FeedbackPrimaryLabel));
-        RefreshFeedback();
+        Feedback.Raise(nameof(FeedbackViewModel.FeedbackPrimaryLabel));
+        Feedback.RefreshFeedback();
         if (!IsLocal)
         {
             _ = LoadDetailsAsync();
@@ -563,7 +624,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         }
     }
 
-    private void RebuildTree()
+    internal void RebuildTree()
     {
         Tree.Clear();
         _nodes.Clear();
@@ -685,10 +746,8 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
             RebuildCurrentDiff();
         }
 
-        OnFileSelected(file);
+        Slices.OnFileSelected(file);
     }
-
-    partial void OnFileSelected(FileEntryViewModel file);
 
     partial void OnShowFullFileChanged(bool value) => FullFileLoad = ApplyShowFullFileAsync();
 
@@ -782,7 +841,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     private string DiffKey(string path) => $"{Scope?.Key ?? "pr"}|{(IgnoreWhitespace ? "w" : "")}|{path}";
 
-    private void RebuildCurrentDiff()
+    internal void RebuildCurrentDiff()
     {
         if (SourceDocument() is { } source)
         {
@@ -809,12 +868,12 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>Everything that sits under a line of this file: red flags, threads and drafts.</summary>
     private IEnumerable<CardAnchor> CardAnchors(string path) =>
-        FlagAnchors(path)
+        Slices.FlagAnchors(path)
             .Concat(ThreadAnchors(path))
             .Concat(DraftAnchors(path))
             .Concat(OutdatedAnchors(path));
 
-    private void UpdateMarkers()
+    internal void UpdateMarkers()
     {
         if (SelectedFile is null)
         {
@@ -822,7 +881,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
             return;
         }
 
-        Markers = !ScopeEndsAtHead ? [] : [.. FlagMarkers(SelectedFile.Path)];
+        Markers = !ScopeEndsAtHead ? [] : [.. Slices.FlagMarkers(SelectedFile.Path)];
     }
 
     // Navigation -----------------------------------------------------------------------------------
@@ -830,7 +889,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     /// <summary>The files J/K and N/P step through: the current slice's in reading order, else the tree's order.</summary>
     private List<FileEntryViewModel> NavigableFiles()
     {
-        List<FileEntryViewModel> ordered = SliceFileOrder();
+        List<FileEntryViewModel> ordered = Slices.SliceFileOrder();
         if (ordered.Count > 0)
         {
             return ordered;
@@ -850,7 +909,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     {
         if (!await StepFileAsync(direction).ConfigureAwait(true))
         {
-            await StepPastSliceAsync(direction).ConfigureAwait(true);
+            await Slices.StepPastSliceAsync(direction).ConfigureAwait(true);
         }
     }
 
@@ -864,18 +923,26 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         }
     }
 
-    partial void OnSelectedFileChanged(FileEntryViewModel? value) => OnPropertyChanged(nameof(FilePositionLabel));
+    partial void OnSelectedFileChanged(FileEntryViewModel? value) => NotifyFilePositionChanged();
+
+    internal void NotifyFilePositionChanged() => OnPropertyChanged(nameof(FilePositionLabel));
+
+    internal void NotifyViewedChanged()
+    {
+        OnPropertyChanged(nameof(ViewedSummary));
+        OnPropertyChanged(nameof(ViewedCount));
+    }
 
     [RelayCommand]
     public void ToggleGenerated() => ShowGenerated = !ShowGenerated;
 
     public async ValueTask DisposeAsync()
     {
-        _slicingTimer?.Stop();
+        Slices.StopClock();
         await _lifetime.CancelAsync().ConfigureAwait(false);
         _lifetime.Dispose();
         _watchCts.Dispose();
-        _callersLoad?.Dispose();
+        Dossier.Dispose();
         _lensLoad?.Dispose();
         _hoverLoad?.Dispose();
         _symbolsLoad?.Dispose();

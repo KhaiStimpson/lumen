@@ -79,7 +79,7 @@ internal static class DevCaptureReferences
                 break;
             case "closebars":
                 pr.CloseGoToLine();
-                pr.CloseFind();
+                pr.Find.CloseFind();
                 pr.CloseNavigationSurface();
                 break;
             case "outline":
