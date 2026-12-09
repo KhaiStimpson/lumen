@@ -8,8 +8,6 @@ using Lumen.App.Services;
 using Lumen.App.ViewModels;
 using Lumen.App.Views;
 
-#pragma warning disable CA2000 // Test sources hold only in-memory fixture data (their DisposeAsync is a no-op) and the window and view models live for one test.
-
 namespace Lumen.App.Tests;
 
 /// <summary>The real window with contoso/shop#42 open and analysed, for the review client's tests.</summary>

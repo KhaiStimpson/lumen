@@ -3,8 +3,6 @@ using Lumen.App.Diff;
 using Lumen.App.ViewModels;
 using Lumen.Contracts;
 
-#pragma warning disable CA2000 // Test sources hold only in-memory fixture data (their DisposeAsync is a no-op) and the window and view models live for one test.
-
 namespace Lumen.App.Tests;
 
 /// <summary>Mechanical hunks collapse behind a badge in the diff; group members link to each other.</summary>

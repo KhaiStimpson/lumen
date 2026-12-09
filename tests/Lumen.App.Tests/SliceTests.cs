@@ -6,8 +6,6 @@ using Lumen.App.Services;
 using Lumen.App.ViewModels;
 using Lumen.Contracts;
 
-#pragma warning disable CA2000 // Test sources hold only in-memory fixture data (their DisposeAsync is a no-op) and the window and view models live for one test.
-
 namespace Lumen.App.Tests;
 
 /// <summary>Phase 4 and 6 in the app: the slice list, one slice at a time in reading order, marks, and the fallback.</summary>
