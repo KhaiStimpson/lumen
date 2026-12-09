@@ -47,7 +47,7 @@ public sealed class GitLocalRepositoriesTests : IDisposable
 
         IReadOnlyDictionary<string, string> texts = await review.Checkout.ReadBaseFilesAsync([program, onlyAtHead, "src"], CancellationToken.None);
         Assert.Equal([program], texts.Keys);
-        Assert.Equal(File.ReadAllText(Path.Combine(FixtureRepository.FixtureDirectory, "base", "src", "Shop.Web", "Program.cs")), texts[program]);
+        Assert.Equal(await File.ReadAllTextAsync(Path.Combine(FixtureRepository.FixtureDirectory, "base", "src", "Shop.Web", "Program.cs")), texts[program]);
     }
 
     [Fact]
@@ -57,17 +57,17 @@ public sealed class GitLocalRepositoriesTests : IDisposable
         LocalReview review = await Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.Branch, FixtureRepository.HeadBranch), CancellationToken.None);
 
         string? head = await review.Checkout.ReadHeadFileAsync("src/Shop.Web/Program.cs", CancellationToken.None);
-        string onDisk = File.ReadAllText(_repo.PathOf("src/Shop.Web/Program.cs"));
+        string onDisk = await File.ReadAllTextAsync(_repo.PathOf("src/Shop.Web/Program.cs"));
 
         Assert.NotEqual(onDisk, head);
-        Assert.Equal(File.ReadAllText(Path.Combine(FixtureRepository.FixtureDirectory, "head", "src", "Shop.Web", "Program.cs")), head);
+        Assert.Equal(await File.ReadAllTextAsync(Path.Combine(FixtureRepository.FixtureDirectory, "head", "src", "Shop.Web", "Program.cs")), head);
     }
 
     [Fact]
     public async Task TheWorkingTreeIncludingUncommittedAndUntrackedChangesIsSnapshotted()
     {
         _repo.Write("src/Shop.Web/Uncommitted.cs", "namespace Shop.Web;\n\npublic sealed class Uncommitted { }\n");
-        _repo.Write("src/Shop.Web/Program.cs", File.ReadAllText(_repo.PathOf("src/Shop.Web/Program.cs")) + "// edited, not committed\n");
+        _repo.Write("src/Shop.Web/Program.cs", await File.ReadAllTextAsync(_repo.PathOf("src/Shop.Web/Program.cs")) + "// edited, not committed\n");
         LocalBranchTarget target = new(_repo.Root, "main", LocalHeadKind.WorkingTree);
 
         LocalReview review = await Repositories.OpenAsync(target, CancellationToken.None);
@@ -116,9 +116,9 @@ public sealed class GitLocalRepositoriesTests : IDisposable
         // A realistic mess: a staged change, an unstaged change on top of it, an untracked file and an ignored file.
         _repo.Write(".gitignore", "*.log\n");
         _repo.Git("add", ".gitignore");
-        _repo.Write("src/Shop.Web/Program.cs", File.ReadAllText(_repo.PathOf("src/Shop.Web/Program.cs")) + "// staged\n");
+        _repo.Write("src/Shop.Web/Program.cs", await File.ReadAllTextAsync(_repo.PathOf("src/Shop.Web/Program.cs")) + "// staged\n");
         _repo.Git("add", "src/Shop.Web/Program.cs");
-        _repo.Write("src/Shop.Web/Program.cs", File.ReadAllText(_repo.PathOf("src/Shop.Web/Program.cs")) + "// unstaged\n");
+        _repo.Write("src/Shop.Web/Program.cs", await File.ReadAllTextAsync(_repo.PathOf("src/Shop.Web/Program.cs")) + "// unstaged\n");
         _repo.Write("scratch/untracked.cs", "// untracked\n");
         _repo.Write("debug.log", "ignored\n");
 

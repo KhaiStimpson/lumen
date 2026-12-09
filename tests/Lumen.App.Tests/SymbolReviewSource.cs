@@ -3,6 +3,8 @@ using Lumen.Contracts;
 using Lumen.Engine.Symbols;
 using Lumen.Roslyn.Symbols;
 
+#pragma warning disable CA2000 // Test sources hold only in-memory fixture data (their DisposeAsync is a no-op) and the window and view models live for one test.
+
 namespace Lumen.App.Tests;
 
 /// <summary>
@@ -119,14 +121,14 @@ internal sealed class SymbolReviewSource(IReviewSource inner, SymbolSource symbo
     public Task<FileDiff> GetFileDiffAsync(GetFileDiffRequest request, CancellationToken cancellationToken) => inner.GetFileDiffAsync(request, cancellationToken);
 
     /// <summary>Head (and, with a base directory, base) text comes from the workspace's own directory (every file, changed or not), as the engine reads the checkout.</summary>
-    public Task<SourceFile> GetSourceFileAsync(PullRequestRef pullRequest, string path, CancellationToken cancellationToken, bool fromBase = false)
+    public async Task<SourceFile> GetSourceFileAsync(PullRequestRef pullRequest, string path, CancellationToken cancellationToken, bool fromBase = false)
     {
         if ((fromBase ? baseDirectory : headDirectory) is { } directory && Path.Combine(directory, path) is var file && File.Exists(file))
         {
-            return Task.FromResult(new SourceFile { Path = path, Text = File.ReadAllText(file), Exists = true });
+            return new SourceFile { Path = path, Text = await File.ReadAllTextAsync(file, cancellationToken), Exists = true };
         }
 
-        return inner.GetSourceFileAsync(pullRequest, path, cancellationToken, fromBase);
+        return await inner.GetSourceFileAsync(pullRequest, path, cancellationToken, fromBase);
     }
 
     public Task<PostReviewCommentReply> PostCommentAsync(PostReviewCommentRequest request, CancellationToken cancellationToken) => inner.PostCommentAsync(request, cancellationToken);

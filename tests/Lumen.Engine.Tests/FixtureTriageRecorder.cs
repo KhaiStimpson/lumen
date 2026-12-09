@@ -28,7 +28,7 @@ public sealed class FixtureTriageRecorder
 
         string path = Path.Combine(fixture, "events.jsonl");
         JsonParser parser = new(JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
-        List<PullRequestEvent> events = File.ReadAllLines(path).Where(l => l.Length > 0).Select(parser.Parse<PullRequestEvent>).ToList();
+        List<PullRequestEvent> events = (await File.ReadAllLinesAsync(path)).Where(l => l.Length > 0).Select(parser.Parse<PullRequestEvent>).ToList();
         events.RemoveAll(e => e.EventCase == PullRequestEvent.EventOneofCase.TriageReady);
         int index = events.FindIndex(e => e.EventCase == PullRequestEvent.EventOneofCase.Snapshot);
         Contracts.PullRequestSnapshot proto = events[index].Snapshot;

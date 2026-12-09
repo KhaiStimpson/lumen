@@ -230,7 +230,9 @@ public sealed partial class PullRequestViewModel
             return;
         }
 
+#pragma warning disable CA1849 // Cancel (not CancelAsync) on purpose: the cancellation callbacks run now, on this thread, before the next load starts.
         _lensLoad?.Cancel();
+#pragma warning restore CA1849
         _lensLoad = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         CancellationToken token = _lensLoad.Token;
         MemberLenses reply;

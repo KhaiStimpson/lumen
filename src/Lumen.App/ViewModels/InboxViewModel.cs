@@ -277,7 +277,13 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(UnreadCount));
     }
 
-    public void Dispose() => Stop();
+    public void Dispose()
+    {
+        Stop();
+        _prepare?.Cancel();
+        _prepare?.Dispose();
+        _prepare = null;
+    }
 }
 
 public sealed class InboxSectionViewModel(InboxSection section, DateTimeOffset now)

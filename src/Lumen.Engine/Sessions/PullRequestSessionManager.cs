@@ -37,7 +37,8 @@ public sealed partial class PullRequestSessionManager(
     {
         lock (_startGate)
         {
-            PullRequestKey key = new PullRequestSession(target).Key;
+            using PullRequestSession probe = new(target);
+            PullRequestKey key = probe.Key;
             if (_sessions.TryGetValue(key, out PullRequestSession? existing) && !(refresh && existing.IsFinished) && !existing.HasFailed)
             {
                 return existing;

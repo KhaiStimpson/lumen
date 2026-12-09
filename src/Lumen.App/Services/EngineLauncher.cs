@@ -17,33 +17,42 @@ public sealed class EngineLauncher(string pipeName, TimeProvider time)
 
     public async Task<(GrpcChannel Channel, int ProcessId)> ConnectAsync(CancellationToken cancellationToken)
     {
+#pragma warning disable CA2000 // Handed to the caller on success; the catch below disposes it on every other path.
         GrpcChannel channel = EngineEndpoint.CreateChannel(pipeName);
-        if (await TryPingAsync(channel, cancellationToken).ConfigureAwait(false) is { } pid)
+#pragma warning restore CA2000
+        try
         {
-            return (channel, pid);
-        }
-
-        using Process process = Start();
-        DateTime deadline = time.GetUtcNow().UtcDateTime + StartupTimeout;
-        while (time.GetUtcNow().UtcDateTime < deadline)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (process.HasExited && await TryPingAsync(channel, cancellationToken).ConfigureAwait(false) is null)
+            if (await TryPingAsync(channel, cancellationToken).ConfigureAwait(false) is { } pid)
             {
-                // Another app instance may have won the race to create the pipe; if not, report the failure.
-                throw new EngineUnavailableException($"The review engine exited during startup (code {process.ExitCode}). See {LogPath}.");
+                return (channel, pid);
             }
 
-            if (await TryPingAsync(channel, cancellationToken).ConfigureAwait(false) is { } started)
+            using Process process = Start();
+            DateTime deadline = time.GetUtcNow().UtcDateTime + StartupTimeout;
+            while (time.GetUtcNow().UtcDateTime < deadline)
             {
-                return (channel, started);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (process.HasExited && await TryPingAsync(channel, cancellationToken).ConfigureAwait(false) is null)
+                {
+                    // Another app instance may have won the race to create the pipe; if not, report the failure.
+                    throw new EngineUnavailableException($"The review engine exited during startup (code {process.ExitCode}). See {LogPath}.");
+                }
+
+                if (await TryPingAsync(channel, cancellationToken).ConfigureAwait(false) is { } started)
+                {
+                    return (channel, started);
+                }
+
+                await Task.Delay(150, cancellationToken).ConfigureAwait(false);
             }
 
-            await Task.Delay(150, cancellationToken).ConfigureAwait(false);
+            throw new EngineUnavailableException($"The review engine did not start within {StartupTimeout.TotalSeconds:0} seconds. See {LogPath}.");
         }
-
-        channel.Dispose();
-        throw new EngineUnavailableException($"The review engine did not start within {StartupTimeout.TotalSeconds:0} seconds. See {LogPath}.");
+        catch
+        {
+            channel.Dispose();
+            throw;
+        }
     }
 
     public static string LogPath => Path.Combine(

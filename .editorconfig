@@ -270,6 +270,6 @@ dotnet_diagnostic.CA1852.severity = none
 dotnet_diagnostic.RS0030.severity = warning
 
 # Disposal, and blocking calls in async code.
-dotnet_diagnostic.CA2000.severity = suggestion
-dotnet_diagnostic.CA2213.severity = suggestion
-dotnet_diagnostic.CA1849.severity = suggestion
+dotnet_diagnostic.CA2000.severity = warning
+dotnet_diagnostic.CA2213.severity = warning
+dotnet_diagnostic.CA1849.severity = warning

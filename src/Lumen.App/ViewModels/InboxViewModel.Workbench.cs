@@ -580,8 +580,10 @@ public sealed partial class InboxViewModel
     /// <summary>The selected pull request is the likeliest to be opened: the engine fetches it ahead, so the click is quicker.</summary>
     private async Task PrepareAsync(InboxRowViewModel? row)
     {
+#pragma warning disable CA1849 // Cancel (not CancelAsync) on purpose: the cancellation callbacks run now, on this thread, before the next load starts.
         _prepare?.Cancel();
         _prepare?.Dispose();
+#pragma warning restore CA1849
         _prepare = null;
         if (row?.Row is not { Local: null } selected || !PullRequestKey.TryParse(selected.Reference, out PullRequestKey? key))
         {

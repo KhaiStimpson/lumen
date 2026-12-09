@@ -476,7 +476,9 @@ public sealed partial class DiffEditor : UserControl
 
     private async Task RevealDocumentLineAsync(int documentLine, IMotionService? motion, bool alignTop, CancellationToken cancellationToken)
     {
+#pragma warning disable CA1849 // Cancel (not CancelAsync) on purpose: the cancellation callbacks must run now, on this thread, before the next load starts.
         _scroll?.Cancel();
+#pragma warning restore CA1849
         _scroll = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         CancellationToken token = _scroll.Token;
 

@@ -66,7 +66,9 @@ public sealed partial class PullRequestViewModel
 
         // A new search replaces the old one (and stops it if it is still running).
         References?.Close();
+#pragma warning disable CA2000 // The panel is disposed when it closes (CloseReferences) or, for a search that only navigates, after its answer.
         ReferencesViewModel panel = new(search, subject, OpenReferenceAsync, CloseReferences, _lifetime.Token);
+#pragma warning restore CA2000
         if (search == UsageSearch.References)
         {
             References = panel;

@@ -1,3 +1,4 @@
+using System.Data;
 using Dapper;
 using Microsoft.Data.Sqlite;
 
@@ -160,7 +161,7 @@ internal static class SchemaMigrator
     public static async Task MigrateAsync(SqliteConnection connection, CancellationToken cancellationToken)
     {
         // BEGIN IMMEDIATE (deferred: false) serializes concurrent migrators, including other processes.
-        using SqliteTransaction transaction = connection.BeginTransaction(deferred: false);
+        await using SqliteTransaction transaction = (SqliteTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
 
         await connection.ExecuteAsync(new CommandDefinition(
                 "CREATE TABLE IF NOT EXISTS SchemaVersion (Version INTEGER NOT NULL);",
@@ -190,6 +191,6 @@ internal static class SchemaMigrator
                 .ConfigureAwait(false);
         }
 
-        transaction.Commit();
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 }

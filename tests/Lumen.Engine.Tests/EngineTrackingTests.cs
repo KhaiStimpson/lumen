@@ -193,7 +193,7 @@ public sealed class EngineTrackingTests : IAsyncLifetime
         PullRequestRef pr = first.First(e => e.Snapshot is not null).Snapshot.PullRequest;
 
         // Amend the head commit and drop the old one from the clone entirely, as a force-push would.
-        _repo.Write(OrderService, File.ReadAllText(_repo.PathOf(OrderService)) + "\n// Amended.\n");
+        _repo.Write(OrderService, await File.ReadAllTextAsync(_repo.PathOf(OrderService)) + "\n// Amended.\n");
         _repo.Git("add", "-A");
         _repo.Git("commit", "-q", "--amend", "--no-edit");
         _repo.Git("reflog", "expire", "--expire=now", "--all");

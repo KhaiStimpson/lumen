@@ -140,7 +140,7 @@ internal static class GitObjectReader
             },
             CancellationToken.None);
 
-        BufferedStream output = new(process.StandardOutput.BaseStream, 1 << 16);
+        await using BufferedStream output = new(process.StandardOutput.BaseStream, 1 << 16);
         foreach ((string path, string _) in wanted)
         {
             string? header = await ReadLineAsync(output, cancellationToken).ConfigureAwait(false);

@@ -256,7 +256,9 @@ public sealed partial class PullRequestViewModel
     /// </summary>
     private async Task LoadDossierCallersAsync(string path, OutlineItem member)
     {
+#pragma warning disable CA1849 // Cancel (not CancelAsync) on purpose: the cancellation callbacks run now, on this thread, before the next load starts.
         _callersLoad?.Cancel();
+#pragma warning restore CA1849
         if (!DossierAnalysis.HasCallers(member.Kind))
         {
             DossierCallersStatus = "";

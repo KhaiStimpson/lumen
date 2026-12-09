@@ -159,7 +159,7 @@ public sealed class RulerAndRenameTests
         }
 
         string events = Path.Combine(directory, "events.jsonl");
-        IEnumerable<string> lines = File.ReadAllLines(events).Select(line =>
+        IEnumerable<string> lines = (await File.ReadAllLinesAsync(events)).Select(line =>
         {
             if (line.Length == 0 || JsonNode.Parse(line) is not JsonObject evt || evt["snapshot"]?["files"] is not JsonArray files)
             {
@@ -187,10 +187,10 @@ public sealed class RulerAndRenameTests
 
             return evt.ToJsonString();
         });
-        File.WriteAllLines(events, lines);
+        await File.WriteAllLinesAsync(events, lines);
 
         string diffs = Path.Combine(directory, "diffs.jsonl");
-        File.WriteAllLines(diffs, File.ReadAllLines(diffs).Select(line =>
+        await File.WriteAllLinesAsync(diffs, (await File.ReadAllLinesAsync(diffs)).Select(line =>
             line.Contains($"\"path\": \"{Moved}\"", StringComparison.Ordinal) ? $"{{ \"path\": \"{Moved}\", \"hunks\": [] }}" : line));
 
         return await AppSession.OpenAsync(fixtureDirectory: directory);

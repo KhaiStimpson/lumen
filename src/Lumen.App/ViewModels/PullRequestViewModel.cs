@@ -875,5 +875,9 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         await _lifetime.CancelAsync().ConfigureAwait(false);
         _lifetime.Dispose();
         _watchCts.Dispose();
+        _callersLoad?.Dispose();
+        _lensLoad?.Dispose();
+        _hoverLoad?.Dispose();
+        _symbolsLoad?.Dispose();
     }
 }

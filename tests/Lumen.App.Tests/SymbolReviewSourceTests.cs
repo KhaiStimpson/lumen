@@ -1,6 +1,8 @@
 using Lumen.App.Services;
 using Lumen.Contracts;
 
+#pragma warning disable CA2000 // Test sources hold only in-memory fixture data (their DisposeAsync is a no-op) and the window and view models live for one test.
+
 namespace Lumen.App.Tests;
 
 /// <summary>Symbol calls through IReviewSource: fixtures say "not available"; the decorator answers from real code.</summary>
@@ -49,7 +51,8 @@ public sealed class SymbolReviewSourceTests
         Assert.Contains("GetInvoicesForPeriodAsync", hover.Signature, StringComparison.Ordinal);
 
         // Everything else still comes from the fixture.
-        Assert.Equal(new FixtureReviewSource(RazorFixture).Description, review.Description);
+        await using FixtureReviewSource fixture = new(RazorFixture);
+        Assert.Equal(fixture.Description, review.Description);
     }
 
     [Fact]

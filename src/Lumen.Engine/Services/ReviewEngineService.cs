@@ -486,6 +486,7 @@ public sealed partial class ReviewEngineService(
 
     // ---------------------------------------------------------------- code area: symbols
 
+#pragma warning disable CA2000 // SymbolsOf hands out the session's own SymbolSource (the session disposes it), or an empty one with nothing to release.
     public override Task<FileSymbols> GetFileSymbols(FileSymbolsRequest request, ServerCallContext context) =>
         Symbols.SymbolRequests.GetFileSymbolsAsync(SymbolsOf(request.PullRequest), request, context.CancellationToken);
 
@@ -508,6 +509,7 @@ public sealed partial class ReviewEngineService(
 
     public override Task<MemberLenses> GetMemberLenses(MemberLensesRequest request, ServerCallContext context) =>
         Symbols.SymbolRequests.GetMemberLensesAsync(SymbolsOf(request.PullRequest), request, context.CancellationToken);
+#pragma warning restore CA2000
 
     /// <summary>The review's symbols; before its diff is published there are none yet (asking again later works).</summary>
     private Symbols.SymbolSource SymbolsOf(PullRequestRef pullRequest) =>

@@ -42,9 +42,11 @@ public sealed class App : Application
         bool system = SystemMotionPreference.PrefersReducedMotion();
         Motion = new MotionService(() => Options.ReducedMotion ?? ReducedMotionPreference ?? system, Time);
 
+#pragma warning disable CA2000 // The source lives as long as the app: ShutdownRequested disposes it.
         IReviewSource source = Options.FixtureDirectory is { } fixture
             ? new FixtureReviewSource(fixture, time: Time)
             : new EngineReviewSource(new EngineLauncher(EngineEndpoint.DefaultName, Time));
+#pragma warning restore CA2000
 
         MainWindowViewModel viewModel = new(source, settings, settingsPath, Time);
 

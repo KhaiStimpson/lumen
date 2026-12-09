@@ -26,7 +26,7 @@ public sealed class BaseSideAndRazorTests
         SymbolQueries queries = new(await Base.Value, SymbolChange.BaseOf(FixtureChange.Value.Snapshot.Files));
 
         // Base line 28: "var order = await _orderService.GetOrder(id, cancellationToken);", renamed GetOrderAsync at head.
-        string[] text = File.ReadAllLines(Path.Combine(FixtureRepository.FixtureDirectory, "base", EditModel));
+        string[] text = await File.ReadAllLinesAsync(Path.Combine(FixtureRepository.FixtureDirectory, "base", EditModel));
         Assert.Contains("GetOrder(id", text[27], StringComparison.Ordinal);
         DefinitionResult definition = Assert.Single(await queries.DefinitionAsync(EditModel, 28, text[27].IndexOf("GetOrder(", StringComparison.Ordinal) + 2));
 

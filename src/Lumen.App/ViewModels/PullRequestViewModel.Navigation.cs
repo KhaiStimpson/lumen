@@ -567,7 +567,9 @@ public sealed partial class PullRequestViewModel
     /// <summary>Asks the engine about a position and shows its card. A resting pointer stays quiet when there is no answer.</summary>
     public async Task ShowHoverAsync(SymbolPointer at, bool quiet = true)
     {
+#pragma warning disable CA1849 // Cancel (not CancelAsync) on purpose: the cancellation callbacks run now, on this thread, before the next load starts.
         _hoverLoad?.Cancel();
+#pragma warning restore CA1849
         _hoverLoad = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         CancellationToken token = _hoverLoad.Token;
         SymbolHover hover;

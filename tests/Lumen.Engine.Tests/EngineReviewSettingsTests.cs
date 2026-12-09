@@ -156,7 +156,7 @@ public sealed class EngineReviewSettingsTests : IAsyncDisposable
     public async Task RemovedAiSettingsAreDroppedFromSettingsJsonOnStart()
     {
         Directory.CreateDirectory(_dataDir);
-        File.WriteAllText(EngineSettings.PathIn(_dataDir), """
+        await File.WriteAllTextAsync(EngineSettings.PathIn(_dataDir), """
             {
               "privacy": { "allowCodeToAgents": true, "allowCodeToFastModel": true },
               "jev": { "enabled": true, "model": "typesafe/jev-1.13" },
@@ -170,7 +170,7 @@ public sealed class EngineReviewSettingsTests : IAsyncDisposable
         await StartAsync(keepSettings: true);
         _ = _engine!.Services.GetRequiredService<EngineSettings>();
 
-        string json = File.ReadAllText(EngineSettings.PathIn(_dataDir));
+        string json = await File.ReadAllTextAsync(EngineSettings.PathIn(_dataDir));
         Assert.False(EngineSettings.HasUnknownKeys(json));
         Assert.DoesNotContain("jev", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("sensitivity", json, StringComparison.OrdinalIgnoreCase);
