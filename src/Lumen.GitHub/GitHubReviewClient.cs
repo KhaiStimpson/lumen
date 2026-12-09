@@ -30,7 +30,7 @@ public sealed partial class GitHubRestClient
         }
     }
 
-    // ---------------------------------------------------------------- Inbox
+    // Inbox
 
     private const string InboxFields = """
         fragment InboxPullRequest on PullRequest {
@@ -108,7 +108,7 @@ public sealed partial class GitHubRestClient
         },
     };
 
-    // ---------------------------------------------------------------- Details
+    // Details
 
     private const string DetailsQuery = """
         query($owner: String!, $name: String!, $number: Int!) {
@@ -332,7 +332,7 @@ public sealed partial class GitHubRestClient
         _ => ReviewVerdict.Commented,
     };
 
-    // ---------------------------------------------------------------- Threads and the pending review
+    // Threads and the pending review
 
     private const string ThreadsQuery = """
         query($owner: String!, $name: String!, $number: Int!, $after: String) {
@@ -451,7 +451,7 @@ public sealed partial class GitHubRestClient
         };
     }
 
-    // ---------------------------------------------------------------- Writes
+    // Writes
 
     public async Task<TimelineItem> PostIssueCommentAsync(PullRequestKey key, string body, CancellationToken cancellationToken)
     {
@@ -658,7 +658,7 @@ public sealed partial class GitHubRestClient
         return new SubmittedReview(Str(review?["id"]), Str(review?["url"]));
     }
 
-    // ---------------------------------------------------------------- Plumbing
+    // Plumbing
 
     private async Task<string> PullRequestIdAsync(PullRequestKey key, CancellationToken cancellationToken)
     {
