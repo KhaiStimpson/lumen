@@ -1,6 +1,6 @@
 namespace Lumen.Storage;
 
-/// <summary>The platform credential store. Today only used to delete credentials for removed services.</summary>
+/// <summary>The platform credential store, used only to delete credentials of services the app no longer uses.</summary>
 public interface ISecretStore
 {
     bool IsAvailable { get; }

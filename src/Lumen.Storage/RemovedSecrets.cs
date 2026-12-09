@@ -1,8 +1,8 @@
 namespace Lumen.Storage;
 
 /// <summary>
-/// Credentials Kelpie Review once stored for services Kelpie Review no longer uses (OpenRouter for JEV, Cloudflare for the
-/// walkthrough). Deleted on engine start so nothing is left behind in Windows Credential Manager.
+/// Credentials the app stored for services it no longer uses (OpenRouter, Cloudflare). Deleted on engine start so
+/// nothing is left behind in Windows Credential Manager.
 /// </summary>
 public static class RemovedSecrets
 {
