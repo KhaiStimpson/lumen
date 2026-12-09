@@ -1,0 +1,7 @@
+P:System.DateTime.Now;Inject TimeProvider and use GetLocalNow()
+P:System.DateTime.UtcNow;Inject TimeProvider and use GetUtcNow()
+P:System.DateTime.Today;Inject TimeProvider and use GetLocalNow().Date
+P:System.DateTimeOffset.Now;Inject TimeProvider and use GetLocalNow()
+P:System.DateTimeOffset.UtcNow;Inject TimeProvider and use GetUtcNow()
+M:System.Threading.Thread.Sleep(System.Int32);Await Task.Delay with the injected TimeProvider
+M:System.Threading.Thread.Sleep(System.TimeSpan);Await Task.Delay with the injected TimeProvider

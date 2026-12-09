@@ -11,4 +11,14 @@
     <!-- Every package version lives once, in Directory.Packages.props. -->
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
+
+  <PropertyGroup>
+    <IsSourceProject>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)').StartsWith('$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', 'src'))'))</IsSourceProject>
+  </PropertyGroup>
+
+  <!-- Banned APIs (BannedSymbols.txt): the clock comes from an injected TimeProvider. Tests are not covered yet. -->
+  <ItemGroup Condition="'$(IsSourceProject)' == 'true'">
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+  </ItemGroup>
 </Project>
