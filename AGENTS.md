@@ -71,6 +71,9 @@ it in new and changed code anyway.
   `Given_When_Then`, not `Method_State_Result`.
 - Fixtures are synthetic: Contoso, acme and similar invented names, under `tests/fixtures/`. Never a real company,
   product, person or repository name in a fixture, a test or a recorded payload.
+- The symbol tests resolve the fixtures' packages from the NuGet global packages folder and never restore. `tests/Lumen.FixturePackages`
+  exists only to put those packages there: `dotnet restore Lumen.slnx` on a clean machine is enough. Keep its versions in step
+  with the fixtures' project files.
 - `tests/fixtures/` holds sample repositories and recorded payloads, read as data. They are not part of the
   solution, their project files stay as they are, and they are kept byte for byte (see `.gitattributes` and
   `.editorconfig`).
