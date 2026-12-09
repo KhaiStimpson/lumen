@@ -29,7 +29,6 @@ public interface IGitHubClient
 
     Task<PullRequestDetails> GetPullRequestDetailsAsync(PullRequestKey key, CancellationToken cancellationToken);
 
-    /// <summary>A top-level comment on the conversation.</summary>
     Task<TimelineItem> PostIssueCommentAsync(PullRequestKey key, string body, CancellationToken cancellationToken);
 
     /// <summary>Replies to a thread; inside <paramref name="pendingReviewId"/> when given, otherwise at once.</summary>

@@ -2,7 +2,6 @@ using System.Text.Json.Serialization;
 
 namespace Lumen.Domain;
 
-/// <summary>What a slice is.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<SliceKind>))]
 public enum SliceKind
 {
