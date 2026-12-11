@@ -27,9 +27,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Let global.json (including rollForward) decide whether the image SDK works.
+      - name: Check installed SDK
+        id: sdk
+        shell: bash
+        run: dotnet --version || echo "install=true" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-dotnet@v4
+        if: steps.sdk.outputs.install == 'true'
         with:
           global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'nuget.config', '**/*.props', '**/*.targets', '**/*.csproj', 'Lumen.slnx') }}
 
       - name: Restore
         run: dotnet restore Lumen.slnx
@@ -37,11 +49,6 @@ jobs:
       - name: Build
         run: dotnet build Lumen.slnx -c Release --no-restore
 
-      - name: Test
-        run: dotnet test Lumen.slnx -c Release --no-build
-
-      # Whitespace, using order, and every style and analyzer rule at warning.
-      - name: Check formatting
+      - name: Test and check formatting
         shell: bash
-        run: |
-          dotnet format Lumen.slnx --verify-no-changes --no-restore
+        run: bash scripts/ci-checks.sh
