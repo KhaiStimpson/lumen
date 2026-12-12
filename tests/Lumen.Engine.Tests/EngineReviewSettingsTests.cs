@@ -180,9 +180,29 @@ public sealed class EngineReviewSettingsTests : IAsyncDisposable
     }
 
     [Fact]
+    public void SavingTheEngineSectionsKeepsTheAppKeys()
+    {
+        Directory.CreateDirectory(_dataDir);
+        File.WriteAllText(EngineSettings.PathIn(_dataDir), """{ "Theme": "Dark", "InspectorWidth": 420, "inbox": { "pollSeconds": 30 } }""");
+
+        EngineSettings settings = EngineSettings.Load(_dataDir);
+        (settings with { Inbox = settings.Inbox with { WatchedRepositories = ["acme/shop"] } }).Save(_dataDir);
+
+        string json = File.ReadAllText(EngineSettings.PathIn(_dataDir));
+        Assert.Contains("\"Theme\": \"Dark\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"InspectorWidth\": 420", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"inbox\"", json, StringComparison.Ordinal);
+        Assert.False(EngineSettings.HasUnknownKeys(json));
+        EngineSettings saved = EngineSettings.Load(_dataDir);
+        Assert.Equal(["acme/shop"], saved.Inbox.WatchedRepositories);
+        Assert.Equal(30, saved.Inbox.PollSeconds);
+    }
+
+    [Fact]
     public void KnownSettingsAreLeftAlone()
     {
         Assert.False(EngineSettings.HasUnknownKeys("""{ "inbox": { "pollSeconds": 60 }, "review": { "skippedPaths": [] } }"""));
+        Assert.False(EngineSettings.HasUnknownKeys("""{ "Theme": "Dark", "Inbox": { "PollSeconds": 60 } }"""));
         Assert.True(EngineSettings.HasUnknownKeys("""{ "privacy": {} }"""));
         Assert.True(EngineSettings.HasUnknownKeys("""{ "review": { "ignoredNames": [] } }"""));
     }

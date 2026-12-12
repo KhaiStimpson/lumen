@@ -6,7 +6,7 @@ using Lumen.App.Services;
 
 namespace Lumen.App.ViewModels;
 
-/// <summary>App-only preferences (app.json, never the engine's settings.json). Each applies at once.</summary>
+/// <summary>App-only preferences (the app's keys of settings.json, never the engine's sections). Each applies at once.</summary>
 public sealed partial class AppearanceViewModel : ObservableObject
 {
     private readonly AppSettings _settings;
@@ -22,11 +22,11 @@ public sealed partial class AppearanceViewModel : ObservableObject
             "Dark" => ThemeChoice.Dark,
             _ => ThemeChoice.System,
         };
-        Motion = settings.ReducedMotion switch
+        ReducedMotion = settings.ReducedMotion switch
         {
-            true => MotionChoice.Reduced,
-            false => MotionChoice.Full,
-            null => MotionChoice.System,
+            "On" => ReducedMotionChoice.On,
+            "Off" => ReducedMotionChoice.Off,
+            _ => ReducedMotionChoice.System,
         };
         TestsInOneSlice = settings.TestsInOneSlice;
 
@@ -120,7 +120,7 @@ public sealed partial class AppearanceViewModel : ObservableObject
     public partial ThemeChoice Theme { get; set; }
 
     [ObservableProperty]
-    public partial MotionChoice Motion { get; set; }
+    public partial ReducedMotionChoice ReducedMotion { get; set; }
 
     partial void OnThemeChanged(ThemeChoice value)
     {
@@ -138,15 +138,10 @@ public sealed partial class AppearanceViewModel : ObservableObject
         _settings.Save(_settingsPath);
     }
 
-    partial void OnMotionChanged(MotionChoice value)
+    partial void OnReducedMotionChanged(ReducedMotionChoice value)
     {
-        _settings.ReducedMotion = value switch
-        {
-            MotionChoice.Reduced => true,
-            MotionChoice.Full => false,
-            _ => null,
-        };
-        App.ReducedMotionPreference = _settings.ReducedMotion;
+        _settings.ReducedMotion = value.ToString();
+        App.ReducedMotionPreference = _settings.ReducedMotionOverride;
         _settings.Save(_settingsPath);
     }
 }

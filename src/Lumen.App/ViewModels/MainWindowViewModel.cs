@@ -69,12 +69,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public AppearanceViewModel Appearance { get; }
 
-    public (double? Left, double? Right) PaneWidths => (_settings.LeftPaneWidth, _settings.RightPaneWidth);
+    public (double? Left, double? Right) PaneWidths => (_settings.LeftPaneWidth, _settings.InspectorWidth);
 
     public void SavePaneWidths(double left, double right)
     {
         _settings.LeftPaneWidth = left;
-        _settings.RightPaneWidth = right;
+        _settings.InspectorWidth = right;
         _settings.Save(_settingsPath);
     }
 
@@ -509,7 +509,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        // Through Appearance, so the Settings overlay and app.json stay in step with the title bar button.
+        // Through Appearance, so the Settings overlay and settings.json stay in step with the title bar button.
         Appearance.Theme = app.ActualThemeVariant == ThemeVariant.Dark ? ThemeChoice.Light : ThemeChoice.Dark;
     }
 

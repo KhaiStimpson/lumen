@@ -1,4 +1,5 @@
 using Lumen.Contracts;
+using Lumen.Domain;
 
 namespace Lumen.Engine;
 
@@ -9,8 +10,7 @@ public sealed record EngineOptions
     /// <summary>The desktop client's process; the engine exits when it does.</summary>
     public int? ParentProcessId { get; init; }
 
-    public string DataDirectory { get; init; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumen");
+    public string DataDirectory { get; init; } = ReviewDataPaths.Root;
 
     /// <summary>How often an open pull request's conversation, checks and threads are re-read while watched.</summary>
     public TimeSpan FollowInterval { get; init; } = TimeSpan.FromSeconds(90);

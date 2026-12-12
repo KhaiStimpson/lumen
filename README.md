@@ -58,7 +58,9 @@ against the default branch), `C:\work\shop@feature/x` or `C:\work\shop@feature/x
 
 The app starts the review engine (`engine/Lumen.Engine.exe` next to it) as a separate process and talks to it
 over a per-user named pipe with gRPC. The engine keeps a blobless clone per repository under
-`%LOCALAPPDATA%\Lumen` and reads pull requests straight from it: nothing in a pull request is checked out, built or run. It exits when the app does. Shortly after starting it deletes, in the background, the per-PR working trees that earlier versions kept there. Engine logs: `%LOCALAPPDATA%\Lumen\logs\engine.log`.
+`%LOCALAPPDATA%\Sagaro\Review\repos` and reads pull requests straight from it: nothing in a pull request is checked out, built or run. It exits when the app does. Engine logs: `%LOCALAPPDATA%\Sagaro\Review\logs\engine.log`.
+
+Earlier versions kept their data in `%LOCALAPPDATA%\Lumen`. Sagaro Review no longer uses it, apart from copying its settings once on the first start; you can delete that folder. Clones, the review history ("Since my last look") and cached results start fresh.
 
 ### Useful flags
 
@@ -68,8 +70,7 @@ over a per-user named pipe with gRPC. The engine keeps a blobless clone per repo
 | `--fixture tests/fixtures/razor-pages-app-pr --pr contoso/shop#42` | Replay the synthetic Razor Pages change instead of GitHub (no network), sliced and flagged |
 | `--fixture tests/fixtures/razor-pages-app-local` | The same change as a local branch, after a follow-up commit (open it from the inbox) |
 | `--fixture tests/fixtures/contoso-shop-42` | The same change as a pull request under review: inbox, conversation, commits, checks and threads |
-| `--theme Light\|Dark` | Force a theme (default follows the OS; toggle in the title bar) |
-| `--reduced-motion` | Reduced-motion equivalents for every transition (also follows the OS setting) |
+| `--reduced-motion` | Reduced-motion equivalents for every transition (also follows the OS setting and Settings → Appearance) |
 | `--capture <dir> --capture-script slice,fold,flag,dark` | Render states to PNGs and exit (design review without a human) |
 
 ### Settings
@@ -81,8 +82,9 @@ The **Settings** overlay (sliders button in the title bar):
   flag, for all repositories or the open pull request's repository.
 - **Appearance**: theme, motion, code zoom, tab width, member lenses (on or off) and where tests go in the slice list.
 
-Global settings live in `%LOCALAPPDATA%\Lumen\settings.json`, a repository's overrides in
-`%LOCALAPPDATA%\Lumen\review\{owner}\{repo}.json`. Settings from the removed AI features are dropped from
+All settings live in one file, `%LOCALAPPDATA%\Sagaro\Review\settings.json`: the app's preferences at the top level,
+the engine's under `Inbox` and `Review`. A repository's overrides are in
+`%LOCALAPPDATA%\Sagaro\Review\review\{owner}\{repo}.json`. Settings from the removed AI features are dropped from
 `settings.json` on start, and the credentials they stored in Windows Credential Manager are deleted. A settings change
 applies to the next analysis: a **Re-analyse** button appears instead of the open pull request re-running on its own.
 

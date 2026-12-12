@@ -5,7 +5,7 @@ namespace Lumen.App.Diff;
 
 /// <summary>
 /// How code reads, app-wide: the zoom level (Ctrl+wheel, Ctrl+plus / minus / 0, as in Visual Studio) and the tab
-/// width. Every <see cref="DiffEditor"/> and <see cref="CodeSnippet"/> follows it; Appearance saves it to app.json.
+/// width. Every <see cref="DiffEditor"/> and <see cref="CodeSnippet"/> follows it; Appearance saves it to settings.json.
 /// </summary>
 public sealed partial class CodeAreaSettings : ObservableObject
 {

@@ -4,8 +4,7 @@ namespace Lumen.Repository;
 
 public sealed record RepositoryWorkspaceOptions
 {
-    public string CacheRoot { get; init; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumen");
+    public string CacheRoot { get; init; } = ReviewDataPaths.Root;
 
     public Func<RepositoryRef, string> RemoteUrl { get; init; } =
         repo => $"https://github.com/{repo.Owner}/{repo.Name}.git";

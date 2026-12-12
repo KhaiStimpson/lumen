@@ -55,7 +55,7 @@ public sealed class MainWindowTests
 
         AppSettings saved = AppSettings.Load(session.SettingsPath);
         Assert.Equal(left.ActualWidth, saved.LeftPaneWidth!.Value, 1);
-        Assert.Equal(right.ActualWidth, saved.RightPaneWidth!.Value, 1);
+        Assert.Equal(right.ActualWidth, saved.InspectorWidth, 1);
     }
 
     [AvaloniaFact]
@@ -144,10 +144,10 @@ public sealed class MainWindowTests
     [AvaloniaFact]
     public async Task SavedPaneWidthsAreRestoredAtStartup()
     {
-        await using Session session = await Session.OpenAsync(new AppSettings { LeftPaneWidth = 410, RightPaneWidth = 275 });
+        await using Session session = await Session.OpenAsync(new AppSettings { LeftPaneWidth = 410, InspectorWidth = 375 });
         PullRequestView view = session.Window.GetVisualDescendants().OfType<PullRequestView>().Single();
         Assert.Equal(410, view.FindControl<Grid>("Layout")!.ColumnDefinitions[0].ActualWidth, 1);
-        Assert.Equal(275, view.FindControl<Grid>("Layout")!.ColumnDefinitions[4].ActualWidth, 1);
+        Assert.Equal(375, view.FindControl<Grid>("Layout")!.ColumnDefinitions[4].ActualWidth, 1);
     }
 
     [AvaloniaFact]
@@ -240,7 +240,7 @@ public sealed class MainWindowTests
             await Fixture.PumpAsync();
 
             Find<RadioButton>(window, "ThemeDark").IsChecked = true;
-            Find<RadioButton>(window, "MotionReduced").IsChecked = true;
+            Find<RadioButton>(window, "MotionOn").IsChecked = true;
             await Fixture.PumpAsync(20);
 
             Assert.Equal(ThemeVariant.Dark, app.ActualThemeVariant);

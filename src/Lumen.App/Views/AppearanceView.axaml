@@ -5,7 +5,7 @@
              xmlns:diff="using:Lumen.App.Diff"
              x:Class="Lumen.App.Views.AppearanceView"
              x:DataType="vm:AppearanceViewModel">
-  <!-- App-only preferences, saved to app.json. Both apply at once. -->
+  <!-- App-only preferences, saved to settings.json. Both apply at once. -->
   <StackPanel Spacing="20">
     <StackPanel Spacing="2">
       <TextBlock Classes="h3" Text="Appearance" />
@@ -31,17 +31,17 @@
 
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
       <StackPanel Spacing="2" VerticalAlignment="Center">
-        <TextBlock Classes="body" Text="Motion" />
-        <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="Reduced turns off sliding and fading between review points." />
+        <TextBlock Classes="body" Text="Reduced motion" />
+        <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="System follows Windows. On turns off sliding and fading." />
       </StackPanel>
       <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal" Spacing="2">
           <RadioButton Name="MotionSystem" Classes="segment" GroupName="Motion" Content="System"
-                       IsChecked="{Binding Motion, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=System}" />
-          <RadioButton Name="MotionReduced" Classes="segment" GroupName="Motion" Content="Reduced"
-                       IsChecked="{Binding Motion, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Reduced}" />
-          <RadioButton Name="MotionFull" Classes="segment" GroupName="Motion" Content="Full"
-                       IsChecked="{Binding Motion, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Full}" />
+                       IsChecked="{Binding ReducedMotion, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=System}" />
+          <RadioButton Name="MotionOn" Classes="segment" GroupName="Motion" Content="On"
+                       IsChecked="{Binding ReducedMotion, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=On}" />
+          <RadioButton Name="MotionOff" Classes="segment" GroupName="Motion" Content="Off"
+                       IsChecked="{Binding ReducedMotion, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Off}" />
         </StackPanel>
       </Border>
     </Grid>
