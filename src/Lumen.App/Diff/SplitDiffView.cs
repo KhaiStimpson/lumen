@@ -53,7 +53,7 @@ public sealed class SplitDiffView : UserControl
             Width = 1,
             HorizontalAlignment = HorizontalAlignment.Center,
             IsHitTestVisible = false,
-            [!Border.BackgroundProperty] = this.GetResourceObservable("Border.Subtle").ToBinding(),
+            [!Border.BackgroundProperty] = this.GetResourceObservable("Gauge.Line").ToBinding(),
         };
         Grid.SetColumn(divider, 1);
         grid.Children.Add(divider);

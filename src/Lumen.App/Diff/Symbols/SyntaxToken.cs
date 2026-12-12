@@ -3,30 +3,30 @@ namespace Lumen.App.Diff.Symbols;
 /// <summary>Roslyn classification names to the <c>Code.Syntax.*</c> tokens in Theme/Tokens.axaml.</summary>
 public static class SyntaxToken
 {
-    public const string Text = "Code.Syntax.Text";
-    public const string Keyword = "Code.Syntax.Keyword";
-    public const string Control = "Code.Syntax.Control";
-    public const string Type = "Code.Syntax.Type";
-    public const string Struct = "Code.Syntax.Struct";
-    public const string Interface = "Code.Syntax.Interface";
-    public const string Enum = "Code.Syntax.Enum";
-    public const string TypeParameter = "Code.Syntax.TypeParameter";
-    public const string Method = "Code.Syntax.Method";
-    public const string Property = "Code.Syntax.Property";
-    public const string Field = "Code.Syntax.Field";
-    public const string Constant = "Code.Syntax.Constant";
-    public const string EnumMember = "Code.Syntax.EnumMember";
-    public const string Event = "Code.Syntax.Event";
-    public const string Local = "Code.Syntax.Local";
-    public const string Parameter = "Code.Syntax.Parameter";
-    public const string Namespace = "Code.Syntax.Namespace";
-    public const string Literal = "Code.Syntax.String";
-    public const string Number = "Code.Syntax.Number";
-    public const string Comment = "Code.Syntax.Comment";
-    public const string XmlDocTag = "Code.Syntax.XmlDocTag";
-    public const string Excluded = "Code.Syntax.Excluded";
-    public const string Label = "Code.Syntax.Label";
-    public const string Punctuation = "Code.Syntax.Punctuation";
+    public const string Text = "Gauge.SynText";
+    public const string Keyword = "Gauge.SynKeyword";
+    public const string Control = "Gauge.SynControl";
+    public const string Type = "Gauge.SynType";
+    public const string Struct = "Gauge.SynStruct";
+    public const string Interface = "Gauge.SynInterface";
+    public const string Enum = "Gauge.SynEnum";
+    public const string TypeParameter = "Gauge.SynTypeParam";
+    public const string Method = "Gauge.SynMethod";
+    public const string Property = "Gauge.SynProperty";
+    public const string Field = "Gauge.SynField";
+    public const string Constant = "Gauge.SynConstant";
+    public const string EnumMember = "Gauge.SynEnumMember";
+    public const string Event = "Gauge.SynEvent";
+    public const string Local = "Gauge.SynLocal";
+    public const string Parameter = "Gauge.SynParam";
+    public const string Namespace = "Gauge.SynNamespace";
+    public const string Literal = "Gauge.SynString";
+    public const string Number = "Gauge.SynNumber";
+    public const string Comment = "Gauge.SynComment";
+    public const string XmlDocTag = "Gauge.SynDocTag";
+    public const string Excluded = "Gauge.SynExcluded";
+    public const string Label = "Gauge.SynLabel";
+    public const string Punctuation = "Gauge.SynPunct";
 
     /// <summary>The token for a Roslyn <c>ClassificationTypeNames</c> value, or null to leave the run plain.</summary>
     public static string? For(string classification) => classification switch

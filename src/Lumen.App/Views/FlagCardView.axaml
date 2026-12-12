@@ -4,16 +4,16 @@
              xmlns:views="using:Lumen.App.Views"
              x:Class="Lumen.App.Views.FlagCardView"
              x:DataType="vm:FlagCardContext"
-             FontFamily="{StaticResource UiFont}">
+             FontFamily="{StaticResource Gauge.Sans}">
   <!-- A red flag under its line: the word "Flag", what kind, and only what its detector found. No score, no tier.
        A neutral card with a red leading edge: the word and the edge say "flag"; a red fill would outshout the code. -->
-  <Border Name="Card" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Gauge.Crit}" BorderThickness="2,0,0,0"
-          CornerRadius="{StaticResource Radius.Card}" Padding="10,6,10,7">
+  <Border Name="Card" Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Crit}" BorderThickness="2,0,0,0"
+          CornerRadius="{StaticResource Gauge.R3}" Padding="10,6,10,7">
     <StackPanel Spacing="2">
       <TextBlock FontSize="12" TextWrapping="Wrap">
-        <Run Text="Flag" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" /><Run Text="  " /><Run Text="{Binding Flag.KindLabel, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" /><Run Text="{Binding Flag.ChangeLabel, Mode=OneWay, StringFormat='  · {0}'}" Foreground="{DynamicResource Gauge.Warn}" Classes.hidden="{Binding !Flag.HasChangeLabel}" />
+        <Run Text="Flag" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" /><Run Text="  " /><Run Text="{Binding Flag.KindLabel, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Fg0}" /><Run Text="{Binding Flag.ChangeLabel, Mode=OneWay, StringFormat='  · {0}'}" Foreground="{DynamicResource Gauge.Warn}" Classes.hidden="{Binding !Flag.HasChangeLabel}" />
       </TextBlock>
-      <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Text.Body}" views:CodeText.Text="{Binding Flag.Message}" />
+      <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Gauge.Fg1}" views:CodeText.Text="{Binding Flag.Message}" />
     </StackPanel>
   </Border>
 </UserControl>

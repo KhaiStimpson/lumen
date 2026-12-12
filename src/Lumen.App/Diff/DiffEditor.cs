@@ -68,7 +68,7 @@ public sealed partial class DiffEditor : UserControl
             Background = Brushes.Transparent,
             Padding = new Thickness(0, 4, 0, 24),
         };
-        _editor.Bind(TextEditor.FontFamilyProperty, this.GetResourceObservable("CodeFont"));
+        _editor.Bind(TextEditor.FontFamilyProperty, this.GetResourceObservable("Gauge.Mono"));
         _editor.Bind(TextEditor.FontSizeProperty, this.GetResourceObservable("CodeFontSize"));
         _editor.Options.EnableHyperlinks = false;
         _editor.Options.EnableEmailHyperlinks = false;
@@ -506,7 +506,7 @@ public sealed partial class DiffEditor : UserControl
     internal IBrush Brush(string key) => ThemeResources.Brush(this, key);
 
     internal Typeface CodeTypeface =>
-        new(this.TryFindResource("CodeFont", ActualThemeVariant, out object? f) && f is FontFamily family ? family : FontFamily.Default);
+        new(this.TryFindResource("Gauge.Mono", ActualThemeVariant, out object? f) && f is FontFamily family ? family : FontFamily.Default);
 
     internal double CodeFontSize => _editor.FontSize;
 
@@ -523,11 +523,11 @@ public sealed partial class DiffEditor : UserControl
             }
 
             // A new file is all added: tinting every line says nothing, so it reads as plain code under the header's "New file".
-            IBrush? added = owner.Diff.IsAllAdded ? null : owner.Brush("Diff.Added.Bg");
-            IBrush removed = owner.Brush("Diff.Removed.Bg");
-            IBrush hunk = owner.Brush("Diff.Hunk.Bg");
-            IBrush focus = owner.Brush("Diff.Focus.Bg");
-            IBrush edge = owner.Brush("Diff.Focus.Edge");
+            IBrush? added = owner.Diff.IsAllAdded ? null : owner.Brush("Gauge.DiffAdd");
+            IBrush removed = owner.Brush("Gauge.DiffDel");
+            IBrush hunk = owner.Brush("Gauge.DiffHunk");
+            IBrush focus = owner.Brush("Gauge.DiffFocus");
+            IBrush edge = owner.Brush("Gauge.DiffFocusEdge");
             (int Start, int End)? range = owner.FocusRange;
             double width = Math.Max(textView.Bounds.Width, textView.DocumentHeight > 0 ? textView.Bounds.Width : 0) + textView.HorizontalOffset;
 
@@ -546,7 +546,7 @@ public sealed partial class DiffEditor : UserControl
                     DiffRowKind.Added => added,
                     DiffRowKind.Removed => removed,
                     DiffRowKind.HunkHeader => hunk,
-                    DiffRowKind.Filler => owner.Brush("Surface.Sunken"),
+                    DiffRowKind.Filler => owner.Brush("Gauge.Bg0"),
                     _ => null,
                 };
 
@@ -554,7 +554,7 @@ public sealed partial class DiffEditor : UserControl
                 if (owner.GutterSelection is { } selection && lineNumber >= selection.Start && lineNumber <= selection.End && row.Kind != DiffRowKind.Card)
                 {
                     drawingContext.FillRectangle(focus, rect);
-                    drawingContext.FillRectangle(owner.Brush("Accent"), new Rect(-textView.HorizontalOffset - 12, y, 3, line.Height));
+                    drawingContext.FillRectangle(owner.Brush("Gauge.Accent"), new Rect(-textView.HorizontalOffset - 12, y, 3, line.Height));
                 }
                 else if (range is { } r && row.NewNumber >= r.Start && row.NewNumber <= r.End)
                 {
@@ -585,8 +585,9 @@ public sealed partial class DiffEditor : UserControl
 
             int first = textView.VisualLines[0].FirstDocumentLine.LineNumber;
             int last = textView.VisualLines[^1].LastDocumentLine.LineNumber;
-            IBrush hit = owner.Brush("Find.Match");
-            IBrush current = owner.Brush("Find.Current");
+            IBrush hit = owner.Brush("Gauge.FindMatch");
+            IBrush current = owner.Brush("Gauge.FindCurrent");
+            Pen currentEdge = new(owner.Brush("Gauge.FindCurrentEdge"), 1);
             foreach (FindMatch match in matches)
             {
                 if (match.DocumentLine < first || match.DocumentLine > last || match.DocumentLine > document.LineCount)
@@ -601,7 +602,8 @@ public sealed partial class DiffEditor : UserControl
                 builder.AddSegment(textView, new TextSegment { StartOffset = start, Length = length });
                 if (builder.CreateGeometry() is { } geometry)
                 {
-                    drawingContext.DrawGeometry(match == owner.CurrentFindMatch ? current : hit, null, geometry);
+                    bool isCurrent = match == owner.CurrentFindMatch;
+                    drawingContext.DrawGeometry(isCurrent ? current : hit, isCurrent ? currentEdge : null, geometry);
                 }
             }
         }
@@ -617,7 +619,7 @@ public sealed partial class DiffEditor : UserControl
                 return;
             }
 
-            IBrush brush = owner.Brush("Diff.Hunk.Text");
+            IBrush brush = owner.Brush("Gauge.DiffHunkFg");
             ChangeLinePart(line.Offset, line.EndOffset, element =>
             {
                 element.TextRunProperties.SetForegroundBrush(brush);

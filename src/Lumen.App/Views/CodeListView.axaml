@@ -3,9 +3,9 @@
              xmlns:vm="using:Lumen.App.ViewModels"
              x:Class="Lumen.App.Views.CodeListView"
              x:DataType="vm:CodeListViewModel"
-             FontFamily="{StaticResource UiFont}">
+             FontFamily="{StaticResource Gauge.Sans}">
   <!-- The code menu and the definition picker: arrows move, Enter runs, Esc closes; each row says its key. -->
-  <Border Name="CodeList" Classes="card" Padding="4" MinWidth="260" MaxWidth="520" BoxShadow="0 8 24 0 #40000000">
+  <Border Name="CodeList" Classes="card" Padding="4" MinWidth="260" MaxWidth="520" BoxShadow="{DynamicResource Gauge.Shadow.Menu}">
     <StackPanel Spacing="1">
       <TextBlock Classes="caption" FontWeight="SemiBold" Margin="8,4,8,4" Text="{Binding Title}" IsVisible="{Binding HasTitle}" TextTrimming="CharacterEllipsis" />
       <ItemsControl ItemsSource="{Binding Items}">
@@ -22,10 +22,10 @@
                       <TextBlock FontSize="12.5" Text="{Binding Title}" VerticalAlignment="Center" />
                       <Border Classes="pill" IsVisible="{Binding HasTag}" VerticalAlignment="Center"><TextBlock Text="{Binding Tag}" /></Border>
                     </StackPanel>
-                    <TextBlock Classes="caption tertiary" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding Detail}"
+                    <TextBlock Classes="caption tertiary" FontFamily="{StaticResource Gauge.Mono}" FontSize="11.5" Text="{Binding Detail}"
                                IsVisible="{Binding HasDetail}" TextTrimming="CharacterEllipsis" MaxWidth="440" />
                   </StackPanel>
-                  <TextBlock Grid.Column="1" Classes="caption" FontFamily="{StaticResource CodeFont}" FontSize="11.5" VerticalAlignment="Center"
+                  <TextBlock Grid.Column="1" Classes="caption" FontFamily="{StaticResource Gauge.Mono}" FontSize="11.5" VerticalAlignment="Center"
                              Text="{Binding Shortcut}" IsVisible="{Binding HasShortcut}" />
                 </Grid>
               </Button>
@@ -38,7 +38,7 @@
   <UserControl.Styles>
     <!-- The selected row uses Button.row.current: Gauge selection fill, 2px leading edge and selection text -->
     <Style Selector="Button.coderow:disabled TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource Text.Tertiary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg3}" />
     </Style>
   </UserControl.Styles>
 </UserControl>

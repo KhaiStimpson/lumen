@@ -20,8 +20,8 @@ internal sealed class WordDiffRenderer(DiffEditor owner) : IBackgroundRenderer
             return;
         }
 
-        IBrush addedFill = owner.Brush("Diff.Added.Word");
-        IBrush removedFill = owner.Brush("Diff.Removed.Word");
+        IBrush addedFill = owner.Brush("Gauge.DiffAddWord");
+        IBrush removedFill = owner.Brush("Gauge.DiffDelWord");
         Pen? addedEdge = null;
         Pen? removedEdge = null;
         foreach (VisualLine visual in textView.VisualLines)
@@ -35,8 +35,8 @@ internal sealed class WordDiffRenderer(DiffEditor owner) : IBackgroundRenderer
             bool added = row.Kind == DiffRowKind.Added;
             IBrush fill = added ? addedFill : removedFill;
             Pen edge = added
-                ? addedEdge ??= new Pen(owner.Brush("Diff.Added.Sign"), 1)
-                : removedEdge ??= new Pen(owner.Brush("Diff.Removed.Sign"), 1);
+                ? addedEdge ??= new Pen(owner.Brush("Gauge.DiffAddSign"), 1)
+                : removedEdge ??= new Pen(owner.Brush("Gauge.DiffDelSign"), 1);
             DocumentLine line = document.GetLineByNumber(number);
             foreach (LineSpan segment in segments)
             {

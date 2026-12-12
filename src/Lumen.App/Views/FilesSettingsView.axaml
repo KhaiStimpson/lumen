@@ -52,7 +52,7 @@
                 <Button Classes="ghost remove" ToolTip.Tip="Remove"
                         Command="{Binding $parent[ItemsControl].((vm:ReviewSettingsViewModel)DataContext).RemoveMechanicalPathCommand, FallbackValue={x:Null}}"
                         CommandParameter="{Binding}">
-                  <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Text.Tertiary}" Classes="stroke" Width="8" Height="8" />
+                  <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Gauge.Fg3}" Classes="stroke" Width="8" Height="8" />
                 </Button>
               </StackPanel>
             </Border>
@@ -107,7 +107,7 @@
                 <Button Classes="ghost remove" ToolTip.Tip="Remove"
                         Command="{Binding $parent[ItemsControl].((vm:ReviewSettingsViewModel)DataContext).RemoveSkippedPathCommand, FallbackValue={x:Null}}"
                         CommandParameter="{Binding}">
-                  <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Text.Tertiary}" Classes="stroke" Width="8" Height="8" />
+                  <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Gauge.Fg3}" Classes="stroke" Width="8" Height="8" />
                 </Button>
               </StackPanel>
             </Border>
@@ -134,9 +134,9 @@
       </StackPanel>
     </StackPanel>
 
-    <TextBlock Classes="caption tertiary" TextWrapping="Wrap" FontFamily="{StaticResource CodeFont}" Text="{Binding SettingsFilePath}"
+    <TextBlock Classes="caption tertiary" TextWrapping="Wrap" FontFamily="{StaticResource Gauge.Mono}" Text="{Binding SettingsFilePath}"
                IsVisible="{Binding IsLoaded}" />
     <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"
-               Foreground="{DynamicResource Severity.High}" FontSize="12" TextWrapping="Wrap" />
+               Foreground="{DynamicResource Gauge.Crit}" FontSize="12" TextWrapping="Wrap" />
   </StackPanel>
 </UserControl>

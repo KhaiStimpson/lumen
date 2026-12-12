@@ -3,11 +3,11 @@
              xmlns:vm="using:Lumen.App.ViewModels"
              x:Class="Lumen.App.Views.OutlineView"
              x:DataType="vm:FileOutlineViewModel"
-             FontFamily="{StaticResource UiFont}">
+             FontFamily="{StaticResource Gauge.Sans}">
   <!-- The file outline, dropped down from the header's outline button like Visual Studio's
        navigation bar (Ctrl+F2): type to filter, arrows move, Enter goes, Esc closes. Changed members and the one the
        reader is in are written out, not only marked. -->
-  <Border Name="OutlineCard" Classes="card" Padding="4" Width="460" MaxHeight="420" BoxShadow="0 8 24 0 #40000000">
+  <Border Name="OutlineCard" Classes="card" Padding="4" Width="460" MaxHeight="420" BoxShadow="{DynamicResource Gauge.Shadow.Menu}">
     <Grid RowDefinitions="Auto,Auto,*">
       <Grid ColumnDefinitions="*,Auto" Margin="8,4,6,4">
         <TextBlock Classes="caption" FontWeight="SemiBold" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
@@ -26,10 +26,10 @@
                   <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="{Binding Indent}">
                     <StackPanel Orientation="Horizontal" Spacing="6" ClipToBounds="True">
                       <TextBlock Classes="caption tertiary" Text="{Binding KindLabel}" VerticalAlignment="Center" MinWidth="52" />
-                      <TextBlock FontFamily="{StaticResource CodeFont}" FontSize="12" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                      <TextBlock FontFamily="{StaticResource Gauge.Mono}" FontSize="12" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                  Classes.here="{Binding IsCurrent}" />
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" Text="you are here"
+                    <TextBlock Grid.Column="1" Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Accent}" Text="you are here"
                                IsVisible="{Binding IsCurrent}" VerticalAlignment="Center" />
                     <Border Grid.Column="2" Classes="pill" IsVisible="{Binding IsChanged}" VerticalAlignment="Center"><TextBlock Text="changed" /></Border>
                   </Grid>
@@ -45,7 +45,7 @@
   <UserControl.Styles>
     <Style Selector="TextBlock.here">
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
     </Style>
   </UserControl.Styles>
 </UserControl>

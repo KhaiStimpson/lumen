@@ -17,7 +17,7 @@
     <Setter Property="Width" Value="{StaticResource CaptionButtonWidth}" />
     <Setter Property="VerticalAlignment" Value="Stretch" />
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
     <Setter Property="Template">
       <ControlTemplate>
         <Border Name="PART_Root" Background="{TemplateBinding Background}">
@@ -27,15 +27,16 @@
       </ControlTemplate>
     </Setter>
     <Style Selector="^:pointerover">
-      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
-      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="Background" Value="{DynamicResource Gauge.Bg3}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
     </Style>
     <Style Selector="^.close:pointerover">
       <Setter Property="Background" Value="#C42B1C" />
       <Setter Property="Foreground" Value="#FFFFFF" />
     </Style>
     <Style Selector="^.close:pressed">
-      <Setter Property="Background" Value="#B3261A" />
+      <Setter Property="Background" Value="#C42B1C" />
+      <Setter Property="Opacity" Value="0.9" />
       <Setter Property="Foreground" Value="#FFFFFF" />
     </Style>
   </ControlTheme>

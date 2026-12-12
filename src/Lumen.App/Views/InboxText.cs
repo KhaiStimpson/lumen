@@ -29,7 +29,7 @@ public static class InboxText
             {
                 run.TextDecorations = TextDecorations.Underline;
                 run.Classes.Add("match");
-                run.Bind(TextElement.BackgroundProperty, block.GetResourceObservable("Surface.Active"));
+                run.Bind(TextElement.BackgroundProperty, block.GetResourceObservable("Gauge.Bg4"));
             }
 
             block.Inlines.Add(run);

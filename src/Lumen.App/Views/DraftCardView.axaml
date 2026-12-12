@@ -4,13 +4,13 @@
              xmlns:md="using:Lumen.App.Markdown"
              x:Class="Lumen.App.Views.DraftCardView"
              x:DataType="vm:DraftCardContext"
-             FontFamily="{StaticResource UiFont}">
+             FontFamily="{StaticResource Gauge.Sans}">
   <!-- Comment anywhere: Ctrl+Enter adds to the review, Ctrl+Shift+Enter posts at once, Esc cancels. -->
-  <Border Name="Card" Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
-          CornerRadius="{StaticResource Radius.Card}" Padding="14,10,14,12">
+  <Border Name="Card" Background="{DynamicResource Gauge.Bg1}" BorderBrush="{DynamicResource Gauge.Accent}" BorderThickness="1"
+          CornerRadius="{StaticResource Gauge.R3}" Padding="14,10,14,12">
     <StackPanel Spacing="8">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-        <Path Data="{StaticResource Icon.Comment}" Stroke="{DynamicResource Accent}" Classes="stroke" Width="13" Height="13" VerticalAlignment="Center" />
+        <Path Data="{StaticResource Icon.Comment}" Stroke="{DynamicResource Gauge.Accent}" Classes="stroke" Width="13" Height="13" VerticalAlignment="Center" />
         <TextBlock Grid.Column="1" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center">
           <Run Text="Comment on " /><Run Text="{Binding Draft.RangeLabel, Mode=OneWay}" />
         </TextBlock>
@@ -53,8 +53,8 @@
           <Button Name="AddToReview" Classes="primary" Command="{Binding PullRequest.AddDraftToReviewCommand}" CommandParameter="{Binding Draft}"
                   IsEnabled="{Binding !Draft.IsBusy}" ToolTip.Tip="Add to your pending review (Ctrl+Enter)">
             <StackPanel Orientation="Horizontal" Spacing="7">
-              <TextBlock Text="Add to review" Foreground="{DynamicResource Accent.OnAccent}" />
-              <TextBlock Text="Ctrl ↵" FontSize="10.5" Opacity="0.75" Foreground="{DynamicResource Accent.OnAccent}" VerticalAlignment="Center" />
+              <TextBlock Text="Add to review" Foreground="{DynamicResource Gauge.AccentInk}" />
+              <TextBlock Text="Ctrl ↵" FontSize="10.5" Opacity="0.75" Foreground="{DynamicResource Gauge.AccentInk}" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
         </StackPanel>

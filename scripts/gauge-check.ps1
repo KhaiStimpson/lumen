@@ -84,7 +84,7 @@ foreach ($file in @($markup) + @($code)) {
     foreach ($text in Get-Content $file.FullName) {
         $number++
         if ($text -match '^\s*(//|<!--)') { continue }
-        foreach ($match in [regex]::Matches($text, '#[0-9A-Fa-f]{3,8}\b')) {
+        foreach ($match in [regex]::Matches($text, '(?<![\w/&])#[0-9A-Fa-f]{3,8}\b')) {
             if ($isChrome -and $allowedHex -contains $match.Value.ToUpperInvariant()) { continue }
             Add-Failure 'literal' "${relative}:$number $($match.Value)"
         }

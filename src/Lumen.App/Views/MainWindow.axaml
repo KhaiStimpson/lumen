@@ -8,8 +8,8 @@
         Icon="/Assets/sagaro-review.ico"
         Width="1480" Height="920" MinWidth="1080" MinHeight="640"
         WindowStartupLocation="CenterScreen"
-        Background="{DynamicResource Surface.Window}"
-        FontFamily="{StaticResource UiFont}"
+        Background="{DynamicResource Gauge.Bg0}"
+        FontFamily="{StaticResource Gauge.Sans}"
         FontSize="13"
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="38"
@@ -34,12 +34,12 @@
           <Button Name="NavBack" Classes="ghost" Padding="6,4" Command="{Binding PullRequest.GoBackCommand, FallbackValue={x:Null}}"
                   ToolTip.Tip="Back (Alt+Left)" WindowDecorationProperties.ElementRole="User"
                   AutomationProperties.Name="Back">
-            <Path Data="{StaticResource Icon.Back}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="12" Height="12" />
+            <Path Data="{StaticResource Icon.Back}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="12" Height="12" />
           </Button>
           <Button Name="NavForward" Classes="ghost" Padding="6,4" Command="{Binding PullRequest.GoForwardCommand, FallbackValue={x:Null}}"
                   ToolTip.Tip="Forward (Alt+Right)" WindowDecorationProperties.ElementRole="User"
                   AutomationProperties.Name="Forward">
-            <Path Data="{StaticResource Icon.Forward}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="12" Height="12" />
+            <Path Data="{StaticResource Icon.Forward}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="12" Height="12" />
           </Button>
         </StackPanel>
         <Button Classes="ghost" Padding="6,3" Command="{Binding GoHomeCommand}" ToolTip.Tip="Open another pull request"
@@ -56,15 +56,15 @@
       <Panel Name="PalettePanel" Grid.Column="3" Width="340" Margin="0,0,12,0" VerticalAlignment="Center"
              WindowDecorationProperties.ElementRole="User">
         <TextBox Name="GoToFile" Classes="search" PlaceholderText="Go to file, pull request or command…" Text="{Binding Palette.Query}" />
-        <Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Text.Tertiary}" Classes="stroke"
+        <Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Gauge.Fg3}" Classes="stroke"
               Width="12" Height="12" HorizontalAlignment="Left" Margin="11,0,0,0" IsHitTestVisible="False" />
         <Border Classes="kbd" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" IsHitTestVisible="False">
           <TextBlock Text="Ctrl K" />
         </Border>
         <Popup Name="PalettePopup" PlacementTarget="GoToFile" Placement="BottomEdgeAlignedLeft" VerticalOffset="6"
                IsOpen="{Binding Palette.IsOpen}" IsLightDismissEnabled="False" WindowManagerAddShadowHint="False">
-          <Border Classes="card" Width="600" MaxHeight="440" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Strong}"
-                  CornerRadius="6" BoxShadow="0 12 32 0 #88000000" Padding="4">
+          <Border Classes="card" Width="600" MaxHeight="440" Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line2}"
+                  CornerRadius="6" BoxShadow="{DynamicResource Gauge.Shadow.Palette}" Padding="4">
             <Grid RowDefinitions="Auto,*">
               <StackPanel Spacing="2" Margin="10,4,10,6">
                 <TextBlock Name="PaletteHint" Classes="caption tertiary" Text="{Binding Palette.Hint}" />
@@ -103,13 +103,13 @@
 
       <Button Name="SettingsButton" Grid.Column="4" Classes="ghost" Padding="7" Margin="0,0,2,0" WindowDecorationProperties.ElementRole="User"
               Command="{Binding OpenReviewSettingsCommand}" ToolTip.Tip="Settings">
-        <Path Data="{StaticResource Icon.Sliders}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="14" Height="14" />
+        <Path Data="{StaticResource Icon.Sliders}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="14" Height="14" />
       </Button>
 
       <Button Name="ThemeButton" Grid.Column="5" Classes="ghost" Padding="7" Command="{Binding ToggleThemeCommand}" ToolTip.Tip="Toggle light / dark"
               WindowDecorationProperties.ElementRole="User">
         <Panel>
-          <Path Data="{StaticResource Icon.Moon}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="14" Height="14" />
+          <Path Data="{StaticResource Icon.Moon}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="14" Height="14" />
         </Panel>
       </Button>
     </Grid>
@@ -130,7 +130,7 @@
       <Border Name="SettingsScrim" Background="{DynamicResource Gauge.Scrim}" />
       <Panel Name="SettingsHost" Background="Transparent">
         <Border Name="SettingsCard" Classes="card" Width="760" MaxHeight="680" Margin="24,32,24,28" HorizontalAlignment="Center"
-                BoxShadow="0 12 32 0 #88000000">
+                BoxShadow="{DynamicResource Gauge.Shadow.Palette}">
           <views:SettingsView />
         </Border>
       </Panel>
@@ -140,7 +140,7 @@
     <Panel Name="SlicingReportOverlay" Grid.Row="1" IsVisible="{Binding IsSlicingReportOpen}">
       <Border Background="{DynamicResource Gauge.Scrim}" />
       <Border Name="SlicingReportCard" Classes="card" Width="860" MaxHeight="720" Margin="24,32,24,28" HorizontalAlignment="Center"
-              BoxShadow="0 12 32 0 #88000000">
+              BoxShadow="{DynamicResource Gauge.Shadow.Palette}">
         <views:SlicingReportView DataContext="{Binding SlicingReport}" />
       </Border>
     </Panel>

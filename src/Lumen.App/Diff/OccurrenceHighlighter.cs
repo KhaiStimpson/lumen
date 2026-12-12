@@ -173,8 +173,8 @@ internal sealed class OccurrenceHighlighter : IBackgroundRenderer
 
         int first = textView.VisualLines[0].FirstDocumentLine.LineNumber;
         int last = textView.VisualLines[^1].LastDocumentLine.LineNumber;
-        IBrush fill = _owner.Brush("Code.Occurrence");
-        Pen edge = new(_owner.Brush("Code.Occurrence.Edge"), 1);
+        IBrush fill = _owner.Brush("Gauge.FindOccurrence");
+        Pen edge = new(_owner.Brush("Gauge.FindOccurrenceEdge"), 1);
         foreach (FindMatch match in Occurrences)
         {
             if (match.DocumentLine < first || match.DocumentLine > last || match.DocumentLine > document.LineCount)

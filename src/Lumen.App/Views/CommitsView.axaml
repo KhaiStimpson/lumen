@@ -14,14 +14,14 @@
           <DataTemplate x:DataType="vm:CommitViewModel">
             <Button Classes="row commit" Classes.current="{Binding IsSelected}" Margin="-8,0" Padding="10,8" Click="OnCommitClicked" Tag="{Binding}">
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                <Path Data="{StaticResource Icon.Commit}" Stroke="{DynamicResource Text.Tertiary}" Classes="stroke" Width="14" Height="14" VerticalAlignment="Center" />
+                <Path Data="{StaticResource Icon.Commit}" Stroke="{DynamicResource Gauge.Fg3}" Classes="stroke" Width="14" Height="14" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Spacing="2">
                   <TextBlock Text="{Binding Headline}" FontSize="12.5" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                   <TextBlock Classes="caption">
                     <Run Text="{Binding Author, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding AgeLabel, Mode=OneWay}" />
                   </TextBlock>
                 </StackPanel>
-                <TextBlock Grid.Column="2" Text="{Binding ShortSha}" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Classes="secondary" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding ShortSha}" FontFamily="{StaticResource Gauge.Mono}" FontSize="11.5" Classes="secondary" VerticalAlignment="Center" />
               </Grid>
             </Button>
           </DataTemplate>

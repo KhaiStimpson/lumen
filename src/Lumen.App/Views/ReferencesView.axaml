@@ -3,22 +3,22 @@
              xmlns:vm="using:Lumen.App.ViewModels"
              x:Class="Lumen.App.Views.ReferencesView"
              x:DataType="vm:ReferencesViewModel"
-             FontFamily="{StaticResource UiFont}">
+             FontFamily="{StaticResource Gauge.Sans}">
   <!-- The results panel: docked under the code like Visual Studio's Find All References
        window, so it never fights the right pane or the review tray. Arrows and Enter in the list, F8 / Shift+F8 from
        anywhere, Esc closes. -->
-  <Border Name="ReferencesPanel" Background="{DynamicResource Surface.Window}" Focusable="True">
+  <Border Name="ReferencesPanel" Background="{DynamicResource Gauge.Bg0}" Focusable="True">
     <Grid RowDefinitions="Auto,Auto,*">
       <!-- What was searched for and how many: the verdict first -->
       <Grid Margin="14,6,8,6" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
         <TextBlock Classes="section" Text="{Binding Heading}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" Name="ReferencesSymbol" FontFamily="{StaticResource CodeFont}" FontSize="12" Foreground="{DynamicResource Text.Primary}"
+        <TextBlock Grid.Column="1" Name="ReferencesSymbol" FontFamily="{StaticResource Gauge.Mono}" FontSize="12" Foreground="{DynamicResource Gauge.Fg0}"
                    Text="{Binding Symbol}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
         <Button Grid.Column="2" Name="ReferencesClose" Classes="ghost" Padding="6" Command="{Binding CloseCommand}" ToolTip.Tip="Close (Esc)" VerticalAlignment="Center">
-          <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="10" Height="10" />
+          <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="10" Height="10" />
         </Button>
         <Grid Grid.Row="1" Grid.ColumnSpan="3" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12">
-          <TextBlock Name="ReferencesSummary" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="{Binding Summary}" VerticalAlignment="Center" />
+          <TextBlock Name="ReferencesSummary" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Fg0}" Text="{Binding Summary}" VerticalAlignment="Center" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding IsSearching}">
             <ProgressBar IsIndeterminate="True" Width="48" Height="3" MinWidth="0" VerticalAlignment="Center" />
             <TextBlock Name="ReferencesProgress" Classes="caption" Text="{Binding ProgressLabel}" VerticalAlignment="Center" />
@@ -63,10 +63,10 @@
                                 Padding="8,3" Focusable="False" ToolTip.Tip="{Binding Description}"
                                 Command="{Binding $parent[UserControl].((vm:ReferencesViewModel)DataContext).OpenCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
                           <Grid ColumnDefinitions="44,*,Auto" ColumnSpacing="10">
-                            <TextBlock Classes="caption" FontFamily="{StaticResource CodeFont}" FontSize="11.5" TextAlignment="Right" Text="{Binding LineLabel}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" FontFamily="{StaticResource CodeFont}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                       Foreground="{DynamicResource Text.Body}">
-                              <Run Text="{Binding Before, Mode=OneWay}" /><Run Text="{Binding Name, Mode=OneWay}" FontWeight="Bold" Foreground="{DynamicResource Text.Primary}"
+                            <TextBlock Classes="caption" FontFamily="{StaticResource Gauge.Mono}" FontSize="11.5" TextAlignment="Right" Text="{Binding LineLabel}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" FontFamily="{StaticResource Gauge.Mono}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource Gauge.Fg1}">
+                              <Run Text="{Binding Before, Mode=OneWay}" /><Run Text="{Binding Name, Mode=OneWay}" FontWeight="Bold" Foreground="{DynamicResource Gauge.Fg0}"
                                 Background="{DynamicResource Gauge.AccentDim}" /><Run Text="{Binding After, Mode=OneWay}" />
                             </TextBlock>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -89,17 +89,17 @@
   </Border>
   <UserControl.Styles>
     <Style Selector="Border.pill.inchange">
-      <Setter Property="Background" Value="{DynamicResource Accent.Soft}" />
+      <Setter Property="Background" Value="{DynamicResource Gauge.AccentDim}" />
     </Style>
     <Style Selector="Border.pill.inchange > TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="TextBlock.kind">
       <Setter Property="FontWeight" Value="Medium" />
     </Style>
     <Style Selector="Border#ReferencesPanel:focus-within Button.refrow.current">
-      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Gauge.Accent}" />
     </Style>
   </UserControl.Styles>
 </UserControl>

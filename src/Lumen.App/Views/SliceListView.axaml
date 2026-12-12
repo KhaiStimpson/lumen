@@ -9,16 +9,16 @@
   <UserControl.Styles>
     <!-- Reviewed is done, so it is plain text; Changed asks for another look, so it is a warning. -->
     <Style Selector="TextBlock.state.reviewed">
-      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
     </Style>
     <Style Selector="TextBlock.state.changed">
       <Setter Property="Foreground" Value="{DynamicResource Gauge.Warn}" />
     </Style>
     <Style Selector="TextBlock.state.open">
-      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
     </Style>
     <Style Selector="Button.slice:pointerover TextBlock.state.reviewed, Button.slice.current TextBlock.state.reviewed">
-      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
     </Style>
   </UserControl.Styles>
 
@@ -33,7 +33,7 @@
           <TextBlock Classes="caption tertiary" HorizontalAlignment="Right" Text="{Binding PositionLabel}" IsVisible="{Binding !IsMarked}" />
           <TextBlock Classes="caption" HorizontalAlignment="Right" Text="✓" IsVisible="{Binding IsMarked}"
                      ToolTip.Tip="Marked reviewed" />
-          <TextBlock Grid.Column="1" FontFamily="{StaticResource CodeFont}" FontSize="12" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Grid.Column="1" FontFamily="{StaticResource Gauge.Mono}" FontSize="12" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
             <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding FlagLabel}" IsVisible="{Binding HasFlags}" />
             <TextBlock Classes="caption tertiary" Text="{Binding LinesLabel}" />
@@ -47,7 +47,7 @@
 
   <Grid RowDefinitions="Auto,Auto,*">
     <!-- Pane header: title, then All / Since last look -->
-    <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="14,8">
+    <Border BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="14,8">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
         <TextBlock Classes="h3" FontSize="14" Text="Slices" VerticalAlignment="Center" />
         <Button Name="SliceOptions" Grid.Column="2" Classes="subtle" Padding="6,2" VerticalAlignment="Center"

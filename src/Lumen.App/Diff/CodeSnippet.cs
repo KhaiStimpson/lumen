@@ -26,7 +26,7 @@ public sealed class CodeSnippet : UserControl
         AvaloniaProperty.Register<CodeSnippet, IReadOnlyList<int>?>(nameof(HighlightLines));
 
     public static readonly StyledProperty<string> HighlightBrushKeyProperty =
-        AvaloniaProperty.Register<CodeSnippet, string>(nameof(HighlightBrushKey), "Diff.Focus.Bg");
+        AvaloniaProperty.Register<CodeSnippet, string>(nameof(HighlightBrushKey), "Gauge.DiffFocus");
 
     public static readonly StyledProperty<bool> ShowLineNumbersProperty =
         AvaloniaProperty.Register<CodeSnippet, bool>(nameof(ShowLineNumbers), true);
@@ -47,7 +47,7 @@ public sealed class CodeSnippet : UserControl
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             Padding = new Thickness(0, 6),
         };
-        _editor.Bind(TextEditor.FontFamilyProperty, this.GetResourceObservable("CodeFont"));
+        _editor.Bind(TextEditor.FontFamilyProperty, this.GetResourceObservable("Gauge.Mono"));
         // Zoom (Ctrl+wheel, Ctrl+plus / minus) scales snippets with the diff.
         _editor.Bind(TextEditor.FontSizeProperty, this.GetResourceObservable("CodeSnippetFontSize"));
         _editor.Options.IndentationSize = CodeAreaSettings.Current.TabSize;
@@ -156,11 +156,11 @@ public sealed class CodeSnippet : UserControl
     {
         private double FontSize => Math.Max(6, owner._editor.FontSize - 1);
 
-        private Typeface Typeface => new(owner.TryFindResource("CodeFont", owner.ActualThemeVariant, out object? f) && f is FontFamily family ? family : FontFamily.Default);
+        private Typeface Typeface => new(owner.TryFindResource("Gauge.Mono", owner.ActualThemeVariant, out object? f) && f is FontFamily family ? family : FontFamily.Default);
 
         /// <summary>Wide enough for four digits at the current zoom.</summary>
         protected override Size MeasureOverride(Size availableSize) =>
-            new(new FormattedText("0000", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface, FontSize, Brushes.Black).Width + 10, 0);
+            new(new FormattedText("0000", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface, FontSize, Brushes.Transparent).Width + 10, 0);
 
         protected override void OnTextViewChanged(TextView? oldTextView, TextView? newTextView)
         {
@@ -179,7 +179,7 @@ public sealed class CodeSnippet : UserControl
                 return;
             }
 
-            IBrush brush = ThemeResources.Brush(owner, "Code.LineNumber");
+            IBrush brush = ThemeResources.Brush(owner, "Gauge.Fg3");
             Typeface typeface = Typeface;
             foreach (VisualLine line in view.VisualLines)
             {

@@ -8,7 +8,8 @@
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="avares://Lumen/Theme/GaugeTokens.g.axaml" />
-        <ResourceInclude Source="avares://Lumen/Theme/Tokens.axaml" />
+        <ResourceInclude Source="avares://Lumen/Theme/Resources.axaml" />
+        <ResourceInclude Source="avares://Lumen/Theme/Icons.axaml" />
         <ResourceInclude Source="avares://Lumen/Theme/WindowChrome.axaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>

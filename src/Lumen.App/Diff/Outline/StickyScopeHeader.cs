@@ -23,8 +23,8 @@ internal sealed class StickyScopeHeader : Border
         BorderThickness = new Thickness(0, 0, 0, 1);
         Padding = new Thickness(10, 2, 10, 2);
         IsVisible = false;
-        this[!BackgroundProperty] = owner.GetResourceObservable("Surface.Raised").ToBinding();
-        this[!BorderBrushProperty] = owner.GetResourceObservable("Border.Subtle").ToBinding();
+        this[!BackgroundProperty] = owner.GetResourceObservable("Gauge.Bg1").ToBinding();
+        this[!BorderBrushProperty] = owner.GetResourceObservable("Gauge.Line").ToBinding();
         _path = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         Child = _path;
     }
@@ -48,14 +48,14 @@ internal sealed class StickyScopeHeader : Border
             if (i > 0)
             {
                 TextBlock separator = new() { Text = "›", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0) };
-                separator[!TextBlock.ForegroundProperty] = _owner.GetResourceObservable("Text.Tertiary").ToBinding();
+                separator[!TextBlock.ForegroundProperty] = _owner.GetResourceObservable("Gauge.Fg3").ToBinding();
                 _path.Children.Add(separator);
             }
 
             TextBlock label = new() { Text = scope.Name, VerticalAlignment = VerticalAlignment.Center };
-            label[!TextBlock.FontFamilyProperty] = _owner.GetResourceObservable("CodeFont").ToBinding();
+            label[!TextBlock.FontFamilyProperty] = _owner.GetResourceObservable("Gauge.Mono").ToBinding();
             label[!TextBlock.FontSizeProperty] = _owner.GetResourceObservable("CodeFontSize").ToBinding();
-            label[!TextBlock.ForegroundProperty] = _owner.GetResourceObservable(i == scopes.Count - 1 ? "Text.Primary" : "Text.Secondary").ToBinding();
+            label[!TextBlock.ForegroundProperty] = _owner.GetResourceObservable(i == scopes.Count - 1 ? "Gauge.Fg0" : "Gauge.Fg2").ToBinding();
             Button button = new()
             {
                 Content = label,

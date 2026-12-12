@@ -15,42 +15,42 @@
       <Setter Property="BorderThickness" Value="2,0,0,0" />
     </Style>
     <Style Selector="Border.fbrow:pointerover">
-      <Setter Property="Background" Value="{DynamicResource Surface.Hover}" />
+      <Setter Property="Background" Value="{DynamicResource Gauge.Bg3}" />
     </Style>
     <Style Selector="Border.fbrow.selected">
       <Setter Property="Background" Value="{DynamicResource Gauge.Sel}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Selection.Edge}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Gauge.SelEdge}" />
     </Style>
     <Style Selector="Border.fbrow.selected TextBlock.excerpt">
       <Setter Property="Foreground" Value="{DynamicResource Gauge.SelFg}" />
     </Style>
     <Style Selector="TextBlock.excerpt">
-      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
       <Setter Property="FontSize" Value="12.5" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
     <Style Selector="TextBlock.excerpt.quiet">
-      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
     </Style>
     <Style Selector="TextBlock.loc">
-      <Setter Property="FontFamily" Value="{StaticResource CodeFont}" />
+      <Setter Property="FontFamily" Value="{StaticResource Gauge.Mono}" />
       <Setter Property="FontSize" Value="11.5" />
-      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <!-- "Looks addressed" is a hint, not a verdict: plain text that stands out by weight, not by colour. -->
     <Style Selector="TextBlock.addressed">
-      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
     </Style>
     <Style Selector="Run.addressed">
-      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Border.avatar">
       <Setter Property="Width" Value="22" />
       <Setter Property="Height" Value="22" />
       <Setter Property="CornerRadius" Value="11" />
-      <Setter Property="Background" Value="{DynamicResource Surface.Active}" />
+      <Setter Property="Background" Value="{DynamicResource Gauge.Bg4}" />
       <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
     <Style Selector="Border.avatar > TextBlock">
@@ -58,41 +58,41 @@
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
     </Style>
     <!-- A diff line: the sign column says added or removed; the tint repeats it. -->
     <Style Selector="Grid.dline.add">
-      <Setter Property="Background" Value="{DynamicResource Diff.Added.Bg}" />
+      <Setter Property="Background" Value="{DynamicResource Gauge.DiffAdd}" />
     </Style>
     <Style Selector="Grid.dline.del">
-      <Setter Property="Background" Value="{DynamicResource Diff.Removed.Bg}" />
+      <Setter Property="Background" Value="{DynamicResource Gauge.DiffDel}" />
     </Style>
     <Style Selector="Grid.dline TextBlock">
-      <Setter Property="FontFamily" Value="{StaticResource CodeFont}" />
+      <Setter Property="FontFamily" Value="{StaticResource Gauge.Mono}" />
       <Setter Property="FontSize" Value="11.5" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Grid.dline TextBlock.num">
-      <Setter Property="Foreground" Value="{DynamicResource Code.LineNumber}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg3}" />
       <Setter Property="TextAlignment" Value="Right" />
     </Style>
     <Style Selector="Grid.dline.add TextBlock.sign">
-      <Setter Property="Foreground" Value="{DynamicResource Diff.Added.Sign}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.DiffAddSign}" />
     </Style>
     <Style Selector="Grid.dline.del TextBlock.sign">
-      <Setter Property="Foreground" Value="{DynamicResource Diff.Removed.Sign}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.DiffDelSign}" />
     </Style>
     <Style Selector="Border.hint">
-      <Setter Property="Background" Value="{DynamicResource Surface.Chrome}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Border.Strong}" />
+      <Setter Property="Background" Value="{DynamicResource Gauge.Bg2}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Gauge.Line2}" />
       <Setter Property="BorderThickness" Value="2,1,1,1" />
-      <Setter Property="CornerRadius" Value="{StaticResource Radius.Card}" />
+      <Setter Property="CornerRadius" Value="{StaticResource Gauge.R3}" />
       <Setter Property="Padding" Value="11,8" />
     </Style>
     <Style Selector="Ellipse.stop">
       <Setter Property="Width" Value="9" />
       <Setter Property="Height" Value="9" />
-      <Setter Property="Fill" Value="{DynamicResource Accent}" />
+      <Setter Property="Fill" Value="{DynamicResource Gauge.Accent}" />
     </Style>
     <Style Selector="Ellipse.stop.approved">
       <Setter Property="Fill" Value="{DynamicResource Gauge.Ok}" />
@@ -102,7 +102,7 @@
     </Style>
     <Style Selector="Ellipse.stop.now">
       <Setter Property="Fill" Value="Transparent" />
-      <Setter Property="Stroke" Value="{DynamicResource Text.Tertiary}" />
+      <Setter Property="Stroke" Value="{DynamicResource Gauge.Fg3}" />
       <Setter Property="StrokeThickness" Value="1.5" />
     </Style>
   </UserControl.Styles>
@@ -133,7 +133,7 @@
             </StackPanel>
             <TextBlock Classes="excerpt" Classes.quiet="{Binding IsWaitingOnReviewer}" Text="{Binding Excerpt}" />
             <TextBlock Classes="caption" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasChangeLabel}">
-              <Run Text="{Binding ChangeLabel, Mode=OneWay}" Classes.addressed="{Binding LooksAddressed}" /><Run Text="   " /><Run Text="{Binding NoteLabel, Mode=OneWay}" Foreground="{DynamicResource Text.Tertiary}" />
+              <Run Text="{Binding ChangeLabel, Mode=OneWay}" Classes.addressed="{Binding LooksAddressed}" /><Run Text="   " /><Run Text="{Binding NoteLabel, Mode=OneWay}" Foreground="{DynamicResource Gauge.Fg3}" />
             </TextBlock>
             <TextBlock Classes="caption tertiary" TextTrimming="CharacterEllipsis" Text="{Binding NoteLabel}"
                        IsVisible="{Binding !HasChangeLabel}" />
@@ -153,7 +153,7 @@
             <ContentControl Content="{Binding}" ContentTemplate="{StaticResource LabelTag}" />
             <TextBlock Classes="loc" Text="{Binding LocationLabel}" />
             <TextBlock Classes="caption" VerticalAlignment="Center">
-              <Run Text="{Binding SinceStateLabel, Mode=OneWay}" Classes.addressed="{Binding LooksAddressed}" /><Run Text="   " /><Run Text="{Binding NoteLabel, Mode=OneWay}" Foreground="{DynamicResource Text.Tertiary}" />
+              <Run Text="{Binding SinceStateLabel, Mode=OneWay}" Classes.addressed="{Binding LooksAddressed}" /><Run Text="   " /><Run Text="{Binding NoteLabel, Mode=OneWay}" Foreground="{DynamicResource Gauge.Fg3}" />
             </TextBlock>
           </StackPanel>
           <TextBlock FontSize="12.5" TextWrapping="Wrap" MaxLines="2" TextTrimming="WordEllipsis" Text="{Binding Text}" />
@@ -172,14 +172,14 @@
 
   <DockPanel>
     <!-- The readiness bar: the plain verdict first, then who said what, the checks, and Re-request for the author. -->
-    <Border DockPanel.Dock="Top" Name="ReadinessBar" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}"
+    <Border DockPanel.Dock="Top" Name="ReadinessBar" Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}"
             BorderThickness="0,0,0,1" Padding="16,8">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="16">
         <StackPanel Name="ReadinessText" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
           <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding Feedback.ReadinessVerdict}" IsVisible="{Binding Feedback.ReadinessIsBlocked}" />
-          <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="{Binding Feedback.ReadinessVerdict}" IsVisible="{Binding Feedback.ReadinessIsApproved}" />
+          <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Fg0}" Text="{Binding Feedback.ReadinessVerdict}" IsVisible="{Binding Feedback.ReadinessIsApproved}" />
           <TextBlock FontSize="13.5" FontWeight="SemiBold" Text="{Binding Feedback.ReadinessVerdict}" IsVisible="{Binding Feedback.ReadinessIsNeutral}" />
-          <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="{Binding Feedback.ReadinessDetail}" />
+          <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Fg0}" Text="{Binding Feedback.ReadinessDetail}" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" ClipToBounds="True" VerticalAlignment="Center">
           <ItemsControl Name="ReadinessReviewers" ItemsSource="{Binding Feedback.ReadinessReviewers}">
@@ -201,8 +201,8 @@
           <TextBlock Classes="caption" Text="{Binding Feedback.ViewerReviewNote}" IsVisible="{Binding Feedback.HasViewerReviewNote}" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Column="2" Name="ReadinessChecks" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-          <TextBlock FontSize="12.5" Foreground="{DynamicResource Text.Secondary}" Text="Checks" />
-          <TextBlock FontSize="12.5" Foreground="{DynamicResource Text.Secondary}" Text="{Binding Feedback.ChecksSummaryLabel}" IsVisible="{Binding !ChecksFailing}" />
+          <TextBlock FontSize="12.5" Foreground="{DynamicResource Gauge.Fg2}" Text="Checks" />
+          <TextBlock FontSize="12.5" Foreground="{DynamicResource Gauge.Fg2}" Text="{Binding Feedback.ChecksSummaryLabel}" IsVisible="{Binding !ChecksFailing}" />
           <TextBlock FontSize="12.5" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding Feedback.ChecksSummaryLabel}" IsVisible="{Binding ChecksFailing}" />
         </StackPanel>
         <Button Grid.Column="3" Name="Rerequest" Classes="subtle" Content="Re-request review" IsVisible="{Binding Feedback.CanRerequest}"
@@ -231,13 +231,13 @@
     <Panel>
       <!-- Comments -->
       <Grid Name="CommentsPage" ColumnDefinitions="*,Auto,380" IsVisible="{Binding Feedback.IsFeedbackComments}">
-        <DockPanel Background="{DynamicResource Surface.Window}">
-          <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="14,9">
+        <DockPanel Background="{DynamicResource Gauge.Bg0}">
+          <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="14,9">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
               <Panel>
                 <TextBox Name="FeedbackFilter" Classes="search" Text="{Binding Feedback.FeedbackFilterText}"
                          PlaceholderText="Filter comments…   reviewer:  label:must  file:Export" />
-                <Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Text.Tertiary}" Classes="stroke" Width="12" Height="12"
+                <Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Gauge.Fg3}" Classes="stroke" Width="12" Height="12"
                       HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False" />
               </Panel>
               <TextBlock Grid.Column="1" Classes="caption" Text="Group" VerticalAlignment="Center" />
@@ -272,7 +272,7 @@
                       <!-- A reviewer: their verdict, when, on which commit, how much is settled; then what they wrote -->
                       <StackPanel IsVisible="{Binding IsReviewer}">
                         <Button Classes="row" Padding="14,10" CornerRadius="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                Background="{DynamicResource Surface.Chrome}" Command="{Binding ToggleCommand}">
+                                Background="{DynamicResource Gauge.Bg2}" Command="{Binding ToggleCommand}">
                           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                             <Border Classes="avatar" Width="28" Height="28" CornerRadius="14" VerticalAlignment="Center"><TextBlock Text="{Binding Initial}" /></Border>
                             <StackPanel Grid.Column="1" Spacing="1">
@@ -287,7 +287,7 @@
                             <TextBlock Grid.Column="2" Classes="caption" VerticalAlignment="Center" Text="{Binding SettledText}" />
                           </Grid>
                         </Button>
-                        <Border Padding="52,8,16,10" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" IsVisible="{Binding ShowsBody}">
+                        <Border Padding="52,8,16,10" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" IsVisible="{Binding ShowsBody}">
                           <md:MarkdownView Markdown="{Binding Body}" />
                         </Border>
                       </StackPanel>
@@ -310,7 +310,7 @@
           </ScrollViewer>
         </DockPanel>
 
-        <Border Grid.Column="1" Width="1" Background="{DynamicResource Border.Subtle}" />
+        <Border Grid.Column="1" Width="1" Background="{DynamicResource Gauge.Line}" />
 
         <!-- The inspector: the thread, what the reviewer saw against now, the hint, and the reply -->
         <Border Grid.Column="2" Name="FeedbackInspector" Classes="pane">
@@ -322,9 +322,9 @@
               </Grid>
               <Border Classes="card" Padding="0">
                 <StackPanel>
-                  <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="10,7">
+                  <Border BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="10,7">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                      <TextBlock Classes="loc" Foreground="{DynamicResource Text.Primary}" TextTrimming="CharacterEllipsis"
+                      <TextBlock Classes="loc" Foreground="{DynamicResource Gauge.Fg0}" TextTrimming="CharacterEllipsis"
                                  Text="{Binding Feedback.SelectedFeedback.ShortPathLabel, FallbackValue=''}" ToolTip.Tip="{Binding Feedback.SelectedFeedback.Path, FallbackValue=''}" />
                       <ContentControl Grid.Column="1" Content="{Binding Feedback.SelectedFeedback}" ContentTemplate="{StaticResource LabelTag}" />
                     </Grid>
@@ -355,8 +355,8 @@
                   <TextBlock Classes="caption" Text="{Binding Feedback.SelectedFeedback.SawLabel, FallbackValue=''}" />
                   <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Feedback.SelectedFeedback.NowLabel, FallbackValue=''}" />
                 </Grid>
-                <Border Background="{DynamicResource Surface.Sunken}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
-                        CornerRadius="{StaticResource Radius.Card}" ClipToBounds="True" Padding="0,3">
+                <Border Background="{DynamicResource Gauge.Bg0}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="1"
+                        CornerRadius="{StaticResource Gauge.R3}" ClipToBounds="True" Padding="0,3">
                   <ItemsControl Name="MiniDiff" ItemsSource="{Binding Feedback.SelectedFeedback.MiniDiff, FallbackValue={x:Null}}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:MiniDiffLineViewModel">
@@ -374,7 +374,7 @@
               <!-- "Looks addressed", written as a hint -->
               <Border Name="LooksAddressed" Classes="hint" IsVisible="{Binding Feedback.SelectedFeedback.HasLooksAddressedHint, FallbackValue=False}">
                 <TextBlock TextWrapping="Wrap" FontSize="12.5">
-                  <Run Text="Looks addressed. " FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" /><Run Text="{Binding Feedback.SelectedFeedback.LooksAddressedHint, FallbackValue='', Mode=OneWay}" />
+                  <Run Text="Looks addressed. " FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Fg0}" /><Run Text="{Binding Feedback.SelectedFeedback.LooksAddressedHint, FallbackValue='', Mode=OneWay}" />
                 </TextBlock>
               </Border>
 
@@ -383,7 +383,7 @@
                 <StackPanel Spacing="6">
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="7">
-                      <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Text.Primary}" Text="Your queued reply" />
+                      <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Fg0}" Text="Your queued reply" />
                       <Border Classes="tag acc" IsVisible="{Binding Feedback.SelectedFeedback.IsResolveQueued, FallbackValue=False}"><TextBlock Text="then resolve" /></Border>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" IsVisible="{Binding !Feedback.SelectedQueuedReply.IsEditing, FallbackValue=False}">
@@ -412,8 +412,8 @@
                         Click="OnPrimaryClick">
                   <StackPanel Orientation="Horizontal" Spacing="7">
                     <TextBlock Text="{Binding Feedback.FeedbackPrimaryLabel}" />
-                    <Border BorderBrush="{DynamicResource Accent.OnAccent}" BorderThickness="1" CornerRadius="3" Padding="4,0" VerticalAlignment="Center" Opacity="0.85">
-                      <TextBlock Text="Ctrl+Enter" FontSize="10.5" FontFamily="{StaticResource CodeFont}" />
+                    <Border BorderBrush="{DynamicResource Gauge.AccentInk}" BorderThickness="1" CornerRadius="3" Padding="4,0" VerticalAlignment="Center" Opacity="0.85">
+                      <TextBlock Text="Ctrl+Enter" FontSize="10.5" FontFamily="{StaticResource Gauge.Mono}" />
                     </Border>
                   </StackPanel>
                 </Button>
@@ -427,7 +427,7 @@
                   </StackPanel>
                 </Button>
               </WrapPanel>
-              <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding Feedback.SelectedFeedback.Thread.Error, FallbackValue=''}"
+              <TextBlock Classes="caption" Foreground="{DynamicResource Gauge.Crit}" TextWrapping="Wrap" Text="{Binding Feedback.SelectedFeedback.Thread.Error, FallbackValue=''}"
                          IsVisible="{Binding Feedback.SelectedFeedback.Thread.Error, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
               <TextBlock Name="FeedbackReplyNote" Classes="caption" TextWrapping="Wrap" Text="{Binding Feedback.FeedbackReplyNote}" />
               <!-- Keys, said quietly: the accent is for links, focus and the primary action -->
@@ -440,9 +440,9 @@
 
       <!-- Since review -->
       <Grid Name="SincePage" ColumnDefinitions="*,Auto,380" IsVisible="{Binding Feedback.IsFeedbackSince}">
-        <DockPanel Background="{DynamicResource Surface.Window}">
+        <DockPanel Background="{DynamicResource Gauge.Bg0}">
           <!-- When things happened: opened, pushes, each review, now -->
-          <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="18,12,18,10">
+          <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="18,12,18,10">
             <ItemsControl Name="SinceTimeline" ItemsSource="{Binding Feedback.SinceTimeline}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="0" /></ItemsPanelTemplate>
@@ -452,10 +452,10 @@
                   <Grid ColumnDefinitions="Auto,Auto">
                     <StackPanel Spacing="3" MinWidth="58">
                       <Ellipse Classes="stop" Classes.approved="{Binding IsApproved}" Classes.changes="{Binding IsChanges}" Classes.now="{Binding IsNow}" HorizontalAlignment="Center" />
-                      <TextBlock Classes="caption" Foreground="{DynamicResource Text.Secondary}" Text="{Binding Title}" HorizontalAlignment="Center" />
-                      <TextBlock Classes="caption tertiary" FontFamily="{StaticResource CodeFont}" FontSize="11" Text="{Binding Detail}" HorizontalAlignment="Center" />
+                      <TextBlock Classes="caption" Foreground="{DynamicResource Gauge.Fg2}" Text="{Binding Title}" HorizontalAlignment="Center" />
+                      <TextBlock Classes="caption tertiary" FontFamily="{StaticResource Gauge.Mono}" FontSize="11" Text="{Binding Detail}" HorizontalAlignment="Center" />
                     </StackPanel>
-                    <Border Grid.Column="1" Width="12" Height="1" Background="{DynamicResource Border.Strong}" VerticalAlignment="Top" Margin="0,5,0,0"
+                    <Border Grid.Column="1" Width="12" Height="1" Background="{DynamicResource Gauge.Line2}" VerticalAlignment="Top" Margin="0,5,0,0"
                             IsVisible="{Binding !IsNow}" />
                   </Grid>
                 </DataTemplate>
@@ -464,10 +464,10 @@
           </Border>
 
           <!-- Which review to compare from -->
-          <Border DockPanel.Dock="Top" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="16,8">
+          <Border DockPanel.Dock="Top" Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="16,8">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
               <TextBlock Name="SinceTitle" FontWeight="SemiBold" Text="{Binding Feedback.SinceTitle}" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Classes="caption" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding Feedback.SinceRangeLabel}"
+              <TextBlock Grid.Column="1" Classes="caption" FontFamily="{StaticResource Gauge.Mono}" FontSize="11.5" Text="{Binding Feedback.SinceRangeLabel}"
                          VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
               <ItemsControl Grid.Column="2" Name="SinceChips" ItemsSource="{Binding Feedback.SinceChips}">
                 <ItemsControl.ItemsPanel>
@@ -496,9 +496,9 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:SinceFileViewModel">
                     <StackPanel>
-                      <Border Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,1" Padding="16,6">
+                      <Border Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,1,0,1" Padding="16,6">
                         <Grid ColumnDefinitions="*,Auto">
-                          <TextBlock Classes="loc" Foreground="{DynamicResource Text.Primary}" Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="loc" Foreground="{DynamicResource Gauge.Fg0}" Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
                           <TextBlock Grid.Column="1" Classes="loc" Text="{Binding StatsLabel}" />
                         </Grid>
                       </Border>
@@ -510,7 +510,7 @@
                                     IsVisible="{Binding IsLine}">
                                 <TextBlock Classes="num" Text="{Binding NumberLabel}" Margin="0,0,8,0" />
                                 <TextBlock Grid.Column="1" Classes="sign" Text="{Binding Sign}" />
-                                <TextBlock Grid.Column="2" Text="{Binding Text}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Text.Primary}" />
+                                <TextBlock Grid.Column="2" Text="{Binding Text}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Gauge.Fg0}" />
                               </Grid>
                               <TextBlock Classes="caption tertiary" Text="⋯" Margin="34,0,0,0" IsVisible="{Binding IsGap}" />
                               <ContentControl Content="{Binding Thread}" ContentTemplate="{StaticResource SinceCard}" IsVisible="{Binding IsThread}" />
@@ -525,9 +525,9 @@
               <TextBlock Classes="caption" Margin="16,14" TextWrapping="Wrap" Text="No files changed since that review." IsVisible="{Binding Feedback.ShowsSinceEmpty}" />
 
               <StackPanel IsVisible="{Binding Feedback.HasSinceUntouched}" Margin="0,14,0,0">
-                <Border Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,1" Padding="16,6">
+                <Border Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,1,0,1" Padding="16,6">
                   <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Classes="loc" Foreground="{DynamicResource Text.Primary}" Text="{Binding Feedback.SinceUntouchedTitle}" />
+                    <TextBlock Classes="loc" Foreground="{DynamicResource Gauge.Fg0}" Text="{Binding Feedback.SinceUntouchedTitle}" />
                     <TextBlock Grid.Column="1" Classes="loc" Text="{Binding Feedback.SinceUntouched.Count}" />
                   </Grid>
                 </Border>
@@ -537,7 +537,7 @@
           </ScrollViewer>
         </DockPanel>
 
-        <Border Grid.Column="1" Width="1" Background="{DynamicResource Border.Subtle}" />
+        <Border Grid.Column="1" Width="1" Background="{DynamicResource Gauge.Line}" />
 
         <!-- Before you re-request: what's ready to go back, the queued replies, and Post -->
         <Border Grid.Column="2" Name="SincePanel" Classes="pane">
@@ -549,11 +549,11 @@
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:ChecklistItemViewModel">
                       <Grid ColumnDefinitions="18,*" Margin="0,3">
-                        <TextBlock FontWeight="SemiBold" Text="{Binding Mark}" Foreground="{DynamicResource Text.Secondary}" IsVisible="{Binding IsOk}" />
+                        <TextBlock FontWeight="SemiBold" Text="{Binding Mark}" Foreground="{DynamicResource Gauge.Fg2}" IsVisible="{Binding IsOk}" />
                         <TextBlock FontWeight="SemiBold" Text="{Binding Mark}" Foreground="{DynamicResource Gauge.Crit}" IsVisible="{Binding IsCrit}" />
-                        <TextBlock FontWeight="SemiBold" Text="{Binding Mark}" Foreground="{DynamicResource Text.Tertiary}" IsVisible="{Binding IsNeutral}" />
+                        <TextBlock FontWeight="SemiBold" Text="{Binding Mark}" Foreground="{DynamicResource Gauge.Fg3}" IsVisible="{Binding IsNeutral}" />
                         <TextBlock Grid.Column="1" FontSize="12.5" TextWrapping="Wrap">
-                          <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Detail, Mode=OneWay}" Foreground="{DynamicResource Text.Secondary}" FontSize="12" />
+                          <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding Detail, Mode=OneWay}" Foreground="{DynamicResource Gauge.Fg2}" FontSize="12" />
                         </TextBlock>
                       </Grid>
                     </DataTemplate>
@@ -592,8 +592,8 @@
                   </Button>
                   <Button Name="PostRepliesOnly" Classes="subtle" Content="Post replies only" Command="{Binding Feedback.PostRepliesOnlyCommand}" IsEnabled="{Binding !IsSubmitting}" />
                 </WrapPanel>
-                <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding Feedback.FollowUpError}" IsVisible="{Binding Feedback.HasFollowUpError}" />
-                <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding SubmitError}" IsVisible="{Binding HasSubmitError}" />
+                <TextBlock Classes="caption" Foreground="{DynamicResource Gauge.Crit}" TextWrapping="Wrap" Text="{Binding Feedback.FollowUpError}" IsVisible="{Binding Feedback.HasFollowUpError}" />
+                <TextBlock Classes="caption" Foreground="{DynamicResource Gauge.Crit}" TextWrapping="Wrap" Text="{Binding SubmitError}" IsVisible="{Binding HasSubmitError}" />
               </StackPanel>
 
               <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding Feedback.IsVerdictReviewTab}"

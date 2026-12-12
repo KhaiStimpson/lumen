@@ -48,7 +48,7 @@ public static class CodeText
         foreach ((string segment, bool isCode) in Segments(text))
         {
             Run run = new(segment);
-            if (isCode && Application.Current?.TryFindResource("CodeFont", out object? font) == true && font is FontFamily family)
+            if (isCode && Application.Current?.TryFindResource("Gauge.Mono", out object? font) == true && font is FontFamily family)
             {
                 run.FontFamily = family;
                 run.FontSize = Math.Max(1, block.FontSize - 0.5);

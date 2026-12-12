@@ -430,7 +430,7 @@ public sealed partial class DiffEditor
                 return;
             }
 
-            IBrush brush = owner.Brush("Accent");
+            IBrush brush = owner.Brush("Gauge.Accent");
             int start = line.Offset + link.Column;
             ChangeLinePart(start, Math.Min(line.EndOffset, start + link.Length), element =>
             {

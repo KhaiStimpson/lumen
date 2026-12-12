@@ -6,13 +6,13 @@
              xmlns:diff="using:Lumen.App.Diff"
              x:Class="Lumen.App.Views.ThreadCardView"
              x:DataType="vm:ThreadCardContext"
-             FontFamily="{StaticResource UiFont}">
+             FontFamily="{StaticResource Gauge.Sans}">
   <!-- A review thread from GitHub, under its line. Resolved threads start collapsed. -->
-  <Border Name="Card" Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
-          Classes.current="{Binding Thread.IsCurrent}" CornerRadius="{StaticResource Radius.Card}" ClipToBounds="True">
+  <Border Name="Card" Background="{DynamicResource Gauge.Bg1}" BorderBrush="{DynamicResource Gauge.Line2}" BorderThickness="1"
+          Classes.current="{Binding Thread.IsCurrent}" CornerRadius="{StaticResource Gauge.R3}" ClipToBounds="True">
     <Border.Styles>
       <Style Selector="Border#Card.current">
-        <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Gauge.Accent}" />
       </Style>
     </Border.Styles>
     <StackPanel>
@@ -20,16 +20,16 @@
       <Button Name="ToggleThread" Classes="row" Padding="12,8" CornerRadius="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
               Command="{Binding PullRequest.ToggleThreadCommand}" CommandParameter="{Binding Thread}">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-          <Path Data="{StaticResource Icon.Comment}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="13" Height="13" VerticalAlignment="Center" />
+          <Path Data="{StaticResource Icon.Comment}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="13" Height="13" VerticalAlignment="Center" />
           <TextBlock Grid.Column="1" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
-            <Run Text="{Binding Thread.FirstAuthor, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Thread.Summary, Mode=OneWay}" Foreground="{DynamicResource Text.Secondary}" />
+            <Run Text="{Binding Thread.FirstAuthor, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Thread.Summary, Mode=OneWay}" Foreground="{DynamicResource Gauge.Fg2}" />
           </TextBlock>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
             <TextBlock Classes="caption tertiary" Text="{Binding Thread.ReplyCountLabel}" VerticalAlignment="Center" />
             <Border Classes="pill Medium" IsVisible="{Binding Thread.IsPendingOnly}"><TextBlock Text="Pending" /></Border>
             <Border Classes="pill" IsVisible="{Binding Thread.IsOutdated}"><TextBlock Text="Outdated" /></Border>
             <Border Classes="pill open" IsVisible="{Binding Thread.IsResolved}"><TextBlock Text="Resolved" /></Border>
-            <Path Data="{StaticResource Icon.ChevronDown}" Stroke="{DynamicResource Text.Tertiary}" Classes="stroke" Width="10" Height="10"
+            <Path Data="{StaticResource Icon.ChevronDown}" Stroke="{DynamicResource Gauge.Fg3}" Classes="stroke" Width="10" Height="10"
                   IsVisible="{Binding Thread.IsCollapsed}" />
           </StackPanel>
         </Grid>
@@ -38,15 +38,15 @@
       <StackPanel IsVisible="{Binding !Thread.IsCollapsed}">
         <!-- Where it stands in Feedback, in words: "Needs you", "Waiting on the author · looks addressed" -->
         <StackPanel Name="FeedbackState" Orientation="Horizontal" Margin="35,0,14,4" IsVisible="{Binding Thread.HasFeedbackState}">
-          <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Severity.High}" Text="{Binding Thread.FeedbackStateText}"
+          <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding Thread.FeedbackStateText}"
                      IsVisible="{Binding Thread.FeedbackNeedsYou}" />
           <TextBlock Classes="caption" Text="{Binding Thread.FeedbackStateText}" IsVisible="{Binding !Thread.FeedbackNeedsYou}" />
           <TextBlock Classes="caption" Text=" · " IsVisible="{Binding Thread.HasFeedbackHint}" />
-          <TextBlock Classes="caption" Foreground="{DynamicResource Text.Secondary}" Text="{Binding Thread.FeedbackHint}" IsVisible="{Binding Thread.HasFeedbackHint}" />
+          <TextBlock Classes="caption" Foreground="{DynamicResource Gauge.Fg2}" Text="{Binding Thread.FeedbackHint}" IsVisible="{Binding Thread.HasFeedbackHint}" />
         </StackPanel>
 
         <!-- Outdated: the code it was written on -->
-        <Border IsVisible="{Binding Thread.IsOutdated}" Margin="12,0,12,6" CornerRadius="6" Background="{DynamicResource Surface.Sunken}" Padding="0,4">
+        <Border IsVisible="{Binding Thread.IsOutdated}" Margin="12,0,12,6" CornerRadius="6" Background="{DynamicResource Gauge.Bg0}" Padding="0,4">
           <diff:CodeSnippet Code="{Binding Thread.Model.DiffHunk}" Path="{Binding Thread.Path}" ShowLineNumbers="False" MaxHeight="140" />
         </Border>
 
@@ -54,7 +54,7 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:ThreadCommentViewModel">
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="12,6,14,8">
-                <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource Surface.Hover}" VerticalAlignment="Top">
+                <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource Gauge.Bg3}" VerticalAlignment="Top">
                   <TextBlock Text="{Binding Initial}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="secondary" />
                 </Border>
                 <StackPanel Grid.Column="1" Spacing="4">
@@ -81,7 +81,7 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
               <Button Classes="ghost" Content="Cancel" Command="{Binding PullRequest.CancelReplyCommand}" CommandParameter="{Binding Thread}" />
               <Button Name="SendReply" Classes="primary" Command="{Binding PullRequest.ReplyCommand}" CommandParameter="{Binding Thread}" IsEnabled="{Binding !Thread.IsBusy}">
-                <TextBlock Text="Reply" Foreground="{DynamicResource Accent.OnAccent}" />
+                <TextBlock Text="Reply" Foreground="{DynamicResource Gauge.AccentInk}" />
               </Button>
             </StackPanel>
           </Grid>
@@ -95,7 +95,7 @@
                   Command="{Binding PullRequest.ResolveCommand}" CommandParameter="{Binding Thread}" IsEnabled="{Binding !Thread.IsBusy}" />
           <Button Name="Unresolve" Classes="ghost" Content="Unresolve" IsVisible="{Binding Thread.CanUnresolve}"
                   Command="{Binding PullRequest.UnresolveCommand}" CommandParameter="{Binding Thread}" IsEnabled="{Binding !Thread.IsBusy}" />
-          <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" Text="{Binding Thread.Error}" VerticalAlignment="Center"
+          <TextBlock Classes="caption" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding Thread.Error}" VerticalAlignment="Center"
                      IsVisible="{Binding Thread.Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
         </WrapPanel>
         <!-- The same as Shift+F with the caret on the thread: Feedback, with this comment selected -->

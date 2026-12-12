@@ -4,7 +4,7 @@
              x:Class="Lumen.App.Views.LensView"
              x:DataType="vm:MemberLensViewModel"
              Classes="inline-line"
-             FontFamily="{StaticResource UiFont}">
+             FontFamily="{StaticResource Gauge.Sans}">
   <!-- A member lens: one quiet line above a changed type or member, lined up with its
        code. Clicking it (or Alt+2 with the caret in the member) lists the references. -->
   <StackPanel Name="LensLine" Orientation="Horizontal" Height="12" ClipToBounds="False">
@@ -20,16 +20,16 @@
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="Foreground" Value="{DynamicResource Text.Tertiary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg3}" />
     </Style>
     <Style Selector="Button.lens TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource Text.Tertiary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg3}" />
     </Style>
     <Style Selector="Button.lens:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Button.lens:pointerover TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Accent}" />
       <Setter Property="TextDecorations" Value="Underline" />
     </Style>
   </UserControl.Styles>

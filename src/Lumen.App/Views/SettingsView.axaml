@@ -7,17 +7,17 @@
   <!-- The Settings card: sections down the left, the chosen one on the right, and
        Re-analyse docked at the bottom while the open PR is out of date with its review settings. -->
   <Grid RowDefinitions="Auto,*,Auto">
-    <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="20,14,12,12">
+    <Border BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="20,14,12,12">
       <Grid ColumnDefinitions="*,Auto">
         <TextBlock Classes="h2" Text="Settings" VerticalAlignment="Center" />
         <Button Name="CloseSettings" Grid.Column="1" Classes="ghost" Padding="7" Command="{Binding CloseSettingsCommand}" ToolTip.Tip="Close (Esc)">
-          <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="11" Height="11" />
+          <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="11" Height="11" />
         </Button>
       </Grid>
     </Border>
 
     <Grid Grid.Row="1" ColumnDefinitions="184,*">
-      <Border Background="{DynamicResource Surface.Sunken}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,1,0"
+      <Border Background="{DynamicResource Gauge.Bg0}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,1,0"
               Padding="10,12" CornerRadius="0,0,0,10">
         <StackPanel Spacing="2">
           <Button Name="NavInbox" Classes="row nav" Content="Inbox"
@@ -45,12 +45,12 @@
       </ScrollViewer>
     </Grid>
 
-    <Border Name="ReanalyseBar" Grid.Row="2" Background="{DynamicResource Accent.Soft}" BorderBrush="{DynamicResource Border.Subtle}"
+    <Border Name="ReanalyseBar" Grid.Row="2" Background="{DynamicResource Gauge.AccentDim}" BorderBrush="{DynamicResource Gauge.Line}"
             BorderThickness="0,1,0,0" CornerRadius="0,0,10,10" Padding="20,10,14,10"
             IsVisible="{Binding PullRequest.NeedsReanalysis, FallbackValue=False}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <TextBlock FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center">
-          <Run Text="Review settings changed. " /><Run Text="{Binding PullRequest.NumberLabel, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Text.Secondary}" /><Run Text=" still shows the earlier results." Foreground="{DynamicResource Text.Secondary}" />
+          <Run Text="Review settings changed. " /><Run Text="{Binding PullRequest.NumberLabel, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Gauge.Fg2}" /><Run Text=" still shows the earlier results." Foreground="{DynamicResource Gauge.Fg2}" />
         </TextBlock>
         <Button Name="ReanalyseButton" Grid.Column="1" Classes="primary" Content="{Binding PullRequest.ReanalyseLabel, FallbackValue='Re-analyse'}"
                 Command="{Binding ReanalyseCommand}" />

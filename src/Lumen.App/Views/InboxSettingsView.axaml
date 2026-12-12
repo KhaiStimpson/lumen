@@ -32,7 +32,7 @@
                 <Button Classes="ghost remove" ToolTip.Tip="Stop watching"
                         Command="{Binding $parent[ItemsControl].((vm:InboxSettingsViewModel)DataContext).RemoveCommand, FallbackValue={x:Null}}"
                         CommandParameter="{Binding}">
-                  <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Text.Tertiary}" Classes="stroke" Width="8" Height="8" />
+                  <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Gauge.Fg3}" Classes="stroke" Width="8" Height="8" />
                 </Button>
               </StackPanel>
             </Border>
@@ -53,6 +53,6 @@
     </StackPanel>
 
     <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"
-               Foreground="{DynamicResource Severity.High}" FontSize="12" TextWrapping="Wrap" />
+               Foreground="{DynamicResource Gauge.Crit}" FontSize="12" TextWrapping="Wrap" />
   </StackPanel>
 </UserControl>
