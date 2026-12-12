@@ -106,7 +106,7 @@ public sealed class InspectorDock
     /// <summary>Lays the inspector out for the current window width, open state and shared width.</summary>
     public void Apply()
     {
-        bool sheet = (_window?.Bounds.Width ?? Breakpoint) < Breakpoint;
+        bool sheet = WindowWidth < Breakpoint;
         if (sheet != IsSheet)
         {
             IsSheet = sheet;
@@ -150,9 +150,18 @@ public sealed class InspectorDock
         _inspector.IsVisible = open;
         _splitter.IsVisible = open;
         column.MinWidth = open ? AppSettings.MinimumInspectorWidth : 0;
-        column.MaxWidth = Math.Max(AppSettings.MinimumInspectorWidth, (_window?.Bounds.Width ?? 2 * Breakpoint) / 2);
+        column.MaxWidth = Math.Max(AppSettings.MinimumInspectorWidth, WindowWidth / 2);
         column.Width = new GridLength(open ? Math.Min(_shell?.InspectorWidth ?? AppSettings.DefaultInspectorWidth, column.MaxWidth) : 0);
     }
+
+    /// <summary>The window's width; before its first layout (a review opened at start), the width it asked for.</summary>
+    private double WindowWidth => _window switch
+    {
+        null => Breakpoint,
+        { Bounds.Width: > 0 } window => window.Bounds.Width,
+        { Width: var asked } when !double.IsNaN(asked) => asked,
+        _ => Breakpoint,
+    };
 
     private void Attach()
     {
