@@ -22,7 +22,7 @@
       <!-- Review threads: each links into the Files tab at its location -->
       <StackPanel Spacing="6" IsVisible="{Binding Threads.Count, Converter={x:Static views:Converters.IsPositive}}">
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Classes="h3" Text="Review threads" />
+          <TextBlock Classes="panetitle" Text="Review threads" />
           <TextBlock Grid.Column="1" Classes="caption" Text="{Binding ThreadsLabel}" />
         </Grid>
         <ItemsControl Name="ThreadLinks" ItemsSource="{Binding Threads}">
@@ -33,7 +33,7 @@
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                   <Path Data="{StaticResource Icon.Comment}" Stroke="{DynamicResource Gauge.Fg3}" Classes="stroke" Width="12" Height="12" VerticalAlignment="Top" Margin="0,3,0,0" />
                   <StackPanel Grid.Column="1" Spacing="2">
-                    <TextBlock FontSize="12.5" TextTrimming="CharacterEllipsis">
+                    <TextBlock FontSize="13" TextTrimming="CharacterEllipsis">
                       <Run Text="{Binding FirstAuthor, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Summary, Mode=OneWay}" />
                     </TextBlock>
                     <TextBlock Classes="caption tertiary" Text="{Binding LocationLabel}" />
@@ -85,7 +85,7 @@
       <Border Classes="card" Padding="14,12">
         <StackPanel Spacing="8">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="h3" Text="Add a comment" VerticalAlignment="Center" />
+            <TextBlock Classes="strong" Text="Add a comment" VerticalAlignment="Center" />
             <Border Grid.Column="1" Classes="segmented">
               <StackPanel Orientation="Horizontal">
                 <RadioButton Classes="segment" GroupName="IssueComment" Content="Write" IsChecked="{Binding !IsIssueCommentPreview}" />
@@ -94,7 +94,7 @@
             </Border>
           </Grid>
           <TextBox Name="IssueComment" Classes="composer issue" Text="{Binding IssueCommentDraft}" AcceptsReturn="True" TextWrapping="Wrap"
-                   MinHeight="80" MaxHeight="260" FontSize="12.5" PlaceholderText="Leave a comment on the pull request (Markdown)"
+                   MinHeight="80" MaxHeight="260" FontSize="13" PlaceholderText="Leave a comment on the pull request (Markdown)"
                    IsVisible="{Binding !IsIssueCommentPreview}" />
           <md:MarkdownView Markdown="{Binding IssueCommentDraft}" IsVisible="{Binding IsIssueCommentPreview}" MinHeight="40" />
           <Grid ColumnDefinitions="*,Auto">

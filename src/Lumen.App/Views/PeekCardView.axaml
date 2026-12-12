@@ -11,10 +11,10 @@
     <DockPanel>
       <Border DockPanel.Dock="Top" Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="10,5,6,5">
         <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
-          <TextBlock Name="PeekTitle" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" Text="{Binding Title}" FontFamily="{StaticResource Gauge.Mono}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Name="PeekTitle" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" Text="{Binding Title}" FontFamily="{StaticResource Gauge.Mono}" TextTrimming="CharacterEllipsis" />
           <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" ClipToBounds="True" Margin="0,2,0,0">
             <Border Name="PeekChange" Classes="pill" Classes.changed="{Binding IsChanged}" VerticalAlignment="Center"><TextBlock Text="{Binding ChangeLabel}" /></Border>
-            <TextBlock Name="PeekPlace" Classes="caption" FontFamily="{StaticResource Gauge.Mono}" FontSize="11.5" Text="{Binding PlaceLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <TextBlock Name="PeekPlace" Classes="caption" FontFamily="{StaticResource Gauge.Mono}" FontSize="12" Text="{Binding PlaceLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             <TextBlock Classes="caption tertiary" Text="{Binding OthersLabel}" IsVisible="{Binding HasOthers}" VerticalAlignment="Center" />
           </StackPanel>
           <Button Name="PeekOpen" Grid.Column="1" Grid.RowSpan="2" VerticalAlignment="Center" Classes="subtle" Padding="8,3" Command="{Binding OpenCommand}" ToolTip.Tip="Open the definition (Enter)">

@@ -8,20 +8,20 @@
        lives and whether this change declares it. Never takes the pointer: it can't get in the way of the gutter or cards. -->
   <Border Name="HoverCard" Classes="card" Padding="12,9,12,10" MaxWidth="560" BoxShadow="{DynamicResource Gauge.Shadow.Menu}" IsHitTestVisible="False">
     <StackPanel Spacing="6">
-      <TextBlock Name="Signature" TextWrapping="Wrap" FontFamily="{StaticResource Gauge.Mono}" FontSize="12.5" />
+      <TextBlock Name="Signature" TextWrapping="Wrap" FontFamily="{StaticResource Gauge.Mono}" FontSize="13" />
       <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasKind}">
         <Border Classes="pill"><TextBlock Text="{Binding KindLabel}" /></Border>
         <TextBlock Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="440"
-                   FontFamily="{StaticResource Gauge.Mono}" FontSize="11.5" Text="{Binding Location}" IsVisible="{Binding HasLocation}" />
+                   FontFamily="{StaticResource Gauge.Mono}" FontSize="12" Text="{Binding Location}" IsVisible="{Binding HasLocation}" />
       </StackPanel>
       <!-- A markup link (a partial, a handler, a script): why it goes there, in words, then the first lines of its target -->
-      <TextBlock Name="LinkReason" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource Gauge.Fg1}" Text="{Binding LinkReason}" IsVisible="{Binding HasLinkReason}" />
+      <TextBlock Name="LinkReason" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource Gauge.Fg1}" Text="{Binding LinkReason}" IsVisible="{Binding HasLinkReason}" />
       <Border Name="Preview" Background="{DynamicResource Gauge.Bg1}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="1"
               CornerRadius="4" Padding="8,5" IsVisible="{Binding HasPreview}">
-        <TextBlock FontFamily="{StaticResource Gauge.Mono}" FontSize="11.5" Foreground="{DynamicResource Gauge.Fg2}" Text="{Binding Preview}"
+        <TextBlock FontFamily="{StaticResource Gauge.Mono}" FontSize="12" Foreground="{DynamicResource Gauge.Fg2}" Text="{Binding Preview}"
                    TextTrimming="CharacterEllipsis" MaxLines="6" />
       </Border>
-      <TextBlock Name="Summary" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource Gauge.Fg1}" Text="{Binding Summary}" IsVisible="{Binding HasSummary}" />
+      <TextBlock Name="Summary" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource Gauge.Fg1}" Text="{Binding Summary}" IsVisible="{Binding HasSummary}" />
       <StackPanel Spacing="2" IsVisible="{Binding HasParameters}">
         <ItemsControl ItemsSource="{Binding TypeParameters}">
           <ItemsControl.ItemTemplate>

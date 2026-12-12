@@ -9,7 +9,7 @@
        code. Clicking it (or Alt+2 with the caret in the member) lists the references. -->
   <StackPanel Name="LensLine" Orientation="Horizontal" Height="12" ClipToBounds="False">
     <Button Name="LensButton" Classes="lens" Padding="2,0" Margin="0,-4,0,-4" VerticalAlignment="Center" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tip}">
-      <TextBlock FontSize="11" VerticalAlignment="Center">
+      <TextBlock FontSize="11.5" VerticalAlignment="Center">
         <Run Text="{Binding MemberLabel, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="{Binding Text, Mode=OneWay}" />
       </TextBlock>
     </Button>

@@ -34,7 +34,7 @@
                     <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="6" Margin="0,3">
                       <TextBlock Classes="caption" FontWeight="SemiBold" Text="{Binding StateLabel}" Foreground="{DynamicResource Gauge.Fg2}" IsVisible="{Binding IsDone}" />
                       <TextBlock Classes="caption" FontWeight="SemiBold" Text="{Binding StateLabel}" Foreground="{DynamicResource Gauge.Warn}" IsVisible="{Binding IsOpen}" />
-                      <TextBlock Grid.Column="1" FontSize="12.5" TextWrapping="Wrap" Text="{Binding Text}" />
+                      <TextBlock Grid.Column="1" FontSize="13" TextWrapping="Wrap" Text="{Binding Text}" />
                       <Button Grid.Column="2" Classes="link" VerticalAlignment="Top" Content="Go" Command="{Binding GoCommand}" IsVisible="{Binding HasGo}" />
                     </Grid>
                   </DataTemplate>
@@ -54,8 +54,8 @@
                         <TextBlock Text="{Binding LabelText}" />
                       </Border>
                       <StackPanel Grid.Column="1" Spacing="1">
-                        <TextBlock FontSize="12.5" Text="{Binding Headline}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Classes="caption tertiary" FontFamily="{StaticResource Gauge.Mono}" FontSize="11" Text="{Binding LocationLabel}" />
+                        <TextBlock FontSize="13" Text="{Binding Headline}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="caption tertiary" FontFamily="{StaticResource Gauge.Mono}" FontSize="12" Text="{Binding LocationLabel}" />
                       </StackPanel>
                     </Grid>
                   </DataTemplate>
@@ -73,7 +73,7 @@
                   <TextBlock Grid.Column="1" Classes="caption tertiary" Text="you write this · Markdown" />
                 </Grid>
                 <TextBox Name="SubmitSummary" Classes="composer summary" Text="{Binding ReviewSummary}" AcceptsReturn="True" TextWrapping="Wrap"
-                         MinHeight="64" MaxHeight="180" FontSize="12.5" PlaceholderText="Say what matters most (optional for Approve)" />
+                         MinHeight="64" MaxHeight="180" FontSize="13" PlaceholderText="Say what matters most (optional for Approve)" />
                 <Button Name="InsertCommentList" Classes="subtle" HorizontalAlignment="Left" Command="{Binding InsertCommentListCommand}" IsEnabled="{Binding HasPendingComments}"
                         ToolTip.Tip="Append a list of your comments, Must fix first; edit it as you like">
                   <TextBlock Text="Insert list of comments" />
@@ -82,7 +82,7 @@
                 <TextBlock Classes="section" Text="As it will post" Margin="0,8,0,0" />
                 <Border Classes="card" Padding="12,10">
                   <StackPanel Spacing="8">
-                    <TextBlock Name="SubmitVerdictHeading" Classes="h3" Text="{Binding VerdictHeading}" />
+                    <TextBlock Name="SubmitVerdictHeading" Classes="strong" Text="{Binding VerdictHeading}" />
                     <md:MarkdownView Markdown="{Binding SummaryMarkdown}" IsVisible="{Binding HasSummary}" />
                     <TextBlock Classes="caption tertiary" Text="No summary." IsVisible="{Binding !HasSummary}" />
                     <ItemsControl ItemsSource="{Binding PendingComments}">
@@ -90,7 +90,7 @@
                         <DataTemplate x:DataType="vm:PendingCommentViewModel">
                           <StackPanel Spacing="4" Margin="0,8,0,0">
                             <Border BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
-                              <TextBlock Classes="caption" FontFamily="{StaticResource Gauge.Mono}" FontSize="11.5" Text="{Binding LocationLabel}" />
+                              <TextBlock Classes="caption" FontFamily="{StaticResource Gauge.Mono}" FontSize="12" Text="{Binding LocationLabel}" />
                             </Border>
                             <Border Classes="quote" Classes.add="{Binding IsAddedQuote}" IsVisible="{Binding HasQuote}">
                               <TextBlock Text="{Binding Quote}" />
@@ -114,7 +114,7 @@
                       ToolTip.Tip="Post the review to GitHub (Ctrl+Enter)">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <TextBlock Text="{Binding SubmitButtonLabel}" Foreground="{DynamicResource Gauge.AccentInk}" />
-                  <TextBlock Text="Ctrl ↵" FontSize="10.5" Opacity="0.75" Foreground="{DynamicResource Gauge.AccentInk}" VerticalAlignment="Center" />
+                  <TextBlock Text="Ctrl ↵" FontSize="11.5" Opacity="0.75" Foreground="{DynamicResource Gauge.AccentInk}" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
               <Button Name="KeepDrafting" Classes="subtle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Keep drafting" Command="{Binding CloseSubmitCommand}" />

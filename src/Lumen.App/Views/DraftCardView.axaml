@@ -11,7 +11,7 @@
     <StackPanel Spacing="8">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
         <Path Data="{StaticResource Icon.Comment}" Stroke="{DynamicResource Gauge.Accent}" Classes="stroke" Width="13" Height="13" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center">
+        <TextBlock Grid.Column="1" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center">
           <Run Text="Comment on " /><Run Text="{Binding Draft.RangeLabel, Mode=OneWay}" />
         </TextBlock>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
@@ -32,7 +32,7 @@
       </Grid>
 
       <TextBox Name="Composer" Classes="composer" Text="{Binding Draft.Body}" AcceptsReturn="True" TextWrapping="Wrap"
-               MinHeight="84" MaxHeight="260" FontSize="12.5" PlaceholderText="Leave a comment (Markdown)"
+               MinHeight="84" MaxHeight="260" FontSize="13" PlaceholderText="Leave a comment (Markdown)"
                IsVisible="{Binding !Draft.IsPreview}" />
       <Border Padding="2,4" IsVisible="{Binding Draft.IsPreview}" MinHeight="40">
         <md:MarkdownView Markdown="{Binding Draft.Body}" SuggestionBase="{Binding Draft.SuggestionBase}" Path="{Binding Draft.Path}" />
@@ -47,14 +47,14 @@
                   IsEnabled="{Binding !Draft.IsBusy}" ToolTip.Tip="Post this comment on its own, now (Ctrl+Shift+Enter)">
             <StackPanel Orientation="Horizontal" Spacing="7">
               <TextBlock Text="Post now" />
-              <TextBlock Text="Ctrl ⇧ ↵" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center" />
+              <TextBlock Text="Ctrl ⇧ ↵" FontSize="11.5" Opacity="0.7" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
           <Button Name="AddToReview" Classes="primary" Command="{Binding PullRequest.AddDraftToReviewCommand}" CommandParameter="{Binding Draft}"
                   IsEnabled="{Binding !Draft.IsBusy}" ToolTip.Tip="Add to your pending review (Ctrl+Enter)">
             <StackPanel Orientation="Horizontal" Spacing="7">
               <TextBlock Text="Add to review" Foreground="{DynamicResource Gauge.AccentInk}" />
-              <TextBlock Text="Ctrl ↵" FontSize="10.5" Opacity="0.75" Foreground="{DynamicResource Gauge.AccentInk}" VerticalAlignment="Center" />
+              <TextBlock Text="Ctrl ↵" FontSize="11.5" Opacity="0.75" Foreground="{DynamicResource Gauge.AccentInk}" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
         </StackPanel>

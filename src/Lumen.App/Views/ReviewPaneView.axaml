@@ -19,7 +19,7 @@
                 IsVisible="{Binding Feedback.IsVerdictReviewTab}">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <TextBlock Text="Submit…" Foreground="{DynamicResource Gauge.AccentInk}" />
-            <TextBlock Text="Ctrl ↵" FontSize="10.5" Opacity="0.75" Foreground="{DynamicResource Gauge.AccentInk}" VerticalAlignment="Center" />
+            <TextBlock Text="Ctrl ↵" FontSize="11.5" Opacity="0.75" Foreground="{DynamicResource Gauge.AccentInk}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
       </Grid>
@@ -37,9 +37,9 @@
                 <DataTemplate x:DataType="vm:FeedbackReviewerViewModel">
                   <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,2">
                     <Border Width="18" Height="18" CornerRadius="9" Background="{DynamicResource Gauge.Bg4}">
-                      <TextBlock Text="{Binding Initial}" FontSize="9.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding Initial}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <TextBlock FontSize="12.5" Text="{Binding Login}" VerticalAlignment="Center" />
+                    <TextBlock FontSize="13" Text="{Binding Login}" VerticalAlignment="Center" />
                     <Border Classes="tag crit" IsVisible="{Binding IsChangesRequested}"><TextBlock Text="{Binding VerdictText}" /></Border>
                     <Border Classes="tag ok" IsVisible="{Binding IsApproved}"><TextBlock Text="{Binding VerdictText}" /></Border>
                     <TextBlock Classes="caption" Text="{Binding VerdictText}" IsVisible="{Binding IsPlainVerdict}" VerticalAlignment="Center" />
@@ -47,7 +47,7 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock FontSize="12.5" TextWrapping="Wrap" Text="{Binding Feedback.AlreadyReviewedText}" />
+            <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding Feedback.AlreadyReviewedText}" />
             <Button Name="ReadTheFeedback" Classes="subtle" HorizontalAlignment="Left" Command="{Binding Feedback.ShowFeedbackModeCommand}">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <TextBlock Text="Read the feedback" VerticalAlignment="Center" />
@@ -72,11 +72,11 @@
                   <StackPanel Spacing="3">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                       <Button Classes="link" Padding="0" Command="{Binding $parent[views:ReviewPaneView].((vm:PullRequestViewModel)DataContext).JumpToPendingCommand}" CommandParameter="{Binding Comment}">
-                        <TextBlock FontFamily="{StaticResource Gauge.Mono}" FontSize="11.5" Text="{Binding LocationLabel}" />
+                        <TextBlock FontFamily="{StaticResource Gauge.Mono}" FontSize="12" Text="{Binding LocationLabel}" />
                       </Button>
                       <Border Classes="tag acc" IsVisible="{Binding ThenResolve}"><TextBlock Text="then resolve" /></Border>
                     </StackPanel>
-                    <TextBlock FontSize="12.5" TextWrapping="Wrap" Text="{Binding Body}" />
+                    <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding Body}" />
                   </StackPanel>
                 </Border>
               </DataTemplate>
@@ -87,7 +87,7 @@
             <ItemsControl Name="RerequestChoices" ItemsSource="{Binding Feedback.RerequestChoices}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:RerequestChoiceViewModel">
-                  <CheckBox IsChecked="{Binding IsChecked}" Content="{Binding Login}" FontSize="12.5" />
+                  <CheckBox IsChecked="{Binding IsChecked}" Content="{Binding Login}" FontSize="13" />
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -109,7 +109,7 @@
                              Foreground="{DynamicResource Gauge.Fg2}" IsVisible="{Binding IsDone}" />
                   <TextBlock Classes="caption" FontWeight="SemiBold" Text="{Binding StateLabel}"
                              Foreground="{DynamicResource Gauge.Warn}" IsVisible="{Binding IsOpen}" />
-                  <TextBlock Grid.Column="1" FontSize="12.5" TextWrapping="Wrap" Text="{Binding Text}" />
+                  <TextBlock Grid.Column="1" FontSize="13" TextWrapping="Wrap" Text="{Binding Text}" />
                   <Button Grid.Column="2" Classes="link" VerticalAlignment="Top" Content="Go" Command="{Binding GoCommand}" IsVisible="{Binding HasGo}" />
                 </Grid>
               </DataTemplate>
@@ -140,7 +140,7 @@
                           <StackPanel Spacing="5">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                               <Button Classes="link" Padding="0" Command="{Binding $parent[views:ReviewPaneView].((vm:PullRequestViewModel)DataContext).JumpToPendingCommand}" CommandParameter="{Binding}">
-                                <TextBlock FontFamily="{StaticResource Gauge.Mono}" FontSize="11.5" Text="{Binding LocationLabel}" />
+                                <TextBlock FontFamily="{StaticResource Gauge.Mono}" FontSize="12" Text="{Binding LocationLabel}" />
                               </Button>
                               <Border Grid.Column="1" Classes="tag" HorizontalAlignment="Left" Classes.crit="{Binding IsMustFix}" Classes.warn="{Binding IsQuestion}" IsVisible="{Binding HasLabel}">
                                 <TextBlock Text="{Binding LabelText}" />
@@ -183,7 +183,7 @@
             <TextBlock Grid.Column="1" Classes="caption tertiary" Text="optional for Approve" IsVisible="{Binding !ViewerIsAuthor}" />
           </Grid>
           <TextBox Name="ReviewSummary" Classes="composer summary" Text="{Binding ReviewSummary}" AcceptsReturn="True" TextWrapping="Wrap"
-                   MinHeight="72" MaxHeight="220" FontSize="12.5" PlaceholderText="Say what matters most. The comments above post as line comments." />
+                   MinHeight="72" MaxHeight="220" FontSize="13" PlaceholderText="Say what matters most. The comments above post as line comments." />
           <TextBlock Classes="caption" Foreground="{DynamicResource Gauge.Crit}" TextWrapping="Wrap" Text="{Binding SubmitError}"
                      IsVisible="{Binding HasSubmitError}" />
         </StackPanel>

@@ -5,24 +5,16 @@
   <Style Selector="TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg1}" />
   </Style>
-  <Style Selector="TextBlock.h1">
-    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
-    <Setter Property="FontSize" Value="20" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-  </Style>
-  <Style Selector="TextBlock.h2">
-    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
-    <Setter Property="FontSize" Value="15" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-  </Style>
-  <Style Selector="TextBlock.h3">
+  <!-- The type ramp by role (Sagaro standard section 8): headline 20/600 and panetitle 14/600 are below with the
+       components; dialogtitle 15/600; strong is body text at 600 for a heading inside a pane. -->
+  <Style Selector="TextBlock.strong">
     <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
     <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="TextBlock.body">
     <Setter Property="FontSize" Value="13" />
-    <Setter Property="LineHeight" Value="20" />
+    <Setter Property="LineHeight" Value="19" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
   <Style Selector="TextBlock.secondary">
@@ -165,7 +157,7 @@
   </Style>
   <Style Selector="Border.quote > TextBlock">
     <Setter Property="FontFamily" Value="{StaticResource Gauge.Mono}" />
-    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontSize" Value="11.5" />
     <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
@@ -181,7 +173,7 @@
     <Setter Property="Cursor" Value="Hand" />
   </Style>
   <Style Selector="RadioButton.panetab TextBlock.label">
-    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
   </Style>
@@ -575,7 +567,7 @@
     <Setter Property="Template">
       <ControlTemplate>
         <Border Name="Root" Background="Transparent" Padding="0,8" Margin="0,0,20,0" BorderThickness="0,0,0,2" BorderBrush="Transparent">
-          <ContentPresenter Content="{TemplateBinding Content}" TextElement.FontSize="12.5" TextElement.FontWeight="Medium" />
+          <ContentPresenter Content="{TemplateBinding Content}" TextElement.FontSize="13" />
         </Border>
       </ControlTemplate>
     </Setter>

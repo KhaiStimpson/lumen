@@ -110,7 +110,7 @@
                             <!-- Open or folded: the files show under the open slice; a second click folds them away -->
                             <TextBlock Classes="caption tertiary" Text="▾" IsVisible="{Binding IsExpanded}" VerticalAlignment="Center" />
                             <TextBlock Classes="caption tertiary" Text="▸" IsVisible="{Binding !IsExpanded}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Classes="title" Text="{Binding Title}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Classes="title" Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="2" Classes="caption state" Classes.reviewed="{Binding IsReviewed}" Classes.changed="{Binding ChangedSinceMark}"
                                        Margin="8,0,0,0" Text="{Binding ShortStateLabel}" IsVisible="{Binding ShowsState}" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="3" Classes="caption" Foreground="{DynamicResource Gauge.Crit}" Margin="8,0,0,0"

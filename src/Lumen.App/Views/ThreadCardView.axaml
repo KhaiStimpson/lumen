@@ -55,7 +55,7 @@
             <DataTemplate x:DataType="vm:ThreadCommentViewModel">
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="12,6,14,8">
                 <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource Gauge.Bg3}" VerticalAlignment="Top">
-                  <TextBlock Text="{Binding Initial}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="secondary" />
+                  <TextBlock Text="{Binding Initial}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="secondary" />
                 </Border>
                 <StackPanel Grid.Column="1" Spacing="4">
                   <StackPanel Orientation="Horizontal" Spacing="8">
@@ -74,7 +74,7 @@
         <!-- Reply -->
         <StackPanel Spacing="8" Margin="44,0,14,12" IsVisible="{Binding Thread.IsReplying}">
           <TextBox Name="ReplyBox" Classes="composer reply" Text="{Binding Thread.ReplyDraft}" AcceptsReturn="True" TextWrapping="Wrap"
-                   MinHeight="64" MaxHeight="220" FontSize="12.5" PlaceholderText="Reply (Markdown)" />
+                   MinHeight="64" MaxHeight="220" FontSize="13" PlaceholderText="Reply (Markdown)" />
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap"
                        Text="{Binding Thread.Error, TargetNullValue='Ctrl+Enter replies. With a pending review, it joins the review.'}" />

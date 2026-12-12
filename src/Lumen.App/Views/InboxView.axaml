@@ -127,7 +127,7 @@
           <Button Name="SaveCurrentView" Classes="row nav" Command="{Binding OpenSaveViewCommand}" ToolTip.Tip="Save the current filter as a view (Ctrl+S)">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="+ Save current…" Classes="tertiary" />
-              <TextBlock Grid.Column="1" Text="Ctrl S" Classes="mono tertiary" FontSize="11" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="Ctrl S" Classes="mono tertiary" FontSize="12" VerticalAlignment="Center" />
             </Grid>
           </Button>
 
@@ -168,8 +168,8 @@
                   <DataTemplate x:DataType="vm:QueryChipViewModel">
                     <Border Classes="chip" ToolTip.Tip="{Binding Text}">
                       <StackPanel Orientation="Horizontal">
-                        <TextBlock Classes="mono tertiary" FontSize="11.5" Text="{Binding KeyText}" VerticalAlignment="Center" Margin="6,0,0,0" />
-                        <TextBlock Classes="mono" FontSize="11.5" Text="{Binding ValueText}" Foreground="{DynamicResource Gauge.Fg0}" VerticalAlignment="Center" />
+                        <TextBlock Classes="mono tertiary" FontSize="12" Text="{Binding KeyText}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                        <TextBlock Classes="mono" FontSize="12" Text="{Binding ValueText}" Foreground="{DynamicResource Gauge.Fg0}" VerticalAlignment="Center" />
                         <Button Classes="ghost" Padding="5,0" Margin="4,0,0,0" MinHeight="0" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove this filter">
                           <TextBlock Text="×" Classes="tertiary" />
                         </Button>
@@ -188,7 +188,7 @@
         <!-- The filter menus are one click away; the filters that are on already show as chips in the query -->
         <ToggleButton Name="FiltersToggle" Grid.Column="2" Classes="chip" Padding="10,4" VerticalAlignment="Center" ToolTip.Tip="Repository, author, checks, review and more">
           <StackPanel Orientation="Horizontal" Spacing="6">
-            <TextBlock Text="Filters" FontSize="12.5" />
+            <TextBlock Text="Filters" FontSize="13" />
             <Path Data="{StaticResource Icon.ChevronDown}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="9" Height="9" VerticalAlignment="Center" />
           </StackPanel>
         </ToggleButton>
@@ -244,7 +244,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="5">
                   <TextBlock Text="{Binding Title}" FontSize="12" />
                   <TextBlock Text="{Binding ValueLabel}" FontSize="12" Classes="tertiary" FontWeight="Normal" IsVisible="{Binding IsActive}" MaxWidth="160" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="▾" FontSize="10" Classes="tertiary" VerticalAlignment="Center" />
+                  <TextBlock Text="▾" FontSize="11.5" Classes="tertiary" VerticalAlignment="Center" />
                 </StackPanel>
                 <Button.Flyout>
                   <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnFacetOpening">
@@ -331,7 +331,7 @@
             <Border Width="320" Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line2}" BorderThickness="1"
                     CornerRadius="4" BoxShadow="{DynamicResource Gauge.Shadow.Menu}" Padding="14,12">
               <StackPanel Spacing="8">
-                <TextBlock Classes="h3" Text="{Binding SaveViewTitle}" />
+                <TextBlock Classes="strong" Text="{Binding SaveViewTitle}" />
                 <TextBlock Classes="caption mono tertiary" Text="{Binding Query}" TextWrapping="Wrap" />
                 <TextBox Name="SaveViewName" Text="{Binding SaveViewName}" PlaceholderText="Name, e.g. Contacts in trouble" />
                 <TextBlock Classes="caption crit" Text="{Binding SaveViewError}" IsVisible="{Binding SaveViewError, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
@@ -365,7 +365,7 @@
           <Border Name="InboxError" Classes="card" Margin="14,10" Padding="14,12" BorderBrush="{DynamicResource Gauge.Crit}"
                   IsVisible="{Binding LoadError, Converter={x:Static ObjectConverters.IsNotNull}}">
             <StackPanel Spacing="4">
-              <TextBlock Classes="h3" Text="Couldn't reach GitHub" />
+              <TextBlock Classes="strong" Text="Couldn't reach GitHub" />
               <TextBlock Classes="body secondary" Text="{Binding LoadError}" TextWrapping="Wrap" />
               <TextBlock Classes="caption" IsVisible="{Binding IsAuthenticationError}" Text="Sign in with the GitHub CLI: run  gh auth login  then refresh." />
             </StackPanel>
@@ -381,7 +381,7 @@
                         BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" ToolTip.Tip="Collapse or expand">
                   <StackPanel Spacing="1">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                      <TextBlock Text="{Binding Chevron}" Classes="tertiary" FontSize="11" Width="10" />
+                      <TextBlock Text="{Binding Chevron}" Classes="tertiary" FontSize="11.5" Width="10" />
                       <TextBlock Classes="section" Text="{Binding Title}" />
                       <TextBlock Classes="caption tertiary" Text="{Binding CountLabel}" />
                     </StackPanel>
@@ -403,7 +403,7 @@
                         <Border Classes="pill" IsVisible="{Binding IsDraft}"><TextBlock Text="Draft" /></Border>
                         <Border Classes="pill" IsVisible="{Binding IsLocal}"><TextBlock Text="Local" /></Border>
                       </StackPanel>
-                      <TextBlock Classes="mono tertiary" FontSize="11.5" Text="{Binding SubLine}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="mono tertiary" FontSize="12" Text="{Binding SubLine}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
                       <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
@@ -428,9 +428,9 @@
                       </ItemsControl>
                       <TextBlock Classes="caption tertiary" Text="{Binding SlicesLabel}" VerticalAlignment="Center" />
                     </StackPanel>
-                    <TextBlock Grid.Column="4" Text="{Binding ChecksLabel}" FontSize="12.5" VerticalAlignment="Center"
+                    <TextBlock Grid.Column="4" Text="{Binding ChecksLabel}" FontSize="13" VerticalAlignment="Center"
                                Classes.crit="{Binding ChecksTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=crit}" />
-                    <TextBlock Grid.Column="5" Text="{Binding ReviewLabel}" FontSize="12.5" VerticalAlignment="Center"
+                    <TextBlock Grid.Column="5" Text="{Binding ReviewLabel}" FontSize="13" VerticalAlignment="Center"
                                Classes.you="{Binding ReviewTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=you}" />
                   </Grid>
                 </Button>
@@ -484,7 +484,7 @@
           <ScrollViewer>
             <StackPanel Margin="14,14" Spacing="14" DataContext="{Binding Inspector}" x:DataType="vm:InboxInspectorViewModel">
               <StackPanel Spacing="3">
-                <TextBlock Classes="mono tertiary" FontSize="11.5" Text="{Binding Header}" TextWrapping="Wrap" />
+                <TextBlock Classes="mono tertiary" FontSize="12" Text="{Binding Header}" TextWrapping="Wrap" />
                 <TextBlock Name="InspectorTitle" Classes="panetitle" Text="{Binding Title}" TextWrapping="Wrap" />
               </StackPanel>
 
@@ -556,7 +556,7 @@
                       <!-- Title, then where, then what: the path under the title so the message gets the pane's width -->
                       <StackPanel Spacing="1" Margin="0,2" ToolTip.Tip="{Binding Path}">
                         <TextBlock FontSize="12"><Run Text="Flag  " FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" /><Run Text="{Binding KindLabel, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Fg0}" /></TextBlock>
-                        <TextBlock Classes="mono tertiary" FontSize="11" Text="{Binding Location}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="mono tertiary" FontSize="12" Text="{Binding Location}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Classes="caption" Text="{Binding Message}" TextWrapping="Wrap" />
                       </StackPanel>
                     </DataTemplate>
