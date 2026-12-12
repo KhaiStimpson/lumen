@@ -70,12 +70,21 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid ColumnDefinitions="200,*,344" RowDefinitions="*,Auto">
+  <Grid Name="InboxLayout" ColumnDefinitions="172,*,Auto,360" RowDefinitions="*,Auto">
 
-    <!-- rail -->
-    <Border Grid.Row="0" Background="{DynamicResource Gauge.Bg1}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,1,0">
+    <!-- rail (Gauge g-nav): 172px on bg-2, Settings at its foot -->
+    <Border Grid.Row="0" Name="InboxRail" Classes="chrome" BorderThickness="0,0,1,0">
+      <DockPanel>
+      <Button DockPanel.Dock="Bottom" Name="InboxSettings" Classes="row nav" Margin="8,6" ToolTip.Tip="Settings (Ctrl+,)"
+              AutomationProperties.Name="Settings"
+              Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenAppSettingsCommand, FallbackValue={x:Null}}">
+        <Grid ColumnDefinitions="16,*" ColumnSpacing="9">
+          <Path Data="{StaticResource Icon.Gear}" Classes="stroke" Width="15" Height="15" />
+          <TextBlock Grid.Column="1" Text="Settings" />
+        </Grid>
+      </Button>
       <ScrollViewer Name="Rail">
-        <StackPanel Margin="8,12" Spacing="1">
+        <StackPanel Margin="8,6" Spacing="2">
           <ItemsControl Name="BuiltInViews" ItemsSource="{Binding BuiltInViews}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:RailItemViewModel">
@@ -85,14 +94,14 @@
                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                     <Ellipse Grid.Column="1" Width="6" Height="6" Fill="{DynamicResource Gauge.Accent}" VerticalAlignment="Center"
                              IsVisible="{Binding HasUnread}" ToolTip.Tip="Unread activity" />
-                    <TextBlock Grid.Column="2" Text="{Binding CountLabel}" Classes="tertiary" FontSize="12" />
+                    <TextBlock Grid.Column="2" Text="{Binding CountLabel}" Classes="count num" />
                   </Grid>
                 </Button>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
 
-          <TextBlock Classes="section" Text="Saved views" Margin="10,14,10,4" />
+          <TextBlock Classes="section" Text="Saved views" Margin="9,14,9,4" />
           <ItemsControl Name="SavedViews" ItemsSource="{Binding SavedViews}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:RailItemViewModel">
@@ -105,12 +114,11 @@
                       <MenuItem Header="Delete" Click="OnDeleteView" />
                     </ContextMenu>
                   </Button.ContextMenu>
-                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
-                    <TextBlock Text="◇" Classes="tertiary" FontSize="11" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                    <Ellipse Grid.Column="2" Width="6" Height="6" Fill="{DynamicResource Gauge.Accent}" VerticalAlignment="Center"
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    <Ellipse Grid.Column="1" Width="6" Height="6" Fill="{DynamicResource Gauge.Accent}" VerticalAlignment="Center"
                              IsVisible="{Binding HasUnread}" ToolTip.Tip="Unread activity" />
-                    <TextBlock Grid.Column="3" Text="{Binding CountLabel}" Classes="tertiary" FontSize="12" />
+                    <TextBlock Grid.Column="2" Text="{Binding CountLabel}" Classes="count num" />
                   </Grid>
                 </Button>
               </DataTemplate>
@@ -123,7 +131,7 @@
             </Grid>
           </Button>
 
-          <TextBlock Classes="section" Text="Repositories" Margin="10,14,10,4" IsVisible="{Binding Repositories.Count}" />
+          <TextBlock Classes="section" Text="Repositories" Margin="9,14,9,4" IsVisible="{Binding Repositories.Count}" />
           <ItemsControl Name="RepositoryViews" ItemsSource="{Binding Repositories}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:RailItemViewModel">
@@ -132,7 +140,7 @@
                   <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                     <Ellipse Grid.Column="1" Width="6" Height="6" Fill="{DynamicResource Gauge.Accent}" VerticalAlignment="Center" IsVisible="{Binding HasUnread}" />
-                    <TextBlock Grid.Column="2" Text="{Binding CountLabel}" Classes="tertiary" FontSize="12" />
+                    <TextBlock Grid.Column="2" Text="{Binding CountLabel}" Classes="count num" />
                   </Grid>
                 </Button>
               </DataTemplate>
@@ -140,12 +148,13 @@
           </ItemsControl>
         </StackPanel>
       </ScrollViewer>
+      </DockPanel>
     </Border>
 
     <!-- centre -->
     <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto">
       <!-- The query: chips, then the text being typed -->
-      <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="12,10,12,8">
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="14,10,14,8">
         <Border Name="QueryBox" Classes="query" Classes.focused="{Binding #Filter.IsFocused}" Cursor="Ibeam" PointerPressed="OnQueryBoxPressed">
           <Grid ColumnDefinitions="Auto,*">
             <Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Gauge.Fg3}" Classes="stroke" Width="12" Height="12" Margin="4,0,6,0" />
@@ -223,7 +232,7 @@
       </Grid>
 
       <!-- Facets: the same filters as buttons -->
-      <WrapPanel Grid.Row="1" Name="Facets" Margin="12,0,12,8" IsVisible="{Binding #FiltersToggle.IsChecked}">
+      <WrapPanel Grid.Row="1" Name="Facets" Margin="14,0,14,8" IsVisible="{Binding #FiltersToggle.IsChecked}">
         <ItemsControl ItemsSource="{Binding Facets}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -280,8 +289,8 @@
       </Grid>
 
       <!-- Result line: count, group, sort, save -->
-      <Border Grid.Row="3" Background="{DynamicResource Gauge.Bg1}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,1">
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="14" Margin="12,5">
+      <Border Grid.Row="3" Classes="paneheader" BorderThickness="0,1" Padding="14,5">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="14">
           <TextBlock Name="ResultLabel" Text="{Binding ResultLabel}" Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Fg0}" VerticalAlignment="Center" />
           <TextBlock Name="Notice" Grid.Column="1" Text="{Binding Notice}" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
           <Button Grid.Column="2" Classes="ghost" Padding="4,1" ToolTip.Tip="Group the list">
@@ -347,7 +356,7 @@
       <!-- The list, with the states that replace it -->
       <ScrollViewer Grid.Row="5" Name="ListScroll">
         <StackPanel>
-          <Border Name="InboxError" Classes="card" Margin="12,10" Padding="16,12" BorderBrush="{DynamicResource Gauge.Crit}"
+          <Border Name="InboxError" Classes="card" Margin="14,10" Padding="14,12" BorderBrush="{DynamicResource Gauge.Crit}"
                   IsVisible="{Binding LoadError, Converter={x:Static ObjectConverters.IsNotNull}}">
             <StackPanel Spacing="4">
               <TextBlock Classes="h3" Text="Couldn't reach GitHub" />
@@ -375,8 +384,8 @@
                 </Button>
               </DataTemplate>
               <DataTemplate DataType="vm:InboxRowViewModel">
-                <Button Classes="row inbox" Classes.current="{Binding IsSelected}" Padding="12,7" Command="{Binding SelectCommand}"
-                        DoubleTapped="OnRowDoubleTapped" ToolTip.Tip="{Binding Tip}" Opacity="{Binding CantTell, Converter={x:Static views:Converters.DimIf}}"
+                <Button Classes="row inbox" Classes.current="{Binding IsSelected}" Padding="14,7" Command="{Binding SelectCommand}"
+                        Click="OnRowClicked" DoubleTapped="OnRowDoubleTapped" ToolTip.Tip="{Binding Tip}" Opacity="{Binding CantTell, Converter={x:Static views:Converters.DimIf}}"
                         BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1">
                   <Grid ColumnDefinitions="14,*,96,112,86,100" ColumnSpacing="10">
                     <Ellipse Width="7" Height="7" Fill="{DynamicResource Gauge.Accent}" VerticalAlignment="Top" Margin="0,6,0,0"
@@ -425,7 +434,7 @@
 
           <!-- Nothing matches: say what dropping each term would bring back -->
           <StackPanel Name="NoMatches" Spacing="8" HorizontalAlignment="Center" Margin="0,40,0,20" IsVisible="{Binding HasNoMatches}">
-            <TextBlock Text="No pull requests match this filter." FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource Gauge.Fg0}" />
+            <TextBlock Text="No pull requests match this filter." FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource Gauge.Fg0}" />
             <TextBlock Classes="caption" Text="Dropping one term would show:" HorizontalAlignment="Center" IsVisible="{Binding Relaxations.Count}" />
             <ItemsControl ItemsSource="{Binding Relaxations}" HorizontalAlignment="Center">
               <ItemsControl.ItemsPanel>
@@ -443,29 +452,34 @@
           </StackPanel>
 
           <!-- Empty inbox: the one place inside the app the Sagaro brand appears (Gauge brand boundary) -->
-          <StackPanel Name="InboxEmpty" Spacing="6" HorizontalAlignment="Center" Margin="0,48,0,12" IsVisible="{Binding IsEmpty}">
-            <Border Width="300" Height="87" Background="{DynamicResource Brand.Lockup}" HorizontalAlignment="Center" />
-            <TextBlock Classes="mono tertiary" Text="Sagaro Review · what needs my judgement?" HorizontalAlignment="Center" Margin="0,4,0,12" />
-            <TextBlock FontSize="14" HorizontalAlignment="Center">
-              <Run Text="Nothing is waiting on you." FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Fg0}" />
-              <Run Text="Paste a pull request above to open it." />
-            </TextBlock>
+          <!-- The lockup, one plain sentence and one primary action (Sagaro standard section 3, start state) -->
+          <StackPanel Name="InboxEmpty" Spacing="16" HorizontalAlignment="Center" Margin="0,48,0,12" IsVisible="{Binding IsEmpty}">
+            <Border Width="240" Height="92" Background="{DynamicResource Brand.Lockup}" HorizontalAlignment="Center" />
+            <TextBlock Text="Nothing is waiting on you. Paste a pull request link above to open one." HorizontalAlignment="Center"
+                       Foreground="{DynamicResource Gauge.Fg1}" />
+            <Button Name="EmptyRefresh" Classes="primary" HorizontalAlignment="Center" Command="{Binding RefreshCommand}" Content="Refresh inbox" />
           </StackPanel>
         </StackPanel>
       </ScrollViewer>
 
     </Grid>
 
-    <!-- inspector -->
-    <Border Grid.Column="2" Background="{DynamicResource Gauge.Bg1}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="1,0,0,0">
+    <GridSplitter Name="InboxSplitter" Grid.Column="2" Classes="inspector" AutomationProperties.Name="Resize inspector" />
+
+    <!-- inspector: docked at the shared width, a sheet below 1200px (InspectorDock) -->
+    <Border Grid.Column="3" Name="InboxInspectorPane" Classes="inspector">
       <Panel>
-        <TextBlock Classes="caption tertiary" Text="Select a pull request to see what is inside it." Margin="16" TextWrapping="Wrap" IsVisible="{Binding !HasSelection}" />
+        <Button Name="CloseInspector" Classes="ghost sheetclose" Padding="6,4" Margin="0,8,8,0" HorizontalAlignment="Right" VerticalAlignment="Top"
+                ZIndex="1" Click="OnCloseInspector" ToolTip.Tip="Close inspector (Esc)" AutomationProperties.Name="Close inspector">
+          <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="11" Height="11" />
+        </Button>
+        <TextBlock Classes="caption tertiary" Text="Select a pull request to see what is inside it." Margin="14" TextWrapping="Wrap" IsVisible="{Binding !HasSelection}" />
         <Grid Name="InboxInspector" RowDefinitions="*,Auto" IsVisible="{Binding HasSelection}">
           <ScrollViewer>
-            <StackPanel Margin="16,14" Spacing="14" DataContext="{Binding Inspector}" x:DataType="vm:InboxInspectorViewModel">
+            <StackPanel Margin="14,14" Spacing="14" DataContext="{Binding Inspector}" x:DataType="vm:InboxInspectorViewModel">
               <StackPanel Spacing="3">
                 <TextBlock Classes="mono tertiary" FontSize="11.5" Text="{Binding Header}" TextWrapping="Wrap" />
-                <TextBlock Name="InspectorTitle" Classes="h3" FontSize="15" Text="{Binding Title}" TextWrapping="Wrap" />
+                <TextBlock Name="InspectorTitle" Classes="panetitle" Text="{Binding Title}" TextWrapping="Wrap" />
               </StackPanel>
 
               <StackPanel Spacing="6">
@@ -553,7 +567,7 @@
               </StackPanel>
             </StackPanel>
           </ScrollViewer>
-          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="16,10,16,14">
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="14,10,14,14">
             <Button Name="OpenReview" Classes="primary" Command="{Binding OpenSelectedCommand}">
               <TextBlock Text="Open review" Foreground="{DynamicResource Gauge.AccentInk}" />
             </Button>
@@ -570,28 +584,31 @@
     </Border>
 
     <!-- status bar -->
-    <Border Grid.Row="1" Grid.ColumnSpan="3" Classes="statusbar">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="18">
+    <Border Grid.Row="1" Grid.ColumnSpan="4" Classes="statusbar">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="16">
         <TextBlock Text="{Binding FooterLabel}" />
         <TextBlock Grid.Column="1" Text="Filters the inbox already loaded" ToolTip.Tip="Filtering sends nothing to GitHub" />
         <TextBlock Grid.Column="3">
           <Run Text="GitHub as " /><Run Text="{Binding ViewerLogin, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding UpdatedLabel, Mode=OneWay}" />
         </TextBlock>
         <!-- The inbox's keys, one click away instead of a strip under the list -->
-        <Button Name="InboxKeys" Grid.Column="4" Classes="ghost" Padding="6,0" MinHeight="0" ToolTip.Tip="Keys in the inbox">
+        <Button Name="InboxKeys" Grid.Column="4" Classes="ghost compact" ToolTip.Tip="Keys in the inbox" AutomationProperties.Name="Keys in the inbox">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <TextBlock Text="Keys" />
             <Border Classes="kbd"><TextBlock Text="?" /></Border>
           </StackPanel>
           <Button.Flyout>
             <Flyout Placement="TopEdgeAlignedRight">
-              <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="6" Margin="4">
+              <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="6" Margin="4">
                 <Border Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="/" /></Border><TextBlock Grid.Column="1" Classes="caption" Text="filter" />
                 <Border Grid.Row="1" Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="J K" /></Border><TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" Text="move" />
                 <Border Grid.Row="2" Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="Enter" /></Border><TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" Text="open" />
                 <Border Grid.Row="3" Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="1–9" /></Border><TextBlock Grid.Row="3" Grid.Column="1" Classes="caption" Text="open at slice" />
                 <Border Grid.Row="4" Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="Ctrl S" /></Border><TextBlock Grid.Row="4" Grid.Column="1" Classes="caption" Text="save view" />
                 <Border Grid.Row="5" Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="Esc" /></Border><TextBlock Grid.Row="5" Grid.Column="1" Classes="caption" Text="clear" />
+                <Border Grid.Row="6" Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="Ctrl K" /></Border><TextBlock Grid.Row="6" Grid.Column="1" Classes="caption" Text="command palette" />
+                <Border Grid.Row="7" Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="Ctrl ," /></Border><TextBlock Grid.Row="7" Grid.Column="1" Classes="caption" Text="settings" />
+                <Border Grid.Row="8" Classes="kbd" HorizontalAlignment="Left"><TextBlock Text="G I" /></Border><TextBlock Grid.Row="8" Grid.Column="1" Classes="caption" Text="back to the inbox" />
               </Grid>
             </Flyout>
           </Button.Flyout>

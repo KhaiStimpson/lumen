@@ -380,14 +380,18 @@
     <Setter Property="IsVisible" Value="True" />
   </Style>
 
-  <!-- Settings navigation: Button.row, with the current section in the selected colour -->
+  <!-- Rail buttons (the inbox's views, Inbox and the Settings gear): the same metrics as RadioButton.navitem -->
   <Style Selector="Button.row.nav">
-    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="Padding" Value="9,0" />
+    <Setter Property="MinHeight" Value="30" />
     <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
-    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="Button.row.nav /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="CornerRadius" Value="{StaticResource Gauge.R3}" />
   </Style>
   <Style Selector="Button.row.nav.current">
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -400,8 +404,19 @@
   <Style Selector="Button.row.nav TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
   </Style>
-  <Style Selector="Button.row.nav.current TextBlock">
+  <Style Selector="Button.row.nav Path.stroke">
+    <Setter Property="Stroke" Value="{DynamicResource Gauge.Fg3}" />
+  </Style>
+  <Style Selector="Button.row.nav:pointerover TextBlock, Button.row.nav.current TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
+  </Style>
+  <Style Selector="Button.row.nav TextBlock.count">
+    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg3}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Normal" />
+  </Style>
+  <Style Selector="Button.row.nav:pointerover TextBlock.count, Button.row.nav.current TextBlock.count">
+    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
   </Style>
 
   <!-- Segmented control: picks one of two or three values (scope, theme, motion). Tabs are for navigation. -->
@@ -756,5 +771,65 @@
   </Style>
   <Style Selector="Button.paletteoption.active TextBlock.title, Button.paletteoption.active TextBlock.note">
     <Setter Property="Foreground" Value="{DynamicResource Gauge.SelFg}" />
+  </Style>
+
+  <!-- Splitters (Sagaro standard section 3): a 5px hit area with a 1px line drawn in the middle -->
+  <Style Selector="GridSplitter.inspector">
+    <Setter Property="Width" Value="5" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="ResizeDirection" Value="Columns" />
+    <Setter Property="ResizeBehavior" Value="PreviousAndNext" />
+    <Setter Property="Cursor" Value="SizeWestEast" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Background="Transparent">
+          <Border Width="1" HorizontalAlignment="Center" Background="{DynamicResource Gauge.Line}" />
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+
+  <!-- The inspector: bg-1 docked (the splitter draws its edge); a sheet over the view below 1200px -->
+  <Style Selector="Border.inspector">
+    <Setter Property="Background" Value="{DynamicResource Gauge.Bg1}" />
+  </Style>
+  <Style Selector="Border.inspector.sheet">
+    <Setter Property="BorderBrush" Value="{DynamicResource Gauge.Line2}" />
+    <Setter Property="BorderThickness" Value="1,0,0,0" />
+    <Setter Property="BoxShadow" Value="{DynamicResource Gauge.Shadow.Palette}" />
+  </Style>
+  <Style Selector="Button.sheetclose">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector=":is(Control).sheet Button.sheetclose">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+
+  <!-- Pane headers (Gauge pane header): bg-2, a line under it, 14px sides; the title at 14/600, facts at 12.5 fg-2 -->
+  <Style Selector="Border.paneheader">
+    <Setter Property="Background" Value="{DynamicResource Gauge.Bg2}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Gauge.Line}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="14,8" />
+  </Style>
+  <Style Selector="TextBlock.panetitle">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
+  </Style>
+  <Style Selector="TextBlock.facts">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
+  </Style>
+
+  <!-- Compact controls (the status bar): 20px, 11.5px text -->
+  <Style Selector="Button.compact">
+    <Setter Property="MinHeight" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="FontSize" Value="11.5" />
+  </Style>
+  <Style Selector="Button.compact TextBlock">
+    <Setter Property="FontSize" Value="11.5" />
   </Style>
 </Styles>

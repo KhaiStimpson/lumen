@@ -173,7 +173,7 @@
   <DockPanel>
     <!-- The readiness bar: the plain verdict first, then who said what, the checks, and Re-request for the author. -->
     <Border DockPanel.Dock="Top" Name="ReadinessBar" Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}"
-            BorderThickness="0,0,0,1" Padding="16,8">
+            BorderThickness="0,0,0,1" Padding="14,8">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="16">
         <StackPanel Name="ReadinessText" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
           <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding Feedback.ReadinessVerdict}" IsVisible="{Binding Feedback.ReadinessIsBlocked}" />
@@ -230,7 +230,7 @@
 
     <Panel>
       <!-- Comments -->
-      <Grid Name="CommentsPage" ColumnDefinitions="*,Auto,380" IsVisible="{Binding Feedback.IsFeedbackComments}">
+      <Grid Name="CommentsPage" ColumnDefinitions="*,Auto,360" IsVisible="{Binding Feedback.IsFeedbackComments}">
         <DockPanel Background="{DynamicResource Gauge.Bg0}">
           <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="14,9">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
@@ -304,16 +304,21 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <TextBlock Name="FeedbackEmpty" Classes="caption" Margin="16,18" TextWrapping="Wrap" Text="{Binding Feedback.FeedbackEmptyText}"
+              <TextBlock Name="FeedbackEmpty" Classes="caption" Margin="14,18" TextWrapping="Wrap" Text="{Binding Feedback.FeedbackEmptyText}"
                          IsVisible="{Binding Feedback.ShowFeedbackEmpty}" />
             </StackPanel>
           </ScrollViewer>
         </DockPanel>
 
-        <Border Grid.Column="1" Width="1" Background="{DynamicResource Gauge.Line}" />
+        <GridSplitter Grid.Column="1" Name="FeedbackSplitter" Classes="inspector" AutomationProperties.Name="Resize inspector" />
 
         <!-- The inspector: the thread, what the reviewer saw against now, the hint, and the reply -->
-        <Border Grid.Column="2" Name="FeedbackInspector" Classes="pane">
+        <Border Grid.Column="2" Name="FeedbackInspector" Classes="inspector">
+          <Panel>
+          <Button Classes="ghost sheetclose" Padding="6,4" Margin="0,8,8,0" HorizontalAlignment="Right" VerticalAlignment="Top" ZIndex="1"
+                  Click="OnCloseInspector" ToolTip.Tip="Close inspector (Esc)" AutomationProperties.Name="Close inspector">
+            <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="11" Height="11" />
+          </Button>
           <ScrollViewer>
             <StackPanel Margin="14,12,14,18" Spacing="10" IsVisible="{Binding Feedback.HasSelectedFeedback}">
               <Grid ColumnDefinitions="*,Auto">
@@ -435,14 +440,15 @@
                          Text="J / K move · R reply · E resolve · Enter opens the line in Review · Shift+F takes you back to Review where you left it." />
             </StackPanel>
           </ScrollViewer>
+          </Panel>
         </Border>
       </Grid>
 
       <!-- Since review -->
-      <Grid Name="SincePage" ColumnDefinitions="*,Auto,380" IsVisible="{Binding Feedback.IsFeedbackSince}">
+      <Grid Name="SincePage" ColumnDefinitions="*,Auto,360" IsVisible="{Binding Feedback.IsFeedbackSince}">
         <DockPanel Background="{DynamicResource Gauge.Bg0}">
           <!-- When things happened: opened, pushes, each review, now -->
-          <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="18,12,18,10">
+          <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="14,12,14,10">
             <ItemsControl Name="SinceTimeline" ItemsSource="{Binding Feedback.SinceTimeline}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="0" /></ItemsPanelTemplate>
@@ -464,7 +470,7 @@
           </Border>
 
           <!-- Which review to compare from -->
-          <Border DockPanel.Dock="Top" Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="16,8">
+          <Border DockPanel.Dock="Top" Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="14,8">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
               <TextBlock Name="SinceTitle" FontWeight="SemiBold" Text="{Binding Feedback.SinceTitle}" VerticalAlignment="Center" />
               <TextBlock Grid.Column="1" Classes="caption" FontFamily="{StaticResource Gauge.Mono}" FontSize="11.5" Text="{Binding Feedback.SinceRangeLabel}"
@@ -485,18 +491,18 @@
             </Grid>
           </Border>
 
-          <Border DockPanel.Dock="Top" Classes="callout" Margin="16,10,16,0" IsVisible="{Binding Feedback.SinceNote, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <Border DockPanel.Dock="Top" Classes="callout" Margin="14,10,14,0" IsVisible="{Binding Feedback.SinceNote, Converter={x:Static ObjectConverters.IsNotNull}}">
             <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Feedback.SinceNote}" />
           </Border>
 
           <ScrollViewer>
             <StackPanel Margin="0,0,0,24">
-              <TextBlock Classes="caption" Margin="16,14" Text="Comparing…" IsVisible="{Binding Feedback.IsSinceLoading}" />
+              <TextBlock Classes="caption" Margin="14,14" Text="Comparing…" IsVisible="{Binding Feedback.IsSinceLoading}" />
               <ItemsControl Name="SinceFiles" ItemsSource="{Binding Feedback.SinceFiles}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:SinceFileViewModel">
                     <StackPanel>
-                      <Border Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,1,0,1" Padding="16,6">
+                      <Border Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,1,0,1" Padding="14,6">
                         <Grid ColumnDefinitions="*,Auto">
                           <TextBlock Classes="loc" Foreground="{DynamicResource Gauge.Fg0}" Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
                           <TextBlock Grid.Column="1" Classes="loc" Text="{Binding StatsLabel}" />
@@ -522,10 +528,10 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <TextBlock Classes="caption" Margin="16,14" TextWrapping="Wrap" Text="No files changed since that review." IsVisible="{Binding Feedback.ShowsSinceEmpty}" />
+              <TextBlock Classes="caption" Margin="14,14" TextWrapping="Wrap" Text="No files changed since that review." IsVisible="{Binding Feedback.ShowsSinceEmpty}" />
 
               <StackPanel IsVisible="{Binding Feedback.HasSinceUntouched}" Margin="0,14,0,0">
-                <Border Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,1,0,1" Padding="16,6">
+                <Border Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,1,0,1" Padding="14,6">
                   <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Classes="loc" Foreground="{DynamicResource Gauge.Fg0}" Text="{Binding Feedback.SinceUntouchedTitle}" />
                     <TextBlock Grid.Column="1" Classes="loc" Text="{Binding Feedback.SinceUntouched.Count}" />
@@ -537,10 +543,15 @@
           </ScrollViewer>
         </DockPanel>
 
-        <Border Grid.Column="1" Width="1" Background="{DynamicResource Gauge.Line}" />
+        <GridSplitter Grid.Column="1" Name="SinceSplitter" Classes="inspector" AutomationProperties.Name="Resize inspector" />
 
         <!-- Before you re-request: what's ready to go back, the queued replies, and Post -->
-        <Border Grid.Column="2" Name="SincePanel" Classes="pane">
+        <Border Grid.Column="2" Name="SincePanel" Classes="inspector">
+          <Panel>
+          <Button Classes="ghost sheetclose" Padding="6,4" Margin="0,8,8,0" HorizontalAlignment="Right" VerticalAlignment="Top" ZIndex="1"
+                  Click="OnCloseInspector" ToolTip.Tip="Close inspector (Esc)" AutomationProperties.Name="Close inspector">
+            <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="11" Height="11" />
+          </Button>
           <ScrollViewer>
             <StackPanel Margin="14,12,14,18" Spacing="12">
               <StackPanel Spacing="5" IsVisible="{Binding Feedback.HasSinceBase}">
@@ -600,6 +611,7 @@
                          Text="Reply from Comments. Replies post at once, or go into your review when you have one in progress." />
             </StackPanel>
           </ScrollViewer>
+          </Panel>
         </Border>
       </Grid>
 

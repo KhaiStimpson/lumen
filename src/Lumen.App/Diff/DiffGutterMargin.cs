@@ -72,7 +72,7 @@ internal sealed class DiffGutterMargin : AbstractMargin
             return;
         }
 
-        context.FillRectangle(_owner.Brush("Gauge.Bg1"), new Rect(Bounds.Size));
+        context.FillRectangle(_owner.Brush("Gauge.Bg0"), new Rect(Bounds.Size));
         IBrush numberBrush = _owner.Brush("Gauge.Fg3");
         IBrush addedSign = _owner.Brush("Gauge.DiffAddSign");
         IBrush removedSign = _owner.Brush("Gauge.DiffDelSign");
@@ -198,7 +198,7 @@ internal sealed class DiffGutterMargin : AbstractMargin
         }
         else
         {
-            context.DrawGeometry(brush, marker.IsCurrent ? new Pen(_owner.Brush("Gauge.Bg1"), 1.5) : null, geometry);
+            context.DrawGeometry(brush, marker.IsCurrent ? new Pen(_owner.Brush("Gauge.Bg0"), 1.5) : null, geometry);
         }
     }
 

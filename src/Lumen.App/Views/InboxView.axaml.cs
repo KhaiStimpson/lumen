@@ -16,11 +16,26 @@ public sealed partial class InboxView : UserControl
 {
     private InboxViewModel? _subscribed;
 
+    /// <summary>Whether the inspector sheet is open; docked (1200px and wider), the inspector is always there.</summary>
+    private bool _sheetOpen;
+
+    private readonly InspectorDock _dock;
+
     public InboxView()
     {
         InitializeComponent();
         DataContextChanged += (_, _) => Subscribe();
+        _dock = new InspectorDock(InboxLayout, 3, InboxSplitter, InboxInspectorPane, () => !_dock!.IsSheet || _sheetOpen, open =>
+        {
+            _sheetOpen = open;
+            _dock!.Apply();
+        });
     }
+
+    /// <summary>A click on a row is the record being activated: in a narrow window the inspector opens as a sheet.</summary>
+    private void OnRowClicked(object? sender, RoutedEventArgs e) => _dock.OpenForRecord();
+
+    private void OnCloseInspector(object? sender, RoutedEventArgs e) => _dock.CloseSheet();
 
     private InboxViewModel? ViewModel => DataContext as InboxViewModel;
 

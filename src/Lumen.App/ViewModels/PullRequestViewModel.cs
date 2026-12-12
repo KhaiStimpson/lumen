@@ -934,8 +934,17 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     [RelayCommand]
     public void ToggleGenerated() => ShowGenerated = !ShowGenerated;
 
+    private bool _disposed;
+
+    /// <summary>Safe to call twice: leaving for the inbox disposes the review, and so may its owner afterwards.</summary>
     public async ValueTask DisposeAsync()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         Slices.StopClock();
         await _lifetime.CancelAsync().ConfigureAwait(false);
         _lifetime.Dispose();

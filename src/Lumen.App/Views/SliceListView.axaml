@@ -47,9 +47,9 @@
 
   <Grid RowDefinitions="Auto,Auto,*">
     <!-- Pane header: title, then All / Since last look -->
-    <Border BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="14,8">
+    <Border Classes="paneheader">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-        <TextBlock Classes="h3" FontSize="14" Text="Slices" VerticalAlignment="Center" />
+        <TextBlock Classes="panetitle" Text="Slices" VerticalAlignment="Center" />
         <Button Name="SliceOptions" Grid.Column="2" Classes="subtle" Padding="6,2" VerticalAlignment="Center"
                 ToolTip.Tip="Slice options" AutomationProperties.Name="Slice options">
           <TextBlock Text="⋯" />

@@ -69,13 +69,29 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public AppearanceViewModel Appearance { get; }
 
-    public (double? Left, double? Right) PaneWidths => (_settings.LeftPaneWidth, _settings.InspectorWidth);
+    /// <summary>The review view's list pane (slices and files); null uses the built-in default.</summary>
+    public double? LeftPaneWidth => _settings.LeftPaneWidth;
 
-    public void SavePaneWidths(double left, double right)
+    public void SaveLeftPaneWidth(double left)
     {
         _settings.LeftPaneWidth = left;
-        _settings.InspectorWidth = right;
         _settings.Save(_settingsPath);
+    }
+
+    /// <summary>The docked inspector's width: one value for the inbox, review and Feedback (Sagaro standard section 3).</summary>
+    public double InspectorWidth => _settings.InspectorWidth;
+
+    public void SaveInspectorWidth(double width)
+    {
+        double clamped = Math.Max(AppSettings.MinimumInspectorWidth, width);
+        if (Math.Abs(clamped - _settings.InspectorWidth) < 0.5)
+        {
+            return;
+        }
+
+        _settings.InspectorWidth = clamped;
+        _settings.Save(_settingsPath);
+        OnPropertyChanged(nameof(InspectorWidth));
     }
 
     /// <summary>The Settings overlay: modal, closed by Escape or a click outside.</summary>
@@ -137,6 +153,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Asks the view to open a link (e.g. "Open on GitHub").</summary>
     public event EventHandler<string>? OpenUrlRequested;
+
+    /// <summary>Opens a web page in the browser (the window checks it is a web link first).</summary>
+    public void OpenUrl(string url) => OpenUrlRequested?.Invoke(this, url);
 
     private List<PaletteItemViewModel> PaletteSources()
     {
@@ -258,7 +277,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             items.Add(new PaletteItemViewModel(PaletteItemKind.PullRequest, recent, "Recent", "", () => OpenAsync(recent)));
         }
 
-        items.Add(Action("Open settings", "Ctrl+,", OpenReviewSettingsAsync));
+        items.Add(Action("Open settings", "Ctrl+,", OpenAppSettingsAsync));
         items.Add(Action("Settings: Appearance", "", () => OpenSettingsAsync(SettingsSection.Appearance)));
         items.Add(Action("Settings: Inbox", "", () => OpenSettingsAsync(SettingsSection.Inbox)));
         items.Add(Action("Settings: Files", "", OpenReviewSettingsAsync));
@@ -482,6 +501,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     [RelayCommand]
     private Task OpenReviewSettingsAsync() => OpenSettingsAsync(SettingsSection.Files);
+
+    /// <summary>The rail gear, Ctrl+, and "Open settings": Settings at its first section.</summary>
+    [RelayCommand]
+    private Task OpenAppSettingsAsync() => OpenSettingsAsync(SettingsSection.Appearance);
 
     [RelayCommand]
     private void OpenPalette() => Palette.Open();

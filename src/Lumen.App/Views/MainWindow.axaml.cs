@@ -256,6 +256,13 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // Escape closes an inspector sheet (narrow windows) first, and focus goes back to the row that opened it.
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && InspectorDock.CloseOpenSheet())
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (vm.PullRequest is not { } pr)
         {
             // The inbox workbench's keys: /, J/K, Enter, 1–9, Ctrl+S, Esc and the filter field's own.

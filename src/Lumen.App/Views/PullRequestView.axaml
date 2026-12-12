@@ -9,18 +9,18 @@
     <DockPanel>
       <!-- Status bar (Gauge g-statusbar): engine state, branch, progress, pending review -->
       <Border DockPanel.Dock="Bottom" Name="StatusBar" Classes="statusbar">
-        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto">
-          <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,0">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="16">
+          <StackPanel Orientation="Horizontal" Spacing="6">
             <Ellipse Width="6" Height="6" Fill="{DynamicResource Gauge.Accent}" IsVisible="{Binding IsAnalysing}" Name="AnalysingDot" VerticalAlignment="Center" />
             <TextBlock Classes="ok" Text="Ready" IsVisible="{Binding !IsAnalysing}" />
             <TextBlock Name="StatusText" Text="{Binding Status}" MaxWidth="420" TextTrimming="CharacterEllipsis" />
           </StackPanel>
-          <TextBlock Grid.Column="1" Text="{Binding BranchLabel}" Margin="0,0,16,0" TextTrimming="CharacterEllipsis" MaxWidth="320" />
-          <TextBlock Grid.Column="2" Text="{Binding ViewedSummary}" Margin="0,0,16,0" />
-          <TextBlock Grid.Column="3" Name="Mergeability" Text="{Binding MergeabilityLabel}" Margin="0,0,16,0" TextTrimming="CharacterEllipsis" MaxWidth="260"
+          <TextBlock Grid.Column="1" Text="{Binding BranchLabel}" TextTrimming="CharacterEllipsis" MaxWidth="320" />
+          <TextBlock Grid.Column="2" Text="{Binding ViewedSummary}" />
+          <TextBlock Grid.Column="3" Name="Mergeability" Text="{Binding MergeabilityLabel}" TextTrimming="CharacterEllipsis" MaxWidth="260"
                      IsVisible="{Binding MergeabilityKind, Converter={x:Static views:Converters.NotEmpty}}" />
           <!-- Symbols load beside the review: how far along, or why there are none (notes in the tooltip) -->
-          <StackPanel Grid.Column="4" Name="SymbolsStatus" Orientation="Horizontal" Spacing="6" Margin="0,0,16,0" IsVisible="{Binding HasSymbolsStatus}"
+          <StackPanel Grid.Column="4" Name="SymbolsStatus" Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasSymbolsStatus}"
                       ToolTip.Tip="{Binding SymbolsTip}" Background="Transparent">
             <Ellipse Width="6" Height="6" Fill="{DynamicResource Gauge.Accent}" IsVisible="{Binding IsLoadingSymbols}" VerticalAlignment="Center" />
             <TextBlock Name="SymbolsStatusText" Text="{Binding SymbolsShortLabel}" TextTrimming="CharacterEllipsis" MaxWidth="360" />
@@ -30,12 +30,21 @@
       </Border>
 
       <!-- Nav rail (Gauge g-nav): the sections of this pull request -->
-      <Border DockPanel.Dock="Left" Name="NavRail" Classes="chrome" Width="176" BorderThickness="0,0,1,0">
-        <StackPanel Margin="6,8" Spacing="2">
-          <Button Name="NavInbox" Classes="row nav" Padding="9,6" ToolTip.Tip="Pull requests waiting on you"
+      <Border DockPanel.Dock="Left" Name="NavRail" Classes="chrome" Width="172" BorderThickness="0,0,1,0">
+        <DockPanel>
+        <Button DockPanel.Dock="Bottom" Name="NavSettings" Classes="row nav" Margin="8,6" ToolTip.Tip="Settings (Ctrl+,)"
+                AutomationProperties.Name="Settings"
+                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenAppSettingsCommand, FallbackValue={x:Null}}">
+          <Grid ColumnDefinitions="16,*" ColumnSpacing="9">
+            <Path Data="{StaticResource Icon.Gear}" Classes="stroke" Width="15" Height="15" />
+            <TextBlock Grid.Column="1" Text="Settings" />
+          </Grid>
+        </Button>
+        <StackPanel Margin="8,6" Spacing="2">
+          <Button Name="NavInbox" Classes="row nav" ToolTip.Tip="Pull requests waiting on you (G I)"
                   Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).GoHomeCommand, FallbackValue={x:Null}}">
             <Grid ColumnDefinitions="16,*" ColumnSpacing="9">
-              <Path Data="{StaticResource Icon.Tray}" Stroke="{DynamicResource Gauge.Fg3}" Classes="stroke" Width="13" Height="13" />
+              <Path Data="{StaticResource Icon.Tray}" Classes="stroke" Width="15" Height="15" />
               <TextBlock Grid.Column="1" Text="Inbox" />
             </Grid>
           </Button>
@@ -63,17 +72,17 @@
           </Border>
           <StackPanel Name="ReviewRail" Spacing="2" IsVisible="{Binding !Feedback.IsFeedbackMode}">
           <RadioButton Name="NavSlices" Classes="navitem" GroupName="PrTab" IsChecked="{Binding IsSlicesNav, Mode=OneWay}"
-                       Command="{Binding ShowSlicesCommand}" ToolTip.Tip="The change as feature slices">
+                       Command="{Binding ShowSlicesCommand}" ToolTip.Tip="The change as feature slices (G S)">
             <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
-              <Path Data="{StaticResource Icon.Risk}" Classes="stroke" Width="13" Height="13" />
+              <Path Data="{StaticResource Icon.Risk}" Classes="stroke" Width="15" Height="15" />
               <TextBlock Grid.Column="1" Text="Slices" />
               <TextBlock Grid.Column="2" Classes="count" Text="{Binding Slices.SliceCountLabel}" />
             </Grid>
           </RadioButton>
           <RadioButton Name="TabFiles" Classes="navitem" GroupName="PrTab" IsChecked="{Binding IsFilesNav, Mode=OneWay}"
-                       Command="{Binding ShowFilesCommand}" ToolTip.Tip="Every changed file">
+                       Command="{Binding ShowFilesCommand}" ToolTip.Tip="Every changed file (G F)">
             <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
-              <Path Data="{StaticResource Icon.File}" Classes="stroke" Width="13" Height="13" />
+              <Path Data="{StaticResource Icon.File}" Classes="stroke" Width="15" Height="15" />
               <TextBlock Grid.Column="1" Text="Files" />
               <TextBlock Grid.Column="2" Classes="count" Text="{Binding ViewedCount}" />
             </Grid>
@@ -81,23 +90,23 @@
           <RadioButton Name="TabConversation" Classes="navitem" GroupName="PrTab"
                        IsChecked="{Binding Tab, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Conversation}">
             <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
-              <Path Data="{StaticResource Icon.Comment}" Classes="stroke" Width="13" Height="13" />
+              <Path Data="{StaticResource Icon.Comment}" Classes="stroke" Width="15" Height="15" />
               <TextBlock Grid.Column="1" Text="Conversation" />
               <TextBlock Grid.Column="2" Classes="count" Text="{Binding ConversationCount}" />
             </Grid>
           </RadioButton>
-          <RadioButton Name="TabCommits" Classes="navitem" GroupName="PrTab"
+          <RadioButton Name="TabCommits" Classes="navitem" GroupName="PrTab" ToolTip.Tip="Commits (G C)"
                        IsChecked="{Binding Tab, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Commits}">
             <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
-              <Path Data="{StaticResource Icon.Commit}" Classes="stroke" Width="13" Height="13" />
+              <Path Data="{StaticResource Icon.Commit}" Classes="stroke" Width="15" Height="15" />
               <TextBlock Grid.Column="1" Text="Commits" />
               <TextBlock Grid.Column="2" Classes="count" Text="{Binding CommitsCount}" />
             </Grid>
           </RadioButton>
-          <RadioButton Name="TabChecks" Classes="navitem" GroupName="PrTab"
+          <RadioButton Name="TabChecks" Classes="navitem" GroupName="PrTab" ToolTip.Tip="Checks (G K)"
                        IsChecked="{Binding Tab, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Checks}">
             <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
-              <Path Data="{StaticResource Icon.Verified}" Classes="stroke" Width="13" Height="13" />
+              <Path Data="{StaticResource Icon.Verified}" Classes="stroke" Width="15" Height="15" />
               <TextBlock Grid.Column="1" Text="Checks" />
               <TextBlock Grid.Column="2" Classes="count" Classes.crit="{Binding ChecksFailing}" Text="{Binding ChecksCount}" />
             </Grid>
@@ -109,7 +118,7 @@
             <RadioButton Name="FeedbackComments" Classes="navitem" GroupName="FeedbackPage"
                          IsChecked="{Binding Feedback.FeedbackPage, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Comments}" ToolTip.Tip="Every review comment, as a queue">
               <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
-                <Path Data="{StaticResource Icon.Comment}" Classes="stroke" Width="13" Height="13" />
+                <Path Data="{StaticResource Icon.Comment}" Classes="stroke" Width="15" Height="15" />
                 <TextBlock Grid.Column="1" Text="Comments" />
                 <TextBlock Grid.Column="2" Classes="count" Classes.crit="{Binding Feedback.FeedbackCountNeedsYou}" Text="{Binding Feedback.FeedbackCountLabel}" />
               </Grid>
@@ -117,7 +126,7 @@
             <RadioButton Name="FeedbackSince" Classes="navitem" GroupName="FeedbackPage"
                          IsChecked="{Binding Feedback.FeedbackPage, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=SinceReview}" ToolTip.Tip="{Binding Feedback.SinceReviewTip}">
               <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
-                <Path Data="{StaticResource Icon.Commit}" Classes="stroke" Width="13" Height="13" />
+                <Path Data="{StaticResource Icon.Commit}" Classes="stroke" Width="15" Height="15" />
                 <TextBlock Grid.Column="1" Text="Since review" />
                 <TextBlock Grid.Column="2" Classes="count" Text="{Binding Feedback.SinceReviewCountLabel}" />
               </Grid>
@@ -125,7 +134,7 @@
             <RadioButton Name="FeedbackConversationNav" Classes="navitem" GroupName="FeedbackPage"
                          IsChecked="{Binding Feedback.FeedbackPage, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Conversation}">
               <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
-                <Path Data="{StaticResource Icon.Book}" Classes="stroke" Width="13" Height="13" />
+                <Path Data="{StaticResource Icon.Book}" Classes="stroke" Width="15" Height="15" />
                 <TextBlock Grid.Column="1" Text="Conversation" />
                 <TextBlock Grid.Column="2" Classes="count" Text="{Binding ConversationCount}" />
               </Grid>
@@ -133,16 +142,16 @@
             <RadioButton Name="FeedbackChecksNav" Classes="navitem" GroupName="FeedbackPage"
                          IsChecked="{Binding Feedback.FeedbackPage, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Checks}">
               <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
-                <Path Data="{StaticResource Icon.Verified}" Classes="stroke" Width="13" Height="13" />
+                <Path Data="{StaticResource Icon.Verified}" Classes="stroke" Width="15" Height="15" />
                 <TextBlock Grid.Column="1" Text="Checks" />
                 <TextBlock Grid.Column="2" Classes="count" Classes.crit="{Binding ChecksFailing}" Text="{Binding ChecksCount}" />
               </Grid>
             </RadioButton>
-            <TextBlock Classes="caption tertiary" Text="Reviewers" Margin="9,12,9,4" IsVisible="{Binding Feedback.FeedbackReviewers.Count, Converter={x:Static views:Converters.IsPositive}}" />
+            <TextBlock Classes="section" Text="Reviewers" Margin="9,12,9,4" IsVisible="{Binding Feedback.FeedbackReviewers.Count, Converter={x:Static views:Converters.IsPositive}}" />
             <ItemsControl Name="FeedbackReviewerList" ItemsSource="{Binding Feedback.FeedbackReviewers}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:FeedbackReviewerViewModel">
-                  <Button Classes="row nav" Padding="9,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                  <Button Classes="row nav" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                           Command="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).Feedback.ShowReviewerFeedbackCommand, FallbackValue={x:Null}}"
                           CommandParameter="{Binding}" ToolTip.Tip="{Binding VerdictText}">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
@@ -156,6 +165,7 @@
             </ItemsControl>
           </StackPanel>
         </StackPanel>
+        </DockPanel>
       </Border>
 
     <Panel>
@@ -167,17 +177,18 @@
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
-        <ColumnDefinition Width="344" />
+        <ColumnDefinition Width="360" />
       </Grid.ColumnDefinitions>
 
       <!-- Left: pull request + files -->
-      <Border Classes="pane" Background="{DynamicResource Gauge.Bg0}" BorderThickness="0,0,1,0">
+      <!-- The list pane (slices and files) is bg-1; the code beside it is the darkest surface, bg-0 -->
+      <Border Classes="pane" Background="{DynamicResource Gauge.Bg1}">
         <Panel>
         <views:SliceListView Name="SliceList" IsVisible="{Binding !ShowsFileTree}" />
 
         <!-- File list: the pull request, then every changed file -->
         <Grid Name="FileList" RowDefinitions="Auto,Auto,Auto,*,Auto" IsVisible="{Binding ShowsFileTree}">
-          <StackPanel Margin="18,18,18,14" Spacing="6">
+          <StackPanel Margin="14,14,14,14" Spacing="6">
             <TextBlock Classes="section" Text="{Binding ReviewKindLabel}" />
             <TextBlock TextWrapping="Wrap" MaxLines="3" TextTrimming="WordEllipsis" LineHeight="21">
               <Run Text="{Binding NumberLabel, Mode=OneWay}" FontWeight="Bold" FontSize="15" />
@@ -233,7 +244,7 @@
 
           <Border Grid.Row="1" Classes="divider" />
 
-          <StackPanel Grid.Row="2" Margin="18,14,18,8" Spacing="6">
+          <StackPanel Grid.Row="2" Margin="14,14,14,8" Spacing="6">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Classes="h3" Text="Files changed" />
               <TextBlock Grid.Column="1" Classes="caption" Text="{Binding ViewedSummary}" ToolTip.Tip="GitHub's Viewed ticks" IsVisible="{Binding CanPost}" />
@@ -347,7 +358,7 @@
       <Grid Grid.Column="2" Name="Center" RowDefinitions="Auto,Auto,*">
         <!-- New commits were pushed while open -->
         <Border Name="NewHeadBanner" Grid.Row="1" Background="{DynamicResource Gauge.AccentDim}" CornerRadius="{StaticResource Gauge.R3}"
-                Margin="16,8,16,0" Padding="14,8,8,8" IsVisible="{Binding NewHeadLabel, Converter={x:Static ObjectConverters.IsNotNull}}">
+                Margin="14,8,14,0" Padding="14,8,8,8" IsVisible="{Binding NewHeadLabel, Converter={x:Static ObjectConverters.IsNotNull}}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <TextBlock FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding NewHeadLabel}" />
             <Button Grid.Column="1" Classes="primary" Content="Reload" Command="{Binding RefreshCommand}" />
@@ -361,7 +372,7 @@
         <Grid Grid.Row="2" Name="FilesTab" RowDefinitions="Auto,Auto,Auto,*" IsVisible="{Binding IsFilesTab}">
         <StackPanel>
         <!-- A slice that is all mechanical has no file to read: it heads the code area with its groups, not its files. -->
-        <Border Name="MechanicalHeader" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="18,10"
+        <Border Name="MechanicalHeader" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="14,10"
                 IsVisible="{Binding Slices.IsMechanicalSlice}">
           <StackPanel Spacing="4">
             <TextBlock Classes="h2" Text="{Binding Slices.CurrentSlice.Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
@@ -379,10 +390,10 @@
         <!-- The file header: two rows and the slice's bar, nothing else above the code.
              Row 1: the file, its place in the reading order, the scope, View and Mark reviewed.
              Row 2: which slice and why the file is in it, the file's changes and flags, and the outline. -->
-        <Border Name="DiffHeader" Background="{DynamicResource Gauge.Bg1}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1"
+        <Border Name="DiffHeader" Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1"
                 IsVisible="{Binding ShowsDiffHeader}">
           <StackPanel>
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="18,8,14,4">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="14,8,14,4">
               <!-- Back / forward through jumps (Alt+Left / Alt+Right, the mouse's back and forward buttons) -->
               <StackPanel Orientation="Horizontal" Spacing="0" Margin="-6,0,0,0" VerticalAlignment="Center">
                 <Button Name="NavBack" Classes="ghost" Padding="6,4" Command="{Binding GoBackCommand}"
@@ -459,7 +470,7 @@
             </Grid>
 
             <!-- The view options, shown under the file row while View is pressed -->
-            <StackPanel Name="ViewOptionsStrip" Orientation="Horizontal" Spacing="4" Margin="18,2,14,4" HorizontalAlignment="Right"
+            <StackPanel Name="ViewOptionsStrip" Orientation="Horizontal" Spacing="4" Margin="14,2,14,4" HorizontalAlignment="Right"
                         IsVisible="{Binding #ViewOptions.IsChecked}">
               <ToggleButton Name="SinceLastReview" Classes="ghost chip" IsChecked="{Binding ShowSinceLastReview}" IsEnabled="{Binding CanShowSinceLastReview}" IsVisible="{Binding CanPost}"
                             ToolTip.Tip="{Binding LastReviewedLabel}" Padding="8,2">
@@ -480,7 +491,7 @@
               </ToggleButton>
             </StackPanel>
 
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="0" Margin="18,0,14,7">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="0" Margin="14,0,14,7">
                 <!-- Previous / next file in reading order (P / N) -->
                 <StackPanel Orientation="Horizontal" Spacing="0" Margin="-6,0,8,0" VerticalAlignment="Center">
                   <Button Classes="ghost" Padding="6,4" Command="{Binding PreviousFileCommand}" ToolTip.Tip="Previous file in reading order (P)"
@@ -576,7 +587,7 @@
             </Grid>
 
             <!-- A new file: the code below is not tinted line by line, and this says why -->
-            <Border Name="NewFileNote" Margin="18,0,14,7" Padding="8,3" BorderBrush="{DynamicResource Gauge.DiffAddSign}" BorderThickness="2,0,0,0"
+            <Border Name="NewFileNote" Margin="14,0,14,7" Padding="8,3" BorderBrush="{DynamicResource Gauge.DiffAddSign}" BorderThickness="2,0,0,0"
                     Background="{DynamicResource Gauge.Bg2}" HorizontalAlignment="Left" IsVisible="{Binding IsNewFileDiff}">
               <TextBlock Classes="caption"><Run Text="New file" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Fg0}" /><Run Text=" · " /><Run Text="{Binding NewFileLabel, Mode=OneWay}" /></TextBlock>
             </Border>
@@ -647,7 +658,7 @@
 
         <!-- Review settings changed since this analysis: offer to re-run it, never run it unasked. -->
         <Border Name="ReanalyseBanner" Grid.Row="1" Background="{DynamicResource Gauge.AccentDim}" CornerRadius="{StaticResource Gauge.R3}"
-                Margin="16,0,16,10" Padding="14,8,8,8" IsVisible="{Binding NeedsReanalysis}">
+                Margin="14,0,14,10" Padding="14,8,8,8" IsVisible="{Binding NeedsReanalysis}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <TextBlock FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
                        Text="Review settings changed since this pull request was analysed." />
@@ -655,7 +666,7 @@
           </Grid>
         </Border>
 
-        <StackPanel Grid.Row="2" Spacing="8" Margin="16,0,16,8">
+        <StackPanel Grid.Row="2" Spacing="8" Margin="14,0,14,8">
           <!-- Limited to a commit, a range, or since last review -->
           <Border Name="ScopeBanner" Background="{DynamicResource Gauge.Sel}" CornerRadius="{StaticResource Gauge.R3}" Padding="14,7,8,7"
                   IsVisible="{Binding HasScope}">
@@ -736,7 +747,7 @@
 
         <!-- The code, and under it the results panel (Shift+F12), resizable by its splitter and closed by Esc -->
         <Grid Grid.Row="3" Name="CodeAndResults" RowDefinitions="*,Auto,0">
-          <Border Background="{DynamicResource Gauge.Bg1}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,1,0,0" ClipToBounds="True">
+          <Border Name="CodeSurface" Background="{DynamicResource Gauge.Bg0}" ClipToBounds="True">
             <Panel>
               <diff:DiffEditor Name="Editor" Diff="{Binding CurrentDiff}" Markers="{Binding Markers}" FocusRange="{Binding FocusRange}"
                                FindMatches="{Binding Find.FindMatches}" CurrentFindMatch="{Binding Find.CurrentFindMatch}" IsVisible="{Binding !ShowsSplit}"
@@ -795,10 +806,16 @@
       </Grid>
 
       <!-- Right: the Dossier and the Review tab (I closes it) -->
-      <Border Grid.Column="4" Name="RightPane" Classes="pane" BorderThickness="1,0,0,0" IsVisible="{Binding IsRightPaneOpen}">
+      <!-- The inspector (Sagaro standard section 3): docked, or a sheet over the view below 1200px (InspectorDock) -->
+      <Border Grid.Column="4" Name="RightPane" Classes="inspector">
         <DockPanel>
           <Border DockPanel.Dock="Top" Name="PaneTabs" Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1"
                   Padding="6,4,6,0">
+            <Grid ColumnDefinitions="*,Auto">
+            <Button Grid.Column="1" Name="CloseInspector" Classes="ghost sheetclose" Padding="6,4" Margin="0,0,0,4" Click="OnCloseInspector"
+                    ToolTip.Tip="Close inspector (Esc)" AutomationProperties.Name="Close inspector">
+              <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="11" Height="11" />
+            </Button>
             <StackPanel Orientation="Horizontal" Spacing="2">
               <RadioButton Name="DossierTab" Classes="panetab" GroupName="PaneTab" IsChecked="{Binding IsDossierTab, Mode=OneWay}" Command="{Binding ShowDossierCommand}"
                            ToolTip.Tip="What the member at the caret touches (D)">
@@ -818,6 +835,7 @@
                 </StackPanel>
               </RadioButton>
             </StackPanel>
+            </Grid>
           </Border>
           <Panel>
             <views:InspectorView Name="Inspector" IsVisible="{Binding IsDossierTab}" />
@@ -826,8 +844,8 @@
         </DockPanel>
       </Border>
 
-      <GridSplitter Name="LeftSplitter" Grid.Column="1" Width="5" Background="Transparent" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Cursor="SizeWestEast" />
-      <GridSplitter Name="RightSplitter" Grid.Column="3" Width="5" Background="Transparent" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Cursor="SizeWestEast" IsVisible="{Binding IsRightPaneOpen}" />
+      <GridSplitter Name="LeftSplitter" Grid.Column="1" Classes="inspector" AutomationProperties.Name="Resize the list" />
+      <GridSplitter Name="RightSplitter" Grid.Column="3" Classes="inspector" AutomationProperties.Name="Resize inspector" />
     </Grid>
     </Panel>
     </DockPanel>

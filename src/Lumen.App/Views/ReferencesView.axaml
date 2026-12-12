@@ -7,7 +7,7 @@
   <!-- The results panel: docked under the code like Visual Studio's Find All References
        window, so it never fights the right pane or the review tray. Arrows and Enter in the list, F8 / Shift+F8 from
        anywhere, Esc closes. -->
-  <Border Name="ReferencesPanel" Background="{DynamicResource Gauge.Bg0}" Focusable="True">
+  <Border Name="ReferencesPanel" Background="{DynamicResource Gauge.Bg1}" Focusable="True">
     <Grid RowDefinitions="Auto,Auto,*">
       <!-- What was searched for and how many: the verdict first -->
       <Grid Margin="14,6,8,6" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
