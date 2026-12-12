@@ -9,17 +9,16 @@ namespace Lumen.App.Motion;
 
 public sealed class MotionService(Func<bool> reducedMotion, TimeProvider time) : IMotionService
 {
-    private static readonly Easing Standard = new SplineEasing(0.2, 0, 0, 1);
-    private static readonly Easing Decelerate = new SplineEasing(0, 0, 0, 1);
+    private static readonly Easing Standard = GaugeMotion.EaseStandard;
+    private static readonly Easing Decelerate = GaugeMotion.EaseEnter;
 
     public bool ReducedMotion => reducedMotion();
 
-    /// <summary>tokens.json: motion-fast 120ms, motion-base 180ms, motion-slow 240ms.</summary>
-    public static readonly TimeSpan Fast = TimeSpan.FromMilliseconds(120);
+    public static readonly TimeSpan Fast = GaugeMotion.Fast;
 
-    public static readonly TimeSpan Base = TimeSpan.FromMilliseconds(180);
+    public static readonly TimeSpan Base = GaugeMotion.Base;
 
-    public static readonly TimeSpan Slow = TimeSpan.FromMilliseconds(240);
+    public static readonly TimeSpan Slow = GaugeMotion.Slow;
 
     public static TimeSpan DurationFor(MotionPreset preset) => preset switch
     {
@@ -32,7 +31,7 @@ public sealed class MotionService(Func<bool> reducedMotion, TimeProvider time) :
         if (ReducedMotion || TopLevel.GetTopLevel(destination) is not { } top ||
             source.TransformToVisual(top) is not { } fromTransform || destination.TransformToVisual(top) is not { } toTransform)
         {
-            await SafeAsync(destination, () => FadeAsync(destination, 0, 1, TimeSpan.FromMilliseconds(120), cancellationToken)).ConfigureAwait(true);
+            await SafeAsync(destination, () => FadeAsync(destination, 0, 1, Fast, cancellationToken)).ConfigureAwait(true);
             return;
         }
 
@@ -65,7 +64,7 @@ public sealed class MotionService(Func<bool> reducedMotion, TimeProvider time) :
 
         TimeSpan duration = DurationFor(preset);
         // motion-shift is 24px for panels and navigation; a reveal grows in place, so it only lifts a little.
-        int lift = preset is MotionPreset.Panel or MotionPreset.Navigate ? 24 : 6;
+        int lift = preset is MotionPreset.Panel or MotionPreset.Navigate ? (int)GaugeMotion.Shift : 6;
         await SafeAsync(target, () => Task.WhenAll(
             TransformAsync(target, Invariant($"translate(0px, {lift}px)"), "translate(0px, 0px)", duration, Decelerate, cancellationToken),
             FadeAsync(target, 0, 1, duration, cancellationToken))).ConfigureAwait(true);
@@ -79,7 +78,7 @@ public sealed class MotionService(Func<bool> reducedMotion, TimeProvider time) :
         }
 
         target.RenderTransformOrigin = RelativePoint.Center;
-        TimeSpan duration = TimeSpan.FromMilliseconds(120);
+        TimeSpan duration = Fast;
         await SafeAsync(target, () => Task.WhenAll(
             TransformAsync(target, "scale(1, 1)", "scale(0.985, 0.97)", duration, Standard, cancellationToken),
             FadeAsync(target, 1, 0.55, duration, cancellationToken))).ConfigureAwait(true);
