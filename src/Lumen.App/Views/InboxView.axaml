@@ -194,7 +194,7 @@
           </StackPanel>
         </ToggleButton>
         <Button Name="OpenLocalToggle" Grid.Column="3" Classes="subtle" Content="Open local branch…" Command="{Binding ToggleLocalFormCommand}" VerticalAlignment="Center" />
-        <Button Name="RefreshInbox" Grid.Column="4" Classes="ghost" Padding="8" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh from GitHub"
+        <Button Name="RefreshInbox" Grid.Column="4" Classes="ghost" Padding="6,4" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh from GitHub" AutomationProperties.Name="Refresh from GitHub"
                 IsEnabled="{Binding !IsRefreshing}" VerticalAlignment="Center">
           <Path Data="{StaticResource Icon.Refresh}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="14" Height="14" />
         </Button>

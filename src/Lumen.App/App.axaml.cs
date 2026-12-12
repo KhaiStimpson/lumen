@@ -72,6 +72,7 @@ public sealed class App : Application
         bool system = SystemMotionPreference.PrefersReducedMotion();
         Motion = new MotionService(() => Options.ReducedMotion ?? ReducedMotionPreference ?? system, Time);
         ApplyMotionStyles();
+        HighContrast.Attach(this);
 
 #pragma warning disable CA2000 // The source lives as long as the app: ShutdownRequested disposes it.
         IReviewSource source = Options.FixtureDirectory is { } fixture

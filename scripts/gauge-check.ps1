@@ -20,8 +20,8 @@ $app = Join-Path $root 'src/Lumen.App'
 $failures = [System.Collections.Generic.List[string]]::new()
 $reports = [System.Collections.Generic.List[string]]::new()
 
-# Steps that report without failing while the app is brought into line; empty once it is.
-$reportOnly = @('literal', 'name')
+# Steps that report without failing while an app is brought into line; empty once it is.
+$reportOnly = @()
 
 function Add-Failure([string] $step, [string] $message) {
     if ($reportOnly -contains $step) { $reports.Add("[$step] $message") } else { $failures.Add("[$step] $message") }
@@ -80,6 +80,8 @@ $allowedHex = @('#C42B1C', '#FFFFFF')
 foreach ($file in @($markup) + @($code)) {
     $relative = Get-RelativePath $file.FullName
     $isChrome = $relative -eq 'src/Lumen.App/Theme/WindowChrome.axaml'
+    # Windows contrast themes: the colours are the user's system colours, read at run time, not literals.
+    if ($relative -eq 'src/Lumen.App/Services/HighContrast.cs') { continue }
     $number = 0
     foreach ($text in Get-Content $file.FullName) {
         $number++
@@ -124,6 +126,7 @@ Write-Output 'Web surfaces: none (no axe run).'
 # 6. Old names in what a user can read.
 $oldNames = 'Lumen|Kelpie|Swamee|SqlLense|Dump Debugger|SQL Plan Visualizer'
 $allowedOld = @(
+    'github.com/KhaiStimpson/lumen',
     'LUMEN_REDUCED_MOTION',
     'avares://Lumen',
     '%LOCALAPPDATA%\Lumen',

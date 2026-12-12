@@ -308,6 +308,22 @@ Opt-in suites that touch the network or a local clone:
 | `LUMEN_SLICE_PROBE=1` | Prints the fixture's link graph, for reading by hand |
 | `LUMEN_SLICE_BENCH=<areas>` | Slices a generated large repository (1,600 areas is about 14,000 files) and prints each step's time (in memory, no git) |
 
+## Gauge
+
+The app's look comes from the [Gauge design kit](https://github.com/KhaiStimpson/gauge-design-kit), vendored unmodified
+in `tools/gauge/kit/` at the commit in `tools/gauge/kit/GAUGE_COMMIT`. `tools/gauge/generate_tokens.py` turns its
+`tokens.json` into the app's resources (`Theme/GaugeTokens.g.axaml`, `Theme/GaugeFluent.g.axaml`,
+`Motion/GaugeMotion.g.cs`); those files are never edited by hand.
+
+```bash
+pwsh ./scripts/gauge-check.ps1          # what CI runs: drift, contrast, literal colours, unknown tokens, old names
+pwsh ./scripts/gauge-check.ps1 -Online  # also compares the vendored kit with GitHub at the pinned commit
+```
+
+To update Gauge: copy the new kit files into `tools/gauge/kit/`, write the commit to `GAUGE_COMMIT`, rewrite
+`gauge.sha256` (`sha256sum` of the vendored files), run `python tools/gauge/generate_tokens.py`, then the check, and fix
+whatever it reports.
+
 ## Releases
 
 Push a version tag on a commit that is on `main`:

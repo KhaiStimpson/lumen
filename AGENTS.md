@@ -35,7 +35,12 @@ dotnet build Lumen.slnx                 # must end with 0 warnings: warnings are
 dotnet test Lumen.slnx                  # all six test projects
 dotnet test tests/Lumen.Engine.Tests    # one project
 dotnet format Lumen.slnx --verify-no-changes --no-restore   # what CI runs
+pwsh ./scripts/gauge-check.ps1          # the Gauge check: kit drift, contrast, literal colours, tokens, old names
 ```
+
+- The UI follows the Gauge design kit, vendored in `tools/gauge/kit/`. Colours, radii, fonts and motion come from the
+  generated `Gauge.*` resources and `GaugeMotion` (`python tools/gauge/generate_tokens.py`); no literal colours, and
+  no token the kit doesn't define. README.md "Gauge" says how to update the kit.
 
 - `Lumen.App.Tests` drive the real app headless with Avalonia and take about five minutes; run the project you
   changed first, and the whole suite before you call the work done.
@@ -112,6 +117,7 @@ dotnet run --project src/Lumen.App -- --fixture tests/fixtures/contoso-shop-42 -
 - `dotnet build Lumen.slnx` with 0 warnings and 0 errors.
 - `dotnet test Lumen.slnx` green.
 - `dotnet format` clean, as CI runs it.
+- `scripts/gauge-check.ps1` passes.
 - UI changes come with screenshot proof (dark and light where it matters), rendered as above.
 - README.md updated when what a user sees or does changes.
 

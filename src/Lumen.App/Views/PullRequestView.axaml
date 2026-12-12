@@ -287,7 +287,7 @@
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" Margin="0,3,6,3">
                   <Path Data="{StaticResource Icon.Folder}" Stroke="{DynamicResource Gauge.Fg3}" Classes="stroke"
                         Width="12" Height="12" Margin="0,0,8,0" IsVisible="{Binding IsFolder}" />
-                  <CheckBox Classes="viewed" IsVisible="{Binding !IsFolder}" IsEnabled="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).CanPost, FallbackValue=True}"
+                  <CheckBox Classes="viewed" AutomationProperties.Name="Viewed" IsVisible="{Binding !IsFolder}" IsEnabled="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).CanPost, FallbackValue=True}"
                             IsChecked="{Binding File.IsViewed, Mode=OneWay, FallbackValue=False}"
                             Command="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).ToggleViewedCommand}"
                             CommandParameter="{Binding File}" ToolTip.Tip="Viewed" />
@@ -340,7 +340,7 @@
                           Command="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).SelectFileCommand}"
                           CommandParameter="{Binding}" ToolTip.Tip="{Binding Path}">
                     <Grid ColumnDefinitions="Auto,*,Auto">
-                      <CheckBox Classes="viewed" IsChecked="{Binding IsViewed, Mode=OneWay}"
+                      <CheckBox Classes="viewed" AutomationProperties.Name="Viewed" IsChecked="{Binding IsViewed, Mode=OneWay}"
                                 Command="{Binding $parent[views:PullRequestView].((vm:PullRequestViewModel)DataContext).ToggleViewedCommand}"
                                 CommandParameter="{Binding}" ToolTip.Tip="Viewed" />
                       <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" Classes="secondary" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
