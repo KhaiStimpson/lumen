@@ -67,7 +67,7 @@ internal static class DevCapture
     /// next flag), <c>mark</c> (press Mark reviewed), <c>since</c> (since my last look), <c>all</c>, <c>pane</c> (toggle
     /// the right pane), <c>unlinked</c>, <c>shared</c>, <c>group</c>, <c>supporting</c>, <c>mechanical</c>, <c>testsone</c> / <c>testswith</c> (where tests go). Review client: <c>inbox</c>,
     /// <c>open</c>, <c>local</c> (open the first local branch), <c>conversation</c>, <c>commits</c>, <c>checks</c>, <c>thread</c>, <c>draft</c>, <c>tray</c> / <c>review</c> (the Review tab), <c>dossier</c> (wait for its callers), <c>dossiercomment</c>, <c>label:MustFix</c>, <c>addcomment</c>, <c>summary:text</c>, <c>submit</c>, <c>keys</c>,
-    /// <c>split</c>, <c>find</c>, <c>palette</c>, <c>file:name</c>. Setup: <c>dark</c>, <c>light</c>, <c>size:WxH</c>.
+    /// <c>split</c>, <c>find</c>, <c>palette</c>, <c>settings</c>, <c>settings:about</c> (or another section), <c>closesettings</c>, <c>file:name</c>. Setup: <c>dark</c>, <c>light</c>, <c>size:WxH</c>.
     /// <c>shot:name</c> saves the window as <c>name.png</c>; a script with any shot step saves only at those.
     /// Code area steps are in <see cref="DevCaptureCodeArea"/> (reading comfort) and <see cref="DevCaptureNavigation"/>;
     /// Feedback's in <see cref="DevCaptureFeedback"/>.
@@ -229,6 +229,16 @@ internal static class DevCapture
                 break;
             case "palette":
                 viewModel.Palette.Open();
+                break;
+            case "settings":
+                await viewModel.OpenSettingsAsync(SettingsSection.Appearance).ConfigureAwait(true);
+                break;
+            case var s when s.StartsWith("settings:", StringComparison.Ordinal)
+                            && Enum.TryParse(s["settings:".Length..], ignoreCase: true, out SettingsSection section):
+                await viewModel.OpenSettingsAsync(section).ConfigureAwait(true);
+                break;
+            case "closesettings":
+                viewModel.CloseSettingsCommand.Execute(null);
                 break;
             case "dark" when Application.Current is { } app:
                 app.RequestedThemeVariant = ThemeVariant.Dark;

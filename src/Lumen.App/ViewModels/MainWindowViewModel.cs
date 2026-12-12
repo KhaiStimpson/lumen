@@ -69,6 +69,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public AppearanceViewModel Appearance { get; }
 
+    public AboutViewModel About { get; } = new();
+
     /// <summary>The review view's list pane (slices and files); null uses the built-in default.</summary>
     public double? LeftPaneWidth => _settings.LeftPaneWidth;
 
@@ -279,6 +281,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         items.Add(Action("Open settings", "Ctrl+,", OpenAppSettingsAsync));
         items.Add(Action("Settings: Appearance", "", () => OpenSettingsAsync(SettingsSection.Appearance)));
+        items.Add(Action("Settings: Reading", "", () => OpenSettingsAsync(SettingsSection.Reading)));
+        items.Add(Action("About Sagaro Review", "", () => OpenSettingsAsync(SettingsSection.About), "Version, commit and links"));
         items.Add(Action("Settings: Inbox", "", () => OpenSettingsAsync(SettingsSection.Inbox)));
         items.Add(Action("Settings: Files", "", OpenReviewSettingsAsync));
         return items;

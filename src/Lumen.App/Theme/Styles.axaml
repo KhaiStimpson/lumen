@@ -832,4 +832,11 @@
   <Style Selector="Button.compact TextBlock">
     <Setter Property="FontSize" Value="11.5" />
   </Style>
+
+  <!-- The verdict headline (Sagaro standard section 8): one per screen, 20/600 -->
+  <Style Selector="TextBlock.headline">
+    <Setter Property="FontSize" Value="20" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
+  </Style>
 </Styles>

@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lumen.App.ViewModels"
+             x:Class="Lumen.App.Views.AboutView"
+             x:DataType="vm:AboutViewModel">
+  <!-- About (Sagaro standard section 5): a centred column on bg-0. The lockup appears here and in empty states only. -->
+  <StackPanel Name="AboutColumn" Spacing="24" HorizontalAlignment="Center" Margin="0,40,0,40" MaxWidth="480">
+    <Border Name="AboutLockup" Width="240" Height="70" Background="{DynamicResource Brand.Lockup}" HorizontalAlignment="Center" />
+    <StackPanel Spacing="8" HorizontalAlignment="Center">
+      <Image Source="/Assets/review-64.png" Width="64" Height="64" HorizontalAlignment="Center" RenderOptions.BitmapInterpolationMode="HighQuality" />
+      <TextBlock Name="AboutTitle" Classes="headline" Text="Sagaro Review" HorizontalAlignment="Center" />
+      <TextBlock Name="AboutVersion" Classes="mono caption" Text="{Binding VersionLabel}" HorizontalAlignment="Center" />
+    </StackPanel>
+    <TextBlock Text="{x:Static vm:AboutViewModel.Description}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource Gauge.Fg1}" />
+    <StackPanel Orientation="Horizontal" Spacing="20" HorizontalAlignment="Center">
+      <Button Name="AboutGitHub" Classes="link" Click="OnOpenGitHub" ToolTip.Tip="{x:Static vm:AboutViewModel.RepositoryUrl}">
+        <TextBlock Text="GitHub" />
+      </Button>
+      <Button Name="AboutWebsite" Classes="link" Click="OnOpenWebsite" ToolTip.Tip="{x:Static vm:AboutViewModel.WebsiteUrl}">
+        <TextBlock Text="Website" />
+      </Button>
+    </StackPanel>
+    <Button Name="CopyVersionInfo" Classes="subtle" HorizontalAlignment="Center" Content="Copy version info" Click="OnCopyVersionInfo" />
+  </StackPanel>
+</UserControl>

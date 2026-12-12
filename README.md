@@ -75,12 +75,16 @@ Earlier versions kept their data in `%LOCALAPPDATA%\Lumen`. Sagaro Review no lon
 
 ### Settings
 
-The **Settings** overlay (sliders button in the title bar):
+**Settings** is a full view: the gear at the foot of the rail, `Ctrl+,`, or **Open settings** in the palette. Back,
+`Esc` or `Alt+Left` returns to where you were.
 
+- **Appearance**: theme (System, Light or Dark; the only place the theme changes) and reduced motion (System, On or
+  Off).
+- **Reading**: code zoom, tab width, member lenses (on or off) and where tests go in the slice list.
 - **Inbox**: repositories to watch, whose open pull requests join the inbox.
 - **Files**: paths treated as mechanical (folded as proven, like generated code) and paths that never raise a red
   flag, for all repositories or the open pull request's repository.
-- **Appearance**: theme, motion, code zoom, tab width, member lenses (on or off) and where tests go in the slice list.
+- **About Sagaro Review**: the version and commit, links, and **Copy version info** for bug reports.
 
 All settings live in one file, `%LOCALAPPDATA%\Sagaro\Review\settings.json`: the app's preferences at the top level,
 the engine's under `Inbox` and `Review`. A repository's overrides are in

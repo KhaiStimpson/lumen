@@ -454,7 +454,7 @@
           <!-- Empty inbox: the one place inside the app the Sagaro brand appears (Gauge brand boundary) -->
           <!-- The lockup, one plain sentence and one primary action (Sagaro standard section 3, start state) -->
           <StackPanel Name="InboxEmpty" Spacing="16" HorizontalAlignment="Center" Margin="0,48,0,12" IsVisible="{Binding IsEmpty}">
-            <Border Width="240" Height="92" Background="{DynamicResource Brand.Lockup}" HorizontalAlignment="Center" />
+            <Border Width="240" Height="70" Background="{DynamicResource Brand.Lockup}" HorizontalAlignment="Center" />
             <TextBlock Text="Nothing is waiting on you. Paste a pull request link above to open one." HorizontalAlignment="Center"
                        Foreground="{DynamicResource Gauge.Fg1}" />
             <Button Name="EmptyRefresh" Classes="primary" HorizontalAlignment="Center" Command="{Binding RefreshCommand}" Content="Refresh inbox" />

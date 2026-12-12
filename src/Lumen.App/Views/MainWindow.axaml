@@ -50,16 +50,9 @@
       </ContentControl.DataTemplates>
     </ContentControl>
 
-    <!-- Settings: a modal card over the current view; click outside or Escape to close. -->
-    <Panel Name="SettingsOverlay" Grid.Row="1" IsVisible="{Binding IsSettingsOpen}">
-      <Border Name="SettingsScrim" Background="{DynamicResource Gauge.Scrim}" />
-      <Panel Name="SettingsHost" Background="Transparent">
-        <Border Name="SettingsCard" Classes="card" Width="760" MaxHeight="680" Margin="24,32,24,28" HorizontalAlignment="Center"
-                BoxShadow="{DynamicResource Gauge.Shadow.Palette}">
-          <views:SettingsView />
-        </Border>
-      </Panel>
-    </Panel>
+    <!-- Settings: a full view in place of the working area (the view underneath keeps its place and selection for
+         when Back, Escape or Alt+Left returns to it). -->
+    <views:SettingsView Name="SettingsPage" Grid.Row="1" IsVisible="{Binding IsSettingsOpen}" />
 
     <!-- The anonymized slicing report: a modal card like Settings; Escape or Close dismisses it. -->
     <Panel Name="SlicingReportOverlay" Grid.Row="1" IsVisible="{Binding IsSlicingReportOpen}">

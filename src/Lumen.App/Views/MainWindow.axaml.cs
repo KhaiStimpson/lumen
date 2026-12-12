@@ -90,14 +90,6 @@ public sealed partial class MainWindow : Window
             }
         };
 
-        // A click outside the card closes it.
-        SettingsHost.PointerPressed += (_, e) =>
-        {
-            if (e.Source is Visual target && !SettingsCard.IsVisualAncestorOf(target) && target != SettingsCard)
-            {
-                ViewModel?.CloseSettingsCommand.Execute(null);
-            }
-        };
     }
 
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
@@ -169,10 +161,19 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        // The Settings card is modal: Escape closes it, and review shortcuts stay with the view underneath.
+        // Ctrl+, opens Settings from anywhere, a text field included.
+        if (e.Key == Key.OemComma && e.KeyModifiers == KeyModifiers.Control && ViewModel is { } settingsVm)
+        {
+            settingsVm.Palette.Close();
+            await settingsVm.OpenAppSettingsCommand.ExecuteAsync(null).ConfigureAwait(true);
+            e.Handled = true;
+            return;
+        }
+
+        // Settings is a full view: Escape or Alt+Left goes back, and review shortcuts stay with the view underneath.
         if (ViewModel is { IsSettingsOpen: true } main)
         {
-            if (e.Key == Key.Escape)
+            if (e.Key == Key.Escape || (e.Key == Key.Left && e.KeyModifiers == KeyModifiers.Alt))
             {
                 main.CloseSettingsCommand.Execute(null);
                 Focus();

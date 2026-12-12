@@ -3,6 +3,9 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
@@ -206,31 +209,72 @@ public sealed class MainWindowTests
 
         await session.PressAsync(PhysicalKey.Escape);
         Assert.False(vm.IsSettingsOpen);
-        Assert.False(session.Window.FindControl<Panel>("SettingsOverlay")!.IsEffectivelyVisible);
+        Assert.False(session.Window.FindControl<SettingsView>("SettingsPage")!.IsEffectivelyVisible);
 
         await session.PressAsync(PhysicalKey.Period);
         await Fixture.WaitUntilAsync(() => pr.SelectedFile != first);
     }
 
     [AvaloniaFact]
-    public async Task ClickingOutsideTheSettingsCardClosesIt()
+    public async Task CtrlCommaOpensSettingsAsAFullViewFromAnywhereAndBackReturns()
+    {
+        await using Session session = await Session.OpenAsync();
+        (MainWindow window, MainWindowViewModel vm, PullRequestViewModel pr) = (session.Window, session.ViewModel, session.PullRequest);
+        FileEntryViewModel? file = pr.SelectedFile;
+
+        // From a text field too: the palette's box.
+        window.KeyPressQwerty(PhysicalKey.K, RawInputModifiers.Control);
+        window.KeyReleaseQwerty(PhysicalKey.K, RawInputModifiers.Control);
+        await Fixture.PumpAsync();
+        window.KeyPressQwerty(PhysicalKey.Comma, RawInputModifiers.Control);
+        window.KeyReleaseQwerty(PhysicalKey.Comma, RawInputModifiers.Control);
+        await Fixture.PumpAsync(5);
+        Assert.True(vm.IsSettingsOpen);
+        Assert.False(vm.Palette.IsOpen);
+        Assert.Equal(SettingsSection.Appearance, vm.Section);
+
+        // A full view over the working area, not a card: it covers everything under the title bar.
+        SettingsView page = window.FindControl<SettingsView>("SettingsPage")!;
+        Assert.Equal(window.Bounds.Width, page.Bounds.Width, 1);
+        Assert.Equal(window.Bounds.Height - 32, page.Bounds.Height, 1);
+        Assert.Equal(172, page.FindControl<Border>("SettingsRail")!.Bounds.Width, 1);
+
+        await session.PressAsync(PhysicalKey.Escape);
+        Assert.False(vm.IsSettingsOpen);
+        Assert.Same(pr, vm.PullRequest);
+        Assert.Same(file, pr.SelectedFile);
+    }
+
+    [AvaloniaFact]
+    public async Task AboutShowsTheProductAndCopiesTheVersionInfo()
     {
         await using Session session = await Session.OpenAsync();
         (MainWindow window, MainWindowViewModel vm) = (session.Window, session.ViewModel);
-        await vm.OpenReviewSettingsCommand.ExecuteAsync(null);
-        await Fixture.PumpAsync();
+        await vm.OpenSettingsAsync(SettingsSection.About);
+        await Fixture.PumpAsync(5);
 
-        Border card = window.FindControl<Border>("SettingsCard")!;
-        Point inside = card.TranslatePoint(new Point(40, 40), window)!.Value;
-        window.MouseDown(inside, MouseButton.Left);
-        window.MouseUp(inside, MouseButton.Left);
-        await Fixture.PumpAsync();
-        Assert.True(vm.IsSettingsOpen);
+        AboutView about = window.FindControl<SettingsView>("SettingsPage")!.FindControl<AboutView>("About")!;
+        Assert.True(about.IsEffectivelyVisible);
+        Assert.Equal(240, about.FindControl<Border>("AboutLockup")!.Bounds.Width, 1);
+        TextBlock title = about.FindControl<TextBlock>("AboutTitle")!;
+        Assert.Equal(("Sagaro Review", 20.0, FontWeight.SemiBold), (title.Text, title.FontSize, title.FontWeight));
 
-        window.MouseDown(new Point(60, 500), MouseButton.Left);
-        window.MouseUp(new Point(60, 500), MouseButton.Left);
-        await Fixture.PumpAsync();
-        Assert.False(vm.IsSettingsOpen);
+        about.FindControl<Button>("CopyVersionInfo")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Fixture.PumpAsync(5);
+        string? copied = await window.Clipboard!.TryGetTextAsync();
+        Assert.NotNull(copied);
+        Assert.StartsWith($"Sagaro Review {vm.About.Version}", copied, StringComparison.Ordinal);
+        Assert.Contains(System.Runtime.InteropServices.RuntimeInformation.OSDescription, copied, StringComparison.Ordinal);
+        Assert.Contains(".NET", copied, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheVersionAndCommitComeFromTheInformationalVersion()
+    {
+        AboutViewModel about = new("1.4.0+3f2a9c1d0b7e6a5f4c3b2a1908f7e6d5c4b3a291");
+        Assert.Equal(("1.4.0", "3f2a9c1"), (about.Version, about.Commit));
+        Assert.Equal("Version 1.4.0 · 3f2a9c1", about.VersionLabel);
+        Assert.Equal("Version 0.1.0", new AboutViewModel("0.1.0").VersionLabel);
     }
 
     [AvaloniaFact]
