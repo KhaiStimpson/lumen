@@ -37,8 +37,8 @@ public sealed class ReadingComfortTests
         LineSpan segment = editor.Diff.WordChangesAt(added).Single();
         Rect rect = SegmentRect(editor, added, segment);
 
-        Color word = ThemeColour(editor, "Diff.Added.Word");
-        Color line = ThemeColour(editor, "Diff.Added.Bg");
+        Color word = ThemeColour(editor, "Gauge.DiffAddWord");
+        Color line = ThemeColour(editor, "Gauge.DiffAdd");
         Assert.Equal(word, host.PixelAt(new Point(rect.Left + 1, rect.Top + 1)));
         Assert.Equal(line, host.PixelAt(new Point(rect.Left - 30, rect.Top + 1)));
         host.Capture("60-word-diff.png");

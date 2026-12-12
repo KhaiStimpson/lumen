@@ -37,7 +37,7 @@ public sealed class GitHubRestClientTests : IDisposable
         Assert.Equal("Bearer t0ken", request.Headers["Authorization"]);
         Assert.Equal("application/vnd.github+json", request.Headers["Accept"]);
         Assert.Equal("2022-11-28", request.Headers["X-GitHub-Api-Version"]);
-        Assert.Equal("Lumen", request.Headers["User-Agent"]);
+        Assert.Equal("SagaroReview", request.Headers["User-Agent"]);
     }
 
     [Fact]

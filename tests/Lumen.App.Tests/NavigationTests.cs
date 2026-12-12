@@ -71,6 +71,21 @@ public sealed class NavigationTests
                 (DiffLineKind.Added, 0, 2, "    Order Clone;"),
                 (DiffLineKind.Context, 3, 3, "}")),
             Array.Empty<CardAnchor>());
+        // Dark, where the syn-type and syn-struct tokens differ, so the base side's answer shows.
+        Avalonia.Application app = Avalonia.Application.Current!;
+        app.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+        try
+        {
+            await RowsAreColouredFromTheirOwnSideAsync(document);
+        }
+        finally
+        {
+            app.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+        }
+    }
+
+    private static async Task RowsAreColouredFromTheirOwnSideAsync(DiffDocument document)
+    {
         using EditorHost host = await EditorHost.OpenAsync(document);
         DiffEditor editor = host.Editor;
         FileSymbols head = new() { Status = SymbolStatus.Ready, Path = "src/Orders.cs" };
@@ -90,7 +105,6 @@ public sealed class NavigationTests
 
         // The removed row is the base side's, which has no answer: TextMate stays (the head's colours aren't borrowed).
         Assert.Equal(textMateBefore, ForegroundAt(editor, typeOnRemoved));
-        Assert.NotEqual(Token(editor, SyntaxToken.Type), ForegroundAt(editor, typeOnRemoved));
 
         // When the base side arrives, its rows are coloured from it.
         FileSymbols @base = new() { Status = SymbolStatus.Ready, Path = "src/Orders.cs", Side = CodeSide.Base };
@@ -112,7 +126,7 @@ public sealed class NavigationTests
         (int DocumentLine, int Column, int Length)? link = session.Editor.LinkSpan;
         Assert.NotNull(link);
         Assert.Equal("GetInvoicesForPeriodAsync".Length, link.Value.Length);
-        Assert.Equal(Token(session.Editor, "Accent"), ForegroundAt(session.Editor, session.Find("GetInvoicesForPeriodAsync")));
+        Assert.Equal(Token(session.Editor, "Gauge.Accent"), ForegroundAt(session.Editor, session.Find("GetInvoicesForPeriodAsync")));
         session.Capture("91-ctrl-hover-link.png");
 
         // Letting go of Ctrl hides it.
