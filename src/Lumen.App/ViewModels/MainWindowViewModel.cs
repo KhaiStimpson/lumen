@@ -88,8 +88,32 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public string SourceDescription => _source.Description;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PullRequest), nameof(IsPullRequestOpen), nameof(IsHome))]
+    [NotifyPropertyChangedFor(nameof(PullRequest), nameof(IsPullRequestOpen), nameof(IsHome), nameof(WindowTitle))]
     public partial object Current { get; set; }
+
+    /// <summary>The taskbar and Alt+Tab name: the open pull request, then the product.</summary>
+    public string WindowTitle => PullRequest is { } pr ? $"{pr.NumberLabel} {pr.Title} — Sagaro Review" : "Sagaro Review";
+
+    partial void OnCurrentChanged(object oldValue, object newValue)
+    {
+        if (oldValue is PullRequestViewModel previous)
+        {
+            previous.PropertyChanged -= OnPullRequestPropertyChanged;
+        }
+
+        if (newValue is PullRequestViewModel next)
+        {
+            next.PropertyChanged += OnPullRequestPropertyChanged;
+        }
+    }
+
+    private void OnPullRequestPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PullRequestViewModel.Title) or nameof(PullRequestViewModel.NumberLabel))
+        {
+            OnPropertyChanged(nameof(WindowTitle));
+        }
+    }
 
     partial void OnCurrentChanged(object value)
     {

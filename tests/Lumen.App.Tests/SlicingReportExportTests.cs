@@ -39,7 +39,7 @@ public sealed class SlicingReportExportTests
 
         SlicingReportViewModel report = Assert.IsType<Lumen.App.ViewModels.SlicingReportViewModel>(vm.SlicingReport);
         Assert.True(vm.IsSlicingReportOpen);
-        Assert.Contains("kelpie-slicing-report/1", report.Text, StringComparison.Ordinal);
+        Assert.Contains("sagaro-slicing-report/1", report.Text, StringComparison.Ordinal);
         Assert.True(session.Find<TextBox>("ReportText").IsEffectivelyVisible);
         Assert.Equal(report.Text, session.Find<TextBox>("ReportText").Text);
         Assert.Empty(saver.Saved);

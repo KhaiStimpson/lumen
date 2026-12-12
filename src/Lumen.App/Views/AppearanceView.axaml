@@ -9,7 +9,7 @@
   <StackPanel Spacing="20">
     <StackPanel Spacing="2">
       <TextBlock Classes="h3" Text="Appearance" />
-      <TextBlock Classes="caption secondary" TextWrapping="Wrap" Text="How Lumen looks on this machine." />
+      <TextBlock Classes="caption secondary" TextWrapping="Wrap" Text="How Sagaro Review looks on this machine." />
     </StackPanel>
 
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">

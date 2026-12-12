@@ -18,7 +18,7 @@ public sealed partial class GitHubRestClient : IGitHubClient
     private const string DeletedUser = "ghost";
 
     private static readonly MediaTypeWithQualityHeaderValue AcceptHeader = new("application/vnd.github+json");
-    private static readonly ProductInfoHeaderValue UserAgentHeader = new("Lumen", null);
+    private static readonly ProductInfoHeaderValue UserAgentHeader = new("SagaroReview", null);
 
     private readonly HttpClient _http;
     private readonly IGitHubTokenSource _tokenSource;

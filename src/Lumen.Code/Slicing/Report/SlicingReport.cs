@@ -7,7 +7,7 @@ namespace Lumen.Code.Slicing.Report;
 /// </summary>
 public sealed record SlicingReport
 {
-    public const string FormatName = "kelpie-slicing-report/1";
+    public const string FormatName = "sagaro-slicing-report/1";
 
     public string Format { get; init; } = FormatName;
 

@@ -22,7 +22,7 @@ public sealed class WindowChromeTests
     [AvaloniaFact]
     public void TheDecorationsThemeBuildsOnlyMinimiseMaximiseAndClose()
     {
-        ControlTheme theme = Assert.IsType<ControlTheme>(Application.Current!.FindResource("KelpieWindowDecorations"));
+        ControlTheme theme = Assert.IsType<ControlTheme>(Application.Current!.FindResource("GaugeWindowDecorations"));
         IWindowDrawnDecorationsTemplate template = Assert.IsAssignableFrom<IWindowDrawnDecorationsTemplate>(
             theme.Setters.OfType<Setter>().Single(s => s.Property == WindowDrawnDecorations.TemplateProperty).Value);
         WindowDrawnDecorationsContent content = template.Build().Result;
@@ -35,7 +35,7 @@ public sealed class WindowChromeTests
             buttons.Select(WindowDecorationProperties.GetElementRole));
 
         // A non-focusable caption button never raises Click on Windows.
-        ControlTheme captionTheme = Assert.IsType<ControlTheme>(Application.Current!.FindResource("KelpieCaptionButton"));
+        ControlTheme captionTheme = Assert.IsType<ControlTheme>(Application.Current!.FindResource("GaugeCaptionButton"));
         Assert.DoesNotContain(captionTheme.Setters.OfType<Setter>(), s => s.Property == InputElement.FocusableProperty);
         Assert.All(buttons, b => Assert.Same(captionTheme, b.Theme));
 
@@ -53,7 +53,7 @@ public sealed class WindowChromeTests
         window.Show();
         try
         {
-            Assert.Same(Application.Current!.FindResource("KelpieWindowDecorations"), window.WindowDecorationsTheme);
+            Assert.Same(Application.Current!.FindResource("GaugeWindowDecorations"), window.WindowDecorationsTheme);
             Grid titleBar = window.GetVisualDescendants().OfType<Grid>().Single(g => g.Name == "TitleBar");
             Assert.Equal(WindowDecorationsElementRole.TitleBar, WindowDecorationProperties.GetElementRole(titleBar));
             Assert.NotNull(titleBar.Background);
