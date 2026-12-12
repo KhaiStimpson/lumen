@@ -190,13 +190,20 @@ public sealed class AppSettings
         }
     }
 
+    private static JsonNode? Pascal(JsonNode? node) => node switch
+    {
+        JsonObject inner => PascalKeys(inner),
+        JsonArray array => new JsonArray([.. array.Select(Pascal)]),
+        _ => node?.DeepClone(),
+    };
+
     private static JsonObject PascalKeys(JsonObject source)
     {
         JsonObject result = [];
         foreach ((string key, JsonNode? value) in source)
         {
             string pascal = key.Length == 0 ? key : char.ToUpperInvariant(key[0]) + key[1..];
-            result[pascal] = value is JsonObject inner ? PascalKeys(inner) : value?.DeepClone();
+            result[pascal] = Pascal(value);
         }
 
         return result;
