@@ -688,4 +688,73 @@
   <Style Selector="RadioButton.navitem:checked TextBlock.count.crit">
     <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
   </Style>
+
+  <!-- The ghost Search button in the title bar: it opens the command palette (Sagaro standard section 3) -->
+  <Style Selector="Button.ghost.search">
+    <Setter Property="BorderBrush" Value="{DynamicResource Gauge.LineCtl}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+
+  <!-- Command palette (Gauge g-palette): 600px, r-4, bg-2 with a line-2 border and the palette shadow -->
+  <Style Selector="Border.palette">
+    <Setter Property="Width" Value="600" />
+    <Setter Property="Background" Value="{DynamicResource Gauge.Bg2}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Gauge.Line2}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Gauge.R4}" />
+    <Setter Property="BoxShadow" Value="{DynamicResource Gauge.Shadow.Palette}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="TextBox.paletteinput">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="Padding" Value="16,14" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Gauge.Line}" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
+  </Style>
+  <Style Selector="TextBox.paletteinput:focus /template/ Border#PART_BorderElement, TextBox.paletteinput:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Gauge.Line}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="TextBlock.palettegroup">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
+    <Setter Property="Margin" Value="10,8,10,4" />
+  </Style>
+  <Style Selector="Button.paletteoption">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="10,8" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource Gauge.R2}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.paletteoption:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Gauge.Bg3}" />
+  </Style>
+  <Style Selector="Button.paletteoption TextBlock.title">
+    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
+  </Style>
+  <Style Selector="Button.paletteoption TextBlock.note">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
+  </Style>
+  <!-- The active option: sel fill, sel-fg text and the 2px sel-edge leading edge; its notes turn sel-fg too -->
+  <Style Selector="Button.paletteoption.active">
+    <Setter Property="BorderBrush" Value="{DynamicResource Gauge.SelEdge}" />
+    <Setter Property="BorderThickness" Value="2,0,0,0" />
+    <Setter Property="Padding" Value="8,8,10,8" />
+  </Style>
+  <Style Selector="Button.paletteoption.active /template/ ContentPresenter#PART_ContentPresenter, Button.paletteoption.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Gauge.Sel}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Gauge.SelEdge}" />
+  </Style>
+  <Style Selector="Button.paletteoption.active TextBlock.title, Button.paletteoption.active TextBlock.note">
+    <Setter Property="Foreground" Value="{DynamicResource Gauge.SelFg}" />
+  </Style>
 </Styles>

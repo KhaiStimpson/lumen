@@ -172,7 +172,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             items.Add(Action("Previous change", "[", () => Do(pr.PreviousChange)));
             items.Add(Action("Dossier: what the member at the caret touches", "D", () => Do(pr.ShowDossier)));
             items.Add(Action(pr.Dossier.IsDossierPinned ? "Unpin the Dossier" : "Pin the Dossier to this member", "P", () => Do(pr.Dossier.ToggleDossierPin)));
-            items.Add(Action("All keys", "?", () => Do(() => pr.IsKeysOpen = true)));
+            items.Add(Action("Show keyboard shortcuts", "?", () => Do(() => pr.IsKeysOpen = true)));
             if (pr.CanPost)
             {
                 items.Add(Action("Review tab: your comments and what's open", "R", () => Do(() => pr.IsTrayOpen = true)));
@@ -224,10 +224,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
             items.Add(Action("Zoom in", "Ctrl++", () => Do(Diff.CodeAreaSettings.Current.ZoomIn)));
             items.Add(Action("Zoom out", "Ctrl+−", () => Do(Diff.CodeAreaSettings.Current.ZoomOut)));
             items.Add(Action("Reset zoom to 100%", "Ctrl+0", () => Do(Diff.CodeAreaSettings.Current.ResetZoom)));
-            items.Add(Action("Files", "", () => Do(() => pr.ShowTab(PullRequestTab.Files))));
-            items.Add(Action("Conversation", "", () => Do(() => pr.ShowTab(PullRequestTab.Conversation))));
-            items.Add(Action("Commits", "", () => Do(() => pr.ShowTab(PullRequestTab.Commits))));
-            items.Add(Action("Checks", "", () => Do(() => pr.ShowTab(PullRequestTab.Checks))));
+            items.Add(View("Slices", "G S", 'S'));
+            items.Add(View("Files", "G F", 'F'));
+            items.Add(new PaletteItemViewModel(PaletteItemKind.View, "Conversation", "", "", async () =>
+            {
+                await pr.Feedback.ShowReviewModeAsync().ConfigureAwait(true);
+                pr.ShowTab(PullRequestTab.Conversation);
+            }));
+            items.Add(View("Commits", "G C", 'C'));
+            items.Add(View("Checks", "G K", 'K'));
+            items.Add(View("Feedback", "G B", 'B'));
             if (pr.Url.Length > 0)
             {
                 items.Add(Action("Open on GitHub", "", () => Do(() => OpenUrlRequested?.Invoke(this, pr.Url))));
@@ -235,7 +241,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
             items.Add(Action("Re-analyse", "", () => pr.RefreshCommand.ExecuteAsync(null)));
             items.Add(Action("Export anonymized slicing report…", "", ExportSlicingReportAsync, "Counts and stand-ins only; read it before you save it"));
-            items.Add(Action("Inbox", "", () => GoHomeCommand.ExecuteAsync(null)));
+            items.Add(View("Inbox", "G I", 'I'));
         }
         else
         {
@@ -252,10 +258,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
             items.Add(new PaletteItemViewModel(PaletteItemKind.PullRequest, recent, "Recent", "", () => OpenAsync(recent)));
         }
 
+        items.Add(Action("Open settings", "Ctrl+,", OpenReviewSettingsAsync));
+        items.Add(Action("Settings: Appearance", "", () => OpenSettingsAsync(SettingsSection.Appearance)));
         items.Add(Action("Settings: Inbox", "", () => OpenSettingsAsync(SettingsSection.Inbox)));
         items.Add(Action("Settings: Files", "", OpenReviewSettingsAsync));
-        items.Add(Action("Toggle light / dark", "", () => Do(ToggleTheme)));
         return items;
+
+        PaletteItemViewModel View(string title, string chord, char key) =>
+            new(PaletteItemKind.View, title, "", chord, () => GoToViewAsync(key));
     }
 
     /// <summary>"Feedback: …": open it (Shift+F), group by reviewer, or the changes since someone's review.</summary>
@@ -501,16 +511,56 @@ public sealed partial class MainWindowViewModel : ObservableObject
         return PullRequest?.ReanalyseCommand.ExecuteAsync(null) ?? Task.CompletedTask;
     }
 
-    [RelayCommand]
-    private void ToggleTheme()
+    /// <summary>
+    /// The views a G-chord reaches (Sagaro standard section 10): I Inbox, S Slices, F Files, C Commits, K Checks,
+    /// B Feedback. Review views leave Feedback first. Returns false when the view isn't there to go to.
+    /// </summary>
+    public async Task<bool> GoToViewAsync(char key)
     {
-        if (Application.Current is not { } app)
+        if (key == 'I')
         {
-            return;
+            if (IsHome)
+            {
+                return false;
+            }
+
+            await GoHomeCommand.ExecuteAsync(null).ConfigureAwait(true);
+            return true;
         }
 
-        // Through Appearance, so the Settings overlay and settings.json stay in step with the title bar button.
-        Appearance.Theme = app.ActualThemeVariant == ThemeVariant.Dark ? ThemeChoice.Light : ThemeChoice.Dark;
-    }
+        if (PullRequest is not { } pr)
+        {
+            return false;
+        }
 
+        if (key == 'B')
+        {
+            pr.Feedback.ShowFeedbackMode();
+            return true;
+        }
+
+        if (key is not ('S' or 'F' or 'C' or 'K'))
+        {
+            return false;
+        }
+
+        await pr.Feedback.ShowReviewModeAsync().ConfigureAwait(true);
+        switch (key)
+        {
+            case 'S':
+                pr.ShowSlices();
+                break;
+            case 'F':
+                pr.ShowFiles();
+                break;
+            case 'C':
+                pr.ShowTab(PullRequestTab.Commits);
+                break;
+            default:
+                pr.ShowTab(PullRequestTab.Checks);
+                break;
+        }
+
+        return true;
+    }
 }

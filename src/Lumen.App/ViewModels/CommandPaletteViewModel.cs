@@ -119,6 +119,8 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
             .ThenBy(m => m.Item.Kind)
             .Take(MaxItems)
             .Select(m => m.Item)
+            .GroupBy(i => i.Kind)
+            .SelectMany(g => g) // groups in the order of their best match, so the best match stays first
             .ToList();
 
         Items.Clear();
@@ -127,6 +129,7 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
             Items.Add(item);
         }
 
+        MarkGroups();
         Select(Items.FirstOrDefault());
         OnPropertyChanged(nameof(HasItems));
         OnPropertyChanged(nameof(Hint));
@@ -186,16 +189,17 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
             Items.Add(item);
         }
 
+        MarkGroups();
         Select(Items.FirstOrDefault());
         OnPropertyChanged(nameof(HasItems));
     }
 
-    /// <summary>Empty text keeps everything (actions first); otherwise prefix, word start, then subsequence.</summary>
+    /// <summary>Empty text keeps everything (views, then actions); otherwise prefix, word start, then subsequence.</summary>
     internal static int Score(PaletteItemViewModel item, string text)
     {
         if (text.Length == 0)
         {
-            return item.Kind == PaletteItemKind.Action ? 3 : item.Kind == PaletteItemKind.PullRequest ? 2 : 1;
+            return item.Kind switch { PaletteItemKind.View => 4, PaletteItemKind.Action => 3, PaletteItemKind.PullRequest => 2, _ => 1 };
         }
 
         string title = item.Title;
@@ -267,4 +271,15 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
     }
 
     public void Dispose() => _symbolSearch?.Dispose();
+
+    /// <summary>The first item of each kind carries the group header ("Views", "Files", "Commands"…).</summary>
+    private void MarkGroups()
+    {
+        PaletteItemKind? previous = null;
+        foreach (PaletteItemViewModel item in Items)
+        {
+            item.StartsGroup = item.Kind != previous;
+            previous = item.Kind;
+        }
+    }
 }

@@ -160,6 +160,63 @@ public sealed class DiffUpgradeAndWalkthroughTests
     }
 
     [AvaloniaFact]
+    public async Task ThePaletteIsAModalThatTogglesWrapsAndGivesFocusBack()
+    {
+        await using AppSession session = await AppSession.OpenAsync();
+        MainWindowViewModel vm = session.ViewModel;
+        Assert.True(session.Find<DiffEditor>("Editor").TextEditor.TextArea.Focus());
+        IInputElement? before = session.Window.FocusManager?.GetFocusedElement();
+
+        // Ctrl+K opens it over the whole window, title bar included, 70px from the top and 600px wide.
+        await session.PressAsync(PhysicalKey.K, RawInputModifiers.Control);
+        Assert.True(vm.Palette.IsOpen);
+        Panel overlay = session.Find<Panel>("PaletteOverlay");
+        Assert.Equal(0, Grid.GetRow(overlay));
+        Assert.Equal(2, Grid.GetRowSpan(overlay));
+        Border card = session.Find<Border>("PaletteCard");
+        Assert.Equal(600, card.Bounds.Width, 1);
+        Assert.Equal(70, card.TranslatePoint(default, session.Window)!.Value.Y, 1);
+        Assert.Equal(15, session.Find<TextBox>("GoToFile").FontSize);
+
+        // Views come first, each with its G-chord; Open settings has Ctrl+,; the theme isn't a command.
+        List<PaletteItemViewModel> items = [.. vm.Palette.Items];
+        Assert.Equal(PaletteItemKind.View, items[0].Kind);
+        Assert.True(items[0].StartsGroup);
+        Assert.Contains(items, i => (i.Title, i.Shortcut) == ("Slices", "G S"));
+        Assert.Contains(items, i => (i.Title, i.Shortcut) == ("Feedback", "G B"));
+        Assert.Contains(items, i => (i.Title, i.Shortcut) == ("Inbox", "G I"));
+        vm.Palette.Query = ">settings";
+        Assert.Contains(vm.Palette.Items, i => (i.Title, i.Shortcut) == ("Open settings", "Ctrl+,"));
+        vm.Palette.Query = ">theme";
+        Assert.DoesNotContain(vm.Palette.Items, i => i.Title.Contains("light", StringComparison.OrdinalIgnoreCase));
+
+        // Down on the last option wraps to the first.
+        vm.Palette.Query = ">";
+        PaletteItemViewModel first = vm.Palette.Selected!;
+        for (int i = 1; i < vm.Palette.Items.Count; i++)
+        {
+            vm.Palette.Move(+1);
+        }
+
+        await session.PressAsync(PhysicalKey.ArrowDown);
+        Assert.Same(first, vm.Palette.Selected);
+
+        // Ctrl+K again closes it, and focus is back on the editor.
+        await session.PressAsync(PhysicalKey.K, RawInputModifiers.Control);
+        await Fixture.PumpAsync(5);
+        Assert.False(vm.Palette.IsOpen);
+        Assert.Same(before, session.Window.FocusManager?.GetFocusedElement());
+
+        // So does Escape.
+        await session.PressAsync(PhysicalKey.K, RawInputModifiers.Control);
+        Assert.True(vm.Palette.IsOpen);
+        await session.PressAsync(PhysicalKey.Escape);
+        await Fixture.PumpAsync(5);
+        Assert.False(vm.Palette.IsOpen);
+        Assert.Same(before, session.Window.FocusManager?.GetFocusedElement());
+    }
+
+    [AvaloniaFact]
     public async Task WIgnoresWhitespaceInTheDiffRequest()
     {
         await using AppSession session = await AppSession.OpenAsync();

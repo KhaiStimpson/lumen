@@ -6,111 +6,36 @@
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding WindowTitle}"
         Icon="/Assets/sagaro-review.ico"
-        Width="1480" Height="920" MinWidth="1080" MinHeight="640"
+        Width="1480" Height="920" MinWidth="960" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource Gauge.Bg0}"
         FontFamily="{StaticResource Gauge.Sans}"
         FontSize="13"
         ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaTitleBarHeightHint="38"
+        ExtendClientAreaTitleBarHeightHint="32"
         WindowDecorationsTheme="{StaticResource GaugeWindowDecorations}">
 
-  <Grid RowDefinitions="38,*">
-    <!-- Title bar (Gauge window chrome: bg-2 with a line border): the Sagaro icon, where you are, and the go-to box.
-         The whole bar is the system drag area (move, double-click to maximise, snap, the window menu); the controls
-         on it opt out with the User role. The last column leaves room for the caption buttons (Theme/WindowChrome.axaml). -->
-    <Border Grid.ColumnSpan="7" Classes="chrome" BorderThickness="0,0,0,1" />
-    <Grid Name="TitleBar" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,138" Background="Transparent"
+  <Grid RowDefinitions="32,*">
+    <!-- Title bar (Gauge window chrome, Sagaro standard section 3): bg-2 with a line border, the product icon and name,
+         and the ghost Search button that opens the command palette. The whole bar is the system drag area (move,
+         double-click to maximise, snap, the window menu); the button opts out with the User role. The last column
+         leaves room for the caption buttons (Theme/WindowChrome.axaml). -->
+    <Border Classes="chrome" BorderThickness="0,0,0,1" />
+    <Grid Name="TitleBar" ColumnDefinitions="Auto,*,Auto,*,138" Background="Transparent"
           WindowDecorationProperties.ElementRole="TitleBar">
       <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,0,16,0" VerticalAlignment="Center">
         <Image Source="/Assets/review-small-32.png" Width="16" Height="16" RenderOptions.BitmapInterpolationMode="HighQuality" />
         <TextBlock Name="ProductName" Text="Review" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Fg1}" VerticalAlignment="Center" />
       </StackPanel>
 
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
-                  IsVisible="{Binding IsPullRequestOpen}">
-        <!-- Back / forward through jumps (Alt+Left / Alt+Right, the mouse's back and forward buttons), Visual Studio's place for them -->
-        <StackPanel Orientation="Horizontal" Spacing="0" Margin="0,0,4,0">
-          <Button Name="NavBack" Classes="ghost" Padding="6,4" Command="{Binding PullRequest.GoBackCommand, FallbackValue={x:Null}}"
-                  ToolTip.Tip="Back (Alt+Left)" WindowDecorationProperties.ElementRole="User"
-                  AutomationProperties.Name="Back">
-            <Path Data="{StaticResource Icon.Back}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="12" Height="12" />
-          </Button>
-          <Button Name="NavForward" Classes="ghost" Padding="6,4" Command="{Binding PullRequest.GoForwardCommand, FallbackValue={x:Null}}"
-                  ToolTip.Tip="Forward (Alt+Right)" WindowDecorationProperties.ElementRole="User"
-                  AutomationProperties.Name="Forward">
-            <Path Data="{StaticResource Icon.Forward}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="12" Height="12" />
-          </Button>
-        </StackPanel>
-        <Button Classes="ghost" Padding="6,3" Command="{Binding GoHomeCommand}" ToolTip.Tip="Open another pull request"
-                WindowDecorationProperties.ElementRole="User">
-          <TextBlock Text="{Binding PullRequest.RepositoryLabel, FallbackValue=''}" Classes="secondary" FontSize="12.5" />
-        </Button>
-        <TextBlock Text="/" Classes="tertiary" VerticalAlignment="Center" />
-        <TextBlock Text="{Binding PullRequest.NumberLabel, FallbackValue=''}" Classes="h3" FontSize="12.5" VerticalAlignment="Center" />
-        <TextBlock Text="{Binding PullRequest.Title, FallbackValue=''}" FontSize="12.5" MaxWidth="420"
-                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-      </StackPanel>
-
-      <!-- Command palette (Ctrl+K): go to file, go to pull request, actions with their shortcuts -->
-      <Panel Name="PalettePanel" Grid.Column="3" Width="340" Margin="0,0,12,0" VerticalAlignment="Center"
-             WindowDecorationProperties.ElementRole="User">
-        <TextBox Name="GoToFile" Classes="search" PlaceholderText="Go to file, pull request or command…" Text="{Binding Palette.Query}" />
-        <Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Gauge.Fg3}" Classes="stroke"
-              Width="12" Height="12" HorizontalAlignment="Left" Margin="11,0,0,0" IsHitTestVisible="False" />
-        <Border Classes="kbd" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" IsHitTestVisible="False">
-          <TextBlock Text="Ctrl K" />
-        </Border>
-        <Popup Name="PalettePopup" PlacementTarget="GoToFile" Placement="BottomEdgeAlignedLeft" VerticalOffset="6"
-               IsOpen="{Binding Palette.IsOpen}" IsLightDismissEnabled="False" WindowManagerAddShadowHint="False">
-          <Border Classes="card" Width="600" MaxHeight="440" Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line2}"
-                  CornerRadius="6" BoxShadow="{DynamicResource Gauge.Shadow.Palette}" Padding="4">
-            <Grid RowDefinitions="Auto,*">
-              <StackPanel Spacing="2" Margin="10,4,10,6">
-                <TextBlock Name="PaletteHint" Classes="caption tertiary" Text="{Binding Palette.Hint}" />
-                <TextBlock Name="PaletteSymbolNote" Classes="caption" Text="{Binding Palette.SymbolNote}" IsVisible="{Binding Palette.HasSymbolNote}" />
-              </StackPanel>
-              <ScrollViewer Grid.Row="1">
-                <ItemsControl Name="PaletteItems" ItemsSource="{Binding Palette.Items}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:PaletteItemViewModel">
-                      <Button Classes="row" Classes.current="{Binding IsSelected}" Padding="10,6"
-                              Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Palette.RunCommand, FallbackValue={x:Null}}"
-                              CommandParameter="{Binding}">
-                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                          <StackPanel Spacing="1">
-                            <TextBlock Text="{Binding Title}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Classes="caption tertiary" Text="{Binding Detail}" TextTrimming="CharacterEllipsis"
-                                       IsVisible="{Binding Detail, Converter={x:Static views:Converters.NotEmpty}}" />
-                          </StackPanel>
-                          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <Border Classes="pill" IsVisible="{Binding HasTag}" VerticalAlignment="Center"><TextBlock Text="{Binding Tag}" /></Border>
-                            <TextBlock Classes="caption tertiary" Text="{Binding KindLabel}" VerticalAlignment="Center" />
-                          </StackPanel>
-                          <Border Grid.Column="2" Classes="kbd" VerticalAlignment="Center" IsVisible="{Binding HasShortcut}">
-                            <TextBlock Text="{Binding Shortcut}" />
-                          </Border>
-                        </Grid>
-                      </Button>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </ScrollViewer>
-            </Grid>
-          </Border>
-        </Popup>
-      </Panel>
-
-      <Button Name="SettingsButton" Grid.Column="4" Classes="ghost" Padding="7" Margin="0,0,2,0" WindowDecorationProperties.ElementRole="User"
-              Command="{Binding OpenReviewSettingsCommand}" ToolTip.Tip="Settings">
-        <Path Data="{StaticResource Icon.Sliders}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="14" Height="14" />
-      </Button>
-
-      <Button Name="ThemeButton" Grid.Column="5" Classes="ghost" Padding="7" Command="{Binding ToggleThemeCommand}" ToolTip.Tip="Toggle light / dark"
-              WindowDecorationProperties.ElementRole="User">
-        <Panel>
-          <Path Data="{StaticResource Icon.Moon}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="14" Height="14" />
-        </Panel>
+      <Button Name="PaletteButton" Grid.Column="2" Classes="ghost search" Width="280" Height="24" Padding="8,0"
+              HorizontalContentAlignment="Stretch" VerticalAlignment="Center" Click="OnPaletteButtonClick"
+              WindowDecorationProperties.ElementRole="User" AutomationProperties.Name="Search (Ctrl+K)" ToolTip.Tip="Search (Ctrl+K)">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+          <Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="12" Height="12" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Text="Search…" Foreground="{DynamicResource Gauge.Fg2}" VerticalAlignment="Center" />
+          <Border Grid.Column="2" Classes="kbd" VerticalAlignment="Center"><TextBlock Text="Ctrl K" /></Border>
+        </Grid>
       </Button>
     </Grid>
 
@@ -142,6 +67,54 @@
       <Border Name="SlicingReportCard" Classes="card" Width="860" MaxHeight="720" Margin="24,32,24,28" HorizontalAlignment="Center"
               BoxShadow="{DynamicResource Gauge.Shadow.Palette}">
         <views:SlicingReportView DataContext="{Binding SlicingReport}" />
+      </Border>
+    </Panel>
+
+    <!-- Command palette (Ctrl+K; Gauge g-palette): a centred modal 70px from the top over a scrim that covers the whole
+         window, title bar included. Escape or a click on the scrim closes it and returns focus where it was. -->
+    <Panel Name="PaletteOverlay" Grid.RowSpan="2" IsVisible="{Binding Palette.IsOpen}">
+      <Border Name="PaletteScrim" Background="{DynamicResource Gauge.Scrim}" PointerPressed="OnPaletteScrimPressed" />
+      <Border Name="PaletteCard" Classes="palette" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="12,70,12,12"
+              AutomationProperties.Name="Command palette" AutomationProperties.LandmarkType="Search">
+        <Grid RowDefinitions="Auto,Auto,*">
+          <TextBox Name="GoToFile" Classes="paletteinput" Text="{Binding Palette.Query}"
+                   PlaceholderText="Go to file, pull request or command…"
+                   AutomationProperties.Name="Go to file, pull request or command"
+                   AutomationProperties.HelpText="{Binding Palette.Selected.Title, FallbackValue=''}" />
+          <StackPanel Grid.Row="1" Spacing="2" Margin="14,8,14,2">
+            <TextBlock Name="PaletteHint" Classes="caption" Text="{Binding Palette.Hint}" />
+            <TextBlock Name="PaletteSymbolNote" Classes="caption" Text="{Binding Palette.SymbolNote}" IsVisible="{Binding Palette.HasSymbolNote}" />
+          </StackPanel>
+          <ScrollViewer Grid.Row="2" Name="PaletteScroll">
+            <ItemsControl Name="PaletteItems" ItemsSource="{Binding Palette.Items}" Margin="6">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PaletteItemViewModel">
+                  <StackPanel>
+                    <TextBlock Classes="palettegroup" Text="{Binding Group}" IsVisible="{Binding StartsGroup}" />
+                    <Button Classes="paletteoption" Classes.active="{Binding IsSelected}" Focusable="False"
+                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Palette.RunCommand, FallbackValue={x:Null}}"
+                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}">
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                        <StackPanel Spacing="1">
+                          <TextBlock Classes="title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="note" Text="{Binding Detail}" TextTrimming="CharacterEllipsis"
+                                     IsVisible="{Binding Detail, Converter={x:Static views:Converters.NotEmpty}}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                          <Border Classes="pill" IsVisible="{Binding HasTag}" VerticalAlignment="Center"><TextBlock Text="{Binding Tag}" /></Border>
+                          <TextBlock Classes="note" Text="{Binding KindLabel}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Border Grid.Column="2" Classes="kbd" VerticalAlignment="Center" IsVisible="{Binding HasShortcut}">
+                          <TextBlock Text="{Binding Shortcut}" />
+                        </Border>
+                      </Grid>
+                    </Button>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
       </Border>
     </Panel>
   </Grid>

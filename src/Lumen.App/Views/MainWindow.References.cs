@@ -108,6 +108,7 @@ public sealed partial class MainWindow
 
     private void OpenSymbolPalette(MainWindowViewModel vm)
     {
+        RememberFocusForPalette();
         vm.Palette.OpenSymbols();
         if (this.FindControl<TextBox>("GoToFile") is { } box)
         {

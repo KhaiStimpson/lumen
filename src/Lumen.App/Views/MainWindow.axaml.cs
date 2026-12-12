@@ -26,9 +26,16 @@ public sealed partial class MainWindow : Window
 
         // Dragging, double-click to maximise and snapping come from the system: the title bar has the TitleBar role.
 
+        // The palette's list is at most half the window's height (Gauge g-palette).
+        SizeChanged += (_, e) => PaletteScroll.MaxHeight = e.NewSize.Height * 0.5;
+
+        // Caption glyphs drop to fg-3 while another window is active.
+        Deactivated += (_, _) => SetCaptionButtonsInactive(true);
+
         // Back in the foreground: the inbox refreshes (polled, and on focus).
         Activated += async (_, _) =>
         {
+            SetCaptionButtonsInactive(false);
             if (ViewModel is { } vm)
             {
                 await vm.OnActivatedAsync().ConfigureAwait(true);
@@ -68,6 +75,21 @@ public sealed partial class MainWindow : Window
             }
         }, RoutingStrategies.Bubble);
 
+        // The palette is modal: when anything closes it (Escape, the scrim, a command), focus goes back where it was.
+        DataContextChanged += (_, _) =>
+        {
+            if (ViewModel is { } vm)
+            {
+                vm.Palette.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(CommandPaletteViewModel.IsOpen) && !vm.Palette.IsOpen)
+                    {
+                        RestoreFocusAfterPalette();
+                    }
+                };
+            }
+        };
+
         // A click outside the card closes it.
         SettingsHost.PointerPressed += (_, e) =>
         {
@@ -81,8 +103,55 @@ public sealed partial class MainWindow : Window
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
 
     private bool IsWithinPalette() =>
-        FocusManager?.GetFocusedElement() is Visual focused && this.FindControl<Avalonia.Controls.Primitives.Popup>("PalettePopup")?.Child is { } child
-        && (focused == child || child.IsVisualAncestorOf(focused));
+        FocusManager?.GetFocusedElement() is Visual focused && (focused == PaletteCard || PaletteCard.IsVisualAncestorOf(focused));
+
+    /// <summary>The control that had focus when the palette opened; it gets it back when the palette closes.</summary>
+    private IInputElement? _paletteReturnFocus;
+
+    /// <summary>Marks the caption buttons, which the window decorations draw, so their glyphs go quiet when inactive.</summary>
+    internal void SetCaptionButtonsInactive(bool inactive)
+    {
+        foreach (Button button in this.GetVisualDescendants().OfType<Button>()
+                     .Where(b => b.Name is "PART_MinimizeButton" or "PART_MaximizeButton" or "PART_CloseButton"))
+        {
+            button.Classes.Set("inactive", inactive);
+        }
+    }
+
+    private void OnPaletteButtonClick(object? sender, RoutedEventArgs e) => OpenPalette();
+
+    private void OnPaletteScrimPressed(object? sender, PointerPressedEventArgs e)
+    {
+        ViewModel?.Palette.Close();
+        e.Handled = true;
+    }
+
+    private void RestoreFocusAfterPalette()
+    {
+        IInputElement? target = _paletteReturnFocus;
+        _paletteReturnFocus = null;
+        Avalonia.Threading.Dispatcher.UIThread.Post(
+            () =>
+            {
+                IInputElement? now = FocusManager?.GetFocusedElement();
+                bool movedOnPurpose = now is not null && now != this && !IsWithinPalette();
+                if (ViewModel?.Palette.IsOpen == true || movedOnPurpose)
+                {
+                    // Reopened, or the command already moved focus somewhere on purpose.
+                    return;
+                }
+
+                if (target is Visual { IsEffectivelyVisible: true } visual && visual.IsAttachedToVisualTree() && target.Focusable)
+                {
+                    target.Focus();
+                }
+                else
+                {
+                    Focus();
+                }
+            },
+            Avalonia.Threading.DispatcherPriority.Background);
+    }
 
     /// <summary>Keyboard-first review (every new action has a key).</summary>
     private async void OnPreviewKeyDown(object? sender, KeyEventArgs e)
@@ -121,8 +190,18 @@ public sealed partial class MainWindow : Window
         TextBox? focused = FocusManager?.GetFocusedElement() as TextBox;
         if (e.Key == Key.K && e.KeyModifiers == KeyModifiers.Control)
         {
-            _paletteChord = App.Time.GetUtcNow().UtcDateTime;
-            OpenPalette();
+            // Ctrl+K toggles. The chords that start with it (Ctrl+K, Ctrl+I and Ctrl+K, Ctrl+T) are read below.
+            if (vm.Palette.IsOpen)
+            {
+                _paletteChord = null;
+                vm.Palette.Close();
+            }
+            else
+            {
+                _paletteChord = App.Time.GetUtcNow().UtcDateTime;
+                OpenPalette();
+            }
+
             e.Handled = true;
             return;
         }
@@ -165,7 +244,9 @@ public sealed partial class MainWindow : Window
                 case Key.Escape:
                     vm.Palette.Close();
                     focused.Text = "";
-                    Focus();
+                    break;
+                case Key.Tab:
+                    // The palette is modal: Tab stays in its box.
                     break;
                 default:
                     e.Handled = false;
@@ -829,8 +910,17 @@ public sealed partial class MainWindow : Window
 
     private void OpenPalette()
     {
+        RememberFocusForPalette();
         ViewModel?.Palette.Open();
         this.FindControl<TextBox>("GoToFile")?.Focus();
+    }
+
+    private void RememberFocusForPalette()
+    {
+        if (!IsWithinPalette() && FocusManager?.GetFocusedElement() is { } focused && focused is not TextBox { Name: "GoToFile" })
+        {
+            _paletteReturnFocus = focused;
+        }
     }
 
     private void FocusComposer() =>

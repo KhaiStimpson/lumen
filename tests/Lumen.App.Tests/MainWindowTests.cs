@@ -30,7 +30,7 @@ public sealed class MainWindowTests
         GridSplitter leftSplitter = view.FindControl<GridSplitter>("LeftSplitter")!;
         GridSplitter rightSplitter = view.FindControl<GridSplitter>("RightSplitter")!;
         Assert.Equal(284, left.ActualWidth, 1);
-        Assert.Equal(344, right.ActualWidth, 1);
+        Assert.Equal(360, right.ActualWidth, 1);
 
         async Task DragAsync(GridSplitter splitter, double dx)
         {
@@ -51,7 +51,7 @@ public sealed class MainWindowTests
         Assert.True(left.ActualWidth < 60, $"left pane should shrink well below the old 200px minimum, was {left.ActualWidth}");
 
         await DragAsync(rightSplitter, -200);
-        Assert.Equal(544, right.ActualWidth, 1);
+        Assert.Equal(560, right.ActualWidth, 1);
 
         AppSettings saved = AppSettings.Load(session.SettingsPath);
         Assert.Equal(left.ActualWidth, saved.LeftPaneWidth!.Value, 1);
@@ -157,9 +157,12 @@ public sealed class MainWindowTests
         PullRequestViewModel pr = session.PullRequest;
         FileEntryViewModel? file = pr.SelectedFile;
 
+        // The palette's box: Ctrl+K opens the palette with it focused.
+        session.Window.KeyPressQwerty(PhysicalKey.K, RawInputModifiers.Control);
+        session.Window.KeyReleaseQwerty(PhysicalKey.K, RawInputModifiers.Control);
+        await Fixture.PumpAsync();
         TextBox? goToFile = session.Window.FindControl<TextBox>("GoToFile");
         Assert.NotNull(goToFile);
-        Assert.True(goToFile.Focus());
         Assert.Same(goToFile, session.Window.FocusManager?.GetFocusedElement());
 
         await session.PressAsync(PhysicalKey.Period);
@@ -174,9 +177,12 @@ public sealed class MainWindowTests
         await using Session session = await Session.OpenAsync();
         PullRequestViewModel pr = session.PullRequest;
 
+        // The palette's box: Ctrl+K opens the palette with it focused.
+        session.Window.KeyPressQwerty(PhysicalKey.K, RawInputModifiers.Control);
+        session.Window.KeyReleaseQwerty(PhysicalKey.K, RawInputModifiers.Control);
+        await Fixture.PumpAsync();
         TextBox? goToFile = session.Window.FindControl<TextBox>("GoToFile");
         Assert.NotNull(goToFile);
-        Assert.True(goToFile.Focus());
         FileEntryViewModel? file = pr.SelectedFile;
         await session.PressAsync(PhysicalKey.Period);
         Assert.Same(file, pr.SelectedFile);
@@ -247,10 +253,11 @@ public sealed class MainWindowTests
             Assert.True(App.ReducedMotionPreference);
             Capture(window, "11-settings-appearance-dark.png");
 
-            // The title bar button and the setting stay in step.
-            vm.ToggleThemeCommand.Execute(null);
+            // The theme changes only here: Light applies at once too.
+            Find<RadioButton>(window, "ThemeLight").IsChecked = true;
+            await Fixture.PumpAsync();
+            Assert.Equal(ThemeVariant.Light, app.ActualThemeVariant);
             Assert.Equal(ThemeChoice.Light, vm.Appearance.Theme);
-            Assert.True(Find<RadioButton>(window, "ThemeLight").IsChecked);
         }
         finally
         {

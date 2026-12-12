@@ -20,8 +20,23 @@ public sealed partial class PaletteItemViewModel(PaletteItemKind kind, string ti
         PaletteItemKind.File => "File",
         PaletteItemKind.PullRequest => "Pull request",
         PaletteItemKind.Symbol => "Symbol",
+        PaletteItemKind.View => "View",
         _ => "Action",
     };
+
+    /// <summary>The palette group this item is listed under.</summary>
+    public string Group => Kind switch
+    {
+        PaletteItemKind.File => "Files",
+        PaletteItemKind.PullRequest => "Pull requests",
+        PaletteItemKind.Symbol => "Symbols",
+        PaletteItemKind.View => "Views",
+        _ => "Commands",
+    };
+
+    /// <summary>True for the first item of its group in the current list: it shows the group header.</summary>
+    [ObservableProperty]
+    public partial bool StartsGroup { get; set; }
 
     /// <summary>A symbol's kind in words ("method", "class"), in place of the item kind.</summary>
     public string? KindText { get; init; }

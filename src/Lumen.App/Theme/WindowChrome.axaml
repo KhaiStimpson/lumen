@@ -4,12 +4,13 @@
     Window chrome for the extended client area (Avalonia 12 draws the decorations itself on Windows).
     Fluent's default draws a second window title over ours and four 45x30 caption buttons (one an invisible full-screen
     button) over the right of our title bar. This draws only minimise, maximise and close, the full height of our
-    38 px title bar, and nothing else: the title bar itself is ours (MainWindow.axaml marks it as the drag area).
+    32 px title bar, and nothing else: the title bar itself is ours (MainWindow.axaml marks it as the drag area).
     The buttons are found by name (PART_*) and wired by WindowDrawnDecorations; their roles map them to the system
     caption buttons, so Windows 11 snap layouts still appear on the maximise button.
   -->
 
-  <!-- Caption buttons: 46 wide, flat, hover on the chrome surface; close turns the Windows close red. -->
+  <!-- Caption buttons: 46 wide, flat, hover bg-3 and pressed bg-4; close turns the Windows close red. Glyphs are fg-2,
+       fg-3 while the window is inactive. -->
   <x:Double x:Key="CaptionButtonWidth">46</x:Double>
 
   <!-- Leave Focusable alone: a non-focusable caption button never raises Click on Windows. -->
@@ -30,6 +31,13 @@
       <Setter Property="Background" Value="{DynamicResource Gauge.Bg3}" />
       <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
     </Style>
+    <Style Selector="^:pressed">
+      <Setter Property="Background" Value="{DynamicResource Gauge.Bg4}" />
+    </Style>
+    <!-- MainWindow sets "inactive" on the caption buttons while the window isn't the active one -->
+    <Style Selector="^.inactive">
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg3}" />
+    </Style>
     <Style Selector="^.close:pointerover">
       <Setter Property="Background" Value="#C42B1C" />
       <Setter Property="Foreground" Value="#FFFFFF" />
@@ -42,7 +50,7 @@
   </ControlTheme>
 
   <ControlTheme x:Key="GaugeWindowDecorations" TargetType="WindowDrawnDecorations">
-    <Setter Property="DefaultTitleBarHeight" Value="38" />
+    <Setter Property="DefaultTitleBarHeight" Value="32" />
     <Setter Property="DefaultFrameThickness" Value="0" />
     <Setter Property="DefaultShadowThickness" Value="0" />
     <Setter Property="Template">

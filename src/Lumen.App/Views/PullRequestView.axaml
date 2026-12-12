@@ -382,9 +382,20 @@
         <Border Name="DiffHeader" Background="{DynamicResource Gauge.Bg1}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1"
                 IsVisible="{Binding ShowsDiffHeader}">
           <StackPanel>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="18,8,14,4">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="18,8,14,4">
+              <!-- Back / forward through jumps (Alt+Left / Alt+Right, the mouse's back and forward buttons) -->
+              <StackPanel Orientation="Horizontal" Spacing="0" Margin="-6,0,0,0" VerticalAlignment="Center">
+                <Button Name="NavBack" Classes="ghost" Padding="6,4" Command="{Binding GoBackCommand}"
+                        ToolTip.Tip="Back (Alt+Left)" AutomationProperties.Name="Back">
+                  <Path Data="{StaticResource Icon.Back}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="12" Height="12" />
+                </Button>
+                <Button Name="NavForward" Classes="ghost" Padding="6,4" Command="{Binding GoForwardCommand}"
+                        ToolTip.Tip="Forward (Alt+Right)" AutomationProperties.Name="Forward">
+                  <Path Data="{StaticResource Icon.Forward}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="12" Height="12" />
+                </Button>
+              </StackPanel>
               <!-- The name comes first and keeps its width; what follows it (kind, counts, flags, rename) gives way when the pane is narrow -->
-              <Grid ColumnDefinitions="Auto,*" ClipToBounds="True" VerticalAlignment="Center">
+              <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ClipToBounds="True" VerticalAlignment="Center">
                 <TextBlock Classes="h2" Text="{Binding SelectedFile.Name, FallbackValue='Loading…'}" TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center" ToolTip.Tip="{Binding SelectedFile.Path, FallbackValue=''}" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center" ClipToBounds="True">
@@ -429,7 +440,7 @@
                            ToolTip.Tip="{Binding SelectedFile.Model.OldPath, StringFormat='Renamed from {0}', FallbackValue=''}"><Run Text="{Binding SelectedFile.PathChange.Head, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Gauge.Fg3}" /><Run Text="{Binding SelectedFile.PathChange.OldMiddle, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Gauge.DiffDelSign}" Background="{DynamicResource Gauge.DiffDel}" TextDecorations="Strikethrough" /><Run Text=" → " Foreground="{DynamicResource Gauge.Fg3}" /><Run Text="{Binding SelectedFile.PathChange.NewMiddle, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Gauge.DiffAddSign}" Background="{DynamicResource Gauge.DiffAdd}" FontWeight="Medium" /><Run Text="{Binding SelectedFile.PathChange.Tail, FallbackValue='', Mode=OneWay}" Foreground="{DynamicResource Gauge.Fg3}" /></TextBlock>
                 </StackPanel>
               </Grid>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                 <!-- Only the hunks, or the whole file with the changes in place (X toggles) -->
                 <Border Classes="segmented" VerticalAlignment="Center">
                   <StackPanel Orientation="Horizontal" Spacing="2">
