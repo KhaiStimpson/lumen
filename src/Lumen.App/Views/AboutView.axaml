@@ -3,16 +3,23 @@
              xmlns:vm="using:Lumen.App.ViewModels"
              x:Class="Lumen.App.Views.AboutView"
              x:DataType="vm:AboutViewModel">
-  <!-- About (Sagaro standard section 5): a centred column on bg-0. The lockup appears here and in empty states only. -->
-  <StackPanel Name="AboutColumn" Spacing="24" HorizontalAlignment="Center" Margin="0,40,0,40" MaxWidth="480">
-    <Border Name="AboutLockup" Width="240" Height="70" Background="{DynamicResource Brand.Lockup}" HorizontalAlignment="Center" />
-    <StackPanel Spacing="8" HorizontalAlignment="Center">
-      <Image Source="/Assets/review-64.png" Width="64" Height="64" HorizontalAlignment="Center" RenderOptions.BitmapInterpolationMode="HighQuality" />
-      <TextBlock Name="AboutTitle" Classes="headline" Text="Sagaro Review" HorizontalAlignment="Center" />
-      <TextBlock Name="AboutVersion" Classes="mono caption" Text="{Binding VersionLabel}" HorizontalAlignment="Center" />
+  <!-- About: one more Settings section, laid out like the others. The lockup appears here and in empty states only. -->
+  <StackPanel Name="AboutColumn" Spacing="20">
+    <StackPanel Spacing="2">
+      <TextBlock Classes="panetitle" Text="About" />
+      <TextBlock Classes="caption" TextWrapping="Wrap" Text="Which build this is, and where it lives." />
     </StackPanel>
-    <TextBlock Text="{x:Static vm:AboutViewModel.Description}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource Gauge.Fg1}" />
-    <StackPanel Orientation="Horizontal" Spacing="20" HorizontalAlignment="Center">
+
+    <Border Name="AboutLockup" Width="240" Height="70" Background="{DynamicResource Brand.Lockup}" HorizontalAlignment="Left" />
+
+    <StackPanel Spacing="4">
+      <TextBlock Name="AboutTitle" Classes="headline" Text="Sagaro Review" />
+      <TextBlock Name="AboutVersion" Classes="mono caption" Text="{Binding VersionLabel}" />
+    </StackPanel>
+
+    <TextBlock Text="{x:Static vm:AboutViewModel.Description}" TextWrapping="Wrap" Foreground="{DynamicResource Gauge.Fg1}" />
+
+    <StackPanel Orientation="Horizontal" Spacing="20">
       <Button Name="AboutGitHub" Classes="link" Click="OnOpenGitHub" ToolTip.Tip="{x:Static vm:AboutViewModel.RepositoryUrl}">
         <TextBlock Text="GitHub" />
       </Button>
@@ -20,6 +27,7 @@
         <TextBlock Text="Website" />
       </Button>
     </StackPanel>
-    <Button Name="CopyVersionInfo" Classes="subtle" HorizontalAlignment="Center" Content="Copy version info" Click="OnCopyVersionInfo" />
+
+    <Button Name="CopyVersionInfo" Classes="subtle" HorizontalAlignment="Left" Content="Copy version info" Click="OnCopyVersionInfo" />
   </StackPanel>
 </UserControl>

@@ -84,7 +84,7 @@ Earlier versions kept their data in `%LOCALAPPDATA%\Lumen`. Sagaro Review no lon
 - **Inbox**: repositories to watch, whose open pull requests join the inbox.
 - **Files**: paths treated as mechanical (folded as proven, like generated code) and paths that never raise a red
   flag, for all repositories or the open pull request's repository.
-- **About Sagaro Review**: the version and commit, links, and **Copy version info** for bug reports.
+- **About**: the version and commit, links, and **Copy version info** for bug reports.
 
 All settings live in one file, `%LOCALAPPDATA%\Sagaro\Review\settings.json`: the app's preferences at the top level,
 the engine's under `Inbox` and `Review`. A repository's overrides are in

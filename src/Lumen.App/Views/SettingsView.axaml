@@ -36,7 +36,7 @@
           <Button Name="NavFiles" Classes="row nav" Content="Files"
                   Classes.current="{Binding Section, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Files}"
                   Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.Files}" />
-          <Button Name="NavAbout" Classes="row nav" Content="About Sagaro Review"
+          <Button Name="NavAbout" Classes="row nav" Content="About"
                   Classes.current="{Binding Section, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=About}"
                   Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.About}" />
         </StackPanel>
@@ -57,11 +57,11 @@
                                    IsVisible="{Binding $parent[views:SettingsView].((vm:MainWindowViewModel)DataContext).Section, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Inbox, FallbackValue=False}" />
           <views:FilesSettingsView DataContext="{Binding Review}"
                                    IsVisible="{Binding $parent[views:SettingsView].((vm:MainWindowViewModel)DataContext).Section, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Files, FallbackValue=False}" />
+          <views:AboutView Name="About" DataContext="{Binding About}"
+                           IsVisible="{Binding $parent[views:SettingsView].((vm:MainWindowViewModel)DataContext).Section, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=About, FallbackValue=False}" />
         </Panel>
       </ScrollViewer>
     </DockPanel>
-    <views:AboutView Grid.Column="1" Name="About" DataContext="{Binding About}" Background="{DynamicResource Gauge.Bg0}"
-                     IsVisible="{Binding $parent[views:SettingsView].((vm:MainWindowViewModel)DataContext).Section, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=About, FallbackValue=False}" />
 
     <Border Name="ReanalyseBar" Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource Gauge.AccentDim}" BorderBrush="{DynamicResource Gauge.Line}"
             BorderThickness="0,1,0,0" Padding="14,8"
