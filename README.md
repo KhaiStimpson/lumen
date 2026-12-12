@@ -70,7 +70,7 @@ Earlier versions kept their data in `%LOCALAPPDATA%\Lumen`. Sagaro Review no lon
 | `--fixture tests/fixtures/razor-pages-app-pr --pr contoso/shop#42` | Replay the synthetic Razor Pages change instead of GitHub (no network), sliced and flagged |
 | `--fixture tests/fixtures/razor-pages-app-local` | The same change as a local branch, after a follow-up commit (open it from the inbox) |
 | `--fixture tests/fixtures/contoso-shop-42` | The same change as a pull request under review: inbox, conversation, commits, checks and threads |
-| `--reduced-motion` | Reduced-motion equivalents for every transition (also follows the OS setting and Settings → Appearance) |
+| `--reduced-motion` | Reduced-motion equivalents for every transition (also follows the OS setting and Settings → Appearance; `SAGARO_REDUCED_MOTION=1` does the same, and the old `LUMEN_REDUCED_MOTION` still works) |
 | `--capture <dir> --capture-script slice,fold,flag,dark` | Render states to PNGs and exit (design review without a human) |
 
 ### Settings
@@ -125,7 +125,7 @@ filter), `Backspace` in an empty field removes the last filter.
 |---|---|
 | `J` / `K` | Next / previous slice |
 | `.` / `,` | Next / previous file in the slice's reading order (on into the next slice) |
-| `G` / `Shift+G` | Next / previous red flag |
+| `A` / `Shift+A` | Next / previous red flag (was `G`, which now starts the view keys) |
 | `O` | Open or close the current file's folds |
 | `Shift+O` | Open every fold in the slice |
 | `M` | Mark the slice reviewed (says what's still open first; press again to confirm) |
@@ -155,7 +155,7 @@ filter), `Backspace` in an empty field removes the last filter.
 | `Ctrl+M`, `M` / `Ctrl+M`, `L` / `Ctrl+M`, `O` | Full file: collapse or expand here / everything / to definitions |
 | `F12`, `Ctrl+click` | Go to definition (holding `Ctrl` underlines what can be followed); several definitions open a picker; a framework or package symbol says which assembly it is in |
 | `Alt+F12` | Peek definition in a card under the line (`Enter` opens it, `Esc` closes) |
-| `Alt+Left` / `Alt+Right`, mouse back / forward | Navigate back / forward through jumps (definitions, go to line, files); also the arrows in the title bar |
+| `Alt+Left` / `Alt+Right`, mouse back / forward | Navigate back / forward through jumps (definitions, go to line, files) and, in the inbox, through the rows selected; also the arrows at the left of the file header |
 | `Ctrl+K`, `Ctrl+I`, or rest the pointer | Quick info: signature, documentation, and whether this change declares it |
 | `Shift+F10`, `Menu`, right-click | Code menu: go to / peek definition, quick info, copy, go to line, find all references, go to implementation, callers, go to base |
 | `Shift+F12` | Find all references: a panel under the code, grouped by file (changed files first), filtered all / in this change / outside it |
@@ -166,7 +166,10 @@ filter), `Backspace` in an empty field removes the last filter.
 | `Ctrl+T` | Go to symbol: the palette's `@` mode searches the review's types and members (camel humps: `GIFP`) |
 | `Ctrl+F2` | File outline under the header's outline button (type to filter; `Enter` goes) |
 | `Alt+2` | References of the changed member at the caret (its lens) |
-| `Ctrl+K`, `F` | Command palette: files, pull requests, actions (`>` actions, `#` pull requests, `@` symbols) |
+| `Ctrl+K`, `F` | Command palette: views, files, pull requests, commands (`>` commands, `#` pull requests, `@` symbols); `Ctrl+K` again closes it |
+| `G` then `I`, `S`, `F`, `C`, `K`, `B` | Go to the Inbox, Slices, Files, Commits, Checks or Feedback (the second key within 1.2 s; not while typing) |
+| `Ctrl+,` | Settings |
+| `F6` / `Shift+F6` | Next / previous pane: rail, list, code, inspector |
 | `Shift+F` | Feedback, on the review thread at the caret (or the first comment waiting); again, back to Review where you left it |
 | In Feedback: `J` / `K` | Next / previous comment |
 | In Feedback: `R`, `E` | Reply (`Ctrl+Enter` sends; on your own pull request it queues the reply and resolves the thread when the replies post) / resolve |

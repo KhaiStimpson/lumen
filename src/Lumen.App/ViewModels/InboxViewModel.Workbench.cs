@@ -534,8 +534,52 @@ public sealed partial class InboxViewModel
 
     public IEnumerable<InboxRowViewModel> VisibleRows => Entries.OfType<InboxRowViewModel>();
 
+    /// <summary>Selections the reader made, for Alt+Left / Alt+Right (Sagaro standard section 10).</summary>
+    private readonly List<string> _selectionHistory = [];
+
+    private int _selectionIndex = -1;
+
+    private bool _steppingHistory;
+
+    /// <summary>Alt+Left (back) or Alt+Right: the row selected before or after this one. False when there is none.</summary>
+    public bool StepSelectionHistory(bool back)
+    {
+        int target = _selectionIndex + (back ? -1 : 1);
+        if (target < 0 || target >= _selectionHistory.Count
+            || VisibleRows.FirstOrDefault(r => r.Row.Key == _selectionHistory[target]) is not { } row)
+        {
+            return false;
+        }
+
+        _selectionIndex = target;
+        _steppingHistory = true;
+        try
+        {
+            SelectRow(row);
+        }
+        finally
+        {
+            _steppingHistory = false;
+        }
+
+        return true;
+    }
+
+    private void RememberSelection(InboxRowViewModel? row)
+    {
+        if (_steppingHistory || row is null || (_selectionIndex >= 0 && _selectionHistory[_selectionIndex] == row.Row.Key))
+        {
+            return;
+        }
+
+        _selectionHistory.RemoveRange(_selectionIndex + 1, _selectionHistory.Count - _selectionIndex - 1);
+        _selectionHistory.Add(row.Row.Key);
+        _selectionIndex = _selectionHistory.Count - 1;
+    }
+
     private void SelectRow(InboxRowViewModel? row)
     {
+        RememberSelection(row);
         if (Selected is { } old)
         {
             old.IsSelected = false;

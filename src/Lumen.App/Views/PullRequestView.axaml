@@ -426,9 +426,9 @@
                   <TextBlock Classes="added" Text="{Binding SelectedFile.AdditionsLabel, FallbackValue=''}" />
                   <TextBlock Classes="removed" Text="{Binding SelectedFile.DeletionsLabel, FallbackValue=''}" />
                 </StackPanel>
-                <!-- The slice's flags (G steps through them); the list is reachable here even with the right pane closed -->
+                <!-- The slice's flags (A steps through them); the list is reachable here even with the right pane closed -->
                 <Button Name="SliceFlags" Classes="ghost" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="{Binding Slices.CurrentSlice.HasFlags, FallbackValue=False}"
-                        ToolTip.Tip="Flags in this slice (G)">
+                        ToolTip.Tip="Flags in this slice (A)">
                   <TextBlock Classes="caption" Foreground="{DynamicResource Gauge.Crit}" Text="{Binding Slices.CurrentSlice.FlagLabel, FallbackValue=''}" />
                   <Button.Flyout>
                     <Flyout Placement="BottomEdgeAlignedRight">

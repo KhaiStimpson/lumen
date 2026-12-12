@@ -275,6 +275,21 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // F6 / Shift+F6: the next or previous pane (rail, list, code, inspector), each back where it was left.
+        if (e.Key == Key.F6 && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
+        {
+            MovePane(forward: e.KeyModifiers == KeyModifiers.None);
+            e.Handled = true;
+            return;
+        }
+
+        // G, then a view's letter within 1200ms (Sagaro standard section 10); never while typing in a text field.
+        if (focused is null && e.KeyModifiers == KeyModifiers.None && await OnGoChordAsync(vm, e.Key).ConfigureAwait(true))
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (vm.PullRequest is not { } pr)
         {
             // The inbox workbench's keys: /, J/K, Enter, 1–9, Ctrl+S, Esc and the filter field's own.
@@ -335,7 +350,7 @@ public sealed partial class MainWindow : Window
                 case Key.N:
                     await pr.PreviousThreadAsync().ConfigureAwait(true);
                     break;
-                case Key.G:
+                case Key.A:
                     await pr.Slices.PreviousFlagAsync().ConfigureAwait(true);
                     break;
                 case Key.O:
@@ -396,7 +411,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        // J/K walk slices; . and , walk files in reading order; G flags, O folds, M marks reviewed, U since my last look,
+        // J/K walk slices; . and , walk files in reading order; A flags, O folds, M marks reviewed, U since my last look,
         // T switches slices or files, I the right pane, C comments.
         e.Handled = true;
         switch (e.Key)
@@ -413,7 +428,7 @@ public sealed partial class MainWindow : Window
             case Key.OemComma:
                 await pr.PreviousFileAsync().ConfigureAwait(true);
                 break;
-            case Key.G:
+            case Key.A:
                 await pr.Slices.NextFlagAsync().ConfigureAwait(true);
                 break;
             case Key.O:
@@ -926,6 +941,92 @@ public sealed partial class MainWindow : Window
 
     private static bool IsWithinCodeList(Visual source) =>
         source.FindAncestorOfType<CodeListView>(includeSelf: true) is not null;
+
+    /// <summary>When G was pressed, while its chord is waiting for the view's letter.</summary>
+    private DateTime? _goChord;
+
+    /// <summary>G I Inbox, G S Slices, G F Files, G C Commits, G K Checks, G B Feedback. True when it took the key.</summary>
+    private async Task<bool> OnGoChordAsync(MainWindowViewModel vm, Key key)
+    {
+        DateTime now = App.Time.GetUtcNow().UtcDateTime;
+        if (_goChord is { } at)
+        {
+            _goChord = null;
+            char? letter = key switch
+            {
+                Key.I => 'I',
+                Key.S => 'S',
+                Key.F => 'F',
+                Key.C => 'C',
+                Key.K => 'K',
+                Key.B => 'B',
+                _ => null,
+            };
+            return now - at <= Services.Timings.ChordWindow && letter is { } view && await vm.GoToViewAsync(view).ConfigureAwait(true);
+        }
+
+        if (key == Key.G && !vm.IsSettingsOpen)
+        {
+            _goChord = now;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>The panes F6 moves between on the current screen, in order.</summary>
+    private List<Control> Panes()
+    {
+        if (ViewModel?.IsHome == true && this.GetVisualDescendants().OfType<InboxView>().FirstOrDefault() is { } inbox)
+        {
+            return [.. new Control?[] { inbox.FindControl<Border>("InboxRail"), inbox.FindControl<ItemsControl>("Entries"), inbox.FindControl<Border>("InboxInspectorPane") }
+                .OfType<Control>()];
+        }
+
+        if (CodeView is not { } view)
+        {
+            return [];
+        }
+
+        if (ViewModel?.PullRequest?.Feedback.IsFeedbackMode == true && view.FindControl<FeedbackView>("Feedback") is { } feedback)
+        {
+            return [.. new Control?[] { view.FindControl<Border>("NavRail"), feedback.FindControl<Grid>("CommentsPage")?.Children.OfType<DockPanel>().FirstOrDefault(), feedback.FindControl<Border>("FeedbackInspector") }
+                .OfType<Control>()];
+        }
+
+        return [.. new Control?[] { view.FindControl<Border>("NavRail"), view.FindControl<Grid>("Layout")?.Children.OfType<Border>().FirstOrDefault(), view.FindControl<Border>("CodeSurface"), view.FindControl<Border>("RightPane") }
+            .OfType<Control>()];
+    }
+
+    /// <summary>The element each pane last had focus on, so F6 goes back there.</summary>
+    private readonly Dictionary<Control, IInputElement> _paneFocus = [];
+
+    private void MovePane(bool forward)
+    {
+        List<Control> panes = [.. Panes().Where(p => p.IsEffectivelyVisible)];
+        if (panes.Count == 0)
+        {
+            return;
+        }
+
+        Visual? focused = FocusManager?.GetFocusedElement() as Visual;
+        int current = panes.FindIndex(p => focused is not null && (p == focused || p.IsVisualAncestorOf(focused)));
+        if (current >= 0 && focused is IInputElement element)
+        {
+            _paneFocus[panes[current]] = element;
+        }
+
+        int next = current < 0 ? (forward ? 1 % panes.Count : panes.Count - 1) : (current + (forward ? 1 : panes.Count - 1)) % panes.Count;
+        Control pane = panes[next];
+        if (_paneFocus.TryGetValue(pane, out IInputElement? last) && last is Visual { IsEffectivelyVisible: true } lastVisual && pane.IsVisualAncestorOf(lastVisual) && last.Focus())
+        {
+            return;
+        }
+
+        InputElement? first = pane.GetVisualDescendants().OfType<InputElement>()
+            .FirstOrDefault(c => c.Focusable && c.IsEffectivelyVisible && c.IsEffectivelyEnabled && c is not ScrollViewer);
+        first?.Focus(NavigationMethod.Tab);
+    }
 
     private void OpenPalette()
     {

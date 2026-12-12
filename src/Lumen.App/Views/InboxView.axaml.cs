@@ -141,6 +141,12 @@ public sealed partial class InboxView : UserControl
             return true;
         }
 
+        // Alt+Left / Alt+Right: back and forward through the rows selected.
+        if (e.KeyModifiers == KeyModifiers.Alt && e.Key is Key.Left or Key.Right)
+        {
+            return vm.StepSelectionHistory(back: e.Key == Key.Left);
+        }
+
         if (e.KeyModifiers != KeyModifiers.None)
         {
             return false;
