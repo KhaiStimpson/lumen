@@ -49,7 +49,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
         try
         {
             await App.Motion.RevealAsync(badge, Motion.MotionPreset.Reveal, token).ConfigureAwait(true);
-            await Task.Delay(1200, token).ConfigureAwait(true);
+            await Task.Delay(Services.Timings.ZoomBadgeHold, token).ConfigureAwait(true);
             badge.IsVisible = false;
         }
         catch (OperationCanceledException)
@@ -401,6 +401,25 @@ public sealed partial class PullRequestView : UserControl, IDisposable
                 ApplyRightPane(_viewModel.IsRightPaneOpen);
                 break;
 
+            // Navigate between peers (the rail's sections): a fast crossfade of what replaces what.
+            case nameof(PullRequestViewModel.Tab):
+                await App.Motion.CrossfadeAsync(_viewModel.Tab switch
+                {
+                    PullRequestTab.Conversation => ConversationTab,
+                    PullRequestTab.Commits => CommitsTab,
+                    PullRequestTab.Checks => ChecksTab,
+                    _ => FilesTab,
+                }, CancellationToken.None).ConfigureAwait(true);
+                break;
+
+            // Dialogs arrive with the panel role.
+            case nameof(PullRequestViewModel.IsKeysOpen) when _viewModel.IsKeysOpen:
+                await App.Motion.DialogInAsync(KeysOverlay.FindControl<Border>("KeysCard")!, CancellationToken.None).ConfigureAwait(true);
+                break;
+            case nameof(PullRequestViewModel.IsSubmitOpen) when _viewModel.IsSubmitOpen:
+                await App.Motion.DialogInAsync(SubmitOverlay.FindControl<Border>("SubmitDialog")!, CancellationToken.None).ConfigureAwait(true);
+                break;
+
             case nameof(PullRequestViewModel.Toast) when _viewModel.Toast is not null:
                 _toast?.Cancel();
                 _toast = new CancellationTokenSource();
@@ -408,7 +427,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
                 await App.Motion.RevealAsync(this.FindControl<Border>("ToastHost")!, Motion.MotionPreset.Reveal, token).ConfigureAwait(true);
                 try
                 {
-                    await Task.Delay(3200, token).ConfigureAwait(true);
+                    await Task.Delay(Services.Timings.ToastHold, token).ConfigureAwait(true);
                     _viewModel.Toast = null;
                 }
                 catch (OperationCanceledException)

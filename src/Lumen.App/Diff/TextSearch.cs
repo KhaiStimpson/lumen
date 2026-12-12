@@ -9,7 +9,7 @@ namespace Lumen.App.Diff;
 public static class TextSearch
 {
     /// <summary>A regular expression gets this long per line before the search gives up with a written reason.</summary>
-    public static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
+    public static readonly TimeSpan RegexTimeout = Services.Timings.RegexTimeout;
 
     public static SearchResult Search(DiffDocument document, string query, SearchOptions options)
     {

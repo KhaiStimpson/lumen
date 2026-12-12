@@ -30,7 +30,8 @@ public sealed partial class DiffEditor
     public static readonly StyledProperty<bool> ShowStickyScopeProperty =
         AvaloniaProperty.Register<DiffEditor, bool>(nameof(ShowStickyScope), true);
 
-    private static readonly TimeSpan FlashDuration = TimeSpan.FromMilliseconds(1600);
+    /// <summary>A jumped-to line shows at once, holds, then fades out over motion-slow with ease-exit.</summary>
+    private static readonly TimeSpan FlashDuration = Services.Timings.FlashHold + GaugeMotion.Slow;
 
     private OccurrenceHighlighter _occurrences = null!;
     private OutlineFolding _outlining = null!;
@@ -286,7 +287,7 @@ public sealed partial class DiffEditor
         _editor.TextArea.ClearSelection();
         _flash = (documentLine, App.Time.GetUtcNow().UtcDateTime + FlashDuration);
         TextView.InvalidateLayer(KnownLayer.Background);
-        Avalonia.Threading.DispatcherTimer.RunOnce(() => TextView.InvalidateLayer(KnownLayer.Background), FlashDuration + TimeSpan.FromMilliseconds(50));
+        Avalonia.Threading.DispatcherTimer.RunOnce(() => TextView.InvalidateLayer(KnownLayer.Background), Services.Timings.FlashHold);
         return RevealDocumentLineAsync(documentLine, motion);
     }
 
@@ -338,11 +339,21 @@ public sealed partial class DiffEditor
     /// <summary>The flashed go-to-line row, drawn under everything else on the background layer.</summary>
     private void DrawFlash(TextView textView, DrawingContext drawingContext)
     {
-        if (FlashLine is not { } line)
+        if (FlashLine is not { } line || _flash is not { } flash)
         {
             return;
         }
 
+        // The fade: the last motion-slow of the flash, eased out; under reduced motion it simply ends.
+        TimeSpan left = flash.Until - App.Time.GetUtcNow().UtcDateTime;
+        bool fading = left < GaugeMotion.Slow && !App.Motion.ReducedMotion;
+        double opacity = fading ? 1 - GaugeMotion.EaseExit.Ease(1 - (left / GaugeMotion.Slow)) : 1;
+        if (fading)
+        {
+            Avalonia.Threading.DispatcherTimer.RunOnce(() => textView.InvalidateLayer(KnownLayer.Background), Services.Timings.FrameInterval);
+        }
+
+        using DrawingContext.PushedState faded = drawingContext.PushOpacity(opacity);
         foreach (VisualLine visual in textView.VisualLines)
         {
             if (visual.FirstDocumentLine.LineNumber == line)

@@ -25,6 +25,30 @@ public sealed class App : Application
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
+    /// <summary>The state transitions (Theme/Transitions.axaml), present only while motion is on.</summary>
+    private static readonly Avalonia.Markup.Xaml.Styling.StyleInclude StateTransitions =
+        new(new Uri("avares://Lumen/App.axaml")) { Source = new Uri("avares://Lumen/Theme/Transitions.axaml") };
+
+    /// <summary>Adds or removes the state transitions for the current Reduced motion preference.</summary>
+    public static void ApplyMotionStyles()
+    {
+        if (Current is not { } app)
+        {
+            return;
+        }
+
+        bool on = !Motion.ReducedMotion;
+        bool present = app.Styles.Contains(StateTransitions);
+        if (on && !present)
+        {
+            app.Styles.Add(StateTransitions);
+        }
+        else if (!on && present)
+        {
+            app.Styles.Remove(StateTransitions);
+        }
+    }
+
     public override void OnFrameworkInitializationCompleted()
     {
         // Capture mode renders screenshots unattended: it starts from default preferences in a throwaway file, so nothing
@@ -47,6 +71,7 @@ public sealed class App : Application
         ReducedMotionPreference = settings.ReducedMotionOverride;
         bool system = SystemMotionPreference.PrefersReducedMotion();
         Motion = new MotionService(() => Options.ReducedMotion ?? ReducedMotionPreference ?? system, Time);
+        ApplyMotionStyles();
 
 #pragma warning disable CA2000 // The source lives as long as the app: ShutdownRequested disposes it.
         IReviewSource source = Options.FixtureDirectory is { } fixture

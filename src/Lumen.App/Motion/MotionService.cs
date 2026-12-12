@@ -9,7 +9,6 @@ namespace Lumen.App.Motion;
 
 public sealed class MotionService(Func<bool> reducedMotion, TimeProvider time) : IMotionService
 {
-    private static readonly Easing Standard = GaugeMotion.EaseStandard;
     private static readonly Easing Decelerate = GaugeMotion.EaseEnter;
 
     public bool ReducedMotion => reducedMotion();
@@ -23,37 +22,11 @@ public sealed class MotionService(Func<bool> reducedMotion, TimeProvider time) :
     public static TimeSpan DurationFor(MotionPreset preset) => preset switch
     {
         MotionPreset.State or MotionPreset.Reveal => Fast,
+        MotionPreset.Direct => Slow,
         _ => Base,
     };
 
-    public async Task TransitionAsync(Visual source, Visual destination, MotionPreset preset, CancellationToken cancellationToken)
-    {
-        if (ReducedMotion || TopLevel.GetTopLevel(destination) is not { } top ||
-            source.TransformToVisual(top) is not { } fromTransform || destination.TransformToVisual(top) is not { } toTransform)
-        {
-            await SafeAsync(destination, () => FadeAsync(destination, 0, 1, Fast, cancellationToken)).ConfigureAwait(true);
-            return;
-        }
-
-        Rect from = new Rect(source.Bounds.Size).TransformToAABB(fromTransform);
-        Rect to = new Rect(destination.Bounds.Size).TransformToAABB(toTransform);
-        if (to.Width < 1 || to.Height < 1)
-        {
-            return;
-        }
-
-        // Start the destination where the source is, scaled to the source's footprint, then let it settle.
-        double scaleX = Math.Clamp(from.Width / to.Width, 0.2, 1.5);
-        double scaleY = Math.Clamp(from.Height / to.Height, 0.05, 1.5);
-        string start = Invariant($"translate({from.X - to.X:0.##}px, {from.Y - to.Y:0.##}px) scale({scaleX:0.###}, {scaleY:0.###})");
-        destination.RenderTransformOrigin = RelativePoint.TopLeft;
-
-        TimeSpan duration = DurationFor(preset);
-        await SafeAsync(destination, () => Task.WhenAll(
-            TransformAsync(destination, start, "translate(0px, 0px) scale(1, 1)", duration, Standard, cancellationToken),
-            FadeAsync(destination, 0.4, 1, duration, cancellationToken))).ConfigureAwait(true);
-    }
-
+    /// <summary>Reveal (menus, popovers, toasts): a fast fade, growing from 0.96 at the anchor.</summary>
     public async Task RevealAsync(Visual target, MotionPreset preset, CancellationToken cancellationToken)
     {
         if (ReducedMotion)
@@ -63,26 +36,48 @@ public sealed class MotionService(Func<bool> reducedMotion, TimeProvider time) :
         }
 
         TimeSpan duration = DurationFor(preset);
-        // motion-shift is 24px for panels and navigation; a reveal grows in place, so it only lifts a little.
-        int lift = preset is MotionPreset.Panel or MotionPreset.Navigate ? (int)GaugeMotion.Shift : 6;
+        target.RenderTransformOrigin = RelativePoint.Center;
         await SafeAsync(target, () => Task.WhenAll(
-            TransformAsync(target, Invariant($"translate(0px, {lift}px)"), "translate(0px, 0px)", duration, Decelerate, cancellationToken),
+            TransformAsync(target, "scale(0.96)", "scale(1)", duration, Decelerate, cancellationToken),
             FadeAsync(target, 0, 1, duration, cancellationToken))).ConfigureAwait(true);
     }
 
-    public async Task ContractAsync(Visual target, CancellationToken cancellationToken)
+    /// <summary>Panel in (the palette and dialogs): a fade with a 0.98 scale over motion-base, ease-enter.</summary>
+    public async Task DialogInAsync(Visual target, CancellationToken cancellationToken)
     {
         if (ReducedMotion)
         {
+            await SafeAsync(target, () => FadeAsync(target, 0, 1, Fast, cancellationToken)).ConfigureAwait(true);
             return;
         }
 
         target.RenderTransformOrigin = RelativePoint.Center;
-        TimeSpan duration = Fast;
         await SafeAsync(target, () => Task.WhenAll(
-            TransformAsync(target, "scale(1, 1)", "scale(0.985, 0.97)", duration, Standard, cancellationToken),
-            FadeAsync(target, 1, 0.55, duration, cancellationToken))).ConfigureAwait(true);
+            TransformAsync(target, "scale(0.98)", "scale(1)", Base, Decelerate, cancellationToken),
+            FadeAsync(target, 0, 1, Base, cancellationToken))).ConfigureAwait(true);
     }
+
+    /// <summary>Panel in (the inspector sheet): slides motion-shift in from the right over motion-base, ease-enter.</summary>
+    public async Task PanelInAsync(Visual target, CancellationToken cancellationToken)
+    {
+        if (ReducedMotion)
+        {
+            await SafeAsync(target, () => FadeAsync(target, 0, 1, Fast, cancellationToken)).ConfigureAwait(true);
+            return;
+        }
+
+        await SafeAsync(target, () => Task.WhenAll(
+            TransformAsync(target, Invariant($"translate({GaugeMotion.Shift:0}px, 0px)"), "translate(0px, 0px)", Base, Decelerate, cancellationToken),
+            FadeAsync(target, 0, 1, Base, cancellationToken))).ConfigureAwait(true);
+    }
+
+    /// <summary>Navigate between peers (the rail's sections): a fast crossfade, no movement.</summary>
+    public Task CrossfadeAsync(Visual target, CancellationToken cancellationToken) =>
+        SafeAsync(target, () => FadeAsync(target, ReducedMotion ? 1 : 0, 1, Fast, cancellationToken));
+
+    /// <summary>Layout (a list that has loaded): the whole list fades in over motion-base, never row by row.</summary>
+    public Task FadeInAsync(Visual target, CancellationToken cancellationToken) =>
+        ReducedMotion ? Task.CompletedTask : SafeAsync(target, () => FadeAsync(target, 0, 1, Base, cancellationToken));
 
     public async Task SpringAsync(double from, double target, Action<double> apply, CancellationToken cancellationToken)
     {
@@ -102,7 +97,7 @@ public sealed class MotionService(Func<bool> reducedMotion, TimeProvider time) :
 
         while (!cancellationToken.IsCancellationRequested)
         {
-            await Task.Delay(8, CancellationToken.None).ConfigureAwait(true);
+            await Task.Delay(Services.Timings.SpringStep, CancellationToken.None).ConfigureAwait(true);
             DateTime now = time.GetUtcNow().UtcDateTime;
             double dt = Math.Min((now - last).TotalSeconds, 1 / 30.0);
             last = now;

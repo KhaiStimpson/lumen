@@ -552,7 +552,7 @@ public sealed partial class InboxViewModel
     }
 
     /// <summary>How long a selection has to stay put before the engine warms it: J/K through the list warms nothing.</summary>
-    internal static TimeSpan PrepareDelay { get; set; } = TimeSpan.FromMilliseconds(350);
+    internal static TimeSpan PrepareDelay { get; set; } = Services.Timings.InboxPrepareDelay;
 
     private CancellationTokenSource? _prepare;
 

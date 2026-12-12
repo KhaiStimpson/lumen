@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Lumen.App.Controls"
              xmlns:vm="using:Lumen.App.ViewModels"
              x:Class="Lumen.App.Views.ReferencesView"
              x:DataType="vm:ReferencesViewModel"
@@ -20,7 +21,7 @@
         <Grid Grid.Row="1" Grid.ColumnSpan="3" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12">
           <TextBlock Name="ReferencesSummary" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Fg0}" Text="{Binding Summary}" VerticalAlignment="Center" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding IsSearching}">
-            <ProgressBar IsIndeterminate="True" Width="48" Height="3" MinWidth="0" VerticalAlignment="Center" />
+            <controls:GaugeProgress Width="48" VerticalAlignment="Center" IsActive="{Binding IsSearching}" />
             <TextBlock Name="ReferencesProgress" Classes="caption" Text="{Binding ProgressLabel}" VerticalAlignment="Center" />
             <Button Name="ReferencesCancel" Classes="subtle" Padding="8,2" Content="Cancel" Command="{Binding CancelCommand}" ToolTip.Tip="Stop searching; keep what was found" />
           </StackPanel>

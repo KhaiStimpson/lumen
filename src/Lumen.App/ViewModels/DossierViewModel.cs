@@ -250,7 +250,7 @@ public sealed partial class DossierViewModel : ObservableObject
         try
         {
             // The caret passes through members on its way somewhere: only ask about one it rests in.
-            await Task.Delay(150, token).ConfigureAwait(true);
+            await Task.Delay(Services.Timings.DossierDebounce, token).ConfigureAwait(true);
             (List<SymbolUsage> found, problem) = await SearchUsagesAsync(path, member.Line, member.Column, UsageSearch.Callers, token).ConfigureAwait(true);
             calls.AddRange(found);
         }

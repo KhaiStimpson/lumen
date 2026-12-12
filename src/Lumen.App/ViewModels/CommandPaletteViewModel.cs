@@ -17,7 +17,7 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
     public const string SymbolPrefix = "@";
 
     /// <summary>How long typing rests before the engine is asked.</summary>
-    public static readonly TimeSpan SymbolDelay = TimeSpan.FromMilliseconds(150);
+    public static readonly TimeSpan SymbolDelay = Services.Timings.SymbolSearchDebounce;
 
     private readonly Func<IEnumerable<PaletteItemViewModel>> _sources;
     private CancellationTokenSource? _symbolSearch;

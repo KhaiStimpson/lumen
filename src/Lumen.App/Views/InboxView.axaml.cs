@@ -60,6 +60,10 @@ public sealed partial class InboxView : UserControl
             case nameof(InboxViewModel.Selected):
                 Dispatcher.UIThread.Post(BringSelectedIntoView, DispatcherPriority.Background);
                 break;
+            // The layout role: the list fades in as a whole once it has loaded, never row by row.
+            case nameof(InboxViewModel.IsLoading) when ViewModel is { IsLoading: false }:
+                _ = App.Motion.FadeInAsync(Entries, CancellationToken.None);
+                break;
             case nameof(InboxViewModel.IsSaveViewOpen) when ViewModel is { IsSaveViewOpen: true }:
                 Dispatcher.UIThread.Post(() => SaveViewName.Focus(), DispatcherPriority.Background);
                 break;

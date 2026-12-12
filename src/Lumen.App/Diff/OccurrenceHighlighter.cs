@@ -14,7 +14,7 @@ namespace Lumen.App.Diff;
 internal sealed class OccurrenceHighlighter : IBackgroundRenderer
 {
     /// <summary>How long the caret rests on a word before its occurrences light up.</summary>
-    public static readonly TimeSpan Delay = TimeSpan.FromMilliseconds(250);
+    public static readonly TimeSpan Delay = Services.Timings.OccurrenceDelay;
 
     /// <summary>Past this many hits the marks stop being useful (and cost); none are drawn.</summary>
     public const int MaxOccurrences = 2000;

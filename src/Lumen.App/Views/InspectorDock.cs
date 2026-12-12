@@ -131,7 +131,14 @@ public sealed class InspectorDock
             _inspector.Width = SheetWidth;
             _inspector.ZIndex = 10;
             _splitter.IsVisible = false;
+            bool arriving = open && !_inspector.IsVisible;
             _inspector.IsVisible = open;
+            if (arriving)
+            {
+                // The sheet arrives with the panel role: a motion-shift slide in from the right.
+                _ = App.Motion.PanelInAsync(_inspector, CancellationToken.None);
+            }
+
             return;
         }
 

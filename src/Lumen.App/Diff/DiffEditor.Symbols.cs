@@ -25,7 +25,7 @@ public sealed partial class DiffEditor
         AvaloniaProperty.Register<DiffEditor, CodeSymbols>(nameof(Symbols), CodeSymbols.None);
 
     /// <summary>How long the pointer rests on a name before its hover card is asked for.</summary>
-    public static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(450);
+    public static readonly TimeSpan HoverDelay = Services.Timings.HoverDelay;
 
     private DispatcherTimer _hoverTimer = null!;
     private (int DocumentLine, int Column, int Length)? _link;
@@ -417,7 +417,7 @@ public sealed partial class DiffEditor
     {
         _flash = (documentLine, App.Time.GetUtcNow().UtcDateTime + FlashDuration);
         TextView.InvalidateLayer(KnownLayer.Background);
-        DispatcherTimer.RunOnce(() => TextView.InvalidateLayer(KnownLayer.Background), FlashDuration + TimeSpan.FromMilliseconds(50));
+        DispatcherTimer.RunOnce(() => TextView.InvalidateLayer(KnownLayer.Background), Services.Timings.FlashHold);
     }
 
     /// <summary>The Ctrl-hover link: the name in the accent colour, underlined.</summary>

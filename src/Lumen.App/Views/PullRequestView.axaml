@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Lumen.App.Controls"
              xmlns:vm="using:Lumen.App.ViewModels"
              xmlns:views="using:Lumen.App.Views"
              xmlns:diff="using:Lumen.App.Diff"
@@ -11,7 +12,7 @@
       <Border DockPanel.Dock="Bottom" Name="StatusBar" Classes="statusbar">
         <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="16">
           <StackPanel Orientation="Horizontal" Spacing="6">
-            <Ellipse Width="6" Height="6" Fill="{DynamicResource Gauge.Accent}" IsVisible="{Binding IsAnalysing}" Name="AnalysingDot" VerticalAlignment="Center" />
+            <controls:GaugeProgress Name="AnalysingBar" Width="48" VerticalAlignment="Center" IsActive="{Binding IsAnalysing}" />
             <TextBlock Classes="ok" Text="Ready" IsVisible="{Binding !IsAnalysing}" />
             <TextBlock Name="StatusText" Text="{Binding Status}" MaxWidth="420" TextTrimming="CharacterEllipsis" />
           </StackPanel>
@@ -22,7 +23,7 @@
           <!-- Symbols load beside the review: how far along, or why there are none (notes in the tooltip) -->
           <StackPanel Grid.Column="4" Name="SymbolsStatus" Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasSymbolsStatus}"
                       ToolTip.Tip="{Binding SymbolsTip}" Background="Transparent">
-            <Ellipse Width="6" Height="6" Fill="{DynamicResource Gauge.Accent}" IsVisible="{Binding IsLoadingSymbols}" VerticalAlignment="Center" />
+            <controls:GaugeProgress Name="SymbolsBar" Width="48" VerticalAlignment="Center" IsActive="{Binding IsLoadingSymbols}" />
             <TextBlock Name="SymbolsStatusText" Text="{Binding SymbolsShortLabel}" TextTrimming="CharacterEllipsis" MaxWidth="360" />
           </StackPanel>
           <TextBlock Grid.Column="5" Text="{Binding TrayLabel}" />
@@ -255,7 +256,7 @@
             <Border Name="SlicingBanner" IsVisible="{Binding Slices.IsSlicing}" Background="{DynamicResource Gauge.AccentDim}"
                     CornerRadius="{StaticResource Gauge.R2}" Padding="10,8" Margin="0,4,0,0">
               <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="2">
-                <Ellipse Width="7" Height="7" Fill="{DynamicResource Gauge.Accent}" VerticalAlignment="Center" />
+                <controls:GaugeProgress Width="48" VerticalAlignment="Center" IsActive="{Binding Slices.IsSlicing}" />
                 <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="Building feature slices" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="2" Name="SlicingElapsed" Classes="caption" FontFamily="{StaticResource Gauge.Mono}"
                            Text="{Binding Slices.SlicingElapsedLabel}" VerticalAlignment="Center" />

@@ -142,6 +142,7 @@ public sealed partial class AppearanceViewModel : ObservableObject
     {
         _settings.ReducedMotion = value.ToString();
         App.ReducedMotionPreference = _settings.ReducedMotionOverride;
+        App.ApplyMotionStyles();
         _settings.Save(_settingsPath);
     }
 }

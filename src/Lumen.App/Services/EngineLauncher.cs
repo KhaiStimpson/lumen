@@ -44,7 +44,7 @@ public sealed class EngineLauncher(string pipeName, TimeProvider time)
                     return (channel, started);
                 }
 
-                await Task.Delay(150, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(Timings.EnginePoll, cancellationToken).ConfigureAwait(false);
             }
 
             throw new EngineUnavailableException($"The review engine did not start within {StartupTimeout.TotalSeconds:0} seconds. See {LogPath}.");

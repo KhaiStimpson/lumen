@@ -80,11 +80,22 @@ public sealed partial class MainWindow : Window
         {
             if (ViewModel is { } vm)
             {
+                vm.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(MainWindowViewModel.IsSlicingReportOpen) && vm.IsSlicingReportOpen)
+                    {
+                        _ = App.Motion.DialogInAsync(SlicingReportCard, CancellationToken.None);
+                    }
+                };
                 vm.Palette.PropertyChanged += (_, e) =>
                 {
                     if (e.PropertyName == nameof(CommandPaletteViewModel.IsOpen) && !vm.Palette.IsOpen)
                     {
                         RestoreFocusAfterPalette();
+                    }
+                    else if (e.PropertyName == nameof(CommandPaletteViewModel.IsOpen))
+                    {
+                        _ = App.Motion.DialogInAsync(PaletteCard, CancellationToken.None);
                     }
                 };
             }

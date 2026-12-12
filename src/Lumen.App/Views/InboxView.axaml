@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Lumen.App.Controls"
              xmlns:vm="using:Lumen.App.ViewModels"
              xmlns:views="using:Lumen.App.Views"
              xmlns:sys="using:System"
@@ -372,7 +373,10 @@
           </Border>
           <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"
                      Foreground="{DynamicResource Gauge.Crit}" FontSize="12" Margin="14,8,14,0" TextWrapping="Wrap" />
-          <TextBlock Classes="caption tertiary" Text="Loading your pull requests…" IsVisible="{Binding IsLoading}" Margin="14,12" />
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="14,12" IsVisible="{Binding IsLoading}">
+            <controls:GaugeProgress Name="InboxLoadingBar" Width="120" VerticalAlignment="Center" IsActive="{Binding IsLoading}" />
+            <TextBlock Classes="caption" Text="Loading your pull requests…" VerticalAlignment="Center" />
+          </StackPanel>
 
           <ItemsControl Name="Entries" ItemsSource="{Binding Entries}">
             <ItemsControl.DataTemplates>
