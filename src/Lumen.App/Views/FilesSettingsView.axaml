@@ -27,7 +27,7 @@
         <TextBlock Classes="caption secondary" TextWrapping="Wrap" Text="Paths folded as mechanical, and paths that never raise a red flag." />
       </StackPanel>
       <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Top" IsVisible="{Binding HasRepository}">
-        <StackPanel Orientation="Horizontal" Spacing="2">
+        <StackPanel Orientation="Horizontal">
           <RadioButton Name="FilesScopeGlobal" Classes="segment" GroupName="FilesScope" Content="All repositories"
                        IsChecked="{Binding Scope, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=AllRepositories}" />
           <RadioButton Name="FilesScopeRepository" Classes="segment" GroupName="FilesScope" Content="{Binding RepositoryName}"

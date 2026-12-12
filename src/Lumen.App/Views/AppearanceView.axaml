@@ -17,7 +17,7 @@
         <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="System follows Windows." />
       </StackPanel>
       <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="2">
+        <StackPanel Orientation="Horizontal">
           <RadioButton Name="ThemeSystem" Classes="segment" GroupName="Theme" Content="System"
                        IsChecked="{Binding Theme, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=System}" />
           <RadioButton Name="ThemeLight" Classes="segment" GroupName="Theme" Content="Light"
@@ -34,7 +34,7 @@
         <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="System follows Windows. On turns off sliding and fading." />
       </StackPanel>
       <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="2">
+        <StackPanel Orientation="Horizontal">
           <RadioButton Name="MotionSystem" Classes="segment" GroupName="Motion" Content="System"
                        IsChecked="{Binding ReducedMotion, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=System}" />
           <RadioButton Name="MotionOn" Classes="segment" GroupName="Motion" Content="On"

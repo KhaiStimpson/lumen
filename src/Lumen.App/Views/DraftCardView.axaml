@@ -21,7 +21,7 @@
             <TextBlock Text="Suggest change" FontSize="12" />
           </Button>
           <Border Classes="segmented">
-            <StackPanel Orientation="Horizontal" Spacing="2">
+            <StackPanel Orientation="Horizontal">
               <RadioButton Classes="segment" Content="Write" IsChecked="{Binding !Draft.IsPreview, Mode=OneWay}"
                            Command="{Binding PullRequest.TogglePreviewCommand}" CommandParameter="{Binding Draft}" IsEnabled="{Binding Draft.IsPreview}" />
               <RadioButton Name="PreviewTab" Classes="segment" Content="Preview" IsChecked="{Binding Draft.IsPreview, Mode=OneWay}"

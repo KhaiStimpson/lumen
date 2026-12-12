@@ -35,7 +35,7 @@
         <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="Columns per tab stop when code is indented with tabs." />
       </StackPanel>
       <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="2">
+        <StackPanel Orientation="Horizontal">
           <RadioButton Name="TabSize2" Classes="segment" GroupName="TabSize" Content="2"
                        IsChecked="{Binding TabSize, Converter={x:Static views:Converters.IntEquals}, ConverterParameter=2}" />
           <RadioButton Name="TabSize4" Classes="segment" GroupName="TabSize" Content="4"
@@ -52,7 +52,7 @@
         <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="A quiet line above each changed type or member: how many references it has and how many are outside this change. Click one (or Alt+2) to list them." />
       </StackPanel>
       <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="2">
+        <StackPanel Orientation="Horizontal">
           <!-- One way plus a command: a negated two-way binding on the pair fights itself when the setting changes elsewhere (the palette) -->
           <RadioButton Name="LensesOn" Classes="segment" GroupName="MemberLenses" Content="On" IsChecked="{Binding MemberLenses, Mode=OneWay}"
                        Command="{Binding SetMemberLensesCommand}" CommandParameter="True" />
@@ -69,7 +69,7 @@
                    Text="With their code reads each test last in the slice of the code it tests. One slice gathers every changed test into a Tests slice. Switching regroups the open review at once." />
       </StackPanel>
       <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="2">
+        <StackPanel Orientation="Horizontal">
           <RadioButton Name="TestsWithCode" Classes="segment" GroupName="TestsPlacement" Content="With their code"
                        IsChecked="{Binding !TestsInOneSlice}" />
           <RadioButton Name="TestsOneSlice" Classes="segment" GroupName="TestsPlacement" Content="One slice"

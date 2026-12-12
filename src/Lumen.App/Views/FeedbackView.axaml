@@ -117,7 +117,7 @@
 
     <!-- A row of the queue: who, label, where, how long ago; one line of what they said; where it stands. -->
     <DataTemplate x:Key="FeedbackRow" x:DataType="vm:FeedbackItemViewModel">
-      <Border Classes="fbrow" Classes.selected="{Binding IsSelected}" Padding="14,8,14,9" Cursor="Hand" Background="Transparent"
+      <Border Classes="fbrow" Classes.selected="{Binding IsSelected}" Padding="14,8,14,9" Cursor="Hand"
               Tag="{Binding}" PointerPressed="OnRowPressed">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
           <Border Classes="avatar" IsVisible="{Binding Number, Converter={x:Static views:Converters.IsZero}}">

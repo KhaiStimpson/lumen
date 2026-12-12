@@ -5,12 +5,11 @@
              x:DataType="vm:PullRequestViewModel">
   <!-- Every key (? or F1), grouped. The Dossier keeps only the few that work where the caret is. Esc closes. -->
   <Panel Background="{DynamicResource Gauge.Scrim}">
-    <Border Name="KeysCard" Background="{DynamicResource Gauge.Bg1}" BorderBrush="{DynamicResource Gauge.Line2}" BorderThickness="1"
-            CornerRadius="6" MaxWidth="900" Margin="32,28" VerticalAlignment="Top" BoxShadow="{DynamicResource Gauge.Shadow.Palette}">
+    <Border Name="KeysCard" Classes="dialog" MaxWidth="900" Margin="32,28" VerticalAlignment="Top">
       <Grid RowDefinitions="Auto,*">
-        <Border BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="16,12">
+        <Border BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="14,12">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="h3" FontSize="14" Text="Keys" />
+            <TextBlock Classes="dialogtitle" Text="Keys" />
             <Button Grid.Column="1" Classes="ghost" Padding="6,2" Command="{Binding ToggleKeysCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <Border Classes="kbd"><TextBlock Text="Esc" /></Border>

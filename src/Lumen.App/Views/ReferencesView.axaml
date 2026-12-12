@@ -26,7 +26,7 @@
           </StackPanel>
           <!-- All / in this change / outside: each says its count in words -->
           <Border Grid.Column="3" Classes="segmented" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Spacing="2">
+            <StackPanel Orientation="Horizontal">
               <RadioButton Name="FilterAll" Classes="segment" GroupName="ReferencesFilter" Content="{Binding AllLabel}" IsChecked="{Binding IsAll}" />
               <RadioButton Name="FilterInChange" Classes="segment" GroupName="ReferencesFilter" Content="{Binding InChangeLabel}" IsChecked="{Binding IsInChangeOnly}" />
               <RadioButton Name="FilterOutside" Classes="segment" GroupName="ReferencesFilter" Content="{Binding OutsideLabel}" IsChecked="{Binding IsOutsideOnly}" />

@@ -8,12 +8,11 @@
        verdict (suggested from the comments' labels; yours to choose). Esc goes back to the code with nothing lost; a
        failure to post keeps the dialog open with the reason. -->
   <Panel Background="{DynamicResource Gauge.Scrim}">
-    <Border Name="SubmitDialog" Background="{DynamicResource Gauge.Bg1}" BorderBrush="{DynamicResource Gauge.Line2}" BorderThickness="1"
-            CornerRadius="6" MaxWidth="1040" Margin="32,28" VerticalAlignment="Top" BoxShadow="{DynamicResource Gauge.Shadow.Palette}">
+    <Border Name="SubmitDialog" Classes="dialog" MaxWidth="1040" Margin="32,28" VerticalAlignment="Top">
       <Grid RowDefinitions="Auto,*">
-        <Border BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="16,12">
+        <Border BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="14,12">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="h3" FontSize="14">
+            <TextBlock Classes="dialogtitle">
               <Run Text="Submit review · " /><Run Text="{Binding NumberLabel, Mode=OneWay}" />
             </TextBlock>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">

@@ -87,7 +87,7 @@
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Classes="h3" Text="Add a comment" VerticalAlignment="Center" />
             <Border Grid.Column="1" Classes="segmented">
-              <StackPanel Orientation="Horizontal" Spacing="2">
+              <StackPanel Orientation="Horizontal">
                 <RadioButton Classes="segment" GroupName="IssueComment" Content="Write" IsChecked="{Binding !IsIssueCommentPreview}" />
                 <RadioButton Classes="segment" GroupName="IssueComment" Content="Preview" IsChecked="{Binding IsIssueCommentPreview}" />
               </StackPanel>

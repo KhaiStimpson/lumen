@@ -78,7 +78,7 @@ public sealed class MarkdownView : UserControl
 
     private SelectableTextBlock Text(string text, string classes, FontWeight? weight)
     {
-        SelectableTextBlock block = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, LineHeight = 19 };
+        SelectableTextBlock block = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13, LineHeight = 19 };
         foreach (string cls in classes.Split(' '))
         {
             block.Classes.Add(cls);
@@ -113,7 +113,7 @@ public sealed class MarkdownView : UserControl
             {
                 run.Bind(TextElement.FontFamilyProperty, this.GetResourceObservable("Gauge.Mono"));
                 run.Bind(TextElement.BackgroundProperty, this.GetResourceObservable("Gauge.Bg0"));
-                run.FontSize = 11.5;
+                run.FontSize = 12;
             }
 
             if (link is not null)
@@ -140,7 +140,7 @@ public sealed class MarkdownView : UserControl
                 _ => list.Ordered ? $"{i + 1}." : "•",
             };
             Grid row = new() { ColumnDefinitions = new ColumnDefinitions("20,*") };
-            row.Children.Add(new TextBlock { Text = marker, FontSize = 12.5, Classes = { "secondary" } });
+            row.Children.Add(new TextBlock { Text = marker, FontSize = 13, Classes = { "secondary" } });
             SelectableTextBlock item = Text(list.Items[i], "body", null);
             Grid.SetColumn(item, 1);
             row.Children.Add(item);
@@ -169,7 +169,7 @@ public sealed class MarkdownView : UserControl
         panel.Children.Add(new TextBlock
         {
             Text = "Suggested change",
-            FontSize = 11,
+            FontSize = 11.5,
             FontWeight = FontWeight.SemiBold,
             Margin = new Thickness(10, 6, 10, 4),
             Classes = { "secondary" },

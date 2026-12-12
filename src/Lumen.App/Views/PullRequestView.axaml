@@ -76,7 +76,7 @@
             <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
               <Path Data="{StaticResource Icon.Risk}" Classes="stroke" Width="15" Height="15" />
               <TextBlock Grid.Column="1" Text="Slices" />
-              <TextBlock Grid.Column="2" Classes="count" Text="{Binding Slices.SliceCountLabel}" />
+              <TextBlock Grid.Column="2" Classes="count num" Text="{Binding Slices.SliceCountLabel}" />
             </Grid>
           </RadioButton>
           <RadioButton Name="TabFiles" Classes="navitem" GroupName="PrTab" IsChecked="{Binding IsFilesNav, Mode=OneWay}"
@@ -84,7 +84,7 @@
             <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
               <Path Data="{StaticResource Icon.File}" Classes="stroke" Width="15" Height="15" />
               <TextBlock Grid.Column="1" Text="Files" />
-              <TextBlock Grid.Column="2" Classes="count" Text="{Binding ViewedCount}" />
+              <TextBlock Grid.Column="2" Classes="count num" Text="{Binding ViewedCount}" />
             </Grid>
           </RadioButton>
           <RadioButton Name="TabConversation" Classes="navitem" GroupName="PrTab"
@@ -92,7 +92,7 @@
             <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
               <Path Data="{StaticResource Icon.Comment}" Classes="stroke" Width="15" Height="15" />
               <TextBlock Grid.Column="1" Text="Conversation" />
-              <TextBlock Grid.Column="2" Classes="count" Text="{Binding ConversationCount}" />
+              <TextBlock Grid.Column="2" Classes="count num" Text="{Binding ConversationCount}" />
             </Grid>
           </RadioButton>
           <RadioButton Name="TabCommits" Classes="navitem" GroupName="PrTab" ToolTip.Tip="Commits (G C)"
@@ -100,7 +100,7 @@
             <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
               <Path Data="{StaticResource Icon.Commit}" Classes="stroke" Width="15" Height="15" />
               <TextBlock Grid.Column="1" Text="Commits" />
-              <TextBlock Grid.Column="2" Classes="count" Text="{Binding CommitsCount}" />
+              <TextBlock Grid.Column="2" Classes="count num" Text="{Binding CommitsCount}" />
             </Grid>
           </RadioButton>
           <RadioButton Name="TabChecks" Classes="navitem" GroupName="PrTab" ToolTip.Tip="Checks (G K)"
@@ -108,7 +108,7 @@
             <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
               <Path Data="{StaticResource Icon.Verified}" Classes="stroke" Width="15" Height="15" />
               <TextBlock Grid.Column="1" Text="Checks" />
-              <TextBlock Grid.Column="2" Classes="count" Classes.crit="{Binding ChecksFailing}" Text="{Binding ChecksCount}" />
+              <TextBlock Grid.Column="2" Classes="count num" Classes.crit="{Binding ChecksFailing}" Text="{Binding ChecksCount}" />
             </Grid>
           </RadioButton>
           </StackPanel>
@@ -120,7 +120,7 @@
               <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
                 <Path Data="{StaticResource Icon.Comment}" Classes="stroke" Width="15" Height="15" />
                 <TextBlock Grid.Column="1" Text="Comments" />
-                <TextBlock Grid.Column="2" Classes="count" Classes.crit="{Binding Feedback.FeedbackCountNeedsYou}" Text="{Binding Feedback.FeedbackCountLabel}" />
+                <TextBlock Grid.Column="2" Classes="count num" Classes.crit="{Binding Feedback.FeedbackCountNeedsYou}" Text="{Binding Feedback.FeedbackCountLabel}" />
               </Grid>
             </RadioButton>
             <RadioButton Name="FeedbackSince" Classes="navitem" GroupName="FeedbackPage"
@@ -128,7 +128,7 @@
               <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
                 <Path Data="{StaticResource Icon.Commit}" Classes="stroke" Width="15" Height="15" />
                 <TextBlock Grid.Column="1" Text="Since review" />
-                <TextBlock Grid.Column="2" Classes="count" Text="{Binding Feedback.SinceReviewCountLabel}" />
+                <TextBlock Grid.Column="2" Classes="count num" Text="{Binding Feedback.SinceReviewCountLabel}" />
               </Grid>
             </RadioButton>
             <RadioButton Name="FeedbackConversationNav" Classes="navitem" GroupName="FeedbackPage"
@@ -136,7 +136,7 @@
               <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
                 <Path Data="{StaticResource Icon.Book}" Classes="stroke" Width="15" Height="15" />
                 <TextBlock Grid.Column="1" Text="Conversation" />
-                <TextBlock Grid.Column="2" Classes="count" Text="{Binding ConversationCount}" />
+                <TextBlock Grid.Column="2" Classes="count num" Text="{Binding ConversationCount}" />
               </Grid>
             </RadioButton>
             <RadioButton Name="FeedbackChecksNav" Classes="navitem" GroupName="FeedbackPage"
@@ -144,7 +144,7 @@
               <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
                 <Path Data="{StaticResource Icon.Verified}" Classes="stroke" Width="15" Height="15" />
                 <TextBlock Grid.Column="1" Text="Checks" />
-                <TextBlock Grid.Column="2" Classes="count" Classes.crit="{Binding ChecksFailing}" Text="{Binding ChecksCount}" />
+                <TextBlock Grid.Column="2" Classes="count num" Classes.crit="{Binding ChecksFailing}" Text="{Binding ChecksCount}" />
               </Grid>
             </RadioButton>
             <TextBlock Classes="section" Text="Reviewers" Margin="9,12,9,4" IsVisible="{Binding Feedback.FeedbackReviewers.Count, Converter={x:Static views:Converters.IsPositive}}" />
@@ -454,7 +454,7 @@
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                 <!-- Only the hunks, or the whole file with the changes in place (X toggles) -->
                 <Border Classes="segmented" VerticalAlignment="Center">
-                  <StackPanel Orientation="Horizontal" Spacing="2">
+                  <StackPanel Orientation="Horizontal">
                     <RadioButton Name="ShowChanges" Classes="segment" GroupName="DiffScope" Content="Changes"
                                  IsChecked="{Binding !ShowFullFile, Mode=OneWay}" ToolTip.Tip="Show only the changed hunks (X)" />
                     <RadioButton Name="ShowFullFile" Classes="segment" GroupName="DiffScope" Content="Full file"
@@ -668,7 +668,8 @@
 
         <StackPanel Grid.Row="2" Spacing="8" Margin="14,0,14,8">
           <!-- Limited to a commit, a range, or since last review -->
-          <Border Name="ScopeBanner" Background="{DynamicResource Gauge.Sel}" CornerRadius="{StaticResource Gauge.R3}" Padding="14,7,8,7"
+          <Border Name="ScopeBanner" Background="{DynamicResource Gauge.InfoDim}" BorderBrush="{DynamicResource Gauge.Accent}" BorderThickness="2,0,0,0"
+                  CornerRadius="{StaticResource Gauge.R3}" Padding="12,7,8,7"
                   IsVisible="{Binding HasScope}">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
               <Path Data="{StaticResource Icon.Commit}" Stroke="{DynamicResource Gauge.Accent}" Classes="stroke" Width="13" Height="13" VerticalAlignment="Center" />
@@ -723,7 +724,7 @@
             <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
               <TextBlock Classes="caption" Text="Go to line" VerticalAlignment="Center" Margin="4,0" FontWeight="SemiBold" />
               <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Spacing="2">
+                <StackPanel Orientation="Horizontal">
                   <RadioButton Name="GoToLineHead" Classes="segment" GroupName="GoToSide" Content="Head" IsChecked="{Binding !GoToLineBase, Mode=OneWay}"
                                ToolTip.Tip="Lines of the file as it is after the change" />
                   <RadioButton Name="GoToLineBase" Classes="segment" GroupName="GoToSide" Content="Base" IsChecked="{Binding GoToLineBase}"
@@ -828,9 +829,7 @@
                            IsVisible="{Binding CanPost}" ToolTip.Tip="Your comments, what's still open, and Submit (R)">
                 <StackPanel Orientation="Horizontal" Spacing="7">
                   <TextBlock Classes="label" Text="{Binding Feedback.ReviewTabTitle}" VerticalAlignment="Center" />
-                  <Border Background="{DynamicResource Gauge.Bg4}" CornerRadius="8" Padding="6,0" VerticalAlignment="Center" IsVisible="{Binding HasPendingComments}">
-                    <TextBlock Name="PendingCount" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Fg0}" Text="{Binding PendingCountLabel}" />
-                  </Border>
+                  <TextBlock Name="PendingCount" Classes="count num" VerticalAlignment="Center" IsVisible="{Binding HasPendingComments}" Text="{Binding PendingCountLabel}" />
                   <Border Classes="kbd"><TextBlock Text="R" /></Border>
                 </StackPanel>
               </RadioButton>
@@ -859,7 +858,7 @@
     <!-- Quiet toast -->
     <Border Name="ToastHost" Classes="card" Padding="14,9" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,24"
             BoxShadow="{DynamicResource Gauge.Shadow.Menu}" IsVisible="{Binding Toast, Converter={x:Static ObjectConverters.IsNotNull}}">
-      <TextBlock Text="{Binding Toast}" FontSize="12.5" />
+      <TextBlock Text="{Binding Toast}" />
     </Border>
   </Panel>
 </UserControl>

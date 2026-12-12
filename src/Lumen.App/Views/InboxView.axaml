@@ -39,7 +39,7 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="4" />
       <Setter Property="Padding" Value="6,1" />
-      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="MinHeight" Value="26" />
     </Style>
     <Style Selector="Border.query.focused">
       <Setter Property="BorderBrush" Value="{DynamicResource Gauge.Accent}" />
@@ -154,8 +154,9 @@
     <!-- centre -->
     <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto">
       <!-- The query: chips, then the text being typed -->
-      <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="14,10,14,8">
-        <Border Name="QueryBox" Classes="query" Classes.focused="{Binding #Filter.IsFocused}" Cursor="Ibeam" PointerPressed="OnQueryBoxPressed">
+      <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8" Margin="14,10,14,8">
+        <TextBlock Name="FilterLabel" Classes="fieldlabel" Text="Filter" VerticalAlignment="Center" />
+        <Border Name="QueryBox" Grid.Column="1" Classes="query" Classes.focused="{Binding #Filter.IsFocused}" Cursor="Ibeam" PointerPressed="OnQueryBoxPressed">
           <Grid ColumnDefinitions="Auto,*">
             <Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Gauge.Fg3}" Classes="stroke" Width="12" Height="12" Margin="4,0,6,0" />
             <WrapPanel Grid.Column="1" VerticalAlignment="Center">
@@ -177,22 +178,22 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <TextBox Name="Filter" Text="{Binding QueryText}" MinWidth="220" MinHeight="26" Padding="2,3"
-                       VerticalContentAlignment="Center" FontSize="12.5"
+              <TextBox Name="Filter" Text="{Binding QueryText}" MinWidth="220" MinHeight="24" Padding="2,2"
+                       VerticalContentAlignment="Center" AutomationProperties.LabeledBy="{Binding #FilterLabel}"
                        PlaceholderText="Filter, or paste a PR URL, owner/repo#123 or a clone folder"
                        GotFocus="OnFilterFocus" LostFocus="OnFilterBlur" />
             </WrapPanel>
           </Grid>
         </Border>
         <!-- The filter menus are one click away; the filters that are on already show as chips in the query -->
-        <ToggleButton Name="FiltersToggle" Grid.Column="1" Classes="chip" Padding="10,4" VerticalAlignment="Center" ToolTip.Tip="Repository, author, checks, review and more">
+        <ToggleButton Name="FiltersToggle" Grid.Column="2" Classes="chip" Padding="10,4" VerticalAlignment="Center" ToolTip.Tip="Repository, author, checks, review and more">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <TextBlock Text="Filters" FontSize="12.5" />
             <Path Data="{StaticResource Icon.ChevronDown}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="9" Height="9" VerticalAlignment="Center" />
           </StackPanel>
         </ToggleButton>
-        <Button Name="OpenLocalToggle" Grid.Column="2" Classes="subtle" Content="Open local branch…" Command="{Binding ToggleLocalFormCommand}" VerticalAlignment="Center" />
-        <Button Name="RefreshInbox" Grid.Column="3" Classes="ghost" Padding="8" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh from GitHub"
+        <Button Name="OpenLocalToggle" Grid.Column="3" Classes="subtle" Content="Open local branch…" Command="{Binding ToggleLocalFormCommand}" VerticalAlignment="Center" />
+        <Button Name="RefreshInbox" Grid.Column="4" Classes="ghost" Padding="8" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh from GitHub"
                 IsEnabled="{Binding !IsRefreshing}" VerticalAlignment="Center">
           <Path Data="{StaticResource Icon.Refresh}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="14" Height="14" />
         </Button>
@@ -279,13 +280,18 @@
       </WrapPanel>
 
       <!-- Local branch form -->
-      <Grid Grid.Row="2" Name="LocalForm" ColumnDefinitions="2*,*,*,Auto" ColumnSpacing="8" Margin="12,0,12,10" IsVisible="{Binding IsLocalFormOpen}">
-        <TextBox Name="LocalPath" Text="{Binding LocalPath}" PlaceholderText="Clone folder, e.g. C:\Dev\work\orders-portal" MinHeight="30" />
-        <TextBox Name="LocalHead" Grid.Column="1" Text="{Binding LocalHead}" PlaceholderText="Branch (empty: working tree)" MinHeight="30" />
-        <TextBox Name="LocalBase" Grid.Column="2" Text="{Binding LocalBase}" PlaceholderText="Against (empty: main)" MinHeight="30" />
-        <Button Grid.Column="3" Classes="primary" Command="{Binding OpenLocalCommand}" MinHeight="30">
-          <TextBlock Text="Open" Foreground="{DynamicResource Gauge.AccentInk}" />
-        </Button>
+      <!-- Each field has a visible label; Open is secondary, so the inspector's Open review stays the one primary -->
+      <Grid Grid.Row="2" Name="LocalForm" ColumnDefinitions="2*,*,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="3" Margin="14,0,14,10" IsVisible="{Binding IsLocalFormOpen}">
+        <TextBlock Name="LocalPathLabel" Classes="fieldlabel" Text="Repository folder" />
+        <TextBlock Name="LocalHeadLabel" Grid.Column="1" Classes="fieldlabel" Text="Branch" />
+        <TextBlock Name="LocalBaseLabel" Grid.Column="2" Classes="fieldlabel" Text="Base" />
+        <TextBox Name="LocalPath" Grid.Row="1" Text="{Binding LocalPath}" PlaceholderText="C:\Dev\work\orders-portal"
+                 AutomationProperties.LabeledBy="{Binding #LocalPathLabel}" />
+        <TextBox Name="LocalHead" Grid.Row="1" Grid.Column="1" Text="{Binding LocalHead}" PlaceholderText="Empty: the working tree"
+                 AutomationProperties.LabeledBy="{Binding #LocalHeadLabel}" />
+        <TextBox Name="LocalBase" Grid.Row="1" Grid.Column="2" Text="{Binding LocalBase}" PlaceholderText="Empty: main"
+                 AutomationProperties.LabeledBy="{Binding #LocalBaseLabel}" />
+        <Button Grid.Row="1" Grid.Column="3" Classes="subtle" Command="{Binding OpenLocalCommand}" Content="Open branch" />
       </Grid>
 
       <!-- Result line: count, group, sort, save -->
@@ -343,13 +349,13 @@
       </Border>
 
       <!-- Column headers -->
-      <Border Grid.Row="4" Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="12,5">
+      <Border Grid.Row="4" Classes="tableheader">
         <Grid ColumnDefinitions="14,*,96,112,86,100" ColumnSpacing="10">
-          <TextBlock Grid.Column="1" Classes="caption" FontWeight="SemiBold" Text="Pull request" />
-          <TextBlock Grid.Column="2" Classes="caption" FontWeight="SemiBold" Text="To read" HorizontalAlignment="Right" />
-          <TextBlock Grid.Column="3" Classes="caption" FontWeight="SemiBold" Text="Slices" />
-          <TextBlock Grid.Column="4" Classes="caption" FontWeight="SemiBold" Text="Checks" />
-          <TextBlock Grid.Column="5" Classes="caption" FontWeight="SemiBold" Text="Review" />
+          <TextBlock Grid.Column="1" Classes="th" Text="Pull request" />
+          <TextBlock Grid.Column="2" Classes="th" Text="To read" HorizontalAlignment="Right" />
+          <TextBlock Grid.Column="3" Classes="th" Text="Slices" />
+          <TextBlock Grid.Column="4" Classes="th" Text="Checks" />
+          <TextBlock Grid.Column="5" Classes="th" Text="Review" />
         </Grid>
       </Border>
 
@@ -401,8 +407,8 @@
                     </StackPanel>
                     <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
                       <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
-                        <TextBlock Text="{Binding ToReadLabel}" FontWeight="SemiBold" HorizontalAlignment="Right"
-                                   Classes.tertiary="{Binding !IsAnalysed}" FontSize="12.5" />
+                        <TextBlock Name="ToRead" Classes="num" Text="{Binding ToReadLabel}" FontWeight="SemiBold" HorizontalAlignment="Right"
+                                   Classes.tertiary="{Binding !IsAnalysed}" />
                         <Border Classes="pill Medium" IsVisible="{Binding IsStale}" ToolTip.Tip="New commits since the analysis: the figure is out of date">
                           <TextBlock Text="stale" />
                         </Border>

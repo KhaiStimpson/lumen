@@ -55,10 +55,9 @@
     <views:SettingsView Name="SettingsPage" Grid.Row="1" IsVisible="{Binding IsSettingsOpen}" />
 
     <!-- The anonymized slicing report: a modal card like Settings; Escape or Close dismisses it. -->
-    <Panel Name="SlicingReportOverlay" Grid.Row="1" IsVisible="{Binding IsSlicingReportOpen}">
+    <Panel Name="SlicingReportOverlay" Grid.RowSpan="2" IsVisible="{Binding IsSlicingReportOpen}">
       <Border Background="{DynamicResource Gauge.Scrim}" />
-      <Border Name="SlicingReportCard" Classes="card" Width="860" MaxHeight="720" Margin="24,32,24,28" HorizontalAlignment="Center"
-              BoxShadow="{DynamicResource Gauge.Shadow.Palette}">
+      <Border Name="SlicingReportCard" Classes="dialog" Width="860" MaxHeight="720" Margin="24,56,24,28" HorizontalAlignment="Center" VerticalAlignment="Top">
         <views:SlicingReportView DataContext="{Binding SlicingReport}" />
       </Border>
     </Panel>

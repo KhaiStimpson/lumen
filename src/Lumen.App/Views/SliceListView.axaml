@@ -63,7 +63,7 @@
           </Button.Flyout>
         </Button>
         <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
-          <StackPanel Orientation="Horizontal" Spacing="2">
+          <StackPanel Orientation="Horizontal">
             <RadioButton Name="SlicesAll" Classes="segment" GroupName="SliceMode" Content="All"
                          IsChecked="{Binding Slices.IsAllSlices, Mode=OneWay}" Command="{Binding Slices.ShowAllSlicesCommand}" />
             <RadioButton Name="SlicesSince" Classes="segment" GroupName="SliceMode" Content="Since last look"
