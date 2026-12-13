@@ -1,29 +1,31 @@
-[![Proudly Vibe Coded - Neon Flame](https://vibecoded.fyi/badges/flat/main/proudly-vibe-coded-neon-flame.svg)](https://vibecoded.fyi/)
-
 <p align="center"><img src="docs/brand/sagaro-lockup.svg" alt="Sagaro" width="300"></p>
 
 # Sagaro Review
 
-**Shrink a big pull request to what you actually have to read**, and present it as feature slices, inline in the diff.
+[![Proudly Vibe Coded - Neon Flame](https://vibecoded.fyi/badges/flat/main/proudly-vibe-coded-neon-flame.svg)](https://vibecoded.fyi/)
 
-Sagaro Review is a desktop pull-request review tool for large, often AI-generated changes. It folds
-what it can *prove* is mechanical, summarises a short list of boilerplate shapes, groups the rest by the entry point it
-belongs to (a Razor page, a controller, a hosted service), and writes deterministic red flags next to the line they are
-about. There are no rankings, scores or AI services: the analysis is static and runs on your machine. The code,
-solution and executable keep the `Lumen` name for now.
+**Which parts of this pull request need a closer look?** Review groups changes by feature so you can read a Razor page, its handler and the code it calls together. It folds edits it can prove are mechanical and flags lines worth checking.
 
-It is also a whole review client: an **inbox** of the pull requests waiting on you, the PR's conversation, commits and
-checks, comments on any line (single or multi-line, with suggestions) gathered into a **pending review** you check and
-submit as Comment / Approve / Request changes, a **Dossier** beside the code that shows what the member at the caret
-touches (its callers, and whether this change touched them), existing threads inline in the diff, split view, whitespace toggle and find in
-diff. Local branches (an agent's output before there is a pull request) open the same way, read-only.
+The analysis runs locally without an AI service. Review reads project files and Git objects without building or restoring the code under review.
 
-The centre code area reads like Visual Studio: C# coloured by real symbols, go to definition, peek, quick info, find
-all references, implementations, callers, go to symbol and a file outline, across Razor views, scripts and
-stylesheets, and on the base side of removed lines too. It works from the project files alone; it never runs a build
-or a restore of the code under review.
+[Review on Sagaro](https://sagaro.stimpson.dev/review/) · [Download for Windows x64](https://github.com/KhaiStimpson/lumen/releases/latest) · [Keyboard shortcuts](#keyboard) · [Build from source](#build-from-source)
 
 ![Feature slices: the Orders / Edit page with its files in reading order, and the right pane](docs/screenshots/readme/slices-dark.png)
+
+## Open your first review
+
+1. Download the portable ZIP from the [latest release](https://github.com/KhaiStimpson/lumen/releases/latest) and extract the whole folder. The .NET runtime is included.
+2. Install Git and the GitHub CLI, then sign in with `gh auth login`.
+3. Run `Lumen.exe`. Pick a pull request from the inbox or press `Ctrl+K` and paste a GitHub pull request URL.
+4. Open a feature slice and place the caret on a changed method. Press `D` to see its callers in the **Dossier**, including callers the author left untouched. Press `R` to review pending comments before submitting them.
+
+For a read-only review before there's a pull request, paste a local clone's path into the same box. Review leaves your working tree and Git index alone.
+
+## Inside a review
+
+Read the conversation, commits and checks alongside the diff. Select one or more lines to draft a comment or suggestion. When you're ready, submit the review as **Comment**, **Approve** or **Request changes**.
+
+Use **Peek definition** (`Alt+F12`) or **Find all references** to follow a symbol without losing your place. On a removed line, Review looks up the symbol in the base revision.
 
 | | |
 |---|---|
@@ -36,16 +38,19 @@ or a restore of the code under review.
 
 ![Find all references: grouped by file, filtered in and outside this change](docs/screenshots/readme/find-references-dark.png)
 
-## Run it
+## Build from source
 
-Prerequisites: .NET 10 SDK, Git, and the GitHub CLI signed in (`gh auth login`).
+To build the Windows app, install the .NET 10 SDK specified in [global.json](global.json). From the repository root, try the bundled Razor Pages pull request offline.
 
-```bash
+```powershell
 dotnet build Lumen.slnx
+./src/Lumen.App/bin/Debug/net10.0/Lumen.exe --fixture tests/fixtures/razor-pages-app-pr --pr contoso/shop#42
 ```
 
-```bash
-src/Lumen.App/bin/Debug/net10.0/Lumen.exe --pr https://github.com/owner/repo/pull/123
+For a live review, use Git and an authenticated GitHub CLI and replace the example URL with your pull request.
+
+```powershell
+./src/Lumen.App/bin/Debug/net10.0/Lumen.exe --pr https://github.com/owner/repo/pull/123
 ```
 
 Or start `Lumen.exe` with no arguments: the home screen is the **inbox**, a triage workbench: review requested, your
@@ -337,4 +342,4 @@ git push origin v0.1.0
 self-contained for Windows x64 (no .NET install needed), and attaches the portable `SagaroReview-<version>-win-x64-portable.zip` to a
 GitHub release named after the tag, with notes generated from the merged pull requests. A tag with a suffix
 (`v0.2.0-beta.1`) makes a prerelease; a tag on a commit that is not on `main` fails before anything is built. Unzip
-it anywhere and run `Lumen.exe`; Git and a signed-in GitHub CLI are still needed, as above.
+it anywhere and run `Lumen.exe`. Live GitHub reviews also need Git and a signed-in GitHub CLI.
