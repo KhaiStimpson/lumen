@@ -117,7 +117,7 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
             .Where(m => m.Score > 0)
             .OrderByDescending(m => m.Score)
             .ThenBy(m => m.Item.Kind)
-            .Take(MaxItems)
+            .Take(text.Length == 0 ? int.MaxValue : MaxItems) // browsing lists everything, so the views follow the commands
             .Select(m => m.Item)
             .GroupBy(i => i.Kind)
             .SelectMany(g => g) // groups in the order of their best match, so the best match stays first
@@ -194,12 +194,12 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
         OnPropertyChanged(nameof(HasItems));
     }
 
-    /// <summary>Empty text keeps everything (views, then actions); otherwise prefix, word start, then subsequence.</summary>
+    /// <summary>Empty text keeps everything (commands for this screen, then views); otherwise prefix, word start, then subsequence.</summary>
     internal static int Score(PaletteItemViewModel item, string text)
     {
         if (text.Length == 0)
         {
-            return item.Kind switch { PaletteItemKind.View => 4, PaletteItemKind.Action => 3, PaletteItemKind.PullRequest => 2, _ => 1 };
+            return item.Kind switch { PaletteItemKind.Action => 4, PaletteItemKind.View => 3, PaletteItemKind.PullRequest => 2, _ => 1 };
         }
 
         string title = item.Title;

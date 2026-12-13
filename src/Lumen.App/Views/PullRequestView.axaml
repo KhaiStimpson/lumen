@@ -50,7 +50,9 @@
             </Grid>
           </Button>
           <Border Height="1" Background="{DynamicResource Gauge.Line}" Margin="2,5" />
-          <TextBlock Classes="caption tertiary" Margin="9,2,9,4" TextTrimming="CharacterEllipsis">
+          <TextBlock Name="RailRepository" Classes="caption" Margin="9,2,9,0" TextTrimming="CharacterEllipsis"
+                     Text="{Binding RepositoryLabel}" ToolTip.Tip="{Binding RepositoryLabel}" />
+          <TextBlock Classes="caption tertiary" Margin="9,0,9,4" TextTrimming="CharacterEllipsis">
             <Run Text="{Binding NumberLabel, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" · " /><Run Text="{Binding StateLabel, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Author, Mode=OneWay}" />
           </TextBlock>
           <!-- Review | Feedback (Shift+F): reading the change, or reading what reviewers said. Pull requests only. -->
@@ -185,11 +187,18 @@
       <!-- The list pane (slices and files) is bg-1; the code beside it is the darkest surface, bg-0 -->
       <Border Classes="pane" Background="{DynamicResource Gauge.Bg1}">
         <DockPanel>
-        <!-- The verdict headline (Sagaro standard section 8): the pull request, one per screen, above Slices and Files -->
-        <TextBlock DockPanel.Dock="Top" Name="PullRequestHeadline" Classes="headline" TextWrapping="Wrap" MaxLines="3" TextTrimming="WordEllipsis"
-                   Margin="14,14,14,10" LineHeight="26">
-          <Run Text="{Binding NumberLabel, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Title, Mode=OneWay}" />
-        </TextBlock>
+        <!-- Which repository and branch, then the whole title: above Slices and Files, so it shows in both -->
+        <StackPanel DockPanel.Dock="Top" Name="PullRequestSummary" Margin="14,12,14,10" Spacing="4">
+          <StackPanel Name="RepositoryAndBranch" Spacing="1">
+            <TextBlock Classes="caption" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Fg1}" TextTrimming="CharacterEllipsis"
+                       Text="{Binding RepositoryLabel}" ToolTip.Tip="{Binding RepositoryLabel}" />
+            <TextBlock Name="BranchLine" Classes="caption" FontFamily="{StaticResource Gauge.Mono}" FontSize="12" TextTrimming="CharacterEllipsis"
+                       Text="{Binding BranchLabel}" ToolTip.Tip="{Binding BranchLabel}" />
+          </StackPanel>
+          <TextBlock Name="PullRequestHeadline" Classes="dialogtitle" TextWrapping="Wrap">
+            <Run Text="{Binding NumberLabel, Mode=OneWay}" Foreground="{DynamicResource Gauge.Fg2}" /><Run Text=" " /><Run Text="{Binding Title, Mode=OneWay}" />
+          </TextBlock>
+        </StackPanel>
         <Panel>
         <views:SliceListView Name="SliceList" IsVisible="{Binding !ShowsFileTree}" />
 
@@ -204,7 +213,6 @@
                 <Run Text="by " /><Run Text="{Binding Author, Mode=OneWay}" FontWeight="Normal" />
               </TextBlock>
             </StackPanel>
-            <TextBlock Classes="caption tertiary" Text="{Binding BranchLabel}" TextTrimming="CharacterEllipsis" />
             <StackPanel Orientation="Horizontal" Spacing="7" IsVisible="{Binding MergeabilityLabel, Converter={x:Static views:Converters.NotEmpty}}" Margin="0,2,0,0">
               <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{Binding MergeabilityKind, Converter={x:Static views:Converters.CheckToBrush}}" />
               <TextBlock Classes="caption" Text="{Binding MergeabilityLabel}" TextTrimming="CharacterEllipsis" />
@@ -232,7 +240,7 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ReviewerViewModel">
                   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7" Margin="0,2">
-                    <Border Width="16" Height="16" CornerRadius="8" Background="{DynamicResource Gauge.Bg3}">
+                    <Border Width="20" Height="20" CornerRadius="10" Background="{DynamicResource Gauge.Bg4}">
                       <TextBlock Text="{Binding Initial}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Login}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
@@ -397,16 +405,19 @@
           <StackPanel>
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="14,8,14,4">
               <!-- Back / forward through jumps (Alt+Left / Alt+Right, the mouse's back and forward buttons) -->
-              <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                <Button Name="NavBack" Classes="ghost" Padding="6,4" Command="{Binding GoBackCommand}"
-                        ToolTip.Tip="Back (Alt+Left)" AutomationProperties.Name="Back">
-                  <Path Data="{StaticResource Icon.Back}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="12" Height="12" />
-                </Button>
-                <Button Name="NavForward" Classes="ghost" Padding="6,4" Command="{Binding GoForwardCommand}"
-                        ToolTip.Tip="Forward (Alt+Right)" AutomationProperties.Name="Forward">
-                  <Path Data="{StaticResource Icon.Forward}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="12" Height="12" />
-                </Button>
-              </StackPanel>
+              <Border Name="BackForward" Classes="stepper">
+                <StackPanel>
+                  <Button Name="NavBack" Classes="step" Command="{Binding GoBackCommand}"
+                          ToolTip.Tip="Back (Alt+Left)" AutomationProperties.Name="Back">
+                    <Path Data="{StaticResource Icon.Back}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="12" Height="12" />
+                  </Button>
+                  <Rectangle Classes="divider" />
+                  <Button Name="NavForward" Classes="step" Command="{Binding GoForwardCommand}"
+                          ToolTip.Tip="Forward (Alt+Right)" AutomationProperties.Name="Forward">
+                    <Path Data="{StaticResource Icon.Forward}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="12" Height="12" />
+                  </Button>
+                </StackPanel>
+              </Border>
               <!-- The name comes first and keeps its width; what follows it (kind, counts, flags, rename) gives way when the pane is narrow -->
               <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ClipToBounds="True" VerticalAlignment="Center">
                 <TextBlock Classes="panetitle" Text="{Binding SelectedFile.Name, FallbackValue='Loading…'}" TextTrimming="CharacterEllipsis"
@@ -495,19 +506,21 @@
 
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="0" Margin="14,0,14,7">
                 <!-- Previous / next file in reading order (P / N) -->
-                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,8,0" VerticalAlignment="Center">
-                  <Button Classes="ghost" Padding="6,4" Command="{Binding PreviousFileCommand}" ToolTip.Tip="Previous file in reading order (P)"
-                          AutomationProperties.Name="Previous file">
-                    <Path Data="{StaticResource Icon.ChevronLeft}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="11" Height="11" />
-                  </Button>
-                  <TextBlock Classes="caption" VerticalAlignment="Center" Margin="2,0" ToolTip.Tip="This file's place in the reading order">
-                    <Run Text="{Binding FilePositionLabel, Mode=OneWay}" />
-                  </TextBlock>
-                  <Button Classes="ghost" Padding="6,4" Command="{Binding NextFileCommand}" ToolTip.Tip="Next file in reading order (N)"
-                          AutomationProperties.Name="Next file">
-                    <Path Data="{StaticResource Icon.ChevronRight}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="11" Height="11" />
-                  </Button>
-                </StackPanel>
+                <Border Name="FileStepper" Classes="stepper" Margin="0,0,10,0">
+                  <StackPanel>
+                    <Button Classes="step" Command="{Binding PreviousFileCommand}" ToolTip.Tip="Previous file in reading order (P)"
+                            AutomationProperties.Name="Previous file">
+                      <Path Data="{StaticResource Icon.ChevronLeft}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="11" Height="11" />
+                    </Button>
+                    <Rectangle Classes="divider" />
+                    <TextBlock Classes="steplabel" ToolTip.Tip="This file's place in the reading order" Text="{Binding FilePositionLabel}" />
+                    <Rectangle Classes="divider" />
+                    <Button Classes="step" Command="{Binding NextFileCommand}" ToolTip.Tip="Next file in reading order (N)"
+                            AutomationProperties.Name="Next file">
+                      <Path Data="{StaticResource Icon.ChevronRight}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="11" Height="11" />
+                    </Button>
+                  </StackPanel>
+                </Border>
               <!-- Which slice, the file's place in it, and why it is there; hovering says why the files are together -->
               <StackPanel Name="SliceTitle" Grid.Column="1" Background="Transparent" VerticalAlignment="Center" IsVisible="{Binding Slices.HasCurrentSlice}">
                 <ToolTip.Tip>
@@ -551,16 +564,19 @@
               </StackPanel>
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="10,0,0,0">
                 <!-- Step through this file's changes ([ and ]); the ruler beside the diff shows where they are -->
-                <StackPanel Name="ChangeNav" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" IsVisible="{Binding HasChanges}">
-                  <Button Classes="ghost" Padding="5" Command="{Binding PreviousChangeCommand}" ToolTip.Tip="Previous change ([)" AutomationProperties.Name="Previous change">
-                    <Path Data="{StaticResource Icon.ChevronUp}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="10" Height="10" />
-                  </Button>
-                  <TextBlock Name="ChangePosition" Classes="caption" FontSize="11.5" MinWidth="66" TextAlignment="Center" VerticalAlignment="Center"
-                             Text="{Binding ChangePositionLabel}" />
-                  <Button Classes="ghost" Padding="5" Command="{Binding NextChangeCommand}" ToolTip.Tip="Next change (])" AutomationProperties.Name="Next change">
-                    <Path Data="{StaticResource Icon.ChevronDown}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="10" Height="10" />
-                  </Button>
-                </StackPanel>
+                <Border Name="ChangeNav" Classes="stepper" IsVisible="{Binding HasChanges}">
+                  <StackPanel>
+                    <Button Classes="step" Command="{Binding PreviousChangeCommand}" ToolTip.Tip="Previous change ([)" AutomationProperties.Name="Previous change">
+                      <Path Data="{StaticResource Icon.ChevronUp}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="10" Height="10" />
+                    </Button>
+                    <Rectangle Classes="divider" />
+                    <TextBlock Name="ChangePosition" Classes="steplabel" MinWidth="58" Text="{Binding ChangePositionLabel}" />
+                    <Rectangle Classes="divider" />
+                    <Button Classes="step" Command="{Binding NextChangeCommand}" ToolTip.Tip="Next change (])" AutomationProperties.Name="Next change">
+                      <Path Data="{StaticResource Icon.ChevronDown}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="10" Height="10" />
+                    </Button>
+                  </StackPanel>
+                </Border>
                 <!-- View options live one click away; the button counts the ones that are on -->
                 <ToggleButton Name="ViewOptions" Classes="ghost chip" Padding="8,2" ToolTip.Tip="Since last review, whitespace, side by side, wrap">
                   <StackPanel Orientation="Horizontal" Spacing="5">

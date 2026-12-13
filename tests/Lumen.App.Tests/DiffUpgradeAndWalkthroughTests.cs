@@ -178,10 +178,11 @@ public sealed class DiffUpgradeAndWalkthroughTests
         Assert.Equal(70, card.TranslatePoint(default, session.Window)!.Value.Y, 1);
         Assert.Equal(15, session.Find<TextBox>("GoToFile").FontSize);
 
-        // Views come first, each with its G-chord; Open settings has Ctrl+,; the theme isn't a command.
+        // This screen's commands come first, then the views, each with its G-chord; Open settings has Ctrl+,; the theme isn't a command.
         List<PaletteItemViewModel> items = [.. vm.Palette.Items];
-        Assert.Equal(PaletteItemKind.View, items[0].Kind);
+        Assert.Equal(PaletteItemKind.Action, items[0].Kind);
         Assert.True(items[0].StartsGroup);
+        Assert.True(items.FindIndex(i => i.Kind == PaletteItemKind.Action) < items.FindIndex(i => i.Kind == PaletteItemKind.View));
         Assert.Contains(items, i => (i.Title, i.Shortcut) == ("Slices", "G S"));
         Assert.Contains(items, i => (i.Title, i.Shortcut) == ("Feedback", "G B"));
         Assert.Contains(items, i => (i.Title, i.Shortcut) == ("Inbox", "G I"));

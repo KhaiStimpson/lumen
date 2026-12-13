@@ -25,9 +25,15 @@ public sealed class ComponentTests
     public async Task GhostButtonsHaveALineCtlBorderAndThereIsOnePrimaryOnScreen()
     {
         await using AppSession session = await AppSession.OpenAsync();
-        Button back = session.Find<Button>("NavBack");
-        Assert.Equal(1, back.BorderThickness.Left);
-        Assert.Same(session.Window.FindResource(session.Window.ActualThemeVariant, "Gauge.LineCtl"), back.BorderBrush);
+        object? lineCtl = session.Window.FindResource(session.Window.ActualThemeVariant, "Gauge.LineCtl");
+        Button ghost = session.Window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("ghost") && b.IsEffectivelyVisible);
+        Assert.Equal(1, ghost.BorderThickness.Left);
+        Assert.Same(lineCtl, ghost.BorderBrush);
+        // Step buttons share one segmented frame, which carries the line-ctl boundary
+        Border backForward = session.Find<Border>("BackForward");
+        Assert.Equal(1, backForward.BorderThickness.Left);
+        Assert.Same(lineCtl, backForward.BorderBrush);
+        Assert.Equal(0, session.Find<Button>("NavBack").BorderThickness.Left);
 
         await session.ViewModel.GoHomeCommand.ExecuteAsync(null);
         await Fixture.PumpAsync(5);

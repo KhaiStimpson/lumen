@@ -452,6 +452,45 @@
   <Style Selector="Border.segmented > StackPanel">
     <Setter Property="Spacing" Value="0" />
   </Style>
+  <!-- Stepper: a pair of step buttons (and what they step through) in one segmented frame, so a toolbar reads as a few
+       controls rather than a row of boxes. The frame is the boundary; the steps inside have no border of their own. -->
+  <Style Selector="Border.stepper">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Gauge.LineCtl}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Gauge.R2}" />
+    <Setter Property="ClipToBounds" Value="True" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.stepper > StackPanel">
+    <Setter Property="Orientation" Value="Horizontal" />
+    <Setter Property="Spacing" Value="0" />
+  </Style>
+  <Style Selector="Border.stepper Rectangle.divider">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Fill" Value="{DynamicResource Gauge.Line2}" />
+  </Style>
+  <Style Selector="Border.stepper TextBlock.steplabel">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextAlignment" Value="Center" />
+    <Setter Property="Margin" Value="8,0" />
+  </Style>
+  <Style Selector="Button.step">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="Padding" Value="7,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.step:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Gauge.Bg3}" />
+  </Style>
+  <Style Selector="Button.step:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Gauge.Bg4}" />
+  </Style>
   <Style Selector="RadioButton.segment">
     <Setter Property="Template">
       <ControlTemplate>
@@ -930,7 +969,7 @@
     </Setter>
   </Style>
   <!-- Inside clipped containers (segmented controls, menus, palette options) the ring is inset -->
-  <Style Selector="RadioButton.segment, MenuItem, Button.paletteoption, TreeViewItem, ListBoxItem">
+  <Style Selector="RadioButton.segment, Button.step, MenuItem, Button.paletteoption, TreeViewItem, ListBoxItem">
     <Setter Property="FocusAdorner">
       <FocusAdornerTemplate>
         <Border BorderThickness="2" BorderBrush="{DynamicResource Gauge.Accent}" CornerRadius="{StaticResource Gauge.R2}" />

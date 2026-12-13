@@ -126,8 +126,8 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
           <Button Name="SaveCurrentView" Classes="row nav" Command="{Binding OpenSaveViewCommand}" ToolTip.Tip="Save the current filter as a view (Ctrl+S)">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="+ Save current…" Classes="tertiary" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Text="+ Save view…" Classes="tertiary" TextTrimming="CharacterEllipsis" />
               <TextBlock Grid.Column="1" Text="Ctrl S" Classes="mono tertiary" FontSize="12" VerticalAlignment="Center" />
             </Grid>
           </Button>
@@ -493,10 +493,9 @@
               </StackPanel>
 
               <StackPanel Spacing="6">
-                <TextBlock TextWrapping="Wrap">
-                  <Run Text="{Binding Verdict, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource Gauge.Fg0}" />
-                  <Run Text="{Binding VerdictDetail, Mode=OneWay}" />
-                </TextBlock>
+                <!-- The verdict headline (Sagaro standard section 8): the plain answer, one per screen -->
+                <TextBlock Name="InspectorVerdict" Classes="headline" TextWrapping="Wrap" Text="{Binding Verdict}" />
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding VerdictDetail}" />
                 <TextBlock Classes="caption warn" IsVisible="{Binding IsStale}" TextWrapping="Wrap"
                            Text="Out of date: new commits since the analysis. The figures update when it is opened again." />
                 <Grid Height="8" ClipToBounds="True" IsVisible="{Binding HasSplit}" Margin="0,2,0,0">
