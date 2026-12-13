@@ -37,6 +37,14 @@ jobs:
       - name: Build
         run: dotnet build Lumen.slnx -c Release --no-restore
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Gauge check
+        shell: pwsh
+        run: ./scripts/gauge-check.ps1
+
       - name: Test
         run: dotnet test Lumen.slnx -c Release --no-build
 

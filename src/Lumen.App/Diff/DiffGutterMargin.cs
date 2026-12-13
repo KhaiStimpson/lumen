@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
+using Lumen.App.Motion;
 
 namespace Lumen.App.Diff;
 
@@ -11,7 +12,8 @@ namespace Lumen.App.Diff;
 internal sealed class DiffGutterMargin : AbstractMargin
 {
     private const double MarkerWidth = 18;
-    private static readonly TimeSpan ArrivalDuration = TimeSpan.FromMilliseconds(700);
+    /// <summary>A new marker arrives with the reveal role: a fast fade, growing from 0.96.</summary>
+    private static readonly TimeSpan ArrivalDuration = GaugeMotion.Fast;
     private readonly DiffEditor _owner;
     private readonly Dictionary<string, DateTime> _arrivals = new(StringComparer.Ordinal);
 
@@ -72,13 +74,13 @@ internal sealed class DiffGutterMargin : AbstractMargin
             return;
         }
 
-        context.FillRectangle(_owner.Brush("Surface.Pane"), new Rect(Bounds.Size));
-        IBrush numberBrush = _owner.Brush("Code.LineNumber");
-        IBrush addedSign = _owner.Brush("Diff.Added.Sign");
-        IBrush removedSign = _owner.Brush("Diff.Removed.Sign");
-        IBrush addedGutter = _owner.Brush("Diff.Added.Gutter");
-        IBrush removedGutter = _owner.Brush("Diff.Removed.Gutter");
-        IBrush hunk = _owner.Brush("Diff.Hunk.Bg");
+        context.FillRectangle(_owner.Brush("Gauge.Bg0"), new Rect(Bounds.Size));
+        IBrush numberBrush = _owner.Brush("Gauge.Fg3");
+        IBrush addedSign = _owner.Brush("Gauge.DiffAddSign");
+        IBrush removedSign = _owner.Brush("Gauge.DiffDelSign");
+        IBrush addedGutter = _owner.Brush("Gauge.DiffAddGutter");
+        IBrush removedGutter = _owner.Brush("Gauge.DiffDelGutter");
+        IBrush hunk = _owner.Brush("Gauge.DiffHunk");
         ILookup<int, GutterMarker> markers = _owner.Markers.ToLookup(m => m.NewLine);
         bool allAdded = _owner.Diff.IsAllAdded;
 
@@ -147,10 +149,10 @@ internal sealed class DiffGutterMargin : AbstractMargin
             }
         }
 
-        // Evidence arrival: a new marker grows in once with a soft halo — no toasts.
+        // Evidence arrival: a new marker is revealed once — no toasts.
         if (_arrivals.Values.Any(t => App.Time.GetUtcNow().UtcDateTime - t < ArrivalDuration))
         {
-            Avalonia.Threading.DispatcherTimer.RunOnce(InvalidateVisual, TimeSpan.FromMilliseconds(16));
+            Avalonia.Threading.DispatcherTimer.RunOnce(InvalidateVisual, Services.Timings.FrameInterval);
         }
     }
 
@@ -158,8 +160,8 @@ internal sealed class DiffGutterMargin : AbstractMargin
     {
         double size = 14.0;
         Rect rect = new((MarkerWidth - size) / 2, centerY - (size / 2), size, size);
-        context.DrawRectangle(_owner.Brush("Accent"), null, rect, 3, 3);
-        Pen pen = new(_owner.Brush("Accent.OnAccent"), 1.6, lineCap: PenLineCap.Round);
+        context.DrawRectangle(_owner.Brush("Gauge.Accent"), null, rect, 3, 3);
+        Pen pen = new(_owner.Brush("Gauge.AccentInk"), 1.6, lineCap: PenLineCap.Round);
         context.DrawLine(pen, new Point(rect.Center.X, rect.Top + 3.5), new Point(rect.Center.X, rect.Bottom - 3.5));
         context.DrawLine(pen, new Point(rect.Left + 3.5, rect.Center.Y), new Point(rect.Right - 3.5, rect.Center.Y));
     }
@@ -181,16 +183,14 @@ internal sealed class DiffGutterMargin : AbstractMargin
             _arrivals.TryAdd(marker.Id, App.Time.GetUtcNow().UtcDateTime);
         }
 
+        double arrival = 1;
         if (_arrivals.TryGetValue(marker.Id, out DateTime arrived) && App.Time.GetUtcNow().UtcDateTime - arrived is var age && age < ArrivalDuration)
         {
-            double t = age / ArrivalDuration;
-            size *= 0.4 + (0.6 * t) + (0.35 * Math.Sin(Math.PI * t) * (1 - t));
-            double halo = size * (1 + (1.6 * t));
-            using (context.PushOpacity(0.35 * (1 - t)))
-            {
-                context.DrawEllipse(brush, null, center, halo / 2, halo / 2);
-            }
+            arrival = GaugeMotion.EaseEnter.Ease(age / ArrivalDuration);
+            size *= 0.96 + (0.04 * arrival);
         }
+
+        using DrawingContext.PushedState revealed = context.PushOpacity(arrival);
         Geometry geometry = MarkerGeometry(marker, center, size);
         if (marker.IsResolved)
         {
@@ -198,7 +198,7 @@ internal sealed class DiffGutterMargin : AbstractMargin
         }
         else
         {
-            context.DrawGeometry(brush, marker.IsCurrent ? new Pen(_owner.Brush("Surface.Pane"), 1.5) : null, geometry);
+            context.DrawGeometry(brush, marker.IsCurrent ? new Pen(_owner.Brush("Gauge.Bg0"), 1.5) : null, geometry);
         }
     }
 
@@ -221,13 +221,13 @@ internal sealed class DiffGutterMargin : AbstractMargin
         }
     }
 
-    private static string MarkerBrushKey(GutterMarker marker) => marker.IsResolved ? "Marker.Verified" : marker.Kind switch
+    private static string MarkerBrushKey(GutterMarker marker) => marker.IsResolved ? "Gauge.Ok" : marker.Kind switch
     {
-        "Risk" => "Severity.Medium",
-        "CorrectnessRisk" or "SecurityRisk" => "Marker.Correctness",
-        "BehaviourChange" => "Marker.Behaviour",
-        "ArchitectureDrift" => "Marker.Architecture",
-        _ => "Marker.Deviation",
+        "Risk" => "Gauge.Warn",
+        "CorrectnessRisk" or "SecurityRisk" => "Gauge.Crit",
+        "BehaviourChange" => "Gauge.Accent",
+        "ArchitectureDrift" => "Gauge.Code",
+        _ => "Gauge.Warn",
     };
 
     private static Geometry MarkerGeometry(GutterMarker marker, Point center, double size) => marker.IsResolved ? Check(center, size) : marker.Kind switch
@@ -350,7 +350,7 @@ internal sealed class DiffGutterMargin : AbstractMargin
     private FormattedText Text(string text, IBrush brush) =>
         new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _owner.CodeTypeface, _owner.CodeFontSize - 1, brush);
 
-    private FormattedText Measure(string text) => Text(text, Brushes.Black);
+    private FormattedText Measure(string text) => Text(text, Brushes.Transparent);
 
     private void DrawRight(DrawingContext context, string text, double right, double y, IBrush brush)
     {

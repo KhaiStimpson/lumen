@@ -21,7 +21,7 @@ public static partial class SlicingReportBuilder
         "SiteWide", "Styles", "OtherTests", "BuildAndConfig", "Infrastructure", "Docs", "OtherFiles", "PagesTogether", "Controller", "Action",
         "NoEntryPoint", "OverBudget", "Failed", "Index", "Links", "Slicing", "PullRequest", "LocalBranch",
         "SeveralImplementations", "InjectedCollection", "PageLinkBuiltAtRunTime", "UrlBuiltAtRunTime", "IdInManyViews",
-        "IdInFewViews", "UnresolvedHandlerUrl", "Page", "other", "none", "kelpie", "slicing", "report", "slicer",
+        "IdInFewViews", "UnresolvedHandlerUrl", "Page", "other", "none", "sagaro", "slicing", "report", "slicer",
         "Ready", "NotAvailable", "NotLoaded", "Plain", "Web", "Razor", "Worker", "BlazorWebAssembly", "Legacy", "Fallback",
         "NetCore", "NetStandard", "NetFramework", "Unknown", "InvalidXml", "Unreadable", "FrameworkStandIn", "PackMissing", "NoProject",
         "Partial", "ViewComponent", "TagHelper", "PageLink", "Handler", "Ajax", "Script", "Bundle", "Layout", "IdSelector", "ClassSelector",

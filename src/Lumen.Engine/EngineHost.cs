@@ -43,7 +43,7 @@ public static class EngineHost
             {
                 CacheRoot = options.DataDirectory,
             }));
-        services.AddSingleton(sp => new SqliteReviewStore(Path.Combine(options.DataDirectory, "lumen.db"), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp => new SqliteReviewStore(Path.Combine(options.DataDirectory, "review.db"), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IReviewStore>(sp => sp.GetRequiredService<SqliteReviewStore>());
         services.AddSingleton<ITriageStore>(sp => sp.GetRequiredService<SqliteReviewStore>());
         services.AddSingleton<IPullRequestVisitStore>(sp => sp.GetRequiredService<SqliteReviewStore>());

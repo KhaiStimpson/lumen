@@ -62,14 +62,14 @@ public sealed class MarkdownView : UserControl
                 QuoteBlock q => new Border
                 {
                     BorderThickness = new Thickness(3, 0, 0, 0),
-                    [!Border.BorderBrushProperty] = this.GetResourceObservable("Border.Strong").ToBinding(),
+                    [!Border.BorderBrushProperty] = this.GetResourceObservable("Gauge.Line2").ToBinding(),
                     Padding = new Thickness(10, 0, 0, 0),
                     Child = Text(q.Text, "body secondary", null),
                 },
                 ListBlock l => List(l),
                 CodeBlock { Language: "suggestion" } c => Suggestion(c.Code),
                 CodeBlock c => Code(c.Code, c.Language),
-                _ => new Border { Height = 1, Margin = new Thickness(0, 4), [!Border.BackgroundProperty] = this.GetResourceObservable("Border.Subtle").ToBinding() },
+                _ => new Border { Height = 1, Margin = new Thickness(0, 4), [!Border.BackgroundProperty] = this.GetResourceObservable("Gauge.Line").ToBinding() },
             });
         }
 
@@ -78,7 +78,7 @@ public sealed class MarkdownView : UserControl
 
     private SelectableTextBlock Text(string text, string classes, FontWeight? weight)
     {
-        SelectableTextBlock block = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, LineHeight = 19 };
+        SelectableTextBlock block = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13, LineHeight = 19 };
         foreach (string cls in classes.Split(' '))
         {
             block.Classes.Add(cls);
@@ -111,14 +111,14 @@ public sealed class MarkdownView : UserControl
 
             if (code)
             {
-                run.Bind(TextElement.FontFamilyProperty, this.GetResourceObservable("CodeFont"));
-                run.Bind(TextElement.BackgroundProperty, this.GetResourceObservable("Surface.Sunken"));
-                run.FontSize = 11.5;
+                run.Bind(TextElement.FontFamilyProperty, this.GetResourceObservable("Gauge.Mono"));
+                run.Bind(TextElement.BackgroundProperty, this.GetResourceObservable("Gauge.Bg0"));
+                run.FontSize = 12;
             }
 
             if (link is not null)
             {
-                run.Bind(TextElement.ForegroundProperty, this.GetResourceObservable("Accent"));
+                run.Bind(TextElement.ForegroundProperty, this.GetResourceObservable("Gauge.Accent"));
                 run.TextDecorations = TextDecorations.Underline;
             }
 
@@ -140,7 +140,7 @@ public sealed class MarkdownView : UserControl
                 _ => list.Ordered ? $"{i + 1}." : "•",
             };
             Grid row = new() { ColumnDefinitions = new ColumnDefinitions("20,*") };
-            row.Children.Add(new TextBlock { Text = marker, FontSize = 12.5, Classes = { "secondary" } });
+            row.Children.Add(new TextBlock { Text = marker, FontSize = 13, Classes = { "secondary" } });
             SelectableTextBlock item = Text(list.Items[i], "body", null);
             Grid.SetColumn(item, 1);
             row.Children.Add(item);
@@ -157,7 +157,7 @@ public sealed class MarkdownView : UserControl
         {
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(0, 6),
-            [!Border.BackgroundProperty] = this.GetResourceObservable("Surface.Sunken").ToBinding(),
+            [!Border.BackgroundProperty] = this.GetResourceObservable("Gauge.Bg0").ToBinding(),
             Child = new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = snippet },
         };
     }
@@ -169,7 +169,7 @@ public sealed class MarkdownView : UserControl
         panel.Children.Add(new TextBlock
         {
             Text = "Suggested change",
-            FontSize = 11,
+            FontSize = 11.5,
             FontWeight = FontWeight.SemiBold,
             Margin = new Thickness(10, 6, 10, 4),
             Classes = { "secondary" },
@@ -187,7 +187,7 @@ public sealed class MarkdownView : UserControl
                     {
                         Text = $"{sign} {line}",
                         FontSize = 12,
-                        [!TextBlock.FontFamilyProperty] = this.GetResourceObservable("CodeFont").ToBinding(),
+                        [!TextBlock.FontFamilyProperty] = this.GetResourceObservable("Gauge.Mono").ToBinding(),
                     },
                 };
                 panel.Children.Add(row);
@@ -196,10 +196,10 @@ public sealed class MarkdownView : UserControl
 
         if (!string.IsNullOrEmpty(SuggestionBase))
         {
-            Lines(SuggestionBase, "Diff.Removed.Bg", "−");
+            Lines(SuggestionBase, "Gauge.DiffDel", "−");
         }
 
-        Lines(code, "Diff.Added.Bg", "+");
+        Lines(code, "Gauge.DiffAdd", "+");
         return new Border
         {
             Name = "Suggestion",
@@ -207,8 +207,8 @@ public sealed class MarkdownView : UserControl
             BorderThickness = new Thickness(1),
             ClipToBounds = true,
             Padding = new Thickness(0, 0, 0, 6),
-            [!Border.BorderBrushProperty] = this.GetResourceObservable("Border.Subtle").ToBinding(),
-            [!Border.BackgroundProperty] = this.GetResourceObservable("Surface.Raised").ToBinding(),
+            [!Border.BorderBrushProperty] = this.GetResourceObservable("Gauge.Line").ToBinding(),
+            [!Border.BackgroundProperty] = this.GetResourceObservable("Gauge.Bg1").ToBinding(),
             Child = panel,
         };
     }

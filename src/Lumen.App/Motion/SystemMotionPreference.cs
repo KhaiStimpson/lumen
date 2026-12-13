@@ -9,7 +9,8 @@ public static partial class SystemMotionPreference
 
     public static bool PrefersReducedMotion()
     {
-        if (Environment.GetEnvironmentVariable("LUMEN_REDUCED_MOTION") is { Length: > 0 } flag)
+        // LUMEN_REDUCED_MOTION is the deprecated name, still read so existing setups keep working.
+        if ((Environment.GetEnvironmentVariable("SAGARO_REDUCED_MOTION") ?? Environment.GetEnvironmentVariable("LUMEN_REDUCED_MOTION")) is { Length: > 0 } flag)
         {
             return flag is "1" or "true";
         }

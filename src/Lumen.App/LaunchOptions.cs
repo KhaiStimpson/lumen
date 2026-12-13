@@ -14,6 +14,10 @@ public sealed record LaunchOptions
     /// <summary>Replay a recorded fixture instead of talking to the engine.</summary>
     public string? FixtureDirectory { get; init; }
 
+    /// <summary>
+    /// "Light" or "Dark" for the headless tests, which need a fixed theme. Not a command-line flag: users change the
+    /// theme only in Settings → Appearance.
+    /// </summary>
     public string? Theme { get; init; }
 
     public bool? ReducedMotion { get; init; }
@@ -35,7 +39,6 @@ public sealed record LaunchOptions
                 "--pr" => options with { PullRequest = Next() },
                 "--fixture" => options with { FixtureDirectory = Next() },
                 "--local-repo" => options with { LocalRepository = Next() },
-                "--theme" => options with { Theme = Next() },
                 "--reduced-motion" => options with { ReducedMotion = true },
                 "--capture" => options with { CapturePath = Next() },
                 "--capture-script" => options with { CaptureScript = Next() },

@@ -46,14 +46,11 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
 
     public string DatabasePath { get; }
 
-    /// <summary>%LOCALAPPDATA%/Lumen/lumen.db; the directory is created if needed.</summary>
+    /// <summary>%LOCALAPPDATA%/Sagaro/Review/review.db; the directory is created if needed.</summary>
     public static string GetDefaultDatabasePath()
     {
-        string directory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
-            "Lumen");
-        Directory.CreateDirectory(directory);
-        return Path.Combine(directory, "lumen.db");
+        Directory.CreateDirectory(ReviewDataPaths.Root);
+        return Path.Combine(ReviewDataPaths.Root, "review.db");
     }
 
     public static SqliteReviewStore CreateDefault(TimeProvider time) => new(GetDefaultDatabasePath(), time);

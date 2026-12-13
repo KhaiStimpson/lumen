@@ -25,11 +25,41 @@ public sealed class App : Application
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
+    /// <summary>The state transitions (Theme/Transitions.axaml), present only while motion is on.</summary>
+    private static readonly Avalonia.Markup.Xaml.Styling.StyleInclude StateTransitions =
+        new(new Uri("avares://Lumen/App.axaml")) { Source = new Uri("avares://Lumen/Theme/Transitions.axaml") };
+
+    /// <summary>Adds or removes the state transitions for the current Reduced motion preference.</summary>
+    public static void ApplyMotionStyles()
+    {
+        if (Current is not { } app)
+        {
+            return;
+        }
+
+        bool on = !Motion.ReducedMotion;
+        bool present = app.Styles.Contains(StateTransitions);
+        if (on && !present)
+        {
+            app.Styles.Add(StateTransitions);
+        }
+        else if (!on && present)
+        {
+            app.Styles.Remove(StateTransitions);
+        }
+    }
+
     public override void OnFrameworkInitializationCompleted()
     {
         // Capture mode renders screenshots unattended: it starts from default preferences in a throwaway file, so nothing
-        // it changes (zoom, split view, pane widths, recent pull requests) reaches the user's own app.json.
+        // it changes (zoom, split view, pane widths, recent pull requests) reaches the user's own settings.json.
         string settingsPath = Options.CapturePath is null ? AppSettings.DefaultPath : CaptureSettingsPath();
+        // Fixture and capture runs (development and the tests) never touch the user's folders.
+        if (Options.CapturePath is null && Options.FixtureDirectory is null)
+        {
+            AppSettings.MigrateFromLegacy(settingsPath, Lumen.Domain.ReviewDataPaths.LegacyRoot);
+        }
+
         AppSettings settings = AppSettings.Load(settingsPath);
         RequestedThemeVariant = (Options.Theme ?? settings.Theme) switch
         {
@@ -38,9 +68,11 @@ public sealed class App : Application
             _ => ThemeVariant.Default,
         };
 
-        ReducedMotionPreference = settings.ReducedMotion;
+        ReducedMotionPreference = settings.ReducedMotionOverride;
         bool system = SystemMotionPreference.PrefersReducedMotion();
         Motion = new MotionService(() => Options.ReducedMotion ?? ReducedMotionPreference ?? system, Time);
+        ApplyMotionStyles();
+        HighContrast.Attach(this);
 
 #pragma warning disable CA2000 // The source lives as long as the app: ShutdownRequested disposes it.
         IReviewSource source = Options.FixtureDirectory is { } fixture

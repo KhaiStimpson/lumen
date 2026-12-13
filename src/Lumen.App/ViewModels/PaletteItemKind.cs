@@ -6,4 +6,5 @@ public enum PaletteItemKind
     PullRequest,
     Action,
     Symbol,
+    View,
 }

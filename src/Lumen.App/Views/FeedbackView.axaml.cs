@@ -12,9 +12,28 @@ public sealed partial class FeedbackView : UserControl
 {
     private PullRequestViewModel? _viewModel;
 
+    /// <summary>Whether each page's inspector sheet is open (narrow windows); docked, it is always there.</summary>
+    private bool _commentsSheetOpen;
+
+    private bool _sinceSheetOpen;
+
+    private readonly InspectorDock _commentsDock;
+
+    private readonly InspectorDock _sinceDock;
+
     public FeedbackView()
     {
         InitializeComponent();
+        _commentsDock = new InspectorDock(CommentsPage, 2, FeedbackSplitter, FeedbackInspector, () => !_commentsDock!.IsSheet || _commentsSheetOpen, open =>
+        {
+            _commentsSheetOpen = open;
+            _commentsDock!.Apply();
+        });
+        _sinceDock = new InspectorDock(SincePage, 2, SinceSplitter, SincePanel, () => !_sinceDock!.IsSheet || _sinceSheetOpen, open =>
+        {
+            _sinceSheetOpen = open;
+            _sinceDock!.Apply();
+        });
         DataContextChanged += (_, _) =>
         {
             if (_viewModel is not null)
@@ -38,6 +57,7 @@ public sealed partial class FeedbackView : UserControl
         if (sender is Control { Tag: FeedbackItemViewModel item } && _viewModel is not null)
         {
             _viewModel.Feedback.SelectFeedback(item);
+            _commentsDock.OpenForRecord();
             if (TopLevel.GetTopLevel(this) is Window window)
             {
                 window.Focus();
@@ -85,4 +105,6 @@ public sealed partial class FeedbackView : UserControl
                 target?.BringIntoView(key == "selected" ? new Rect(target.Bounds.Size).Inflate(new Thickness(0, 24)) : new Rect(target.Bounds.Size));
             },
             DispatcherPriority.Background);
+
+    private void OnCloseInspector(object? sender, RoutedEventArgs e) => InspectorDock.CloseOpenSheet();
 }

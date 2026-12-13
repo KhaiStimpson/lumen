@@ -4,17 +4,17 @@
              xmlns:diff="using:Lumen.App.Diff"
              x:Class="Lumen.App.Views.PeekCardView"
              x:DataType="vm:PeekViewModel"
-             FontFamily="{StaticResource UiFont}">
+             FontFamily="{StaticResource Gauge.Sans}">
   <!-- Peek definition (Alt+F12): the definition's file in a small read-only editor with its own line numbers.
        Open (Enter) goes there; Esc closes. -->
-  <Border Name="PeekCard" Classes="card" BorderBrush="{DynamicResource Accent}" BorderThickness="1,1,1,1" Padding="0" ClipToBounds="True">
+  <Border Name="PeekCard" Classes="card" BorderBrush="{DynamicResource Gauge.Accent}" BorderThickness="1,1,1,1" Padding="0" ClipToBounds="True">
     <DockPanel>
-      <Border DockPanel.Dock="Top" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="10,5,6,5">
+      <Border DockPanel.Dock="Top" Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="10,5,6,5">
         <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
-          <TextBlock Name="PeekTitle" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" Text="{Binding Title}" FontFamily="{StaticResource CodeFont}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Name="PeekTitle" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" Text="{Binding Title}" FontFamily="{StaticResource Gauge.Mono}" TextTrimming="CharacterEllipsis" />
           <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" ClipToBounds="True" Margin="0,2,0,0">
             <Border Name="PeekChange" Classes="pill" Classes.changed="{Binding IsChanged}" VerticalAlignment="Center"><TextBlock Text="{Binding ChangeLabel}" /></Border>
-            <TextBlock Name="PeekPlace" Classes="caption" FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding PlaceLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <TextBlock Name="PeekPlace" Classes="caption" FontFamily="{StaticResource Gauge.Mono}" FontSize="12" Text="{Binding PlaceLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             <TextBlock Classes="caption tertiary" Text="{Binding OthersLabel}" IsVisible="{Binding HasOthers}" VerticalAlignment="Center" />
           </StackPanel>
           <Button Name="PeekOpen" Grid.Column="1" Grid.RowSpan="2" VerticalAlignment="Center" Classes="subtle" Padding="8,3" Command="{Binding OpenCommand}" ToolTip.Tip="Open the definition (Enter)">
@@ -24,7 +24,7 @@
             </StackPanel>
           </Button>
           <Button Grid.Column="2" Grid.RowSpan="2" VerticalAlignment="Center" Classes="ghost" Padding="6" Command="{Binding CloseCommand}" ToolTip.Tip="Close (Esc)">
-            <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Text.Secondary}" Classes="stroke" Width="10" Height="10" />
+            <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Gauge.Fg2}" Classes="stroke" Width="10" Height="10" />
           </Button>
         </Grid>
       </Border>
@@ -34,10 +34,10 @@
   </Border>
   <UserControl.Styles>
     <Style Selector="Border#PeekChange.changed">
-      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Gauge.Accent}" />
     </Style>
     <Style Selector="Border#PeekChange.changed > TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
       <Setter Property="FontWeight" Value="Medium" />
     </Style>
   </UserControl.Styles>

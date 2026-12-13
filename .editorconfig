@@ -281,3 +281,11 @@ dotnet_diagnostic.CA1031.severity = warning
 dotnet_diagnostic.xUnit1051.severity = none
 # Tests own fixtures, windows and view models that live for one test, so CA2000 is noise there.
 dotnet_diagnostic.CA2000.severity = none
+
+# The vendored Gauge kit: kept byte for byte as gauge-design-kit publishes it (scripts/gauge-check.ps1 checks).
+[tools/gauge/kit/**]
+charset = unset
+end_of_line = unset
+indent_size = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset

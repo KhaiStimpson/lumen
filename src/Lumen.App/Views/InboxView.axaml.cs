@@ -16,11 +16,26 @@ public sealed partial class InboxView : UserControl
 {
     private InboxViewModel? _subscribed;
 
+    /// <summary>Whether the inspector sheet is open; docked (1200px and wider), the inspector is always there.</summary>
+    private bool _sheetOpen;
+
+    private readonly InspectorDock _dock;
+
     public InboxView()
     {
         InitializeComponent();
         DataContextChanged += (_, _) => Subscribe();
+        _dock = new InspectorDock(InboxLayout, 3, InboxSplitter, InboxInspectorPane, () => !_dock!.IsSheet || _sheetOpen, open =>
+        {
+            _sheetOpen = open;
+            _dock!.Apply();
+        });
     }
+
+    /// <summary>A click on a row is the record being activated: in a narrow window the inspector opens as a sheet.</summary>
+    private void OnRowClicked(object? sender, RoutedEventArgs e) => _dock.OpenForRecord();
+
+    private void OnCloseInspector(object? sender, RoutedEventArgs e) => _dock.CloseSheet();
 
     private InboxViewModel? ViewModel => DataContext as InboxViewModel;
 
@@ -44,6 +59,10 @@ public sealed partial class InboxView : UserControl
         {
             case nameof(InboxViewModel.Selected):
                 Dispatcher.UIThread.Post(BringSelectedIntoView, DispatcherPriority.Background);
+                break;
+            // The layout role: the list fades in as a whole once it has loaded, never row by row.
+            case nameof(InboxViewModel.IsLoading) when ViewModel is { IsLoading: false }:
+                _ = App.Motion.FadeInAsync(Entries, CancellationToken.None);
                 break;
             case nameof(InboxViewModel.IsSaveViewOpen) when ViewModel is { IsSaveViewOpen: true }:
                 Dispatcher.UIThread.Post(() => SaveViewName.Focus(), DispatcherPriority.Background);
@@ -120,6 +139,12 @@ public sealed partial class InboxView : UserControl
         {
             FocusFilter();
             return true;
+        }
+
+        // Alt+Left / Alt+Right: back and forward through the rows selected.
+        if (e.KeyModifiers == KeyModifiers.Alt && e.Key is Key.Left or Key.Right)
+        {
+            return vm.StepSelectionHistory(back: e.Key == Key.Left);
         }
 
         if (e.KeyModifiers != KeyModifiers.None)

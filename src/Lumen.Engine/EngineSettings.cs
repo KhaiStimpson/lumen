@@ -1,11 +1,14 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Lumen.Domain;
 using Lumen.Triage;
 
 namespace Lumen.Engine;
 
 /// <summary>
-/// <c>{dataDir}/settings.json</c>, read at engine start. Holds preferences only — never credentials.
+/// The engine's sections, <c>Inbox</c> and <c>Review</c>, of <c>{dataDir}/settings.json</c>, read at engine start. The
+/// app keeps its own keys in the same file (<see cref="SharedSettingsFile"/>); the engine never touches them. Holds
+/// preferences only — never credentials.
 /// </summary>
 public sealed record EngineSettings
 {
@@ -15,22 +18,24 @@ public sealed record EngineSettings
         ReadCommentHandling = JsonCommentHandling.Skip,
         AllowTrailingCommas = true,
         WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    /// <summary>The keys this version understands, per section. Anything else (the removed AI sections) is dropped.</summary>
+    /// <summary>The keys this version understands in the engine's sections. Anything else in them is dropped.</summary>
     private static readonly Dictionary<string, string[]> KnownKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["inbox"] = ["watchedRepositories", "pollSeconds", "savedViews"],
-        ["review"] = ["mechanicalPaths", "skippedPaths"],
+        ["Inbox"] = ["WatchedRepositories", "PollSeconds", "SavedViews"],
+        ["Review"] = ["MechanicalPaths", "SkippedPaths"],
     };
+
+    /// <summary>Sections of removed features (Cloud AI, JEV, agents), dropped by name. Other top-level keys are the app's.</summary>
+    private static readonly string[] RemovedSections = ["privacy", "jev", "agents", "fastModel"];
 
     public InboxPreferences Inbox { get; init; } = new();
 
     /// <summary>The global review defaults; repositories override them in their own files (see ReviewSettingsStore).</summary>
     public ReviewSettings Review { get; init; } = new();
 
-    public static string PathIn(string dataDirectory) => System.IO.Path.Combine(dataDirectory, "settings.json");
+    public static string PathIn(string dataDirectory) => ReviewDataPaths.SettingsIn(dataDirectory);
 
     /// <summary>Missing or unreadable settings fall back to the safe defaults rather than stopping the engine.</summary>
     public static EngineSettings Load(string dataDirectory)
@@ -71,7 +76,7 @@ public sealed record EngineSettings
         return settings;
     }
 
-    /// <summary>True when the JSON has a section or key outside <see cref="KnownKeys"/>.</summary>
+    /// <summary>True when the JSON has a removed section, or a key the engine's sections don't know.</summary>
     public static bool HasUnknownKeys(string json)
     {
         if (JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) is not JsonObject root)
@@ -81,9 +86,14 @@ public sealed record EngineSettings
 
         foreach ((string? section, JsonNode? value) in root)
         {
-            if (!KnownKeys.TryGetValue(section, out string[]? keys))
+            if (RemovedSections.Contains(section, StringComparer.OrdinalIgnoreCase))
             {
                 return true;
+            }
+
+            if (!KnownKeys.TryGetValue(section, out string[]? keys))
+            {
+                continue;
             }
 
             if (value is JsonObject obj && obj.Any(kv => !keys.Contains(kv.Key, StringComparer.OrdinalIgnoreCase)))
@@ -120,9 +130,16 @@ public sealed record EngineSettings
     private static List<string> Clean(IEnumerable<string>? entries) =>
         [.. (entries ?? []).Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e.Trim()).Distinct(StringComparer.Ordinal)];
 
-    public void Save(string dataDirectory)
-    {
-        Directory.CreateDirectory(dataDirectory);
-        File.WriteAllText(PathIn(dataDirectory), JsonSerializer.Serialize(this, Json));
-    }
+    /// <summary>Replaces the engine's sections in the shared file (and drops removed ones); the app's keys stay.</summary>
+    public void Save(string dataDirectory) =>
+        SharedSettingsFile.Update(PathIn(dataDirectory), root =>
+        {
+            foreach (string section in KnownKeys.Keys.Concat(RemovedSections))
+            {
+                SharedSettingsFile.RemoveKey(root, section);
+            }
+
+            root[nameof(Inbox)] = JsonSerializer.SerializeToNode(Inbox, Json);
+            root[nameof(Review)] = JsonSerializer.SerializeToNode(Review, Json);
+        });
 }

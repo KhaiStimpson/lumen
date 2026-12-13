@@ -13,7 +13,7 @@
   </UserControl.Styles>
   <StackPanel Spacing="18">
     <StackPanel Spacing="2">
-      <TextBlock Classes="h3" Text="Inbox" />
+      <TextBlock Classes="panetitle" Text="Inbox" />
       <TextBlock Classes="caption secondary" TextWrapping="Wrap"
                  Text="Review requests and your own pull requests are always listed. Add repositories to also see their other open pull requests." />
     </StackPanel>
@@ -32,7 +32,7 @@
                 <Button Classes="ghost remove" ToolTip.Tip="Stop watching"
                         Command="{Binding $parent[ItemsControl].((vm:InboxSettingsViewModel)DataContext).RemoveCommand, FallbackValue={x:Null}}"
                         CommandParameter="{Binding}">
-                  <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Text.Tertiary}" Classes="stroke" Width="8" Height="8" />
+                  <Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Gauge.Fg3}" Classes="stroke" Width="8" Height="8" />
                 </Button>
               </StackPanel>
             </Border>
@@ -53,6 +53,6 @@
     </StackPanel>
 
     <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"
-               Foreground="{DynamicResource Severity.High}" FontSize="12" TextWrapping="Wrap" />
+               Foreground="{DynamicResource Gauge.Crit}" FontSize="12" TextWrapping="Wrap" />
   </StackPanel>
 </UserControl>

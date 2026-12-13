@@ -29,7 +29,7 @@ public sealed class RulerAndRenameTests
         int count = pr.CurrentDiff!.Changes.Count;
         Assert.True(count > 2);
         Assert.Equal($"{count} changes", pr.ChangePositionLabel);
-        Assert.True(session.Find<StackPanel>("ChangeNav").IsEffectivelyVisible);
+        Assert.True(session.Find<Border>("ChangeNav").IsEffectivelyVisible);
 
         await session.PressAsync(PhysicalKey.BracketRight);
         await Fixture.PumpAsync(20);
@@ -104,7 +104,7 @@ public sealed class RulerAndRenameTests
         Assert.True(pr.CurrentDiff!.IsEmpty);
         Assert.True(session.Find<StackPanel>("MovedNotice").IsEffectivelyVisible);
         Assert.True(session.Find<TextBlock>("RenamePath").IsEffectivelyVisible);
-        Assert.False(session.Find<StackPanel>("ChangeNav").IsEffectivelyVisible);
+        Assert.False(session.Find<Border>("ChangeNav").IsEffectivelyVisible);
         session.Capture("43-moved-file.png");
 
         // "Show file" shows the content, with nothing marked as changed.

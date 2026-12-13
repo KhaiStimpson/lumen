@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Lumen.App.Diff;
@@ -48,7 +49,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
         try
         {
             await App.Motion.RevealAsync(badge, Motion.MotionPreset.Reveal, token).ConfigureAwait(true);
-            await Task.Delay(1200, token).ConfigureAwait(true);
+            await Task.Delay(Services.Timings.ZoomBadgeHold, token).ConfigureAwait(true);
             badge.IsVisible = false;
         }
         catch (OperationCanceledException)
@@ -84,58 +85,42 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             return;
         }
 
-        // The right pane is off by default below about 1400px wide; the flags stay reachable from the slice header.
-        if (_viewModel is { } vm && !_paneDefaulted)
-        {
-            _paneDefaulted = true;
-            vm.IsRightPaneOpen = (this.FindAncestorOfType<Window>()?.Bounds.Width ?? 1600) >= RightPaneMinimumWidth;
-        }
-
-        if (shell.PaneWidths.Left is { } left)
+        if (shell.LeftPaneWidth is { } left)
         {
             Layout.ColumnDefinitions[0].Width = new GridLength(Math.Max(0, left));
         }
 
-        // A closed pane keeps the saved width for when it opens; applying it now would reserve the empty column.
-        if (shell.PaneWidths.Right is { } right)
-        {
-            if (_rightWidth is null)
-            {
-                Layout.ColumnDefinitions[4].Width = new GridLength(Math.Max(0, right));
-            }
-            else
-            {
-                _rightWidth = new GridLength(Math.Max(0, right));
-            }
-        }
-
-        void Commit(object? sender, VectorEventArgs args) => shell.SavePaneWidths(Layout.ColumnDefinitions[0].ActualWidth, _rightWidth?.Value ?? Layout.ColumnDefinitions[4].ActualWidth);
-        LeftSplitter.DragCompleted += Commit;
-        RightSplitter.DragCompleted += Commit;
+        LeftSplitter.DragCompleted -= OnLeftSplitterDragged;
+        LeftSplitter.DragCompleted += OnLeftSplitterDragged;
+        Dock.Apply();
     }
 
-    /// <summary>Below this window width the right pane starts closed.</summary>
-    public const double RightPaneMinimumWidth = 1400;
+    private void OnLeftSplitterDragged(object? sender, VectorEventArgs e) =>
+        (this.FindAncestorOfType<Window>()?.DataContext as MainWindowViewModel)?.SaveLeftPaneWidth(Layout.ColumnDefinitions[0].ActualWidth);
 
-    private bool _paneDefaulted;
+    /// <summary>The Dossier / Review inspector: docked, or a sheet below 1200px.</summary>
+    private InspectorDock? _inspectorDock;
 
-    /// <summary>The right pane's width while it is collapsed, so opening it again restores it.</summary>
-    private GridLength? _rightWidth;
+    private InspectorDock Dock => _inspectorDock ??= new InspectorDock(Layout, 4, RightSplitter, RightPane,
+        () => _viewModel?.IsRightPaneOpen ?? true, open =>
+        {
+            if (_viewModel is { } vm)
+            {
+                vm.IsRightPaneOpen = open;
+            }
+        });
 
-    /// <summary>The right pane collapses to nothing; its width comes back when it opens.</summary>
+    private void OnCloseInspector(object? sender, RoutedEventArgs e) => Dock.CloseSheet();
+
+    /// <summary>The inspector follows the view model's open state; in a narrow window it opens as a sheet.</summary>
     private void ApplyRightPane(bool open)
     {
-        ColumnDefinition right = Layout.ColumnDefinitions[4];
-        if (!open && _rightWidth is null)
+        if (open)
         {
-            _rightWidth = right.Width;
-            right.Width = new GridLength(0);
+            Dock.NoteOpened();
         }
-        else if (open && _rightWidth is { } width)
-        {
-            right.Width = width;
-            _rightWidth = null;
-        }
+
+        Dock.Apply();
     }
 
     private async Task OnMarkerClickedAsync(string id)
@@ -416,6 +401,25 @@ public sealed partial class PullRequestView : UserControl, IDisposable
                 ApplyRightPane(_viewModel.IsRightPaneOpen);
                 break;
 
+            // Navigate between peers (the rail's sections): a fast crossfade of what replaces what.
+            case nameof(PullRequestViewModel.Tab):
+                await App.Motion.CrossfadeAsync(_viewModel.Tab switch
+                {
+                    PullRequestTab.Conversation => ConversationTab,
+                    PullRequestTab.Commits => CommitsTab,
+                    PullRequestTab.Checks => ChecksTab,
+                    _ => FilesTab,
+                }, CancellationToken.None).ConfigureAwait(true);
+                break;
+
+            // Dialogs arrive with the panel role.
+            case nameof(PullRequestViewModel.IsKeysOpen) when _viewModel.IsKeysOpen:
+                await App.Motion.DialogInAsync(KeysOverlay.FindControl<Border>("KeysCard")!, CancellationToken.None).ConfigureAwait(true);
+                break;
+            case nameof(PullRequestViewModel.IsSubmitOpen) when _viewModel.IsSubmitOpen:
+                await App.Motion.DialogInAsync(SubmitOverlay.FindControl<Border>("SubmitDialog")!, CancellationToken.None).ConfigureAwait(true);
+                break;
+
             case nameof(PullRequestViewModel.Toast) when _viewModel.Toast is not null:
                 _toast?.Cancel();
                 _toast = new CancellationTokenSource();
@@ -423,7 +427,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
                 await App.Motion.RevealAsync(this.FindControl<Border>("ToastHost")!, Motion.MotionPreset.Reveal, token).ConfigureAwait(true);
                 try
                 {
-                    await Task.Delay(3200, token).ConfigureAwait(true);
+                    await Task.Delay(Services.Timings.ToastHold, token).ConfigureAwait(true);
                     _viewModel.Toast = null;
                 }
                 catch (OperationCanceledException)

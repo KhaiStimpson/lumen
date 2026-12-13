@@ -8,18 +8,18 @@
   <!-- The Review tab (R): what's still open, every pending comment by slice in reading order with its code line, the
        summary, and Submit… (Ctrl+Enter), which opens the submit dialog. Nothing posts from here. -->
   <DockPanel>
-    <Border DockPanel.Dock="Bottom" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="14,9">
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource Gauge.Bg2}" BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,1,0,0" Padding="14,9">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
         <TextBlock Name="ReviewFooter" Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding ReviewFooterLabel}" IsVisible="{Binding Feedback.IsVerdictReviewTab}" />
         <Button Name="PostReplies" Grid.Column="1" Classes="primary" Command="{Binding Feedback.PostRepliesFromTabCommand}" IsVisible="{Binding Feedback.IsRepliesTab}"
                 IsEnabled="{Binding !IsSubmitting}" ToolTip.Tip="Post your queued replies (and comments) together, then resolve and re-request">
-          <TextBlock Text="{Binding Feedback.PostRepliesLabel}" Foreground="{DynamicResource Accent.OnAccent}" />
+          <TextBlock Text="{Binding Feedback.PostRepliesLabel}" Foreground="{DynamicResource Gauge.AccentInk}" />
         </Button>
         <Button Name="OpenSubmit" Grid.Column="1" Classes="primary" Command="{Binding OpenSubmitDialogCommand}" ToolTip.Tip="Check and submit your review (Ctrl+Enter)"
                 IsVisible="{Binding Feedback.IsVerdictReviewTab}">
           <StackPanel Orientation="Horizontal" Spacing="7">
-            <TextBlock Text="Submit…" Foreground="{DynamicResource Accent.OnAccent}" />
-            <TextBlock Text="Ctrl ↵" FontSize="10.5" Opacity="0.75" Foreground="{DynamicResource Accent.OnAccent}" VerticalAlignment="Center" />
+            <TextBlock Text="Submit…" Foreground="{DynamicResource Gauge.AccentInk}" />
+            <TextBlock Text="Ctrl ↵" FontSize="11.5" Opacity="0.75" Foreground="{DynamicResource Gauge.AccentInk}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
       </Grid>
@@ -28,18 +28,18 @@
     <ScrollViewer>
       <StackPanel Margin="14,14,14,16" Spacing="18">
         <!-- Others reviewed first: what they said is one key away (Shift+F). Gone once Feedback was opened here. -->
-        <Border Name="AlreadyReviewed" Background="{DynamicResource Accent.Soft}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
-                CornerRadius="{StaticResource Radius.Card}" Padding="12,10" IsVisible="{Binding Feedback.ShowAlreadyReviewed}">
+        <Border Name="AlreadyReviewed" Background="{DynamicResource Gauge.AccentDim}" BorderBrush="{DynamicResource Gauge.Accent}" BorderThickness="1"
+                CornerRadius="{StaticResource Gauge.R3}" Padding="12,10" IsVisible="{Binding Feedback.ShowAlreadyReviewed}">
           <StackPanel Spacing="7">
             <TextBlock FontWeight="SemiBold" Text="{Binding Feedback.AlreadyReviewedTitle}" />
             <ItemsControl ItemsSource="{Binding Feedback.AlreadyReviewers}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:FeedbackReviewerViewModel">
                   <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,2">
-                    <Border Width="18" Height="18" CornerRadius="9" Background="{DynamicResource Surface.Active}">
-                      <TextBlock Text="{Binding Initial}" FontSize="9.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Border Width="18" Height="18" CornerRadius="9" Background="{DynamicResource Gauge.Bg4}">
+                      <TextBlock Text="{Binding Initial}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <TextBlock FontSize="12.5" Text="{Binding Login}" VerticalAlignment="Center" />
+                    <TextBlock FontSize="13" Text="{Binding Login}" VerticalAlignment="Center" />
                     <Border Classes="tag crit" IsVisible="{Binding IsChangesRequested}"><TextBlock Text="{Binding VerdictText}" /></Border>
                     <Border Classes="tag ok" IsVisible="{Binding IsApproved}"><TextBlock Text="{Binding VerdictText}" /></Border>
                     <TextBlock Classes="caption" Text="{Binding VerdictText}" IsVisible="{Binding IsPlainVerdict}" VerticalAlignment="Center" />
@@ -47,7 +47,7 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock FontSize="12.5" TextWrapping="Wrap" Text="{Binding Feedback.AlreadyReviewedText}" />
+            <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding Feedback.AlreadyReviewedText}" />
             <Button Name="ReadTheFeedback" Classes="subtle" HorizontalAlignment="Left" Command="{Binding Feedback.ShowFeedbackModeCommand}">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <TextBlock Text="Read the feedback" VerticalAlignment="Center" />
@@ -72,11 +72,11 @@
                   <StackPanel Spacing="3">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                       <Button Classes="link" Padding="0" Command="{Binding $parent[views:ReviewPaneView].((vm:PullRequestViewModel)DataContext).JumpToPendingCommand}" CommandParameter="{Binding Comment}">
-                        <TextBlock FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding LocationLabel}" />
+                        <TextBlock FontFamily="{StaticResource Gauge.Mono}" FontSize="12" Text="{Binding LocationLabel}" />
                       </Button>
                       <Border Classes="tag acc" IsVisible="{Binding ThenResolve}"><TextBlock Text="then resolve" /></Border>
                     </StackPanel>
-                    <TextBlock FontSize="12.5" TextWrapping="Wrap" Text="{Binding Body}" />
+                    <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding Body}" />
                   </StackPanel>
                 </Border>
               </DataTemplate>
@@ -87,12 +87,12 @@
             <ItemsControl Name="RerequestChoices" ItemsSource="{Binding Feedback.RerequestChoices}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:RerequestChoiceViewModel">
-                  <CheckBox IsChecked="{Binding IsChecked}" Content="{Binding Login}" FontSize="12.5" />
+                  <CheckBox IsChecked="{Binding IsChecked}" Content="{Binding Login}" FontSize="13" />
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
-          <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding Feedback.FollowUpError}" IsVisible="{Binding Feedback.HasFollowUpError}" />
+          <TextBlock Classes="caption" Foreground="{DynamicResource Gauge.Crit}" TextWrapping="Wrap" Text="{Binding Feedback.FollowUpError}" IsVisible="{Binding Feedback.HasFollowUpError}" />
         </StackPanel>
 
         <!-- Still open -->
@@ -106,10 +106,10 @@
               <DataTemplate x:DataType="vm:ReviewCheckViewModel">
                 <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="6" Margin="0,3">
                   <TextBlock Classes="caption" FontWeight="SemiBold" Text="{Binding StateLabel}"
-                             Foreground="{DynamicResource Text.Secondary}" IsVisible="{Binding IsDone}" />
+                             Foreground="{DynamicResource Gauge.Fg2}" IsVisible="{Binding IsDone}" />
                   <TextBlock Classes="caption" FontWeight="SemiBold" Text="{Binding StateLabel}"
                              Foreground="{DynamicResource Gauge.Warn}" IsVisible="{Binding IsOpen}" />
-                  <TextBlock Grid.Column="1" FontSize="12.5" TextWrapping="Wrap" Text="{Binding Text}" />
+                  <TextBlock Grid.Column="1" FontSize="13" TextWrapping="Wrap" Text="{Binding Text}" />
                   <Button Grid.Column="2" Classes="link" VerticalAlignment="Top" Content="Go" Command="{Binding GoCommand}" IsVisible="{Binding HasGo}" />
                 </Grid>
               </DataTemplate>
@@ -140,7 +140,7 @@
                           <StackPanel Spacing="5">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                               <Button Classes="link" Padding="0" Command="{Binding $parent[views:ReviewPaneView].((vm:PullRequestViewModel)DataContext).JumpToPendingCommand}" CommandParameter="{Binding}">
-                                <TextBlock FontFamily="{StaticResource CodeFont}" FontSize="11.5" Text="{Binding LocationLabel}" />
+                                <TextBlock FontFamily="{StaticResource Gauge.Mono}" FontSize="12" Text="{Binding LocationLabel}" />
                               </Button>
                               <Border Grid.Column="1" Classes="tag" HorizontalAlignment="Left" Classes.crit="{Binding IsMustFix}" Classes.warn="{Binding IsQuestion}" IsVisible="{Binding HasLabel}">
                                 <TextBlock Text="{Binding LabelText}" />
@@ -183,8 +183,8 @@
             <TextBlock Grid.Column="1" Classes="caption tertiary" Text="optional for Approve" IsVisible="{Binding !ViewerIsAuthor}" />
           </Grid>
           <TextBox Name="ReviewSummary" Classes="composer summary" Text="{Binding ReviewSummary}" AcceptsReturn="True" TextWrapping="Wrap"
-                   MinHeight="72" MaxHeight="220" FontSize="12.5" PlaceholderText="Say what matters most. The comments above post as line comments." />
-          <TextBlock Classes="caption" Foreground="{DynamicResource Severity.High}" TextWrapping="Wrap" Text="{Binding SubmitError}"
+                   MinHeight="72" MaxHeight="220" FontSize="13" PlaceholderText="Say what matters most. The comments above post as line comments." />
+          <TextBlock Classes="caption" Foreground="{DynamicResource Gauge.Crit}" TextWrapping="Wrap" Text="{Binding SubmitError}"
                      IsVisible="{Binding HasSubmitError}" />
         </StackPanel>
       </StackPanel>

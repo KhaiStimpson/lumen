@@ -208,6 +208,9 @@ public sealed class MarkupAndBaseTests
     {
         await using NavigationSession session = await NavigationSession.OpenAsync(width: 1280);
         PullRequestViewModel pr = session.PullRequest;
+
+        // At 1280 the inspector docks (the sheet starts below 1200); split view reads side by side with it closed (I).
+        pr.IsRightPaneOpen = false;
         pr.ToggleSplitView();
         await Fixture.PumpAsync(20);
         DiffEditor right = session.View.SplitEditor.Right;

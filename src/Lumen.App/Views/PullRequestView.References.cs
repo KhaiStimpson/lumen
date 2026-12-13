@@ -129,7 +129,7 @@ public sealed partial class PullRequestView
     /// <summary>Scrolling and caret moves settle for a moment before the outline's current member follows.</summary>
     private void QueueReadingLine()
     {
-        _readingTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(60), DispatcherPriority.Background, (_, _) =>
+        _readingTimer ??= new DispatcherTimer(Services.Timings.ReadingRefresh, DispatcherPriority.Background, (_, _) =>
         {
             _readingTimer!.Stop();
             ReportReadingLine();

@@ -5,12 +5,11 @@
              x:DataType="vm:PullRequestViewModel">
   <!-- Every key (? or F1), grouped. The Dossier keeps only the few that work where the caret is. Esc closes. -->
   <Panel Background="{DynamicResource Gauge.Scrim}">
-    <Border Name="KeysCard" Background="{DynamicResource Surface.Pane}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
-            CornerRadius="6" MaxWidth="900" Margin="32,28" VerticalAlignment="Top" BoxShadow="0 18 48 0 #66000000">
+    <Border Name="KeysCard" Classes="dialog" MaxWidth="900" Margin="32,28" VerticalAlignment="Top">
       <Grid RowDefinitions="Auto,*">
-        <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="16,12">
+        <Border BorderBrush="{DynamicResource Gauge.Line}" BorderThickness="0,0,0,1" Padding="14,12">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="h3" FontSize="14" Text="Keys" />
+            <TextBlock Classes="dialogtitle" Text="Keys" />
             <Button Grid.Column="1" Classes="ghost" Padding="6,2" Command="{Binding ToggleKeysCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <Border Classes="kbd"><TextBlock Text="Esc" /></Border>
@@ -22,13 +21,27 @@
         <ScrollViewer Grid.Row="1" MaxHeight="640">
           <Grid ColumnDefinitions="*,*" ColumnSpacing="28" Margin="16,14,16,18">
             <StackPanel Spacing="18">
+              <!-- Everywhere: the palette, Settings, views and panes (Sagaro standard section 10) -->
+              <StackPanel Name="GlobalKeysSection" Spacing="6">
+                <TextBlock Classes="section" Text="Global" />
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+                  <TextBlock Classes="kbdtext" Text="Ctrl+K" /><TextBlock Grid.Column="1" Classes="caption" Text="Command palette" />
+                  <TextBlock Grid.Row="1" Classes="kbdtext" Text="Ctrl+," /><TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" Text="Settings" />
+                  <TextBlock Grid.Row="2" Classes="kbdtext" Text="G I  G S  G F" /><TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" Text="Inbox · Slices · Files" />
+                  <TextBlock Grid.Row="3" Classes="kbdtext" Text="G C  G K  G B" /><TextBlock Grid.Row="3" Grid.Column="1" Classes="caption" Text="Commits · Checks · Feedback" />
+                  <TextBlock Grid.Row="4" Classes="kbdtext" Text="F6  ⇧F6" /><TextBlock Grid.Row="4" Grid.Column="1" Classes="caption" Text="Next / previous pane" />
+                  <TextBlock Grid.Row="5" Classes="kbdtext" Text="Alt+←  →" /><TextBlock Grid.Row="5" Grid.Column="1" Classes="caption" Text="Back / forward" />
+                  <TextBlock Grid.Row="6" Classes="kbdtext" Text="Esc" /><TextBlock Grid.Row="6" Grid.Column="1" Classes="caption" Text="Close the sheet, palette or menu on top" />
+                </Grid>
+              </StackPanel>
+
               <!-- Reviewing: rechecked against the existing bindings (F, L, K and Space were taken) -->
               <StackPanel Name="KeysSection" Spacing="6">
                 <TextBlock Classes="section" Text="Reviewing" />
-                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">
                   <TextBlock Classes="kbdtext" Text="J  K" /><TextBlock Grid.Column="1" Classes="caption" Text="Next / previous slice" />
                   <TextBlock Grid.Row="1" Classes="kbdtext" Text=".  ," /><TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" Text="Next / previous file in reading order" />
-                  <TextBlock Grid.Row="2" Classes="kbdtext" Text="G  ⇧G" /><TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" Text="Next / previous flag" />
+                  <TextBlock Grid.Row="2" Classes="kbdtext" Text="A  ⇧A" /><TextBlock Grid.Row="2" Grid.Column="1" Classes="caption" Text="Next / previous flag" />
                   <TextBlock Grid.Row="3" Classes="kbdtext" Text="O" /><TextBlock Grid.Row="3" Grid.Column="1" Classes="caption" Text="Open or close this file's folds" />
                   <TextBlock Grid.Row="4" Classes="kbdtext" Text="⇧O" /><TextBlock Grid.Row="4" Grid.Column="1" Classes="caption" Text="Open all folds in the slice" />
                   <TextBlock Grid.Row="5" Classes="kbdtext" Text="M" /><TextBlock Grid.Row="5" Grid.Column="1" Classes="caption" Text="Mark the slice reviewed" />
@@ -36,7 +49,8 @@
                   <TextBlock Grid.Row="7" Classes="kbdtext" Text="C" /><TextBlock Grid.Row="7" Grid.Column="1" Classes="caption" Text="Comment on the current change" />
                   <TextBlock Grid.Row="8" Classes="kbdtext" Text="T  I" /><TextBlock Grid.Row="8" Grid.Column="1" Classes="caption" Text="Slices or files · the right pane" />
                   <TextBlock Grid.Row="9" Classes="kbdtext" Text="]  [" /><TextBlock Grid.Row="9" Grid.Column="1" Classes="caption" Text="Next / previous change" />
-                  <TextBlock Grid.Row="10" Classes="kbdtext" Text="?  F1" /><TextBlock Grid.Row="10" Grid.Column="1" Classes="caption" Text="This list" />
+                  <TextBlock Grid.Row="10" Classes="kbdtext" Text="N  ⇧N" /><TextBlock Grid.Row="10" Grid.Column="1" Classes="caption" Text="Next / previous open thread" />
+                  <TextBlock Grid.Row="11" Classes="kbdtext" Text="?  F1" /><TextBlock Grid.Row="11" Grid.Column="1" Classes="caption" Text="This list" />
                 </Grid>
               </StackPanel>
 

@@ -49,9 +49,9 @@ internal sealed class OutlineFoldMargin : AbstractMargin
             return;
         }
 
-        context.FillRectangle(_owner.Brush("Surface.Pane"), new Rect(Bounds.Size));
-        Pen quiet = new(_owner.Brush("Text.Secondary"), 1.3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
-        Pen strong = new(_owner.Brush("Text.Primary"), 1.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        context.FillRectangle(_owner.Brush("Gauge.Bg0"), new Rect(Bounds.Size));
+        Pen quiet = new(_owner.Brush("Gauge.Fg2"), 1.3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        Pen strong = new(_owner.Brush("Gauge.Fg0"), 1.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
         foreach (VisualLine line in view.VisualLines)
         {
             int number = line.FirstDocumentLine.LineNumber;

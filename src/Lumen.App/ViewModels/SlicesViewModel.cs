@@ -592,7 +592,7 @@ public sealed partial class SlicesViewModel : ObservableObject
     [RelayCommand]
     public Task SelectFlagAsync(FlagViewModel? flag) => GoToFlagAsync(flag?.Id);
 
-    /// <summary>Next flag in reading order (G); Shift+G goes back.</summary>
+    /// <summary>Next flag in reading order (A); Shift+A goes back.</summary>
     [RelayCommand]
     public Task NextFlagAsync() => StepFlagAsync(+1);
 

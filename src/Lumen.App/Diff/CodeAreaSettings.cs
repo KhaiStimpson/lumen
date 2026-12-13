@@ -5,15 +5,15 @@ namespace Lumen.App.Diff;
 
 /// <summary>
 /// How code reads, app-wide: the zoom level (Ctrl+wheel, Ctrl+plus / minus / 0, as in Visual Studio) and the tab
-/// width. Every <see cref="DiffEditor"/> and <see cref="CodeSnippet"/> follows it; Appearance saves it to app.json.
+/// width. Every <see cref="DiffEditor"/> and <see cref="CodeSnippet"/> follows it; Appearance saves it to settings.json.
 /// </summary>
 public sealed partial class CodeAreaSettings : ObservableObject
 {
-    /// <summary>The font size code is drawn at, at 100%. Matches <c>CodeFontSize</c> in Tokens.axaml.</summary>
+    /// <summary>The font size code is drawn at, at 100% (Gauge mono 12px). Matches <c>CodeFontSize</c> in Resources.axaml.</summary>
     public const double BaseFontSize = 12;
 
-    /// <summary>Snippets in cards and the inspector are a touch smaller than the diff.</summary>
-    public const double BaseSnippetFontSize = 11.5;
+    /// <summary>Snippets in cards and the inspector use the same mono size as the diff (Gauge: 12px for code).</summary>
+    public const double BaseSnippetFontSize = 12;
 
     public const int MinZoom = 50;
 

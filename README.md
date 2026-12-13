@@ -58,7 +58,9 @@ against the default branch), `C:\work\shop@feature/x` or `C:\work\shop@feature/x
 
 The app starts the review engine (`engine/Lumen.Engine.exe` next to it) as a separate process and talks to it
 over a per-user named pipe with gRPC. The engine keeps a blobless clone per repository under
-`%LOCALAPPDATA%\Lumen` and reads pull requests straight from it: nothing in a pull request is checked out, built or run. It exits when the app does. Shortly after starting it deletes, in the background, the per-PR working trees that earlier versions kept there. Engine logs: `%LOCALAPPDATA%\Lumen\logs\engine.log`.
+`%LOCALAPPDATA%\Sagaro\Review\repos` and reads pull requests straight from it: nothing in a pull request is checked out, built or run. It exits when the app does. Engine logs: `%LOCALAPPDATA%\Sagaro\Review\logs\engine.log`.
+
+Earlier versions kept their data in `%LOCALAPPDATA%\Lumen`. Sagaro Review no longer uses it, apart from copying its settings once on the first start; you can delete that folder. Clones, the review history ("Since my last look") and cached results start fresh.
 
 ### Useful flags
 
@@ -68,21 +70,25 @@ over a per-user named pipe with gRPC. The engine keeps a blobless clone per repo
 | `--fixture tests/fixtures/razor-pages-app-pr --pr contoso/shop#42` | Replay the synthetic Razor Pages change instead of GitHub (no network), sliced and flagged |
 | `--fixture tests/fixtures/razor-pages-app-local` | The same change as a local branch, after a follow-up commit (open it from the inbox) |
 | `--fixture tests/fixtures/contoso-shop-42` | The same change as a pull request under review: inbox, conversation, commits, checks and threads |
-| `--theme Light\|Dark` | Force a theme (default follows the OS; toggle in the title bar) |
-| `--reduced-motion` | Reduced-motion equivalents for every transition (also follows the OS setting) |
+| `--reduced-motion` | Reduced-motion equivalents for every transition (also follows the OS setting and Settings → Appearance; `SAGARO_REDUCED_MOTION=1` does the same, and the old `LUMEN_REDUCED_MOTION` still works) |
 | `--capture <dir> --capture-script slice,fold,flag,dark` | Render states to PNGs and exit (design review without a human) |
 
 ### Settings
 
-The **Settings** overlay (sliders button in the title bar):
+**Settings** is a full view: the gear at the foot of the rail, `Ctrl+,`, or **Open settings** in the palette. Back,
+`Esc` or `Alt+Left` returns to where you were.
 
+- **Appearance**: theme (System, Light or Dark; the only place the theme changes) and reduced motion (System, On or
+  Off).
+- **Reading**: code zoom, tab width, member lenses (on or off) and where tests go in the slice list.
 - **Inbox**: repositories to watch, whose open pull requests join the inbox.
 - **Files**: paths treated as mechanical (folded as proven, like generated code) and paths that never raise a red
   flag, for all repositories or the open pull request's repository.
-- **Appearance**: theme, motion, code zoom, tab width, member lenses (on or off) and where tests go in the slice list.
+- **About**: the version and commit, links, and **Copy version info** for bug reports.
 
-Global settings live in `%LOCALAPPDATA%\Lumen\settings.json`, a repository's overrides in
-`%LOCALAPPDATA%\Lumen\review\{owner}\{repo}.json`. Settings from the removed AI features are dropped from
+All settings live in one file, `%LOCALAPPDATA%\Sagaro\Review\settings.json`: the app's preferences at the top level,
+the engine's under `Inbox` and `Review`. A repository's overrides are in
+`%LOCALAPPDATA%\Sagaro\Review\review\{owner}\{repo}.json`. Settings from the removed AI features are dropped from
 `settings.json` on start, and the credentials they stored in Windows Credential Manager are deleted. A settings change
 applies to the next analysis: a **Re-analyse** button appears instead of the open pull request re-running on its own.
 
@@ -119,7 +125,7 @@ filter), `Backspace` in an empty field removes the last filter.
 |---|---|
 | `J` / `K` | Next / previous slice |
 | `.` / `,` | Next / previous file in the slice's reading order (on into the next slice) |
-| `G` / `Shift+G` | Next / previous red flag |
+| `A` / `Shift+A` | Next / previous red flag (was `G`, which now starts the view keys) |
 | `O` | Open or close the current file's folds |
 | `Shift+O` | Open every fold in the slice |
 | `M` | Mark the slice reviewed (says what's still open first; press again to confirm) |
@@ -149,7 +155,7 @@ filter), `Backspace` in an empty field removes the last filter.
 | `Ctrl+M`, `M` / `Ctrl+M`, `L` / `Ctrl+M`, `O` | Full file: collapse or expand here / everything / to definitions |
 | `F12`, `Ctrl+click` | Go to definition (holding `Ctrl` underlines what can be followed); several definitions open a picker; a framework or package symbol says which assembly it is in |
 | `Alt+F12` | Peek definition in a card under the line (`Enter` opens it, `Esc` closes) |
-| `Alt+Left` / `Alt+Right`, mouse back / forward | Navigate back / forward through jumps (definitions, go to line, files); also the arrows in the title bar |
+| `Alt+Left` / `Alt+Right`, mouse back / forward | Navigate back / forward through jumps (definitions, go to line, files) and, in the inbox, through the rows selected; also the arrows at the left of the file header |
 | `Ctrl+K`, `Ctrl+I`, or rest the pointer | Quick info: signature, documentation, and whether this change declares it |
 | `Shift+F10`, `Menu`, right-click | Code menu: go to / peek definition, quick info, copy, go to line, find all references, go to implementation, callers, go to base |
 | `Shift+F12` | Find all references: a panel under the code, grouped by file (changed files first), filtered all / in this change / outside it |
@@ -160,7 +166,10 @@ filter), `Backspace` in an empty field removes the last filter.
 | `Ctrl+T` | Go to symbol: the palette's `@` mode searches the review's types and members (camel humps: `GIFP`) |
 | `Ctrl+F2` | File outline under the header's outline button (type to filter; `Enter` goes) |
 | `Alt+2` | References of the changed member at the caret (its lens) |
-| `Ctrl+K`, `F` | Command palette: files, pull requests, actions (`>` actions, `#` pull requests, `@` symbols) |
+| `Ctrl+K`, `F` | Command palette: views, files, pull requests, commands (`>` commands, `#` pull requests, `@` symbols); `Ctrl+K` again closes it |
+| `G` then `I`, `S`, `F`, `C`, `K`, `B` | Go to the Inbox, Slices, Files, Commits, Checks or Feedback (the second key within 1.2 s; not while typing) |
+| `Ctrl+,` | Settings |
+| `F6` / `Shift+F6` | Next / previous pane: rail, list, code, inspector |
 | `Shift+F` | Feedback, on the review thread at the caret (or the first comment waiting); again, back to Review where you left it |
 | In Feedback: `J` / `K` | Next / previous comment |
 | In Feedback: `R`, `E` | Reply (`Ctrl+Enter` sends; on your own pull request it queues the reply and resolves the thread when the replies post) / resolve |
@@ -298,6 +307,22 @@ Opt-in suites that touch the network or a local clone:
 | `LUMEN_RECORD_RAZOR=<tests/fixtures>` | Re-records the Razor Pages fixtures through the engine (no network) |
 | `LUMEN_SLICE_PROBE=1` | Prints the fixture's link graph, for reading by hand |
 | `LUMEN_SLICE_BENCH=<areas>` | Slices a generated large repository (1,600 areas is about 14,000 files) and prints each step's time (in memory, no git) |
+
+## Gauge
+
+The app's look comes from the [Gauge design kit](https://github.com/KhaiStimpson/gauge-design-kit), vendored unmodified
+in `tools/gauge/kit/` at the commit in `tools/gauge/kit/GAUGE_COMMIT`. `tools/gauge/generate_tokens.py` turns its
+`tokens.json` into the app's resources (`Theme/GaugeTokens.g.axaml`, `Theme/GaugeFluent.g.axaml`,
+`Motion/GaugeMotion.g.cs`); those files are never edited by hand.
+
+```bash
+pwsh ./scripts/gauge-check.ps1          # what CI runs: drift, contrast, literal colours, unknown tokens, old names
+pwsh ./scripts/gauge-check.ps1 -Online  # also compares the vendored kit with GitHub at the pinned commit
+```
+
+To update Gauge: copy the new kit files into `tools/gauge/kit/`, write the commit to `GAUGE_COMMIT`, rewrite
+`gauge.sha256` (`sha256sum` of the vendored files), run `python tools/gauge/generate_tokens.py`, then the check, and fix
+whatever it reports.
 
 ## Releases
 

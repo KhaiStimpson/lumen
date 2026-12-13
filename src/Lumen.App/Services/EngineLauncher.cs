@@ -2,12 +2,13 @@ using System.Diagnostics;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Lumen.Contracts;
+using Lumen.Domain;
 
 namespace Lumen.App.Services;
 
 /// <summary>
 /// Attaches to a running engine or starts one next to the app (the engine is a separate, independently
-/// restartable process). Engine output goes to %LOCALAPPDATA%/Lumen/logs/engine.log.
+/// restartable process). Engine output goes to %LOCALAPPDATA%/Sagaro/Review/logs/engine.log.
 /// </summary>
 public sealed class EngineLauncher(string pipeName, TimeProvider time)
 {
@@ -43,7 +44,7 @@ public sealed class EngineLauncher(string pipeName, TimeProvider time)
                     return (channel, started);
                 }
 
-                await Task.Delay(150, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(Timings.EnginePoll, cancellationToken).ConfigureAwait(false);
             }
 
             throw new EngineUnavailableException($"The review engine did not start within {StartupTimeout.TotalSeconds:0} seconds. See {LogPath}.");
@@ -55,8 +56,7 @@ public sealed class EngineLauncher(string pipeName, TimeProvider time)
         }
     }
 
-    public static string LogPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumen", "logs", "engine.log");
+    public static string LogPath => Path.Combine(ReviewDataPaths.Root, "logs", "engine.log");
 
     private async Task<int?> TryPingAsync(GrpcChannel channel, CancellationToken cancellationToken)
     {

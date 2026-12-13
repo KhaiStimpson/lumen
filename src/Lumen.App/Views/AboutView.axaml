@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lumen.App.ViewModels"
+             x:Class="Lumen.App.Views.AboutView"
+             x:DataType="vm:AboutViewModel">
+  <!-- About: one more Settings section, laid out like the others. The lockup appears here and in empty states only. -->
+  <StackPanel Name="AboutColumn" Spacing="20">
+    <StackPanel Spacing="2">
+      <TextBlock Classes="panetitle" Text="About" />
+      <TextBlock Classes="caption" TextWrapping="Wrap" Text="Which build this is, and where it lives." />
+    </StackPanel>
+
+    <Border Name="AboutLockup" Width="240" Height="70" Background="{DynamicResource Brand.Lockup}" HorizontalAlignment="Left" />
+
+    <StackPanel Spacing="4">
+      <TextBlock Name="AboutTitle" Classes="headline" Text="Sagaro Review" />
+      <TextBlock Name="AboutVersion" Classes="mono caption" Text="{Binding VersionLabel}" />
+    </StackPanel>
+
+    <TextBlock Text="{x:Static vm:AboutViewModel.Description}" TextWrapping="Wrap" Foreground="{DynamicResource Gauge.Fg1}" />
+
+    <StackPanel Orientation="Horizontal" Spacing="20">
+      <Button Name="AboutGitHub" Classes="link" Click="OnOpenGitHub" ToolTip.Tip="{x:Static vm:AboutViewModel.RepositoryUrl}">
+        <TextBlock Text="GitHub" />
+      </Button>
+      <Button Name="AboutWebsite" Classes="link" Click="OnOpenWebsite" ToolTip.Tip="{x:Static vm:AboutViewModel.WebsiteUrl}">
+        <TextBlock Text="Website" />
+      </Button>
+    </StackPanel>
+
+    <Button Name="CopyVersionInfo" Classes="subtle" HorizontalAlignment="Left" Content="Copy version info" Click="OnCopyVersionInfo" />
+  </StackPanel>
+</UserControl>

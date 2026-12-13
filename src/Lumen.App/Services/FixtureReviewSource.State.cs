@@ -586,7 +586,7 @@ public sealed partial class FixtureReviewSource
         Passed = true,
         Text = """
             {
-              "format": "kelpie-slicing-report/1",
+              "format": "sagaro-slicing-report/1",
               "summary": ["Change: 3 files, 40 changed lines, 30 open lines to read, 10 folded."]
             }
             """,

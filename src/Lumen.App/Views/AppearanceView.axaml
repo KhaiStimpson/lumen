@@ -2,14 +2,13 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Lumen.App.ViewModels"
              xmlns:views="using:Lumen.App.Views"
-             xmlns:diff="using:Lumen.App.Diff"
              x:Class="Lumen.App.Views.AppearanceView"
              x:DataType="vm:AppearanceViewModel">
-  <!-- App-only preferences, saved to app.json. Both apply at once. -->
+  <!-- App-only preferences, saved to settings.json. Both apply at once. -->
   <StackPanel Spacing="20">
     <StackPanel Spacing="2">
-      <TextBlock Classes="h3" Text="Appearance" />
-      <TextBlock Classes="caption secondary" TextWrapping="Wrap" Text="How Lumen looks on this machine." />
+      <TextBlock Classes="panetitle" Text="Appearance" />
+      <TextBlock Classes="caption" TextWrapping="Wrap" Text="How Sagaro Review looks on this machine." />
     </StackPanel>
 
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
@@ -18,7 +17,7 @@
         <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="System follows Windows." />
       </StackPanel>
       <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="2">
+        <StackPanel Orientation="Horizontal">
           <RadioButton Name="ThemeSystem" Classes="segment" GroupName="Theme" Content="System"
                        IsChecked="{Binding Theme, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=System}" />
           <RadioButton Name="ThemeLight" Classes="segment" GroupName="Theme" Content="Light"
@@ -31,85 +30,20 @@
 
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
       <StackPanel Spacing="2" VerticalAlignment="Center">
-        <TextBlock Classes="body" Text="Motion" />
-        <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="Reduced turns off sliding and fading between review points." />
+        <TextBlock Classes="body" Text="Reduced motion" />
+        <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="System follows Windows. On turns off sliding and fading." />
       </StackPanel>
       <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="2">
+        <StackPanel Orientation="Horizontal">
           <RadioButton Name="MotionSystem" Classes="segment" GroupName="Motion" Content="System"
-                       IsChecked="{Binding Motion, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=System}" />
-          <RadioButton Name="MotionReduced" Classes="segment" GroupName="Motion" Content="Reduced"
-                       IsChecked="{Binding Motion, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Reduced}" />
-          <RadioButton Name="MotionFull" Classes="segment" GroupName="Motion" Content="Full"
-                       IsChecked="{Binding Motion, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Full}" />
+                       IsChecked="{Binding ReducedMotion, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=System}" />
+          <RadioButton Name="MotionOn" Classes="segment" GroupName="Motion" Content="On"
+                       IsChecked="{Binding ReducedMotion, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=On}" />
+          <RadioButton Name="MotionOff" Classes="segment" GroupName="Motion" Content="Off"
+                       IsChecked="{Binding ReducedMotion, Converter={x:Static views:Converters.EnumEquals}, ConverterParameter=Off}" />
         </StackPanel>
       </Border>
     </Grid>
 
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-      <StackPanel Spacing="2" VerticalAlignment="Center">
-        <TextBlock Classes="body" Text="Code zoom" />
-        <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="The size of code in diffs and snippets. Ctrl+wheel or Ctrl+plus and minus change it; Ctrl+0 goes back to 100%." />
-      </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <ComboBox Name="CodeZoom" MinWidth="88" ItemsSource="{x:Static diff:CodeAreaSettings.ZoomSteps}" SelectedItem="{Binding CodeZoom}">
-          <ComboBox.ItemTemplate>
-            <DataTemplate x:DataType="x:Int32">
-              <TextBlock Text="{Binding StringFormat='{}{0}%'}" />
-            </DataTemplate>
-          </ComboBox.ItemTemplate>
-        </ComboBox>
-        <Button Name="ResetZoom" Classes="subtle" Content="Reset" Command="{Binding ResetZoomCommand}" ToolTip.Tip="Back to 100% (Ctrl+0)" />
-      </StackPanel>
-    </Grid>
-
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-      <StackPanel Spacing="2" VerticalAlignment="Center">
-        <TextBlock Classes="body" Text="Tab width" />
-        <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="Columns per tab stop when code is indented with tabs." />
-      </StackPanel>
-      <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="2">
-          <RadioButton Name="TabSize2" Classes="segment" GroupName="TabSize" Content="2"
-                       IsChecked="{Binding TabSize, Converter={x:Static views:Converters.IntEquals}, ConverterParameter=2}" />
-          <RadioButton Name="TabSize4" Classes="segment" GroupName="TabSize" Content="4"
-                       IsChecked="{Binding TabSize, Converter={x:Static views:Converters.IntEquals}, ConverterParameter=4}" />
-          <RadioButton Name="TabSize8" Classes="segment" GroupName="TabSize" Content="8"
-                       IsChecked="{Binding TabSize, Converter={x:Static views:Converters.IntEquals}, ConverterParameter=8}" />
-        </StackPanel>
-      </Border>
-    </Grid>
-
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-      <StackPanel Spacing="2" VerticalAlignment="Center">
-        <TextBlock Classes="body" Text="Member lenses" />
-        <TextBlock Classes="caption tertiary" TextWrapping="Wrap" Text="A quiet line above each changed type or member: how many references it has and how many are outside this change. Click one (or Alt+2) to list them." />
-      </StackPanel>
-      <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="2">
-          <!-- One way plus a command: a negated two-way binding on the pair fights itself when the setting changes elsewhere (the palette) -->
-          <RadioButton Name="LensesOn" Classes="segment" GroupName="MemberLenses" Content="On" IsChecked="{Binding MemberLenses, Mode=OneWay}"
-                       Command="{Binding SetMemberLensesCommand}" CommandParameter="True" />
-          <RadioButton Name="LensesOff" Classes="segment" GroupName="MemberLenses" Content="Off" IsChecked="{Binding !MemberLenses, Mode=OneWay}"
-                       Command="{Binding SetMemberLensesCommand}" CommandParameter="False" />
-        </StackPanel>
-      </Border>
-    </Grid>
-
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-      <StackPanel Spacing="2" VerticalAlignment="Center">
-        <TextBlock Classes="body" Text="Tests in slices" />
-        <TextBlock Classes="caption tertiary" TextWrapping="Wrap"
-                   Text="With their code reads each test last in the slice of the code it tests. One slice gathers every changed test into a Tests slice. Switching regroups the open review at once." />
-      </StackPanel>
-      <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="2">
-          <RadioButton Name="TestsWithCode" Classes="segment" GroupName="TestsPlacement" Content="With their code"
-                       IsChecked="{Binding !TestsInOneSlice}" />
-          <RadioButton Name="TestsOneSlice" Classes="segment" GroupName="TestsPlacement" Content="One slice"
-                       IsChecked="{Binding TestsInOneSlice}" />
-        </StackPanel>
-      </Border>
-    </Grid>
   </StackPanel>
 </UserControl>

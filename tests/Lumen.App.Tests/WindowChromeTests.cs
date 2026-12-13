@@ -1,9 +1,11 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Chrome;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
 using Lumen.App.Services;
@@ -22,7 +24,7 @@ public sealed class WindowChromeTests
     [AvaloniaFact]
     public void TheDecorationsThemeBuildsOnlyMinimiseMaximiseAndClose()
     {
-        ControlTheme theme = Assert.IsType<ControlTheme>(Application.Current!.FindResource("KelpieWindowDecorations"));
+        ControlTheme theme = Assert.IsType<ControlTheme>(Application.Current!.FindResource("GaugeWindowDecorations"));
         IWindowDrawnDecorationsTemplate template = Assert.IsAssignableFrom<IWindowDrawnDecorationsTemplate>(
             theme.Setters.OfType<Setter>().Single(s => s.Property == WindowDrawnDecorations.TemplateProperty).Value);
         WindowDrawnDecorationsContent content = template.Build().Result;
@@ -35,7 +37,7 @@ public sealed class WindowChromeTests
             buttons.Select(WindowDecorationProperties.GetElementRole));
 
         // A non-focusable caption button never raises Click on Windows.
-        ControlTheme captionTheme = Assert.IsType<ControlTheme>(Application.Current!.FindResource("KelpieCaptionButton"));
+        ControlTheme captionTheme = Assert.IsType<ControlTheme>(Application.Current!.FindResource("GaugeCaptionButton"));
         Assert.DoesNotContain(captionTheme.Setters.OfType<Setter>(), s => s.Property == InputElement.FocusableProperty);
         Assert.All(buttons, b => Assert.Same(captionTheme, b.Theme));
 
@@ -53,7 +55,7 @@ public sealed class WindowChromeTests
         window.Show();
         try
         {
-            Assert.Same(Application.Current!.FindResource("KelpieWindowDecorations"), window.WindowDecorationsTheme);
+            Assert.Same(Application.Current!.FindResource("GaugeWindowDecorations"), window.WindowDecorationsTheme);
             Grid titleBar = window.GetVisualDescendants().OfType<Grid>().Single(g => g.Name == "TitleBar");
             Assert.Equal(WindowDecorationsElementRole.TitleBar, WindowDecorationProperties.GetElementRole(titleBar));
             Assert.NotNull(titleBar.Background);
@@ -66,6 +68,37 @@ public sealed class WindowChromeTests
 
             // The caption buttons' column matches the three 46 px buttons.
             Assert.Equal(138, titleBar.ColumnDefinitions[^1].Width.Value);
+
+            // 32 px, and only the product (icon and name) and the Search button that opens the palette.
+            Assert.Equal(32, window.ExtendClientAreaTitleBarHeightHint);
+            Assert.Equal(32, ((Grid)window.Content!).RowDefinitions[0].Height.Value);
+            Assert.Equal(["PaletteButton"], controls.OfType<Button>().Select(b => b.Name));
+            Assert.Equal("Review", titleBar.GetVisualDescendants().OfType<TextBlock>().First().Text);
+            Assert.Single(titleBar.GetVisualDescendants().OfType<Image>());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void CaptionGlyphsGoQuietWhenTheWindowIsInactiveAndPressedIsBg4()
+    {
+        ControlTheme captionTheme = Assert.IsType<ControlTheme>(Application.Current!.FindResource("GaugeCaptionButton"));
+        Button caption = new() { Theme = captionTheme, Content = "x" };
+        Window window = new() { Content = caption };
+        window.Show();
+        try
+        {
+            static IBrush Brush(string key) => Assert.IsAssignableFrom<IBrush>(Application.Current!.FindResource(Application.Current!.ActualThemeVariant, key));
+
+            Assert.Same(Brush("Gauge.Fg2"), caption.Foreground);
+            caption.Classes.Add("inactive");
+            Assert.Same(Brush("Gauge.Fg3"), caption.Foreground);
+
+            ((IPseudoClasses)caption.Classes).Add(":pressed");
+            Assert.Same(Brush("Gauge.Bg4"), caption.Background);
         }
         finally
         {

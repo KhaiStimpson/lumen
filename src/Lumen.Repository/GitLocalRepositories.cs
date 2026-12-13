@@ -87,10 +87,10 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
         Dictionary<string, string> env = new()
         {
             ["GIT_INDEX_FILE"] = index,
-            ["GIT_AUTHOR_NAME"] = "Kelpie Review",
-            ["GIT_AUTHOR_EMAIL"] = "snapshot@kelpie.invalid",
-            ["GIT_COMMITTER_NAME"] = "Kelpie Review",
-            ["GIT_COMMITTER_EMAIL"] = "snapshot@kelpie.invalid",
+            ["GIT_AUTHOR_NAME"] = "Sagaro Review",
+            ["GIT_AUTHOR_EMAIL"] = "snapshot@sagaro.invalid",
+            ["GIT_COMMITTER_NAME"] = "Sagaro Review",
+            ["GIT_COMMITTER_EMAIL"] = "snapshot@sagaro.invalid",
             ["GIT_AUTHOR_DATE"] = FixedDate,
             ["GIT_COMMITTER_DATE"] = FixedDate,
 
@@ -116,7 +116,7 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
             return (head, false);
         }
 
-        List<string> args = ["commit-tree", tree, "-m", "Kelpie Review: working tree snapshot"];
+        List<string> args = ["commit-tree", tree, "-m", "Sagaro Review: working tree snapshot"];
         if (head is not null)
         {
             args.InsertRange(2, ["-p", head]);

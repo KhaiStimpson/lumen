@@ -40,8 +40,8 @@ internal sealed class DiffOverviewRuler : Control
     public override void Render(DrawingContext context)
     {
         _hits.Clear();
-        context.FillRectangle(_owner.Brush("Surface.Sunken"), new Rect(Bounds.Size));
-        context.FillRectangle(_owner.Brush("Border.Subtle"), new Rect(0, 0, 1, Bounds.Height));
+        context.FillRectangle(_owner.Brush("Gauge.Bg0"), new Rect(Bounds.Size));
+        context.FillRectangle(_owner.Brush("Gauge.Line"), new Rect(0, 0, 1, Bounds.Height));
 
         DiffDocument? diff = _owner.Diff;
         TextView view = _owner.TextView;
@@ -61,9 +61,9 @@ internal sealed class DiffOverviewRuler : Control
             ? view.DocumentHeight * scale
             : view.GetVisualTopByDocumentLine(documentLine + 1) * scale;
 
-        IBrush added = _owner.Brush("Diff.Added.Sign");
-        IBrush removed = _owner.Brush("Diff.Removed.Sign");
-        Pen outline = new(_owner.Brush("Text.Primary"), 1.2);
+        IBrush added = _owner.Brush("Gauge.DiffAddSign");
+        IBrush removed = _owner.Brush("Gauge.DiffDelSign");
+        Pen outline = new(_owner.Brush("Gauge.Fg0"), 1.2);
 
         // In split view a filler row means the other side has the line: removed lines on the head side, added on the base side.
         bool fillerIsAdded = _owner.NumberSide == LineSide.Left;
@@ -98,7 +98,7 @@ internal sealed class DiffOverviewRuler : Control
 
         if (_owner.FindMatches is { Count: > 0 } matches)
         {
-            IBrush brush = _owner.Brush("Find.Current");
+            IBrush brush = _owner.Brush("Gauge.FindCurrent");
             foreach (FindMatch match in matches)
             {
                 context.FillRectangle(brush, new Rect(2, Top(match.DocumentLine), Bounds.Width - 3, 2));
@@ -108,7 +108,7 @@ internal sealed class DiffOverviewRuler : Control
         // Other occurrences of the word at the caret: short ticks at the left edge, unlike find's full-width bars.
         if (_owner.Occurrences is { Count: > 1 } occurrences)
         {
-            IBrush brush = _owner.Brush("Code.Occurrence.Mark");
+            IBrush brush = _owner.Brush("Gauge.FindOccurrenceMark");
             foreach (FindMatch occurrence in occurrences)
             {
                 context.FillRectangle(brush, new Rect(1, Top(occurrence.DocumentLine), 2, 3));
@@ -139,7 +139,7 @@ internal sealed class DiffOverviewRuler : Control
         // The visible part of the file.
         double viewport = view.Bounds.Height;
         Rect band = new(0.5, view.VerticalOffset * scale, Bounds.Width - 0.5, Math.Max(12, viewport * scale));
-        context.DrawRectangle(_owner.Brush("Ruler.Thumb"), new Pen(_owner.Brush("Ruler.ThumbEdge"), 1), band, 2, 2);
+        context.DrawRectangle(_owner.Brush("Gauge.FindRulerThumb"), new Pen(_owner.Brush("Gauge.FindRulerThumbEdge"), 1), band, 2, 2);
     }
 
     private static bool? Lane(DiffRowKind kind, bool fillerIsAdded) => kind switch
@@ -154,13 +154,13 @@ internal sealed class DiffOverviewRuler : Control
     {
         if (id.StartsWith("thread:", StringComparison.Ordinal))
         {
-            context.DrawEllipse(null, new Pen(_owner.Brush("Accent"), 1.6), center, 3, 3);
+            context.DrawEllipse(null, new Pen(_owner.Brush("Gauge.Accent"), 1.6), center, 3, 3);
             return true;
         }
 
         if (id.StartsWith("draft:", StringComparison.Ordinal))
         {
-            context.DrawRectangle(_owner.Brush("Accent"), null, new Rect(center.X - 3, center.Y - 3, 6, 6), 1, 1);
+            context.DrawRectangle(_owner.Brush("Gauge.Accent"), null, new Rect(center.X - 3, center.Y - 3, 6, 6), 1, 1);
             return true;
         }
 

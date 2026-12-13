@@ -69,13 +69,31 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public AppearanceViewModel Appearance { get; }
 
-    public (double? Left, double? Right) PaneWidths => (_settings.LeftPaneWidth, _settings.RightPaneWidth);
+    public AboutViewModel About { get; } = new();
 
-    public void SavePaneWidths(double left, double right)
+    /// <summary>The review view's list pane (slices and files); null uses the built-in default.</summary>
+    public double? LeftPaneWidth => _settings.LeftPaneWidth;
+
+    public void SaveLeftPaneWidth(double left)
     {
         _settings.LeftPaneWidth = left;
-        _settings.RightPaneWidth = right;
         _settings.Save(_settingsPath);
+    }
+
+    /// <summary>The docked inspector's width: one value for the inbox, review and Feedback (Sagaro standard section 3).</summary>
+    public double InspectorWidth => _settings.InspectorWidth;
+
+    public void SaveInspectorWidth(double width)
+    {
+        double clamped = Math.Max(AppSettings.MinimumInspectorWidth, width);
+        if (Math.Abs(clamped - _settings.InspectorWidth) < 0.5)
+        {
+            return;
+        }
+
+        _settings.InspectorWidth = clamped;
+        _settings.Save(_settingsPath);
+        OnPropertyChanged(nameof(InspectorWidth));
     }
 
     /// <summary>The Settings overlay: modal, closed by Escape or a click outside.</summary>
@@ -88,8 +106,32 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public string SourceDescription => _source.Description;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PullRequest), nameof(IsPullRequestOpen), nameof(IsHome))]
+    [NotifyPropertyChangedFor(nameof(PullRequest), nameof(IsPullRequestOpen), nameof(IsHome), nameof(WindowTitle))]
     public partial object Current { get; set; }
+
+    /// <summary>The taskbar and Alt+Tab name: the open pull request, then the product.</summary>
+    public string WindowTitle => PullRequest is { } pr ? $"{pr.NumberLabel} {pr.Title} — Sagaro Review" : "Sagaro Review";
+
+    partial void OnCurrentChanged(object oldValue, object newValue)
+    {
+        if (oldValue is PullRequestViewModel previous)
+        {
+            previous.PropertyChanged -= OnPullRequestPropertyChanged;
+        }
+
+        if (newValue is PullRequestViewModel next)
+        {
+            next.PropertyChanged += OnPullRequestPropertyChanged;
+        }
+    }
+
+    private void OnPullRequestPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PullRequestViewModel.Title) or nameof(PullRequestViewModel.NumberLabel))
+        {
+            OnPropertyChanged(nameof(WindowTitle));
+        }
+    }
 
     partial void OnCurrentChanged(object value)
     {
@@ -113,6 +155,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Asks the view to open a link (e.g. "Open on GitHub").</summary>
     public event EventHandler<string>? OpenUrlRequested;
+
+    /// <summary>Opens a web page in the browser (the window checks it is a web link first).</summary>
+    public void OpenUrl(string url) => OpenUrlRequested?.Invoke(this, url);
 
     private List<PaletteItemViewModel> PaletteSources()
     {
@@ -148,7 +193,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             items.Add(Action("Previous change", "[", () => Do(pr.PreviousChange)));
             items.Add(Action("Dossier: what the member at the caret touches", "D", () => Do(pr.ShowDossier)));
             items.Add(Action(pr.Dossier.IsDossierPinned ? "Unpin the Dossier" : "Pin the Dossier to this member", "P", () => Do(pr.Dossier.ToggleDossierPin)));
-            items.Add(Action("All keys", "?", () => Do(() => pr.IsKeysOpen = true)));
+            items.Add(Action("Show keyboard shortcuts", "?", () => Do(() => pr.IsKeysOpen = true)));
             if (pr.CanPost)
             {
                 items.Add(Action("Review tab: your comments and what's open", "R", () => Do(() => pr.IsTrayOpen = true)));
@@ -200,10 +245,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
             items.Add(Action("Zoom in", "Ctrl++", () => Do(Diff.CodeAreaSettings.Current.ZoomIn)));
             items.Add(Action("Zoom out", "Ctrl+−", () => Do(Diff.CodeAreaSettings.Current.ZoomOut)));
             items.Add(Action("Reset zoom to 100%", "Ctrl+0", () => Do(Diff.CodeAreaSettings.Current.ResetZoom)));
-            items.Add(Action("Files", "", () => Do(() => pr.ShowTab(PullRequestTab.Files))));
-            items.Add(Action("Conversation", "", () => Do(() => pr.ShowTab(PullRequestTab.Conversation))));
-            items.Add(Action("Commits", "", () => Do(() => pr.ShowTab(PullRequestTab.Commits))));
-            items.Add(Action("Checks", "", () => Do(() => pr.ShowTab(PullRequestTab.Checks))));
+            items.Add(View("Slices", "G S", 'S'));
+            items.Add(View("Files", "G F", 'F'));
+            items.Add(new PaletteItemViewModel(PaletteItemKind.View, "Conversation", "", "", async () =>
+            {
+                await pr.Feedback.ShowReviewModeAsync().ConfigureAwait(true);
+                pr.ShowTab(PullRequestTab.Conversation);
+            }));
+            items.Add(View("Commits", "G C", 'C'));
+            items.Add(View("Checks", "G K", 'K'));
+            items.Add(View("Feedback", "G B", 'B'));
             if (pr.Url.Length > 0)
             {
                 items.Add(Action("Open on GitHub", "", () => Do(() => OpenUrlRequested?.Invoke(this, pr.Url))));
@@ -211,7 +262,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
             items.Add(Action("Re-analyse", "", () => pr.RefreshCommand.ExecuteAsync(null)));
             items.Add(Action("Export anonymized slicing report…", "", ExportSlicingReportAsync, "Counts and stand-ins only; read it before you save it"));
-            items.Add(Action("Inbox", "", () => GoHomeCommand.ExecuteAsync(null)));
+            items.Add(View("Inbox", "G I", 'I'));
         }
         else
         {
@@ -228,10 +279,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
             items.Add(new PaletteItemViewModel(PaletteItemKind.PullRequest, recent, "Recent", "", () => OpenAsync(recent)));
         }
 
+        items.Add(Action("Open settings", "Ctrl+,", OpenAppSettingsAsync));
+        items.Add(Action("Settings: Appearance", "", () => OpenSettingsAsync(SettingsSection.Appearance)));
+        items.Add(Action("Settings: Reading", "", () => OpenSettingsAsync(SettingsSection.Reading)));
+        items.Add(Action("About Sagaro Review", "", () => OpenSettingsAsync(SettingsSection.About), "Version, commit and links"));
         items.Add(Action("Settings: Inbox", "", () => OpenSettingsAsync(SettingsSection.Inbox)));
         items.Add(Action("Settings: Files", "", OpenReviewSettingsAsync));
-        items.Add(Action("Toggle light / dark", "", () => Do(ToggleTheme)));
         return items;
+
+        PaletteItemViewModel View(string title, string chord, char key) =>
+            new(PaletteItemKind.View, title, "", chord, () => GoToViewAsync(key));
     }
 
     /// <summary>"Feedback: …": open it (Shift+F), group by reviewer, or the changes since someone's review.</summary>
@@ -449,6 +506,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private Task OpenReviewSettingsAsync() => OpenSettingsAsync(SettingsSection.Files);
 
+    /// <summary>The rail gear, Ctrl+, and "Open settings": Settings at its first section.</summary>
+    [RelayCommand]
+    private Task OpenAppSettingsAsync() => OpenSettingsAsync(SettingsSection.Appearance);
+
     [RelayCommand]
     private void OpenPalette() => Palette.Open();
 
@@ -477,16 +538,56 @@ public sealed partial class MainWindowViewModel : ObservableObject
         return PullRequest?.ReanalyseCommand.ExecuteAsync(null) ?? Task.CompletedTask;
     }
 
-    [RelayCommand]
-    private void ToggleTheme()
+    /// <summary>
+    /// The views a G-chord reaches (Sagaro standard section 10): I Inbox, S Slices, F Files, C Commits, K Checks,
+    /// B Feedback. Review views leave Feedback first. Returns false when the view isn't there to go to.
+    /// </summary>
+    public async Task<bool> GoToViewAsync(char key)
     {
-        if (Application.Current is not { } app)
+        if (key == 'I')
         {
-            return;
+            if (IsHome)
+            {
+                return false;
+            }
+
+            await GoHomeCommand.ExecuteAsync(null).ConfigureAwait(true);
+            return true;
         }
 
-        // Through Appearance, so the Settings overlay and app.json stay in step with the title bar button.
-        Appearance.Theme = app.ActualThemeVariant == ThemeVariant.Dark ? ThemeChoice.Light : ThemeChoice.Dark;
-    }
+        if (PullRequest is not { } pr)
+        {
+            return false;
+        }
 
+        if (key == 'B')
+        {
+            pr.Feedback.ShowFeedbackMode();
+            return true;
+        }
+
+        if (key is not ('S' or 'F' or 'C' or 'K'))
+        {
+            return false;
+        }
+
+        await pr.Feedback.ShowReviewModeAsync().ConfigureAwait(true);
+        switch (key)
+        {
+            case 'S':
+                pr.ShowSlices();
+                break;
+            case 'F':
+                pr.ShowFiles();
+                break;
+            case 'C':
+                pr.ShowTab(PullRequestTab.Commits);
+                break;
+            default:
+                pr.ShowTab(PullRequestTab.Checks);
+                break;
+        }
+
+        return true;
+    }
 }

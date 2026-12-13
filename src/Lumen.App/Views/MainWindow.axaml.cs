@@ -26,9 +26,16 @@ public sealed partial class MainWindow : Window
 
         // Dragging, double-click to maximise and snapping come from the system: the title bar has the TitleBar role.
 
+        // The palette's list is at most half the window's height (Gauge g-palette).
+        SizeChanged += (_, e) => PaletteScroll.MaxHeight = e.NewSize.Height * 0.5;
+
+        // Caption glyphs drop to fg-3 while another window is active.
+        Deactivated += (_, _) => SetCaptionButtonsInactive(true);
+
         // Back in the foreground: the inbox refreshes (polled, and on focus).
         Activated += async (_, _) =>
         {
+            SetCaptionButtonsInactive(false);
             if (ViewModel is { } vm)
             {
                 await vm.OnActivatedAsync().ConfigureAwait(true);
@@ -68,21 +75,86 @@ public sealed partial class MainWindow : Window
             }
         }, RoutingStrategies.Bubble);
 
-        // A click outside the card closes it.
-        SettingsHost.PointerPressed += (_, e) =>
+        // The palette is modal: when anything closes it (Escape, the scrim, a command), focus goes back where it was.
+        DataContextChanged += (_, _) =>
         {
-            if (e.Source is Visual target && !SettingsCard.IsVisualAncestorOf(target) && target != SettingsCard)
+            if (ViewModel is { } vm)
             {
-                ViewModel?.CloseSettingsCommand.Execute(null);
+                vm.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(MainWindowViewModel.IsSlicingReportOpen) && vm.IsSlicingReportOpen)
+                    {
+                        _ = App.Motion.DialogInAsync(SlicingReportCard, CancellationToken.None);
+                    }
+                };
+                vm.Palette.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(CommandPaletteViewModel.IsOpen) && !vm.Palette.IsOpen)
+                    {
+                        RestoreFocusAfterPalette();
+                    }
+                    else if (e.PropertyName == nameof(CommandPaletteViewModel.IsOpen))
+                    {
+                        _ = App.Motion.DialogInAsync(PaletteCard, CancellationToken.None);
+                    }
+                };
             }
         };
+
     }
 
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
 
     private bool IsWithinPalette() =>
-        FocusManager?.GetFocusedElement() is Visual focused && this.FindControl<Avalonia.Controls.Primitives.Popup>("PalettePopup")?.Child is { } child
-        && (focused == child || child.IsVisualAncestorOf(focused));
+        FocusManager?.GetFocusedElement() is Visual focused && (focused == PaletteCard || PaletteCard.IsVisualAncestorOf(focused));
+
+    /// <summary>The control that had focus when the palette opened; it gets it back when the palette closes.</summary>
+    private IInputElement? _paletteReturnFocus;
+
+    /// <summary>Marks the caption buttons, which the window decorations draw, so their glyphs go quiet when inactive.</summary>
+    internal void SetCaptionButtonsInactive(bool inactive)
+    {
+        foreach (Button button in this.GetVisualDescendants().OfType<Button>()
+                     .Where(b => b.Name is "PART_MinimizeButton" or "PART_MaximizeButton" or "PART_CloseButton"))
+        {
+            button.Classes.Set("inactive", inactive);
+        }
+    }
+
+    private void OnPaletteButtonClick(object? sender, RoutedEventArgs e) => OpenPalette();
+
+    private void OnPaletteScrimPressed(object? sender, PointerPressedEventArgs e)
+    {
+        ViewModel?.Palette.Close();
+        e.Handled = true;
+    }
+
+    private void RestoreFocusAfterPalette()
+    {
+        IInputElement? target = _paletteReturnFocus;
+        _paletteReturnFocus = null;
+        Avalonia.Threading.Dispatcher.UIThread.Post(
+            () =>
+            {
+                IInputElement? now = FocusManager?.GetFocusedElement();
+                bool movedOnPurpose = now is not null && now != this && !IsWithinPalette();
+                if (ViewModel?.Palette.IsOpen == true || movedOnPurpose)
+                {
+                    // Reopened, or the command already moved focus somewhere on purpose.
+                    return;
+                }
+
+                if (target is Visual { IsEffectivelyVisible: true } visual && visual.IsAttachedToVisualTree() && target.Focusable)
+                {
+                    target.Focus();
+                }
+                else
+                {
+                    Focus();
+                }
+            },
+            Avalonia.Threading.DispatcherPriority.Background);
+    }
 
     /// <summary>Keyboard-first review (every new action has a key).</summary>
     private async void OnPreviewKeyDown(object? sender, KeyEventArgs e)
@@ -100,10 +172,19 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        // The Settings card is modal: Escape closes it, and review shortcuts stay with the view underneath.
+        // Ctrl+, opens Settings from anywhere, a text field included.
+        if (e.Key == Key.OemComma && e.KeyModifiers == KeyModifiers.Control && ViewModel is { } settingsVm)
+        {
+            settingsVm.Palette.Close();
+            await settingsVm.OpenAppSettingsCommand.ExecuteAsync(null).ConfigureAwait(true);
+            e.Handled = true;
+            return;
+        }
+
+        // Settings is a full view: Escape or Alt+Left goes back, and review shortcuts stay with the view underneath.
         if (ViewModel is { IsSettingsOpen: true } main)
         {
-            if (e.Key == Key.Escape)
+            if (e.Key == Key.Escape || (e.Key == Key.Left && e.KeyModifiers == KeyModifiers.Alt))
             {
                 main.CloseSettingsCommand.Execute(null);
                 Focus();
@@ -121,8 +202,18 @@ public sealed partial class MainWindow : Window
         TextBox? focused = FocusManager?.GetFocusedElement() as TextBox;
         if (e.Key == Key.K && e.KeyModifiers == KeyModifiers.Control)
         {
-            _paletteChord = App.Time.GetUtcNow().UtcDateTime;
-            OpenPalette();
+            // Ctrl+K toggles. The chords that start with it (Ctrl+K, Ctrl+I and Ctrl+K, Ctrl+T) are read below.
+            if (vm.Palette.IsOpen)
+            {
+                _paletteChord = null;
+                vm.Palette.Close();
+            }
+            else
+            {
+                _paletteChord = App.Time.GetUtcNow().UtcDateTime;
+                OpenPalette();
+            }
+
             e.Handled = true;
             return;
         }
@@ -165,13 +256,37 @@ public sealed partial class MainWindow : Window
                 case Key.Escape:
                     vm.Palette.Close();
                     focused.Text = "";
-                    Focus();
+                    break;
+                case Key.Tab:
+                    // The palette is modal: Tab stays in its box.
                     break;
                 default:
                     e.Handled = false;
                     break;
             }
 
+            return;
+        }
+
+        // Escape closes an inspector sheet (narrow windows) first, and focus goes back to the row that opened it.
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && InspectorDock.CloseOpenSheet())
+        {
+            e.Handled = true;
+            return;
+        }
+
+        // F6 / Shift+F6: the next or previous pane (rail, list, code, inspector), each back where it was left.
+        if (e.Key == Key.F6 && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
+        {
+            MovePane(forward: e.KeyModifiers == KeyModifiers.None);
+            e.Handled = true;
+            return;
+        }
+
+        // G, then a view's letter within 1200ms (Sagaro standard section 10); never while typing in a text field.
+        if (focused is null && e.KeyModifiers == KeyModifiers.None && await OnGoChordAsync(vm, e.Key).ConfigureAwait(true))
+        {
+            e.Handled = true;
             return;
         }
 
@@ -235,7 +350,7 @@ public sealed partial class MainWindow : Window
                 case Key.N:
                     await pr.PreviousThreadAsync().ConfigureAwait(true);
                     break;
-                case Key.G:
+                case Key.A:
                     await pr.Slices.PreviousFlagAsync().ConfigureAwait(true);
                     break;
                 case Key.O:
@@ -296,7 +411,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        // J/K walk slices; . and , walk files in reading order; G flags, O folds, M marks reviewed, U since my last look,
+        // J/K walk slices; . and , walk files in reading order; A flags, O folds, M marks reviewed, U since my last look,
         // T switches slices or files, I the right pane, C comments.
         e.Handled = true;
         switch (e.Key)
@@ -313,7 +428,7 @@ public sealed partial class MainWindow : Window
             case Key.OemComma:
                 await pr.PreviousFileAsync().ConfigureAwait(true);
                 break;
-            case Key.G:
+            case Key.A:
                 await pr.Slices.NextFlagAsync().ConfigureAwait(true);
                 break;
             case Key.O:
@@ -827,10 +942,105 @@ public sealed partial class MainWindow : Window
     private static bool IsWithinCodeList(Visual source) =>
         source.FindAncestorOfType<CodeListView>(includeSelf: true) is not null;
 
+    /// <summary>When G was pressed, while its chord is waiting for the view's letter.</summary>
+    private DateTime? _goChord;
+
+    /// <summary>G I Inbox, G S Slices, G F Files, G C Commits, G K Checks, G B Feedback. True when it took the key.</summary>
+    private async Task<bool> OnGoChordAsync(MainWindowViewModel vm, Key key)
+    {
+        DateTime now = App.Time.GetUtcNow().UtcDateTime;
+        if (_goChord is { } at)
+        {
+            _goChord = null;
+            char? letter = key switch
+            {
+                Key.I => 'I',
+                Key.S => 'S',
+                Key.F => 'F',
+                Key.C => 'C',
+                Key.K => 'K',
+                Key.B => 'B',
+                _ => null,
+            };
+            return now - at <= Services.Timings.ChordWindow && letter is { } view && await vm.GoToViewAsync(view).ConfigureAwait(true);
+        }
+
+        if (key == Key.G && !vm.IsSettingsOpen)
+        {
+            _goChord = now;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>The panes F6 moves between on the current screen, in order.</summary>
+    private List<Control> Panes()
+    {
+        if (ViewModel?.IsHome == true && this.GetVisualDescendants().OfType<InboxView>().FirstOrDefault() is { } inbox)
+        {
+            return [.. new Control?[] { inbox.FindControl<Border>("InboxRail"), inbox.FindControl<ItemsControl>("Entries"), inbox.FindControl<Border>("InboxInspectorPane") }
+                .OfType<Control>()];
+        }
+
+        if (CodeView is not { } view)
+        {
+            return [];
+        }
+
+        if (ViewModel?.PullRequest?.Feedback.IsFeedbackMode == true && view.FindControl<FeedbackView>("Feedback") is { } feedback)
+        {
+            return [.. new Control?[] { view.FindControl<Border>("NavRail"), feedback.FindControl<Grid>("CommentsPage")?.Children.OfType<DockPanel>().FirstOrDefault(), feedback.FindControl<Border>("FeedbackInspector") }
+                .OfType<Control>()];
+        }
+
+        return [.. new Control?[] { view.FindControl<Border>("NavRail"), view.FindControl<Grid>("Layout")?.Children.OfType<Border>().FirstOrDefault(), view.FindControl<Border>("CodeSurface"), view.FindControl<Border>("RightPane") }
+            .OfType<Control>()];
+    }
+
+    /// <summary>The element each pane last had focus on, so F6 goes back there.</summary>
+    private readonly Dictionary<Control, IInputElement> _paneFocus = [];
+
+    private void MovePane(bool forward)
+    {
+        List<Control> panes = [.. Panes().Where(p => p.IsEffectivelyVisible)];
+        if (panes.Count == 0)
+        {
+            return;
+        }
+
+        Visual? focused = FocusManager?.GetFocusedElement() as Visual;
+        int current = panes.FindIndex(p => focused is not null && (p == focused || p.IsVisualAncestorOf(focused)));
+        if (current >= 0 && focused is IInputElement element)
+        {
+            _paneFocus[panes[current]] = element;
+        }
+
+        int next = current < 0 ? (forward ? 1 % panes.Count : panes.Count - 1) : (current + (forward ? 1 : panes.Count - 1)) % panes.Count;
+        Control pane = panes[next];
+        if (_paneFocus.TryGetValue(pane, out IInputElement? last) && last is Visual { IsEffectivelyVisible: true } lastVisual && pane.IsVisualAncestorOf(lastVisual) && last.Focus())
+        {
+            return;
+        }
+
+        InputElement? first = pane.GetVisualDescendants().OfType<InputElement>()
+            .FirstOrDefault(c => c.Focusable && c.IsEffectivelyVisible && c.IsEffectivelyEnabled && c is not ScrollViewer);
+        first?.Focus(NavigationMethod.Tab);
+    }
+
     private void OpenPalette()
     {
+        RememberFocusForPalette();
         ViewModel?.Palette.Open();
         this.FindControl<TextBox>("GoToFile")?.Focus();
+    }
+
+    private void RememberFocusForPalette()
+    {
+        if (!IsWithinPalette() && FocusManager?.GetFocusedElement() is { } focused && focused is not TextBox { Name: "GoToFile" })
+        {
+            _paletteReturnFocus = focused;
+        }
     }
 
     private void FocusComposer() =>

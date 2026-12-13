@@ -35,10 +35,10 @@ public static class Converters
     /// <summary>Check state ("success", "failure", "pending") → status dot. The tooltip and label carry it too.</summary>
     public static readonly IValueConverter CheckToBrush = new ResourceConverter(state => state switch
     {
-        "success" or "Success" => "Text.Tertiary",
-        "failure" or "Failure" => "Severity.High",
-        "pending" or "Pending" => "Severity.Medium",
-        _ => "Border.Strong",
+        "success" or "Success" => "Gauge.Fg3",
+        "failure" or "Failure" => "Gauge.Crit",
+        "pending" or "Pending" => "Gauge.Warn",
+        _ => "Gauge.Line2",
     });
 
     /// <summary>
@@ -86,7 +86,8 @@ public static class Converters
             string resourceKey = key(value?.ToString() ?? "");
             return Avalonia.Application.Current is { } app && app.TryGetResource(resourceKey, app.ActualThemeVariant, out object? resource)
                 ? resource
-                : targetType == typeof(IBrush) ? Brushes.Gray : null;
+                : targetType == typeof(IBrush) && Avalonia.Application.Current is { } current
+                  && current.TryGetResource("Gauge.Fg3", current.ActualThemeVariant, out object? fallback) ? fallback : null;
         }
 
         public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>

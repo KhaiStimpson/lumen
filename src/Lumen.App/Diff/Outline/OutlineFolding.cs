@@ -93,7 +93,7 @@ internal sealed class OutlineFolding
             }
         }
 
-        FoldingElementGenerator.TextBrush = _owner.Brush("Text.Secondary");
+        FoldingElementGenerator.TextBrush = _owner.Brush("Gauge.Fg2");
         _manager.UpdateFoldings(foldings.OrderBy(f => f.StartOffset), -1);
         foreach (FoldingSection section in _manager.AllFoldings)
         {
