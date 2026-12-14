@@ -13,7 +13,7 @@ public static class TypeFactsExtractor
     private static readonly CSharpParseOptions ParseOptions = new(LanguageVersion.Preview, DocumentationMode.None);
 
     public static SyntaxTree Parse(string path, string text) =>
-        CSharpSyntaxTree.ParseText(text, ParseOptions, path);
+        CSharpSource.Parse(text, ParseOptions, path);
 
     public static IReadOnlyList<TypeFacts> Extract(string path, string text, bool isTest) =>
         Extract(Parse(path, text), path, isTest);

@@ -77,7 +77,7 @@ public sealed class DestructiveMigrationClassifier : IHunkClassifier
             return [];
         }
 
-        SyntaxNode root = CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Preview)).GetRoot();
+        SyntaxNode root = CSharpSource.Parse(text, new CSharpParseOptions(LanguageVersion.Preview)).GetRoot();
         MethodDeclarationSyntax? up = root.DescendantNodes().OfType<MethodDeclarationSyntax>().FirstOrDefault(m => m.Identifier.ValueText == "Up");
         if (up is null)
         {

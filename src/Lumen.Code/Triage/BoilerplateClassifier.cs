@@ -48,7 +48,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
             return null;
         }
 
-        SyntaxTree tree = context.Workspace.GetOrAdd("boilerplate:head:" + file.Path, () => CSharpSyntaxTree.ParseText(head, new CSharpParseOptions(LanguageVersion.Preview)));
+        SyntaxTree tree = context.Workspace.GetOrAdd("boilerplate:head:" + file.Path, () => CSharpSource.Parse(head, new CSharpParseOptions(LanguageVersion.Preview)));
         if (tree.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
         {
             return null;
@@ -274,7 +274,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
                     continue;
                 }
 
-                CompilationUnitSyntax root = CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Preview)).GetCompilationUnitRoot();
+                CompilationUnitSyntax root = CSharpSource.Parse(text, new CSharpParseOptions(LanguageVersion.Preview)).GetCompilationUnitRoot();
                 foreach (PropertyDeclarationSyntax property in root.DescendantNodes().OfType<PropertyDeclarationSyntax>())
                 {
                     if (property.AttributeLists.SelectMany(l => l.Attributes).Any(a => AttributeName(a) == "BindProperty")
@@ -321,7 +321,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
             return null;
         }
 
-        CompilationUnitSyntax baseRoot = CSharpSyntaxTree.ParseText(baseText, new CSharpParseOptions(LanguageVersion.Preview)).GetCompilationUnitRoot();
+        CompilationUnitSyntax baseRoot = CSharpSource.Parse(baseText, new CSharpParseOptions(LanguageVersion.Preview)).GetCompilationUnitRoot();
         TypeDeclarationSyntax? baseType = baseRoot.DescendantNodes().OfType<TypeDeclarationSyntax>().FirstOrDefault(t => t.Identifier.ValueText == type.Identifier.ValueText);
         if (baseType is null || DtoSummary(baseType, context.File.Path, bindable) is null)
         {
