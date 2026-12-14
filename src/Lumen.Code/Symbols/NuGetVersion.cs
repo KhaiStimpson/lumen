@@ -17,12 +17,20 @@ public sealed record NuGetVersion(Version Number, string Prerelease) : IComparab
         string label = dash < 0 ? "" : core[(dash + 1)..];
         string numbers = dash < 0 ? core : core[..dash];
         string[] parts = numbers.Split('.');
-        if (parts.Length is < 1 or > 4 || parts.Any(p => p.Length == 0 || !p.All(char.IsDigit)))
+        if (parts.Length is < 1 or > 4 || parts.Any(p => p.Length == 0 || !p.All(char.IsAsciiDigit)))
         {
             return null;
         }
 
-        int[] values = parts.Select(p => int.Parse(p, CultureInfo.InvariantCulture)).Concat(Enumerable.Repeat(0, 4 - parts.Length)).ToArray();
+        int[] values = [0, 0, 0, 0];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (!int.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out values[i]))
+            {
+                return null;
+            }
+        }
+
         return new NuGetVersion(new Version(values[0], values[1], values[2], values[3]), label);
     }
 

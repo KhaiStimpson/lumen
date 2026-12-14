@@ -9,6 +9,12 @@ public static partial class ProjectFileReader
 {
     private const int MaxImportDepth = 6;
 
+    // Project files are a pull request's text: every walk over them is bounded, because a stack overflow can't be caught.
+    private const int MaxElementDepth = 100;
+    private const int MaxChooseDepth = 16;
+    private const int MaxConditionDepth = 64;
+    private const int MaxPropertyLength = 64 * 1024;
+
     /// <summary>
     /// Reads <paramref name="projectPath"/>. <paramref name="read"/> returns a repository file's text (null when absent);
     /// <paramref name="exists"/> answers <c>Exists(...)</c> conditions. <paramref name="pick"/> chooses one framework
@@ -31,6 +37,11 @@ public static partial class ProjectFileReader
         catch (XmlException ex)
         {
             return new ProjectFile { Path = projectPath, Problem = $"the project file isn't valid XML (line {ex.LineNumber})" };
+        }
+
+        if (TooDeep(project))
+        {
+            return new ProjectFile { Path = projectPath, Problem = "the project file is nested too deeply" };
         }
 
         string directory = RepoPath.DirectoryOf(projectPath);
@@ -212,6 +223,27 @@ public static partial class ProjectFileReader
             : ProjectSdk.Plain;
     }
 
+    private static bool TooDeep(XDocument document)
+    {
+        Stack<(XElement Element, int Depth)> pending = new();
+        pending.Push((document.Root!, 1));
+        while (pending.Count > 0)
+        {
+            (XElement element, int depth) = pending.Pop();
+            if (depth > MaxElementDepth)
+            {
+                return true;
+            }
+
+            foreach (XElement child in element.Elements())
+            {
+                pending.Push((child, depth + 1));
+            }
+        }
+
+        return false;
+    }
+
     internal static IEnumerable<string> Split(string text) =>
         text.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(s => s.Length > 0);
 
@@ -313,7 +345,7 @@ public static partial class ProjectFileReader
             _currentFile = projectPath;
             Properties["MSBuildThisFileDirectory"] = DirectoryValue(directory);
             _loaded.Add(projectPath);
-            Walk(project.Root!, directory, 0);
+            Walk(project.Root!, directory, 0, 0);
 
             foreach (string targets in Above(directory, "Directory.Build.targets").Reverse())
             {
@@ -369,17 +401,22 @@ public static partial class ProjectFileReader
                 return;
             }
 
+            if (TooDeep(document))
+            {
+                return;
+            }
+
             string previousFile = _currentFile;
             string previousDirectory = Properties.GetValueOrDefault("MSBuildThisFileDirectory") ?? "";
             string directory = RepoPath.DirectoryOf(path);
             _currentFile = path;
             Properties["MSBuildThisFileDirectory"] = DirectoryValue(directory);
-            Walk(document.Root!, directory, depth);
+            Walk(document.Root!, directory, depth, 0);
             _currentFile = previousFile;
             Properties["MSBuildThisFileDirectory"] = previousDirectory;
         }
 
-        private void Walk(XElement root, string directory, int depth)
+        private void Walk(XElement root, string directory, int depth, int nesting)
         {
             foreach (XElement element in root.Elements())
             {
@@ -428,9 +465,9 @@ public static partial class ProjectFileReader
                     case "Choose":
                         XElement? when = element.Elements().FirstOrDefault(e => e.Name.LocalName == "When" && Holds((string?)e.Attribute("Condition")))
                             ?? element.Elements().FirstOrDefault(e => e.Name.LocalName == "Otherwise");
-                        if (when is not null)
+                        if (when is not null && nesting < MaxChooseDepth)
                         {
-                            Walk(when, directory, depth);
+                            Walk(when, directory, depth, nesting + 1);
                         }
 
                         break;
@@ -438,10 +475,26 @@ public static partial class ProjectFileReader
             }
         }
 
-        public string Substitute(string text) =>
-            text.Contains("$(", StringComparison.Ordinal)
-                ? PropertyReference().Replace(text, m => Properties.GetValueOrDefault(m.Groups[1].Value) ?? "").Trim()
-                : text.Trim();
+        /// <summary>Replaces $(Name) references; a value is cut at <see cref="MaxPropertyLength"/> so self-references can't double it without end.</summary>
+        public string Substitute(string text)
+        {
+            if (!text.Contains("$(", StringComparison.Ordinal))
+            {
+                return Capped(text.Trim());
+            }
+
+            int budget = Math.Max(0, MaxPropertyLength - text.Length);
+            string substituted = PropertyReference().Replace(text, m =>
+            {
+                string value = Properties.GetValueOrDefault(m.Groups[1].Value) ?? "";
+                value = value.Length > budget ? value[..budget] : value;
+                budget -= value.Length;
+                return value;
+            });
+            return Capped(substituted.Trim());
+        }
+
+        private static string Capped(string value) => value.Length > MaxPropertyLength ? value[..MaxPropertyLength] : value;
 
         /// <summary>Simple comparisons, Exists(), and/or/! and parentheses; anything else counts as true.</summary>
         public bool Holds(string? condition)
@@ -458,7 +511,8 @@ public static partial class ProjectFileReader
 
             try
             {
-                ConditionParser parser = new(Substitute(condition), path => exists(RepoPath.Combine(RepoPath.DirectoryOf(_currentFile), path) ?? path));
+                // A path that leaves the repository doesn't exist, as far as a pull request's conditions can tell.
+                ConditionParser parser = new(Substitute(condition), path => RepoPath.Combine(RepoPath.DirectoryOf(_currentFile), path) is { } inRepository && exists(inRepository));
                 return parser.Parse() ?? true;
             }
             catch (FormatException)
@@ -475,48 +529,54 @@ public static partial class ProjectFileReader
 
         public bool? Parse()
         {
-            bool value = Or();
+            bool value = Or(0);
             Skip();
             return _at == text.Length ? value : null;
         }
 
-        private bool Or()
+        private bool Or(int depth)
         {
-            bool value = And();
+            bool value = And(depth);
             while (Keyword("or"))
             {
-                bool right = And();
+                bool right = And(depth);
                 value = value || right;
             }
 
             return value;
         }
 
-        private bool And()
+        private bool And(int depth)
         {
-            bool value = Unary();
+            bool value = Unary(depth);
             while (Keyword("and"))
             {
-                bool right = Unary();
+                bool right = Unary(depth);
                 value = value && right;
             }
 
             return value;
         }
 
-        private bool Unary()
+        /// <summary>Too deep a nesting of ! and parentheses is unparseable, like any other condition this parser can't read.</summary>
+        private bool Unary(int depth)
         {
+            if (depth > MaxConditionDepth)
+            {
+                throw new FormatException();
+            }
+
             Skip();
             if (Peek('!') && !(_at + 1 < text.Length && text[_at + 1] == '='))
             {
                 _at++;
-                return !Unary();
+                return !Unary(depth + 1);
             }
 
             if (Peek('('))
             {
                 _at++;
-                bool inner = Or();
+                bool inner = Or(depth + 1);
                 Expect(')');
                 return inner;
             }

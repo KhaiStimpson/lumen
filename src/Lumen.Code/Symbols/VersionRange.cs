@@ -18,6 +18,11 @@ public sealed record VersionRange(NuGetVersion? Min, bool MinInclusive, NuGetVer
 
         if (t[0] is '[' or '(')
         {
+            if (t.Length < 2)
+            {
+                return new VersionRange(null, true, null, true, null);
+            }
+
             bool minInclusive = t[0] == '[';
             bool maxInclusive = t[^1] == ']';
             string[] inner = t[1..^1].Split(',');

@@ -10,6 +10,9 @@ public sealed record TargetFramework(FrameworkFamily Family, Version Version, st
 {
     public static readonly TargetFramework Unknown = new(FrameworkFamily.Unknown, new Version(0, 0));
 
+    // A moniker comes from a pull request's project file: a major version past this is nonsense, not a framework.
+    private const int MaxMajor = 99;
+
     public bool IsKnown => Family != FrameworkFamily.Unknown;
 
     /// <summary>"net10.0", "netstandard2.0", "net48": the folder name a package uses for this framework.</summary>
@@ -26,6 +29,12 @@ public sealed record TargetFramework(FrameworkFamily Family, Version Version, st
 
     /// <summary>Parses a moniker; unknown or unsupported ones (portable profiles, uap, Xamarin) give <see cref="Unknown"/>.</summary>
     public static TargetFramework Parse(string? text)
+    {
+        TargetFramework parsed = ParseMoniker(text);
+        return parsed.Version.Major > MaxMajor ? Unknown : parsed;
+    }
+
+    private static TargetFramework ParseMoniker(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -63,7 +72,7 @@ public sealed record TargetFramework(FrameworkFamily Family, Version Version, st
             return TryVersion(moniker["netcoreapp".Length..], out Version? v) ? new TargetFramework(FrameworkFamily.NetCore, v) : Unknown;
         }
 
-        if (!moniker.StartsWith("net", StringComparison.Ordinal) || moniker.Length < 4 || !char.IsDigit(moniker[3]))
+        if (!moniker.StartsWith("net", StringComparison.Ordinal) || moniker.Length < 4 || !char.IsAsciiDigit(moniker[3]))
         {
             return Unknown;
         }
@@ -81,14 +90,19 @@ public sealed record TargetFramework(FrameworkFamily Family, Version Version, st
         }
 
         // "net48", "net472", "net45", "net20": digits are major, minor, build.
-        if (!rest.All(char.IsDigit))
+        if (!rest.All(char.IsAsciiDigit))
         {
             return Unknown;
         }
 
         int major = rest[0] - '0';
         int minor = rest.Length > 1 ? rest[1] - '0' : 0;
-        int build = rest.Length > 2 ? int.Parse(rest[2..], CultureInfo.InvariantCulture) : 0;
+        int build = 0;
+        if (rest.Length > 2 && !int.TryParse(rest[2..], NumberStyles.None, CultureInfo.InvariantCulture, out build))
+        {
+            return Unknown;
+        }
+
         return major >= 5
             ? new TargetFramework(FrameworkFamily.NetCore, new Version(major, minor), platform)
             : new TargetFramework(FrameworkFamily.NetFramework, build > 0 ? new Version(major, minor, build) : new Version(major, minor));
@@ -96,7 +110,7 @@ public sealed record TargetFramework(FrameworkFamily Family, Version Version, st
 
     private static bool TryVersion(string text, out Version version)
     {
-        if (Version.TryParse(text.Contains('.', StringComparison.Ordinal) ? text : text + ".0", out Version? parsed))
+        if (text.All(c => char.IsAsciiDigit(c) || c == '.') && Version.TryParse(text.Contains('.', StringComparison.Ordinal) ? text : text + ".0", out Version? parsed))
         {
             version = parsed;
             return true;
@@ -123,7 +137,8 @@ public sealed record TargetFramework(FrameworkFamily Family, Version Version, st
             return null;
         }
 
-        static int Rank(Version v) => (v.Major * 100) + (v.Minor * 10) + Math.Max(0, v.Build);
+        // Clamped so a rank stays inside its tier and can't overflow, whatever version a record was built with.
+        static int Rank(Version v) => (Math.Min(v.Major, MaxMajor) * 100) + (Math.Min(v.Minor, 9) * 10) + Math.Clamp(v.Build, 0, 9);
         switch (Family, asset.Family)
         {
             case (FrameworkFamily.NetCore, FrameworkFamily.NetCore) when asset.Version <= Version:
@@ -161,7 +176,7 @@ public sealed record TargetFramework(FrameworkFamily Family, Version Version, st
                 {
                     yield return "NET";
                     yield return $"NET{Version.Major}_{Version.Minor}";
-                    for (int major = 5; major <= Version.Major; major++)
+                    for (int major = 5; major <= Math.Min(Version.Major, MaxMajor); major++)
                     {
                         yield return $"NET{major}_0_OR_GREATER";
                     }
