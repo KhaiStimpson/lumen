@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Lumen.Domain;
@@ -13,7 +14,7 @@ public static partial class UnifiedDiffParser
         bool IsBinary,
         IReadOnlyList<DiffHunk> Hunks)
     {
-        /// <summary>Git's similarity index for a rename (100 when only the path changed).</summary>
+        /// <summary>Git's similarity index for a rename or copy (100 when only the path changed).</summary>
         public int? Similarity { get; init; }
 
         public int Additions => Hunks.Sum(h => h.Lines.Count(l => l.Kind == DiffLineKind.Added));
@@ -28,6 +29,7 @@ public static partial class UnifiedDiffParser
 
         FileBuilder? file = null;
         HunkBuilder? hunk = null;
+        bool skippingHunk = false;
 
         void FlushHunk()
         {
@@ -37,6 +39,7 @@ public static partial class UnifiedDiffParser
             }
 
             hunk = null;
+            skippingHunk = false;
         }
 
         void FlushFile()
@@ -56,11 +59,10 @@ public static partial class UnifiedDiffParser
             {
                 FlushFile();
                 file = new FileBuilder();
-                Match m = DiffGitHeader().Match(line);
-                if (m.Success)
+                if (SplitGitHeader(line["diff --git ".Length..]) is (string oldPath, string newPath))
                 {
-                    file.OldPath = StripPrefix(Unquote(m.Groups["a"].Value));
-                    file.Path = StripPrefix(Unquote(m.Groups["b"].Value));
+                    file.OldPath = oldPath;
+                    file.Path = newPath;
                 }
 
                 continue;
@@ -77,24 +79,23 @@ public static partial class UnifiedDiffParser
                 continue;
             }
 
+            if (skippingHunk && IsHunkBody(line))
+            {
+                continue;
+            }
+
             if (line.StartsWith("@@", StringComparison.Ordinal))
             {
                 FlushHunk();
-                Match m = HunkHeader().Match(line);
-                if (m.Success)
-                {
-                    hunk = new HunkBuilder(
-                        Int(m.Groups["os"].Value),
-                        m.Groups["oc"].Success ? Int(m.Groups["oc"].Value) : 1,
-                        Int(m.Groups["ns"].Value),
-                        m.Groups["nc"].Success ? Int(m.Groups["nc"].Value) : 1,
-                        line);
-                }
+                hunk = ParseHunkHeader(line);
+
+                // A header that cannot be read drops its hunk, so its body lines must not be taken for file headers.
+                skippingHunk = hunk is null;
 
                 continue;
             }
 
-            if (hunk is null)
+            if (hunk is null && !skippingHunk)
             {
                 ParseFileHeader(file, line);
             }
@@ -126,6 +127,15 @@ public static partial class UnifiedDiffParser
         {
             file.Path = Unquote(line["rename to ".Length..]);
         }
+        else if (line.StartsWith("copy from ", StringComparison.Ordinal))
+        {
+            file.IsCopy = true;
+            file.OldPath = Unquote(line["copy from ".Length..]);
+        }
+        else if (line.StartsWith("copy to ", StringComparison.Ordinal))
+        {
+            file.Path = Unquote(line["copy to ".Length..]);
+        }
         else if (line.StartsWith("similarity index ", StringComparison.Ordinal)
                  && int.TryParse(line["similarity index ".Length..].TrimEnd('%'), NumberStyles.None, CultureInfo.InvariantCulture, out int similarity))
         {
@@ -145,6 +155,71 @@ public static partial class UnifiedDiffParser
         }
     }
 
+    /// <summary>
+    /// Splits the names after <c>diff --git </c>. Unquoted names may contain spaces, so the split is ambiguous; like git,
+    /// prefer the split where both sides name the same file, which is always the case when no rename or copy follows.
+    /// </summary>
+    private static (string OldPath, string NewPath)? SplitGitHeader(string names)
+    {
+        if (names.StartsWith('"'))
+        {
+            int end = QuotedEnd(names, 0);
+            return end > 0 && end + 1 < names.Length && names[end + 1] == ' '
+                ? (StripPrefix(Unquote(names[..(end + 1)])), StripPrefix(Unquote(names[(end + 2)..])))
+                : null;
+        }
+
+        if (names.EndsWith('"'))
+        {
+            for (int space = names.IndexOf(" \"", StringComparison.Ordinal); space >= 0; space = names.IndexOf(" \"", space + 1, StringComparison.Ordinal))
+            {
+                if (QuotedEnd(names, space + 1) == names.Length - 1)
+                {
+                    return (StripPrefix(names[..space]), StripPrefix(Unquote(names[(space + 1)..])));
+                }
+            }
+        }
+
+        int middle = names.Length / 2;
+        if (names.Length % 2 == 1 && names[middle] == ' ')
+        {
+            string left = names[..middle];
+            string right = names[(middle + 1)..];
+            if (left.StartsWith("a/", StringComparison.Ordinal) && right.StartsWith("b/", StringComparison.Ordinal) && left[2..] == right[2..])
+            {
+                return (left[2..], right[2..]);
+            }
+
+            if (left == right)
+            {
+                return (left, right);
+            }
+        }
+
+        int split = names.IndexOf(" b/", StringComparison.Ordinal);
+        return names.StartsWith("a/", StringComparison.Ordinal) && split > 2
+            ? (names[2..split], names[(split + 3)..])
+            : null;
+    }
+
+    /// <summary>The index of the quote that closes the quoted name starting at <paramref name="start"/>, or -1.</summary>
+    private static int QuotedEnd(string text, int start)
+    {
+        for (int i = start + 1; i < text.Length; i++)
+        {
+            if (text[i] == '\\')
+            {
+                i++;
+            }
+            else if (text[i] == '"')
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     private static string StripPrefix(string path) =>
         path.StartsWith("a/", StringComparison.Ordinal) || path.StartsWith("b/", StringComparison.Ordinal) ? path[2..] : path;
 
@@ -157,24 +232,37 @@ public static partial class UnifiedDiffParser
         }
 
         List<byte> bytes = new(path.Length);
-        for (int i = 1; i < path.Length - 1; i++)
+        int last = path.Length - 1;
+        int i = 1;
+        while (i < last)
         {
-            char c = path[i];
-            if (c != '\\' || i + 1 >= path.Length - 1)
+            if (path[i] != '\\' || i + 1 >= last)
             {
-                bytes.AddRange(System.Text.Encoding.UTF8.GetBytes(c.ToString()));
+                // Encode the whole run up to the next escape, so a surrogate pair stays one character.
+                int next = path.IndexOf('\\', i + 1, last - i - 1);
+                int runEnd = next < 0 ? last : next;
+                bytes.AddRange(Encoding.UTF8.GetBytes(path, i, runEnd - i));
+                i = runEnd;
                 continue;
             }
 
-            char next = path[++i];
-            if (next is >= '0' and <= '7' && i + 2 < path.Length - 1)
+            char escaped = path[i + 1];
+            if (IsOctalByte(path, i + 1, last))
             {
-                bytes.Add(Convert.ToByte(path.Substring(i, 3), 8));
-                i += 2;
+                bytes.Add((byte)(((escaped - '0') * 64) + ((path[i + 2] - '0') * 8) + (path[i + 3] - '0')));
+                i += 4;
                 continue;
             }
 
-            bytes.Add((byte)(next switch
+            if (escaped is >= '0' and <= '9')
+            {
+                // Not an octal byte git could have written: keep the backslash and let the digits follow as text.
+                bytes.Add((byte)'\\');
+                i++;
+                continue;
+            }
+
+            bytes.Add((byte)(escaped switch
             {
                 'n' => '\n',
                 't' => '\t',
@@ -183,19 +271,51 @@ public static partial class UnifiedDiffParser
                 'b' => '\b',
                 'f' => '\f',
                 'v' => '\v',
-                _ => next,
+                _ => escaped,
             }));
+            i += 2;
         }
 
-        return System.Text.Encoding.UTF8.GetString([.. bytes]);
+        return Encoding.UTF8.GetString([.. bytes]);
     }
 
-    private static int Int(string s) => int.Parse(s, CultureInfo.InvariantCulture);
+    /// <summary>Git writes a byte as exactly three octal digits, \000 to \377.</summary>
+    private static bool IsOctalByte(string path, int start, int end) =>
+        start + 2 < end
+        && path[start] is >= '0' and <= '3'
+        && path[start + 1] is >= '0' and <= '7'
+        && path[start + 2] is >= '0' and <= '7';
 
-    [GeneratedRegex(@"^diff --git (?<a>""a/(?:\\.|[^""])*""|a/.+?) (?<b>""b/(?:\\.|[^""])*""|b/.+)$")]
-    private static partial Regex DiffGitHeader();
+    /// <summary>Reads a hunk header, or null when it is malformed or a line number it implies does not fit in an int.</summary>
+    private static HunkBuilder? ParseHunkHeader(string line)
+    {
+        Match m = HunkHeader().Match(line);
+        if (!m.Success
+            || !TryNumber(m.Groups["os"], 0, out int oldStart)
+            || !TryNumber(m.Groups["oc"], 1, out int oldCount)
+            || !TryNumber(m.Groups["ns"], 0, out int newStart)
+            || !TryNumber(m.Groups["nc"], 1, out int newCount)
+            || (long)oldStart + oldCount - 1 > int.MaxValue
+            || (long)newStart + newCount - 1 > int.MaxValue)
+        {
+            return null;
+        }
 
-    [GeneratedRegex(@"^@@ -(?<os>\d+)(,(?<oc>\d+))? \+(?<ns>\d+)(,(?<nc>\d+))? @@")]
+        return new HunkBuilder(oldStart, oldCount, newStart, newCount, line);
+    }
+
+    private static bool TryNumber(Group group, int absent, out int value)
+    {
+        if (!group.Success)
+        {
+            value = absent;
+            return true;
+        }
+
+        return int.TryParse(group.ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out value);
+    }
+
+    [GeneratedRegex(@"^@@ -(?<os>[0-9]+)(,(?<oc>[0-9]+))? \+(?<ns>[0-9]+)(,(?<nc>[0-9]+))? @@", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex HunkHeader();
 
     private sealed class FileBuilder
@@ -210,16 +330,24 @@ public static partial class UnifiedDiffParser
 
         public int? Similarity { get; set; }
 
+        /// <summary>
+        /// A copy has no kind of its own: it is reported as a modified file with the copy's source as its old path, because
+        /// its hunks are a diff against that source, which is how a modified file with an old path is read.
+        /// </summary>
+        public bool IsCopy { get; set; }
+
         public List<DiffHunk> Hunks { get; } = [];
+
+        private bool KeepsOldPath => Kind is FileChangeKind.Renamed or FileChangeKind.Deleted || (IsCopy && Kind == FileChangeKind.Modified);
 
         public ParsedFile Build() => new(
             Path,
-            Kind is FileChangeKind.Renamed or FileChangeKind.Deleted ? OldPath : null,
+            KeepsOldPath ? OldPath : null,
             Kind,
             IsBinary,
             Hunks)
         {
-            Similarity = Kind == FileChangeKind.Renamed ? Similarity : null,
+            Similarity = Kind == FileChangeKind.Renamed || (IsCopy && Kind == FileChangeKind.Modified) ? Similarity : null,
         };
     }
 
@@ -231,8 +359,8 @@ public static partial class UnifiedDiffParser
         private readonly int _newCount;
         private readonly string _header;
         private readonly List<DiffLine> _lines = [];
-        private int _old;
-        private int _new;
+        private long _old;
+        private long _new;
 
         public HunkBuilder(int oldStart, int oldCount, int newStart, int newCount, string header)
         {
@@ -241,20 +369,26 @@ public static partial class UnifiedDiffParser
         }
 
         /// <summary>True while the hunk still expects lines according to its header counts.</summary>
-        public bool IsOpen => _old < _oldStart + _oldCount || _new < _newStart + _newCount;
+        public bool IsOpen => OldOpen || NewOpen;
 
+        // The header is checked so that every line inside the counts has a number that fits in an int.
+        private bool OldOpen => _old < (long)_oldStart + _oldCount;
+
+        private bool NewOpen => _new < (long)_newStart + _newCount;
+
+        /// <summary>Adds a body line; a line past its side's count is dropped, as it has no line number to take.</summary>
         public void Add(string line)
         {
             switch (line[0])
             {
-                case '+':
-                    _lines.Add(new DiffLine(DiffLineKind.Added, null, _new++, line[1..]));
+                case '+' when NewOpen:
+                    _lines.Add(new DiffLine(DiffLineKind.Added, null, (int)_new++, line[1..]));
                     break;
-                case '-':
-                    _lines.Add(new DiffLine(DiffLineKind.Removed, _old++, null, line[1..]));
+                case '-' when OldOpen:
+                    _lines.Add(new DiffLine(DiffLineKind.Removed, (int)_old++, null, line[1..]));
                     break;
-                case ' ':
-                    _lines.Add(new DiffLine(DiffLineKind.Context, _old++, _new++, line[1..]));
+                case ' ' when OldOpen && NewOpen:
+                    _lines.Add(new DiffLine(DiffLineKind.Context, (int)_old++, (int)_new++, line[1..]));
                     break;
                 default:
                     // "\ No newline at end of file" carries no content.
