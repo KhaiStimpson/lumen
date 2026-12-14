@@ -93,7 +93,11 @@ public sealed class InboxQuery
     /// <summary>Adds the token as its own term, or removes it if present.</summary>
     public InboxQuery ToggleToken(string token)
     {
-        QueryTerm wanted = ParseTerm(token)!;
+        if (ParseTerm(token) is not { } wanted)
+        {
+            return this;
+        }
+
         QueryTerm? found = Terms.FirstOrDefault(t => Same(t, wanted));
         return found is null ? With(wanted) : Without(found);
     }
@@ -293,15 +297,23 @@ public sealed class InboxQuery
             return false;
         }
 
-        TimeSpan? span = char.ToLowerInvariant(body[^1]) switch
+        double? minutes = char.ToLowerInvariant(body[^1]) switch
         {
-            'm' => TimeSpan.FromMinutes(n),
-            'h' => TimeSpan.FromHours(n),
-            'd' => TimeSpan.FromDays(n),
-            'w' => TimeSpan.FromDays(n * 7),
+            'm' => n,
+            'h' => n * 60,
+            'd' => n * 60 * 24,
+            'w' => n * 60 * 24 * 7,
             _ => null,
         };
-        return span is { } s && (older ? age > s : age <= s);
+
+        // NaN, infinities and ages past TimeSpan's range ("updated:1e10d") match nothing, like any other unreadable age.
+        if (minutes is not { } m || !double.IsFinite(m) || Math.Abs(m) >= TimeSpan.MaxValue.TotalMinutes)
+        {
+            return false;
+        }
+
+        TimeSpan span = TimeSpan.FromMinutes(m);
+        return older ? age > span : age <= span;
     }
 
     /// <summary>Why a matching row matched, in words: "title “contact”, repo shop, checks pending".</summary>

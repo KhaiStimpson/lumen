@@ -35,6 +35,23 @@ public sealed class LocalBranchTests
         }
     }
 
+    [Theory]
+    [InlineData(@"\\192.0.2.1\x@main")]
+    [InlineData(@"\\192.0.2.1\x")]
+    [InlineData("//192.0.2.1/x@main")]
+    [InlineData(@"\/192.0.2.1\x")]
+    [InlineData(@"\\?\UNC\192.0.2.1\x")]
+    [InlineData(@"\\.\pipe\x")]
+    public void TheGoToBoxNeverProbesANetworkPath(string reference)
+    {
+        System.Diagnostics.Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        LocalBranchRef? local = MainWindowViewModel.TryParseLocal(reference);
+        stopwatch.Stop();
+
+        Assert.Null(local);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1), $"took {stopwatch.Elapsed.TotalMilliseconds:F0} ms");
+    }
+
     [AvaloniaFact]
     public async Task TheInboxListsLocalBranchesAndOpensOneReadOnly()
     {

@@ -9,16 +9,31 @@ namespace Lumen.App.Services;
 /// </summary>
 public static class WebLink
 {
-    /// <summary>The link as a web address (http or https); false for anything else, which is never opened.</summary>
+    /// <summary>
+    /// The link as a web address (http or https); false for anything else, which is never opened. A link with a user name
+    /// ("https://github.com@evil.example/") or with control or text-direction characters reads as one address and goes
+    /// to another, so it is refused too.
+    /// </summary>
     public static bool TryParse(string? url, [NotNullWhen(true)] out Uri? uri)
     {
-        if (Uri.TryCreate(url, UriKind.Absolute, out Uri? parsed) && (parsed.Scheme == Uri.UriSchemeHttps || parsed.Scheme == Uri.UriSchemeHttp))
+        uri = null;
+        if (string.IsNullOrEmpty(url) || url.TrimStart().StartsWith('\\') || url.Any(IsHidden))
         {
-            uri = parsed;
-            return true;
+            return false;
         }
 
-        uri = null;
-        return false;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? parsed)
+            || (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp)
+            || parsed.UserInfo.Length > 0)
+        {
+            return false;
+        }
+
+        uri = parsed;
+        return true;
     }
+
+    // C0 and C1 controls, and the bidirectional embeddings, overrides and isolates (U+202A to U+202E, U+2066 to U+2069),
+    // which also trip an IndexOutOfRangeException inside Uri.TryCreate (two backslashes then U+202E).
+    private static bool IsHidden(char c) => char.IsControl(c) || c is >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069';
 }

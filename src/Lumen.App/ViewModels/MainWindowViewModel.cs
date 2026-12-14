@@ -460,6 +460,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
 
         string text = reference.Trim().Trim('"');
+
+        // A network or device path (\\server\share, //server/share, \\?\UNC\...) is never probed: this runs on the UI
+        // thread, and an unreachable server holds Directory.Exists for about 20 seconds.
+        if (text.Length >= 2 && text[0] is '\\' or '/' && text[1] is '\\' or '/')
+        {
+            return null;
+        }
+
         int at = text.LastIndexOf('@');
         (string path, string rest) = at > 2 ? (text[..at], text[(at + 1)..]) : (text, "");
         if (!System.IO.Path.IsPathRooted(path) || !System.IO.Directory.Exists(path))

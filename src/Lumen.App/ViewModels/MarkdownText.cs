@@ -10,18 +10,27 @@ public static partial class MarkdownText
             return "";
         }
 
-        string text = LinkPattern().Replace(Lumen.App.Markdown.MarkdownParser.WithoutHtml(markdown), "$1");
-        text = EmphasisPattern().Replace(text, "$2");
-        text = text.Replace("`", "", StringComparison.Ordinal);
-        return ListPattern().Replace(text, "• ");
+        try
+        {
+            string text = LinkPattern().Replace(Lumen.App.Markdown.MarkdownParser.WithoutHtml(markdown), "$1");
+            text = EmphasisPattern().Replace(text, "$2");
+            text = text.Replace("`", "", StringComparison.Ordinal);
+            return ListPattern().Replace(text, "• ");
+        }
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            return markdown;
+        }
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"!?\[([^\]]*)\]\([^)]*\)")]
+    // A link stops at the next "[", where the next one could start, so unclosed brackets don't each scan to the end.
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"!?\[([^\[\]]*)\]\([^)\[]*\)", System.Text.RegularExpressions.RegexOptions.None, Lumen.App.Markdown.MarkdownParser.TimeoutMilliseconds)]
     private static partial System.Text.RegularExpressions.Regex LinkPattern();
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"(\*\*|__)(.+?)\1")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"(\*\*|__)(.+?)\1", System.Text.RegularExpressions.RegexOptions.None, Lumen.App.Markdown.MarkdownParser.TimeoutMilliseconds)]
     private static partial System.Text.RegularExpressions.Regex EmphasisPattern();
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"(?m)^[ \t]*[-*+][ \t]+")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?m)^[ \t]*[-*+][ \t]+", System.Text.RegularExpressions.RegexOptions.None, Lumen.App.Markdown.MarkdownParser.TimeoutMilliseconds)]
     private static partial System.Text.RegularExpressions.Regex ListPattern();
 }
