@@ -148,6 +148,20 @@ public sealed class CodeWorkspaceTests : IDisposable
     }
 
     [Fact]
+    public async Task APathologicallyNestedFileReadsAsAnErrorInsteadOfOverflowingRoslyn()
+    {
+        Write("scripts/Deep.cs", "class Deep { " + string.Concat(Enumerable.Repeat("a<", 20_000)) + " }");
+        using CodeWorkspace workspace = await BuildAsync();
+
+        Document deep = workspace.DocumentFor("scripts/Deep.cs")!;
+        SyntaxTree? tree = await Task.Run(() => deep.GetSyntaxTreeAsync());
+
+        Assert.NotNull(tree);
+        Assert.Contains(tree.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain("a<a<", (await tree.GetTextAsync()).ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ABrokenProjectFileIsSkippedWithAReason()
     {
         using CodeWorkspace workspace = await BuildAsync();
