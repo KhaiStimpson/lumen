@@ -34,7 +34,7 @@ public sealed partial class CodeFingerprint
     /// <summary>Null when the text does not parse cleanly: a file with errors proves nothing.</summary>
     public static CodeFingerprint? Of(string text)
     {
-        SyntaxTree tree = CSharpSyntaxTree.ParseText(text, ParseOptions);
+        SyntaxTree tree = CSharpSource.Parse(text, ParseOptions);
         SyntaxNode root = tree.GetRoot();
         if (root.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
         {

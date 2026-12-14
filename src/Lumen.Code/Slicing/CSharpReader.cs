@@ -11,7 +11,7 @@ public static class CSharpReader
 
     public static CSharpFile Read(string path, string text)
     {
-        SyntaxTree tree = CSharpSyntaxTree.ParseText(text, Options, path);
+        SyntaxTree tree = CSharpSource.Parse(text, Options, path);
         CompilationUnitSyntax root = tree.GetCompilationUnitRoot();
 
         // Every query below reads this one walk of the tree instead of walking it again.
