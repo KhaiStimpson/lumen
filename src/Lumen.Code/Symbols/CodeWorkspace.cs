@@ -111,7 +111,7 @@ public sealed class CodeWorkspace : IDisposable
                 solution = solution.AddDocument(DocumentInfo.Create(
                     id,
                     Path.GetFileName(path),
-                    loader: TextLoader.From(TextAndVersion.Create(SourceText.From(text, Encoding.UTF8), VersionStamp.Create(), path)),
+                    loader: TextLoader.From(TextAndVersion.Create(SourceText.From(CSharpSource.Readable(text), Encoding.UTF8), VersionStamp.Create(), path)),
                     filePath: path,
                     isGenerated: true));
                 _generated[path] = id;
@@ -644,7 +644,7 @@ public sealed class CodeWorkspace : IDisposable
                 id,
                 Path.GetFileName(path),
                 folders: RepoPath.DirectoryOf(path).Split('/', StringSplitOptions.RemoveEmptyEntries),
-                loader: TextLoader.From(TextAndVersion.Create(SourceText.From(text, Encoding.UTF8), VersionStamp.Create(), path)),
+                loader: TextLoader.From(TextAndVersion.Create(SourceText.From(CSharpSource.Readable(text), Encoding.UTF8), VersionStamp.Create(), path)),
                 filePath: path);
 
         /// <summary>What the SDK would generate: implicit usings, &lt;Using&gt; items, InternalsVisibleTo attributes.</summary>

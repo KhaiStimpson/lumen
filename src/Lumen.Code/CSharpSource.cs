@@ -24,7 +24,10 @@ internal static class CSharpSource
     private const string Unreadable = "#error This file is nested too deeply to be read safely.\n";
 
     public static SyntaxTree Parse(string text, CSharpParseOptions options, string path = "") =>
-        CSharpSyntaxTree.ParseText(IsTooDeep(text) ? Unreadable : text, options, path);
+        CSharpSyntaxTree.ParseText(Readable(text), options, path);
+
+    /// <summary>The text itself, or the unreadable stand-in when it is nested too deeply: for text handed to a workspace.</summary>
+    public static string Readable(string text) => IsTooDeep(text) ? Unreadable : text;
 
     public static bool IsTooDeep(string text) => new NestingScan(text).TooDeep();
 
