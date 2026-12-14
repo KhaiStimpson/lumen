@@ -8,6 +8,9 @@ namespace Lumen.Code.Symbols;
 /// <summary>Reads doc comments, following <c>&lt;inheritdoc/&gt;</c> to the overridden or implemented member.</summary>
 public static class DocComments
 {
+    // Doc comment XML can come from a pull request's /// comments; past this depth its text is left out.
+    private const int MaxDepth = 64;
+
     public static DocComment For(ISymbol symbol, CancellationToken cancellationToken = default)
     {
         ISymbol? current = symbol;
@@ -88,16 +91,23 @@ public static class DocComments
     }
 
     /// <summary>An element's text with references written as names and whitespace folded; paragraphs and list items keep their breaks.</summary>
-    public static string Plain(XElement element)
+    public static string Plain(XElement element) => Plain(element, 0);
+
+    private static string Plain(XElement element, int depth)
     {
         StringBuilder text = new();
-        Append(element, text);
+        Append(element, text, depth);
         List<string> lines = text.ToString().Split('\n').Select(l => string.Join(' ', l.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).ToList();
         return string.Join('\n', lines.Where((l, i) => l.Length > 0 || (i > 0 && lines[i - 1].Length > 0))).Trim();
     }
 
-    private static void Append(XElement element, StringBuilder text)
+    private static void Append(XElement element, StringBuilder text, int depth)
     {
+        if (depth > MaxDepth)
+        {
+            return;
+        }
+
         foreach (XNode node in element.Nodes())
         {
             switch (node)
@@ -111,7 +121,7 @@ public static class DocComments
                         case "see" or "seealso":
                             text.Append(
                                 (string?)e.Attribute("langword")
-                                ?? (e.Nodes().Any() ? Plain(e) : null)
+                                ?? (e.Nodes().Any() ? Plain(e, depth + 1) : null)
                                 ?? CrefName((string?)e.Attribute("cref") ?? (string?)e.Attribute("href") ?? ""));
                             break;
                         case "paramref" or "typeparamref":
@@ -119,19 +129,19 @@ public static class DocComments
                             break;
                         case "para" or "br":
                             text.Append('\n');
-                            Append(e, text);
+                            Append(e, text, depth + 1);
                             text.Append('\n');
                             break;
                         case "item":
                             text.Append("\n• ");
-                            Append(e, text);
+                            Append(e, text, depth + 1);
                             break;
                         case "term":
-                            Append(e, text);
+                            Append(e, text, depth + 1);
                             text.Append(" – ");
                             break;
                         default:
-                            Append(e, text);
+                            Append(e, text, depth + 1);
                             break;
                     }
 
