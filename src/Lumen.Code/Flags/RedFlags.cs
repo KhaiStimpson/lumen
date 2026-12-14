@@ -48,7 +48,7 @@ public static partial class RedFlags
                 {
                     flags.AddRange(detector.Detect(file, context).Select(f => WithIdentity(f, file)));
                 }
-                catch (Exception e) when (e is InvalidOperationException or ArgumentException or IndexOutOfRangeException)
+                catch (Exception e) when (e is InvalidOperationException or ArgumentException or IndexOutOfRangeException or RegexMatchTimeoutException)
                 {
                     // A detector that cannot read a file finds nothing in it; the others still run.
                 }

@@ -13,6 +13,8 @@ namespace Lumen.Code.Flags;
 /// </summary>
 public sealed partial class GuardRemovedDetector : IRedFlagDetector
 {
+    private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
+
     public IEnumerable<RedFlag> Detect(FlagFile file, FlagContext context)
     {
         if (!file.IsCSharp)
@@ -37,7 +39,9 @@ public sealed partial class GuardRemovedDetector : IRedFlagDetector
             {
                 string name = guard.Groups["name"].Value;
                 string escaped = Regex.Escape(name);
-                bool replaced = added.Any(a => Regex.IsMatch(a, $@"{escaped}\s*\?[.\[]|{escaped}\s*\?\?|ThrowIfNull\(\s*{escaped}\b|{escaped}\s*(is|==|!=)\s*(not\s+)?null|{escaped}\s*is\s*\{{|!\s*[\w.]*Try\w*\(.*\bout\s+(var\s+|[\w<>?]+\s+)?{escaped}\b"));
+                Regex replacement = new($@"{escaped}\s*\?[.\[]|{escaped}\s*\?\?|ThrowIfNull\(\s*{escaped}\b|{escaped}\s*(is|==|!=)\s*(not\s+)?null|{escaped}\s*is\s*\{{|!\s*[\w.]*Try\w*\(.*\bout\s+(var\s+|[\w<>?]+\s+)?{escaped}\b", RegexOptions.None, MatchTimeout);
+                // Every alternative names the guarded value, so a line without it can't match.
+                bool replaced = added.Any(a => a.Contains(name, StringComparison.Ordinal) && replacement.IsMatch(a));
                 // One guard written over a few lines (`if (x is null)` then its `throw`) is one flag.
                 bool sameGuard = guarded.TryGetValue(name, out int at) && line.OldNumber!.Value - at <= 3;
                 guarded[name] = line.OldNumber!.Value;
@@ -68,27 +72,20 @@ public sealed partial class GuardRemovedDetector : IRedFlagDetector
 
         string member = MemberAt(baseTree, number);
         string root = name.Split('.')[0];
-        MemberDeclarationSyntax? now = headTree.GetRoot().DescendantNodes().OfType<MemberDeclarationSyntax>()
-            .Where(m => m is MethodDeclarationSyntax or ConstructorDeclarationSyntax or PropertyDeclarationSyntax)
-            .FirstOrDefault(m => member.Length > 0 && MemberAt(headTree, LineOf(m)) == member);
+        MemberDeclarationSyntax? now = member.Length > 0 ? file.HeadMember(member) : null;
         return now is not null && now.DescendantNodes().OfType<IdentifierNameSyntax>().Any(i => i.Identifier.ValueText == root);
     }
 
     /// <summary>The whole guard statement (condition and body) added, word for word, in another changed file.</summary>
     private static bool MovedToAnotherFile(FlagFile file, DiffLine line, FlagContext context)
     {
-        if (file.BaseTree is not { } tree || line.OldNumber is not { } number
-            || tree.GetRoot().DescendantNodes().OfType<IfStatementSyntax>().FirstOrDefault(i => LineOf(i) == number) is not { } check)
+        if (line.OldNumber is not { } number || file.BaseIfAt(number) is not { } check)
         {
             return false;
         }
 
         string text = RedFlag.Normalise(check.ToString());
-        return context.Files.Where(f => f != file && f.HeadTree is not null).Any(f =>
-        {
-            HashSet<int> added = f.Added.Select(l => l.NewNumber!.Value).ToHashSet();
-            return f.HeadTree!.GetRoot().DescendantNodes().OfType<IfStatementSyntax>().Any(i => added.Contains(LineOf(i)) && RedFlag.Normalise(i.ToString()) == text);
-        });
+        return context.Files.Where(f => f != file && f.HeadTree is not null).Any(f => f.AddsIf(text));
     }
 
     /// <summary>
@@ -103,12 +100,12 @@ public sealed partial class GuardRemovedDetector : IRedFlagDetector
             return true;
         }
 
-        if (file.BaseTree is not { } tree || line.OldNumber is not { } number)
+        if (line.OldNumber is not { } number)
         {
             return false;
         }
 
-        IfStatementSyntax? check = tree.GetRoot().DescendantNodes().OfType<IfStatementSyntax>().FirstOrDefault(i => LineOf(i) == number);
+        IfStatementSyntax? check = file.BaseIfAt(number);
         return check?.Statement switch
         {
             BlockSyntax block => block.Statements.LastOrDefault() is ReturnStatementSyntax or ThrowStatementSyntax or ContinueStatementSyntax or BreakStatementSyntax,
