@@ -3,13 +3,31 @@ using System.Text.RegularExpressions;
 
 namespace Lumen.App.Markdown;
 
-/// <summary>The subset of Markdown that pull request descriptions and review comments use.</summary>
+/// <summary>
+/// The subset of Markdown that pull request descriptions and review comments use. Anyone can write those, so every
+/// pattern runs in time linear in the text, and each has a timeout that falls back to plain text.
+/// </summary>
 public static partial class MarkdownParser
 {
+    internal const int TimeoutMilliseconds = 1000;
+
     public static IReadOnlyList<MarkdownBlock> Parse(string? markdown)
     {
+        string text = markdown ?? "";
+        try
+        {
+            return Blocks(text);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return text.Trim().Length == 0 ? [] : [new ParagraphBlock(text.Trim())];
+        }
+    }
+
+    private static List<MarkdownBlock> Blocks(string markdown)
+    {
         List<MarkdownBlock> blocks = new();
-        string[] lines = WithoutHtml(markdown ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        string[] lines = WithoutHtml(markdown).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         StringBuilder paragraph = new();
 
         void FlushParagraph()
@@ -79,7 +97,7 @@ public static partial class MarkdownParser
             {
                 FlushParagraph();
                 bool ordered = char.IsDigit(first.Groups[2].Value[0]);
-                List<string> items = new();
+                List<StringBuilder> items = new();
                 List<bool?> checks = new();
                 for (; i < lines.Length; i++)
                 {
@@ -93,12 +111,12 @@ public static partial class MarkdownParser
                             text = text[box.Length..];
                         }
 
-                        items.Add(text.Trim());
+                        items.Add(new StringBuilder(text.Trim()));
                         checks.Add(check);
                     }
                     else if (lines[i].StartsWith("  ", StringComparison.Ordinal) && lines[i].Trim().Length > 0 && items.Count > 0)
                     {
-                        items[^1] += " " + lines[i].Trim();
+                        items[^1].Append(' ').Append(lines[i].Trim());
                     }
                     else
                     {
@@ -107,7 +125,7 @@ public static partial class MarkdownParser
                 }
 
                 i--;
-                blocks.Add(new ListBlock(ordered, items, checks));
+                blocks.Add(new ListBlock(ordered, [.. items.Select(item => item.ToString())], checks));
                 continue;
             }
 
@@ -119,35 +137,48 @@ public static partial class MarkdownParser
     }
 
     /// <summary>Splits inline Markdown into styled runs: <c>**bold**</c>, <c>*italic*</c>, <c>`code`</c>, links.</summary>
-    public static IEnumerable<(string Text, bool Bold, bool Italic, bool Code, string? Link)> Inlines(string text)
+    public static IReadOnlyList<(string Text, bool Bold, bool Italic, bool Code, string? Link)> Inlines(string text)
     {
+        try
+        {
+            return Runs(text);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return text.Length == 0 ? [] : [(text, false, false, false, null)];
+        }
+    }
+
+    private static List<(string Text, bool Bold, bool Italic, bool Code, string? Link)> Runs(string text)
+    {
+        List<(string Text, bool Bold, bool Italic, bool Code, string? Link)> runs = [];
         int position = 0;
         foreach (Match match in InlinePattern().Matches(text))
         {
             if (match.Index > position)
             {
-                yield return (text[position..match.Index], false, false, false, null);
+                runs.Add((text[position..match.Index], false, false, false, null));
             }
 
             if (match.Groups["code"].Success)
             {
-                yield return (match.Groups["code"].Value, false, false, true, null);
+                runs.Add((match.Groups["code"].Value, false, false, true, null));
             }
             else if (match.Groups["bold"].Success)
             {
-                yield return (match.Groups["bold"].Value, true, false, false, null);
+                runs.Add((match.Groups["bold"].Value, true, false, false, null));
             }
             else if (match.Groups["italic"].Success)
             {
-                yield return (match.Groups["italic"].Value, false, true, false, null);
+                runs.Add((match.Groups["italic"].Value, false, true, false, null));
             }
             else if (match.Groups["label"].Success)
             {
-                yield return (match.Groups["label"].Value, false, false, false, match.Groups["url"].Value);
+                runs.Add((match.Groups["label"].Value, false, false, false, match.Groups["url"].Value));
             }
             else
             {
-                yield return (match.Value, false, false, false, match.Value);
+                runs.Add((match.Value, false, false, false, match.Value));
             }
 
             position = match.Index + match.Length;
@@ -155,8 +186,10 @@ public static partial class MarkdownParser
 
         if (position < text.Length)
         {
-            yield return (text[position..], false, false, false, null);
+            runs.Add((text[position..], false, false, false, null));
         }
+
+        return runs;
     }
 
     /// <summary>The text of the first <c>```suggestion</c> block, if the comment has one.</summary>
@@ -174,6 +207,18 @@ public static partial class MarkdownParser
             return markdown;
         }
 
+        try
+        {
+            return HtmlStripped(markdown);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return markdown;
+        }
+    }
+
+    private static string HtmlStripped(string markdown)
+    {
         // Split keeps the captured fenced blocks at the odd indexes.
         string[] parts = FencedCode().Split(markdown);
         for (int i = 0; i < parts.Length; i += 2)
@@ -188,36 +233,40 @@ public static partial class MarkdownParser
         return string.Concat(parts);
     }
 
-    [GeneratedRegex(@"(^[ \t]*(?:```|~~~)[\s\S]*?^[ \t]*(?:```|~~~)[^\n]*$)", RegexOptions.Multiline)]
+    [GeneratedRegex(@"(^[ \t]*(?:```|~~~)[\s\S]*?^[ \t]*(?:```|~~~)[^\n]*$)", RegexOptions.Multiline, TimeoutMilliseconds)]
     private static partial Regex FencedCode();
 
-    [GeneratedRegex(@"<!--[\s\S]*?(?:-->|$(?![\s\S]))")]
+    [GeneratedRegex(@"<!--[\s\S]*?(?:-->|$(?![\s\S]))", RegexOptions.None, TimeoutMilliseconds)]
     private static partial Regex HtmlComment();
 
-    [GeneratedRegex(@"<picture\b[\s\S]*?</picture>|<(?:img|source)\b[^>]*>", RegexOptions.IgnoreCase)]
+    // The three tag patterns would scan to the end of the text from every unclosed "<a", "<p" or "<picture" (quadratic);
+    // the non-backtracking engine finds all matches in one linear pass.
+    [GeneratedRegex(@"<picture\b[\s\S]*?</picture>|<(?:img|source)\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking, TimeoutMilliseconds)]
     private static partial Regex HtmlMedia();
 
-    [GeneratedRegex(@"<a\b[^>]*\bhref=""(?<url>[^""]+)""[^>]*>(?<text>[\s\S]*?)</a>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<a\b[^>]*\bhref=""(?<url>[^""]+)""[^>]*>(?<text>[\s\S]*?)</a>", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking, TimeoutMilliseconds)]
     private static partial Regex HtmlLink();
 
-    [GeneratedRegex(@"<br\s*/?>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<br\s*/?>", RegexOptions.IgnoreCase, TimeoutMilliseconds)]
     private static partial Regex HtmlBreak();
 
-    [GeneratedRegex(@"</?(?:details|summary|sub|sup|dl|dd|dt|ol|ul|li|p|div|span|b|i|strong|em|code|kbd|table|thead|tbody|tr|td|th|h[1-6]|blockquote|a)\b[^>]*>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"</?(?:details|summary|sub|sup|dl|dd|dt|ol|ul|li|p|div|span|b|i|strong|em|code|kbd|table|thead|tbody|tr|td|th|h[1-6]|blockquote|a)\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking, TimeoutMilliseconds)]
     private static partial Regex HtmlTag();
 
-    [GeneratedRegex(@"^(#{1,6})\s+(.*)$")]
+    [GeneratedRegex(@"^(#{1,6})\s+(.*)$", RegexOptions.None, TimeoutMilliseconds)]
     private static partial Regex Heading();
 
-    [GeneratedRegex(@"^(\*\s*\*\s*\*[\s*]*|-\s*-\s*-[\s-]*|_\s*_\s*_[\s_]*)$")]
+    [GeneratedRegex(@"^(\*\s*\*\s*\*[\s*]*|-\s*-\s*-[\s-]*|_\s*_\s*_[\s_]*)$", RegexOptions.None, TimeoutMilliseconds)]
     private static partial Regex Rule();
 
-    [GeneratedRegex(@"^(\s*)([-*+]|\d+[.)])\s+(.*)$")]
+    [GeneratedRegex(@"^(\s*)([-*+]|\d+[.)])\s+(.*)$", RegexOptions.None, TimeoutMilliseconds)]
     private static partial Regex ListItem();
 
-    [GeneratedRegex(@"^\[([ xX])\]\s+")]
+    [GeneratedRegex(@"^\[([ xX])\]\s+", RegexOptions.None, TimeoutMilliseconds)]
     private static partial Regex TaskBox();
 
-    [GeneratedRegex(@"`(?<code>[^`]+)`|\*\*(?<bold>[^*]+)\*\*|__(?<bold>[^_]+)__|(?<![\w*])\*(?<italic>[^*\s][^*]*)\*(?![\w*])|(?<![\w_])_(?<italic>[^_\s][^_]*)_(?![\w_])|\[(?<label>[^\]]+)\]\((?<url>[^)\s]+)\)|https?://[^\s)]+")]
+    // A link's label and address stop at the next "[", where the next link could start: otherwise every unclosed "[" scans
+    // to the end of the text (quadratic).
+    [GeneratedRegex(@"`(?<code>[^`]+)`|\*\*(?<bold>[^*]+)\*\*|__(?<bold>[^_]+)__|(?<![\w*])\*(?<italic>[^*\s][^*]*)\*(?![\w*])|(?<![\w_])_(?<italic>[^_\s][^_]*)_(?![\w_])|\[(?<label>[^\[\]]{1,1000})\]\((?<url>[^)\[\s]{1,2048})\)|https?://[^\s)]+", RegexOptions.None, TimeoutMilliseconds)]
     private static partial Regex InlinePattern();
 }

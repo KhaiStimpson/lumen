@@ -99,6 +99,32 @@ public sealed class InboxQueryTests
         Assert.Equal([9], Numbers("updated:>30d"));
     }
 
+    [Theory]
+    [InlineData("NaNd")]
+    [InlineData("<NaNh")]
+    [InlineData("1e10d")]
+    [InlineData(">1e10w")]
+    [InlineData("Infinityd")]
+    [InlineData("-Infinityd")]
+    [InlineData("1e300h")]
+    [InlineData("1e300m")]
+    [InlineData("-1e300m")]
+    public void AnAgeTooLargeOrNotANumberMatchesNothingRatherThanThrowing(string spec)
+    {
+        Assert.False(InboxQuery.Within(spec, TimeSpan.FromDays(1)));
+        Assert.Empty(Numbers($"updated:{spec}"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("-")]
+    public void TogglingATokenThatIsNotATermLeavesTheQueryAsItWas(string token)
+    {
+        InboxQuery query = InboxQuery.Parse("contact -is:bot");
+
+        Assert.Same(query, query.ToggleToken(token));
+    }
+
     [Fact]
     public void AnalysisTermsCantJudgeUnanalysedRowsAndSayUnknownInsteadOfNo()
     {

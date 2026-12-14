@@ -30,6 +30,14 @@ public sealed class WebLinkTests
     [InlineData("javascript:alert(1)")]
     [InlineData("mailto:someone@example.com")]
     [InlineData("ftp://files.example/tool.exe")]
+    [InlineData("\\\\\u202E")]
+    [InlineData("https://github.com/contoso/shop/\u202Eexe.txt")]
+    [InlineData("https://github.com/contoso/\u2066shop")]
+    [InlineData("https://github.com/contoso/\u0000shop")]
+    [InlineData("https://github.com/contoso/\u0085shop")]
+    [InlineData("\\\\host.invalid/https://x")]
+    [InlineData("https://github.com@evil.example/contoso/shop")]
+    [InlineData("https://user:secret@contoso.example/")]
     public void AnythingElseIsNot(string? url)
     {
         Assert.False(WebLink.TryParse(url, out Uri? uri));
