@@ -71,6 +71,9 @@ public static class Slicer
         Stopwatch stopwatch = Stopwatch.StartNew();
         RepositoryIndex index = graph.Index;
 
+        // A path is one file: a diff that names it twice (a malformed or hostile header) is read as its first entry.
+        changes = [.. changes.DistinctBy(c => c.Path, StringComparer.Ordinal)];
+
         // Deleted files have nothing at head to link from, so they are set aside and listed together at the end; a
         // deleted test is a deletion, not a test to place.
         List<ChangedFileFacts> deleted = changes.Where(c => c.Kind == FileChangeKind.Deleted).ToList();
@@ -1262,14 +1265,16 @@ public static class Slicer
         }
 
         List<string> found = new();
-        List<TypeInfo> newTypes = file.Types.Where(t => Enumerable.Range(t.StartLine, t.EndLine - t.StartLine + 1).All(change.ChangedHeadLines.Contains)).ToList();
+        HashSet<TypeInfo> newTypes = new(file.Types.Where(t => Enumerable.Range(t.StartLine, t.EndLine - t.StartLine + 1).All(change.ChangedHeadLines.Contains)), ReferenceEqualityComparer.Instance);
+        HashSet<string> newNames = new(newTypes.Select(t => t.Name), StringComparer.Ordinal);
         foreach (TypeInfo type in file.Types)
         {
             // A new type that only holds data is listed as itself; a new type with behaviour lists its members.
             bool isData = !type.Members.Any(m => m.Kind == "method");
-            if (newTypes.Contains(type) && isData)
+            bool isNew = newTypes.Contains(type);
+            if (isNew && isData)
             {
-                if (!newTypes.Any(outer => outer != type && type.Name.StartsWith(outer.Name + ".", StringComparison.Ordinal)))
+                if (!InNewOuterType(type.Name, newNames))
                 {
                     found.Add(type.Name);
                 }
@@ -1277,8 +1282,7 @@ public static class Slicer
                 continue;
             }
 
-            bool isNew = newTypes.Contains(type);
-            foreach (MemberInfo member in type.Members.Where(m => m.Kind is not "field" && !(isNew && m.Kind == "constructor") && change.ChangedHeadLines.Any(l => l >= m.StartLine && l <= m.EndLine)))
+            foreach (MemberInfo member in type.Members.Where(m => m.Kind is not "field" && !(isNew && m.Kind == "constructor") && Touches(change.ChangedHeadLines, m.StartLine, m.EndLine)))
             {
                 found.Add($"{type.Name}.{(member.Kind == "constructor" ? type.SimpleName : member.Name)}");
             }
@@ -1286,6 +1290,24 @@ public static class Slicer
 
         return [.. found.Distinct(StringComparer.Ordinal)];
     }
+
+    /// <summary>Whether a nested type's outer type ("Outer" of "Outer.Inner") is itself new.</summary>
+    private static bool InNewOuterType(string name, HashSet<string> newNames)
+    {
+        for (int dot = name.IndexOf('.', StringComparison.Ordinal); dot > 0; dot = name.IndexOf('.', dot + 1))
+        {
+            if (newNames.Contains(name[..dot]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether a changed line falls in [<paramref name="start"/>, <paramref name="end"/>], walking whichever is shorter.</summary>
+    private static bool Touches(IReadOnlySet<int> lines, int start, int end) =>
+        end - start < lines.Count ? Enumerable.Range(start, Math.Max(0, end - start + 1)).Any(lines.Contains) : lines.Any(l => l >= start && l <= end);
 
     /// <summary>
     /// A large page or controller slice, split by what each handler or action reaches. A file one of them reaches goes

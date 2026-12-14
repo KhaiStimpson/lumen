@@ -68,9 +68,10 @@ internal sealed partial class StyleModel
         }
 
         // Variables and mixins used in values and arguments (definitions were found per statement).
+        HashSet<int> named = [.. model.Names.Select(n => n.Start)];
         foreach (Match m in (less ? LessVariable() : SassVariable()).Matches(clean))
         {
-            if ((sass || less) && !model.Names.Any(n => n.Start == m.Groups["n"].Index))
+            if ((sass || less) && named.Add(m.Groups["n"].Index))
             {
                 if (less && LessAtRules.Contains(m.Groups["n"].Value))
                 {

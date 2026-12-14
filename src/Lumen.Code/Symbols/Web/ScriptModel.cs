@@ -75,8 +75,9 @@ internal sealed class ScriptModel
             catch (ParseErrorException)
             {
             }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IndexOutOfRangeException)
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IndexOutOfRangeException or InsufficientExecutionStackException)
             {
+                // A script Acornima cannot read, including one nested past what its stack guard allows, reads as unparsed.
             }
         }
 
@@ -116,7 +117,9 @@ internal sealed class ScriptModel
 
     private sealed class Walker(ScriptModel model)
     {
+        private const int MaxNesting = 500;
         private int _depth;
+        private int _nesting;
 
         public void Run(Acornima.Ast.Program program)
         {
@@ -310,7 +313,23 @@ internal sealed class ScriptModel
 
         // The walk
 
+        /// <summary>
+        /// Every walk goes through here: nesting deeper than any real script (a hostile file) is not read, so the walk
+        /// can't overflow the stack on a tree the parser could still build.
+        /// </summary>
         private void Walk(Node? node, Scope scope)
+        {
+            if (_nesting >= MaxNesting)
+            {
+                return;
+            }
+
+            _nesting++;
+            WalkNode(node, scope);
+            _nesting--;
+        }
+
+        private void WalkNode(Node? node, Scope scope)
         {
             switch (node)
             {

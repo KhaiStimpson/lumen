@@ -6,6 +6,9 @@ namespace Lumen.Code.Slicing;
 
 public static partial class MarkupReaders
 {
+    /// <summary>A backstop: a pattern that still runs this long on one file gives up, and the file keeps what else was read.</summary>
+    private const int MatchTimeoutMilliseconds = 2_000;
+
     private static readonly HashSet<string> HtmlElements = new(StringComparer.OrdinalIgnoreCase)
     {
         "a", "abbr", "address", "article", "aside", "audio", "b", "blockquote", "body", "br", "button", "canvas", "caption", "code", "col",
@@ -371,7 +374,8 @@ public static partial class MarkupReaders
                 }
                 else if (text[j] is '(' or '[' && j > start)
                 {
-                    j = Balanced(text, j) + 1;
+                    // An unclosed bracket runs to the end of the view.
+                    j = Math.Min(Balanced(text, j) + 1, text.Length);
                 }
                 else
                 {
@@ -723,9 +727,36 @@ public static partial class MarkupReaders
             .Where(id => !(id.Length is 3 or 4 or 6 or 8 && id.All(char.IsAsciiHexDigit)))
             .Select(id => new MarkupRef(id, line));
 
-    /// <summary>Block comments blanked out (line breaks kept, so line numbers hold).</summary>
-    private static string StripCssComments(string text) =>
-        BlockComment().Replace(text, m => new string(m.Value.Where(c => c == '\n').ToArray()));
+    /// <summary>Block comments blanked out (line breaks kept, so line numbers hold); an unclosed one runs to the end.</summary>
+    private static string StripCssComments(string text)
+    {
+        int open = text.IndexOf("/*", StringComparison.Ordinal);
+        if (open < 0)
+        {
+            return text;
+        }
+
+        StringBuilder result = new(text.Length);
+        int copied = 0;
+        while (open >= 0)
+        {
+            int close = text.IndexOf("*/", open + 2, StringComparison.Ordinal);
+            int end = close < 0 ? text.Length : close + 2;
+            result.Append(text, copied, open - copied);
+            foreach (char c in text.AsSpan(open, end - open))
+            {
+                if (c == '\n')
+                {
+                    result.Append('\n');
+                }
+            }
+
+            copied = end;
+            open = end < text.Length ? text.IndexOf("/*", end, StringComparison.Ordinal) : -1;
+        }
+
+        return result.Append(text, copied, text.Length - copied).ToString();
+    }
 
     /// <summary>bundleconfig.json / compilerconfig.json: an array of { outputFileName|outputFile, inputFiles|inputFile }.</summary>
     public static BuildConfigFile ReadBuildConfig(string path, string text)
@@ -840,13 +871,15 @@ public static partial class MarkupReaders
     [GeneratedRegex(@"\bnew\s+(?<t>[A-Z]\w*)\s*[\(\{<\[]|(?<![\w\.@""'])(?<t>[A-Z]\w*)\s*\.\s*[A-Za-z_]|\b(?:typeof|nameof)\(\s*(?<t>[A-Z]\w*)|\b(?:is|as)\s+(?<t>[A-Z]\w*)\b")]
     private static partial Regex TypeUse();
 
-    [GeneratedRegex(@"<partial\b[^>]*?\b(?:model|for)\s*=\s*""@?(?<code>[^""]+)""")]
+    // These read a tag's attributes up to its `>`. Without backtracking, an unclosed `<partial` or `<script` repeated
+    // can't make every one of them rescan to the end of the text: the matching stays linear.
+    [GeneratedRegex(@"<partial\b[^>]*?\b(?:model|for)\s*=\s*""@?(?<code>[^""]+)""", RegexOptions.NonBacktracking, MatchTimeoutMilliseconds)]
     private static partial Regex PartialModelAttribute();
 
     [GeneratedRegex(@"\bRenderBody\s*\(\s*\)")]
     private static partial Regex RenderBody();
 
-    [GeneratedRegex(@"<partial\s+[^>]*name\s*=\s*""(?<name>[^""]+)""")]
+    [GeneratedRegex(@"<partial\s+[^>]*name\s*=\s*""(?<name>[^""]+)""", RegexOptions.NonBacktracking, MatchTimeoutMilliseconds)]
     private static partial Regex PartialTag();
 
     [GeneratedRegex(@"Html\.(?:Render)?Partial(?:Async)?\(\s*""(?<name>[^""]+)""")]
@@ -860,10 +893,10 @@ public static partial class MarkupReaders
 
     [GeneratedRegex(@"<(?<name>[a-z][\w\-:]*)[\s/>]")]
     private static partial Regex ElementTag();
-    [GeneratedRegex(@"<script\b[^>]*\bsrc\s*=\s*\\?[""'](?<src>[^""'\\]+)\\?[""']", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<script\b[^>]*\bsrc\s*=\s*\\?[""'](?<src>[^""'\\]+)\\?[""']", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking, MatchTimeoutMilliseconds)]
     private static partial Regex ScriptSrc();
 
-    [GeneratedRegex(@"<link\b[^>]*\bhref\s*=\s*""(?<href>[^""]+\.css)""", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<link\b[^>]*\bhref\s*=\s*""(?<href>[^""]+\.css)""", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking, MatchTimeoutMilliseconds)]
     private static partial Regex StylesheetHref();
 
     [GeneratedRegex(@"asp-src-include\s*=\s*""(?<src>[^""]+)""")]
@@ -945,9 +978,6 @@ public static partial class MarkupReaders
     // `#id` not followed by more name characters; `#{…}` (Sass interpolation) is skipped by the caller.
     [GeneratedRegex(@"#(?<id>[A-Za-z][\w\-]*)")]
     private static partial Regex SelectorId();
-
-    [GeneratedRegex(@"/\*.*?\*/", RegexOptions.Singleline)]
-    private static partial Regex BlockComment();
 
     [GeneratedRegex(@"<%@\s*(?:Page|Control|Master)\b[^%]*%>", RegexOptions.IgnoreCase)]
     private static partial Regex WebFormsDirective();
