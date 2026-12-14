@@ -19,8 +19,13 @@ internal sealed class RazorDocument
         "typeparam", "rendermode", "preservewhitespace",
     };
 
+    /// <summary>Code blocks, statements and sections nested deeper than any real view: past this an <c>@</c> is read as text.</summary>
+    private const int MaxNesting = 100;
+
     private readonly string _text;
     private readonly Func<string, string, RazorAttributeKind> _attributeKind;
+    private readonly Dictionary<(int Pos, int Limit), int> _transitions = [];
+    private int _nesting;
 
     private RazorDocument(string text, Func<string, string, RazorAttributeKind> attributeKind)
     {
@@ -71,7 +76,7 @@ internal sealed class RazorDocument
     /// <summary>Markup from <paramref name="pos"/>: returns where it stopped (a closing brace when asked to stop at one).</summary>
     private int Markup(int pos, int end, bool stopAtBrace, RazorCodePlace place)
     {
-        List<RazorElement> open = new();
+        OpenElements open = new();
         while (pos < end)
         {
             char c = _text[pos];
@@ -352,7 +357,7 @@ internal sealed class RazorDocument
         return element.End;
     }
 
-    private int EndTag(int pos, List<RazorElement> open)
+    private int EndTag(int pos, OpenElements open)
     {
         int k = pos + 2;
         int nameStart = k;
@@ -364,16 +369,7 @@ internal sealed class RazorDocument
         string name = _text[nameStart..k];
         int gt = _text.IndexOf('>', k);
         int end = gt < 0 ? _text.Length : gt + 1;
-        for (int i = open.Count - 1; i >= 0; i--)
-        {
-            if (open[i].Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-            {
-                open[i].End = end;
-                open.RemoveRange(i, open.Count - i);
-                break;
-            }
-        }
-
+        open.Close(name, end);
         return end;
     }
 
@@ -394,7 +390,8 @@ internal sealed class RazorDocument
             return RawContent(first, place);
         }
 
-        List<RazorElement> stack = new() { first };
+        OpenElements stack = new();
+        stack.Add(first);
         int i = first.TagEnd;
         while (i < _text.Length && stack.Count > 0)
         {
@@ -458,8 +455,32 @@ internal sealed class RazorDocument
 
     // Transitions
 
-    /// <summary>An <c>@</c> in markup: returns the index after what it introduced.</summary>
+    /// <summary>
+    /// An <c>@</c> in markup: returns the index after what it introduced. Every nested code block, statement and section
+    /// comes back through here, so this is where a hostile view is held in check: nesting is bounded (it can't recurse
+    /// until the stack overflows), and each transition is read once (an attribute value whose code runs on past its
+    /// closing quote is read again from there, and nested that would double the work at every level).
+    /// </summary>
     private int Transition(int pos, RazorCodePlace place, int limit = -1)
+    {
+        if (_transitions.TryGetValue((pos, limit), out int known))
+        {
+            return known;
+        }
+
+        if (_nesting >= MaxNesting)
+        {
+            return pos + 1;
+        }
+
+        _nesting++;
+        int end = TransitionAt(pos, place, limit);
+        _nesting--;
+        _transitions[(pos, limit)] = end;
+        return end;
+    }
+
+    private int TransitionAt(int pos, RazorCodePlace place, int limit)
     {
         if (limit < 0)
         {
@@ -1073,4 +1094,40 @@ internal sealed class RazorDocument
     private bool Starts(int at, string value) => at + value.Length <= _text.Length && string.CompareOrdinal(_text, at, value, 0, value.Length) == 0;
 
     private int IndexOfIgnoreCase(string value, int from) => from >= _text.Length ? -1 : _text.IndexOf(value, from, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The elements open at a point, with a count per name: an end tag that matches no open element (a stray
+    /// <c>&lt;/x&gt;</c>) is skipped without scanning them all, so many of them stay linear.
+    /// </summary>
+    private sealed class OpenElements
+    {
+        private readonly List<RazorElement> _elements = [];
+        private readonly Dictionary<string, int> _counts = new(StringComparer.OrdinalIgnoreCase);
+
+        public int Count => _elements.Count;
+
+        public void Add(RazorElement element)
+        {
+            _elements.Add(element);
+            _counts[element.Name] = _counts.GetValueOrDefault(element.Name) + 1;
+        }
+
+        /// <summary>Closes the nearest open element named <paramref name="name"/> at <paramref name="end"/>, and the ones open inside it.</summary>
+        public void Close(string name, int end)
+        {
+            if (_counts.GetValueOrDefault(name) == 0)
+            {
+                return;
+            }
+
+            int i = _elements.FindLastIndex(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            _elements[i].End = end;
+            for (int k = i; k < _elements.Count; k++)
+            {
+                _counts[_elements[k].Name]--;
+            }
+
+            _elements.RemoveRange(i, _elements.Count - i);
+        }
+    }
 }
