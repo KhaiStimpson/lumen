@@ -81,6 +81,9 @@ jobs:
           if (-not (Test-Path (Join-Path $app 'Lumen.exe'))) { throw 'Lumen.exe missing from the publish output' }
           if (-not (Test-Path (Join-Path $app 'engine/Lumen.Engine.exe'))) { throw 'engine/Lumen.Engine.exe missing from the publish output' }
 
+          # The MIT licence and the third-party licences travel with the binaries.
+          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md -Destination $app
+
           $zip = Join-Path $out "SagaroReview-$env:VERSION-win-x64-portable.zip"
           Compress-Archive -Path $app -DestinationPath $zip -CompressionLevel Optimal
           "ZIP=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8

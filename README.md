@@ -343,3 +343,10 @@ self-contained for Windows x64 (no .NET install needed), and attaches the portab
 GitHub release named after the tag, with notes generated from the merged pull requests. A tag with a suffix
 (`v0.2.0-beta.1`) makes a prerelease; a tag on a commit that is not on `main` fails before anything is built. Unzip
 it anywhere and run `Lumen.exe`. Live GitHub reviews also need Git and a signed-in GitHub CLI.
+The zip also carries `LICENSE` and `THIRD-PARTY-NOTICES.md`.
+
+## Licence
+
+Sagaro Review is released under the [MIT licence](LICENSE), copyright Khai Stimpson. It ships open-source libraries
+under their own permissive licences (MIT, Apache-2.0, BSD and, for the Inter typeface, the SIL Open Font License);
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists them with their licence texts.
