@@ -12,6 +12,16 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
 
+  <!-- Assembly metadata. The licence is LICENSE at the root; third-party licences are in THIRD-PARTY-NOTICES.md. -->
+  <PropertyGroup>
+    <Authors>Khai Stimpson</Authors>
+    <Company>Khai Stimpson</Company>
+    <Product>Sagaro Review</Product>
+    <Copyright>Copyright (c) Khai Stimpson</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/KhaiStimpson/lumen</PackageProjectUrl>
+  </PropertyGroup>
+
   <PropertyGroup>
     <IsSourceProject>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)').StartsWith('$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', 'src'))'))</IsSourceProject>
   </PropertyGroup>
