@@ -264,7 +264,7 @@ public sealed class GitHubReviewClientTests : IDisposable
         await _client.SetThreadResolvedAsync("T_1", true, CancellationToken.None);
         await _client.SetThreadResolvedAsync("T_1", false, CancellationToken.None);
 
-        Assert.Contains("resolveReviewThread(", Query(_handler.Requests[0]), StringComparison.Ordinal);
+        Assert.Contains(" resolveReviewThread(", Query(_handler.Requests[0]), StringComparison.Ordinal);
         Assert.Contains("unresolveReviewThread(", Query(_handler.Requests[1]), StringComparison.Ordinal);
     }
 

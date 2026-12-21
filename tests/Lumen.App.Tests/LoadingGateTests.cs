@@ -27,7 +27,7 @@ public sealed class LoadingGateTests
 
         gate.IsBusy = true;
         await time.AdvanceAsync(TimeSpan.FromMilliseconds(300));
-        Assert.True(gate.IsShown);
+        Assert.True(await SettlesAsync(() => gate.IsShown));
 
         await time.AdvanceAsync(TimeSpan.FromMilliseconds(50));
         gate.IsBusy = false;
@@ -35,7 +35,18 @@ public sealed class LoadingGateTests
         Assert.True(gate.IsShown);
 
         await time.AdvanceAsync(TimeSpan.FromMilliseconds(1));
-        Assert.False(gate.IsShown);
+        Assert.True(await SettlesAsync(() => !gate.IsShown));
+    }
+
+    /// <summary>The clock is the test's, but the gate's continuations run on the thread pool, which may be busy.</summary>
+    private static async Task<bool> SettlesAsync(Func<bool> condition)
+    {
+        for (int i = 0; i < 1000 && !condition(); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        return condition();
     }
 
     /// <summary>A clock the test moves: timers fire when it passes their due time.</summary>

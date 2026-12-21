@@ -35,11 +35,10 @@ public sealed class SlicingReportTests
     [Fact]
     public void TheFixtureReportPassesTheLeakCheck()
     {
-        (SlicingReportExport export, JsonNode json) = Export();
+        (SlicingReportExport _, JsonNode json) = Export();
         Assert.Equal(SlicingReport.FormatName, (string?)json["format"]);
         Assert.Equal("PullRequest", (string?)json["target"]);
         Assert.False((bool)json["outcome"]!["fellBack"]!);
-        File.WriteAllText(Path.Combine(Path.GetTempPath(), "lumen-slicing-report-fixture.json"), export.Text);
     }
 
     [Fact]

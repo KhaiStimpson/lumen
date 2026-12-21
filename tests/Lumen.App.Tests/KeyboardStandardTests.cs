@@ -19,12 +19,10 @@ public sealed class KeyboardStandardTests
         PullRequestViewModel pr = session.PullRequest;
         pr.ShowFiles();
 
-        await session.PressAsync(PhysicalKey.G);
-        await session.PressAsync(PhysicalKey.S);
+        await session.PressChordAsync(PhysicalKey.G, RawInputModifiers.None, PhysicalKey.S);
         Assert.True(pr.IsSlicesNav);
 
-        await session.PressAsync(PhysicalKey.G);
-        await session.PressAsync(PhysicalKey.C);
+        await session.PressChordAsync(PhysicalKey.G, RawInputModifiers.None, PhysicalKey.C);
         Assert.Equal(PullRequestTab.Commits, pr.Tab);
 
         // Too slow: the second key is just itself.
@@ -33,8 +31,7 @@ public sealed class KeyboardStandardTests
         await session.PressAsync(PhysicalKey.K);
         Assert.Equal(PullRequestTab.Commits, pr.Tab);
 
-        await session.PressAsync(PhysicalKey.G);
-        await session.PressAsync(PhysicalKey.I);
+        await session.PressChordAsync(PhysicalKey.G, RawInputModifiers.None, PhysicalKey.I);
         Assert.True(session.ViewModel.IsHome);
     }
 
