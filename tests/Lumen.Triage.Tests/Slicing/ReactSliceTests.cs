@@ -127,6 +127,17 @@ public sealed class ReactSliceTests
     }
 
     [Fact]
+    public void AGeneratedClientStillLeadsFromThePageToTheEndpoint()
+    {
+        string[] chain = ["web/src/pages/OrdersPage.tsx", "web/src/api/shopApi.ts", "api/Controllers/OrdersController.cs"];
+        LinkGraph graph = LinkResolver.Build(RepositoryIndex.Build(Repository.Select(f => new KeyValuePair<string, string>(f.Path, f.Text))));
+
+        SliceResult result = Slicer.Slice(graph, [.. chain.Select(p => new ChangedFileFacts(p, FileChangeKind.Modified, EveryLine.ToHashSet(), EveryLine.Length, p.EndsWith("shopApi.ts", StringComparison.Ordinal), EveryLine.Length))]);
+
+        Assert.Equal(chain, Assert.Single(result.Slices).Files.Select(f => f.Path));
+    }
+
+    [Fact]
     public void AnEndpointTwoChangedPagesCallIsSharedCode()
     {
         SliceResult result = Slice("web/src/pages/OrdersPage.tsx", "web/src/pages/OrderPage.tsx", "api/Controllers/OrdersController.cs");

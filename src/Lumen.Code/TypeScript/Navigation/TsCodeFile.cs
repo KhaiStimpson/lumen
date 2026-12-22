@@ -45,6 +45,9 @@ internal sealed class TsCodeFile(string path, string text, ModuleFile module)
         }
     }
 
+    /// <summary>The names that start in a part of the file.</summary>
+    public IEnumerable<TsName> NamesIn(int start, int end) => _names.Skip(First(start)).TakeWhile(n => n.Start < end);
+
     /// <summary>The names at an offset; a caret just after a name still means it.</summary>
     public IReadOnlyList<TsName> NamesAt(int offset)
     {
