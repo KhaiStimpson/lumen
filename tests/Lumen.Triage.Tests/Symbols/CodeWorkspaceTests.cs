@@ -162,6 +162,17 @@ public sealed class CodeWorkspaceTests : IDisposable
     }
 
     [Fact]
+    public async Task PathsThatDifferOnlyByCaseDoNotStopTheWorkspace()
+    {
+        CodeFiles files = new("", ["src/Order.cs", "src/order.cs"], (wanted, _) =>
+            Task.FromResult<IReadOnlyDictionary<string, string>>(wanted.ToDictionary(p => p, _ => "class Order { }", StringComparer.Ordinal)));
+
+        using CodeWorkspace workspace = await CodeWorkspace.BuildAsync(files);
+
+        Assert.NotNull(workspace.DocumentFor("src/Order.cs"));
+    }
+
+    [Fact]
     public async Task ABrokenProjectFileIsSkippedWithAReason()
     {
         using CodeWorkspace workspace = await BuildAsync();

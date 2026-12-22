@@ -57,6 +57,28 @@ public sealed class RedFlagDetectorTests
         Assert.StartsWith("Test skipped", flag.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("SkippableFact")]
+    [InlineData("SkippableTheory")]
+    [InlineData("DataTestMethod")]
+    public void ADeletedTestIsFlaggedWhateverMarksItAsATest(string attribute)
+    {
+        string before = $"public class OrderTests\n{{\n    [{attribute}]\n    public void Rejects()\n    {{\n        Assert.True(Ok());\n    }}\n}}\n";
+
+        Assert.Equal("Test `Rejects` deleted.", One(Changed("tests/OrderTests.cs", before, "public class OrderTests\n{\n}\n"), FlagKind.WeakenedTests).Message);
+    }
+
+    [Fact]
+    public void APackageUpgradedOncePerFrameworkIsFlaggedEachTime()
+    {
+        const string before = "<Project>\n  <ItemGroup>\n    <PackageReference Include=\"Dapper\" Version=\"2.0.0\" />\n  </ItemGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Dapper\" Version=\"2.1.0\" />\n  </ItemGroup>\n</Project>\n";
+        string after = before.Replace("2.0.0", "3.0.0", StringComparison.Ordinal).Replace("2.1.0", "3.1.0", StringComparison.Ordinal);
+
+        Assert.Equal(
+            ["Package `Dapper` upgraded: 2.0.0 → 3.0.0.", "Package `Dapper` upgraded: 2.1.0 → 3.1.0."],
+            Changed("src/Shop.csproj", before, after).Where(f => f.Kind == FlagKind.DependenciesAndBuild).Select(f => f.Message));
+    }
+
     [Fact]
     public void ADeletedTestIsFlaggedButOneMovedToAnotherFileIsNot()
     {

@@ -16,7 +16,7 @@ public sealed class RenameClassifier : IHunkClassifier
 {
     public HunkVerdict? Classify(HunkContext context)
     {
-        if (CSharpHunkProof.For(context) is not { SameTokens: false, SameStructure: true } proof ||
+        if (CSharpHunkProof.For(context) is not { SameTokens: false, SameLayout: true } proof ||
             IdentifierMap.Between(proof.Before.Tokens, proof.After.Tokens) is not { Count: > 0 } map ||
             !CommentsFollowMap(proof, map))
         {

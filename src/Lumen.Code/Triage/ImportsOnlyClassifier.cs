@@ -20,15 +20,20 @@ public sealed class ImportsOnlyClassifier : IHunkClassifier
             return null;
         }
 
-        (List<SyntaxToken> Code, List<string> Imports) before = Split(proof.Before.Root);
-        (List<SyntaxToken> Code, List<string> Imports) after = Split(proof.After.Root);
-        if (!CodeFingerprint.SameTokens(before.Code, after.Code))
+        Parts before = Split(proof.Before);
+        Parts after = Split(proof.After);
+        if (!CodeFingerprint.SameTokens(before.Code, after.Code) || !before.DirectivesAt.SequenceEqual(after.DirectivesAt))
         {
             return null;
         }
 
-        List<string> added = after.Imports.Except(before.Imports, StringComparer.Ordinal).ToList();
-        List<string> removed = before.Imports.Except(after.Imports, StringComparer.Ordinal).ToList();
+        List<string> added = after.Names.Except(before.Names, StringComparer.Ordinal).ToList();
+        List<string> removed = before.Names.Except(after.Names, StringComparer.Ordinal).ToList();
+        if (added.Count == 0 && removed.Count == 0 && !before.Imports.ToHashSet().SetEquals(after.Imports))
+        {
+            return new(ChangeClass.ImportsOnly, FoldKind.Open, ["usings moved to another scope", "name binding may change"]);
+        }
+
         string reason = (added.Count, removed.Count) switch
         {
             (0, 0) => "usings reordered",
@@ -41,29 +46,49 @@ public sealed class ImportsOnlyClassifier : IHunkClassifier
             : new(ChangeClass.ImportsOnly, FoldKind.Open, [reason, "name binding may change"]);
     }
 
-    private static (List<SyntaxToken> Code, List<string> Imports) Split(SyntaxNode root)
+    private static Parts Split(CodeFingerprint fingerprint)
     {
-        List<SyntaxToken> rest = new();
-        List<string> imports = new();
-        foreach (SyntaxToken token in root.DescendantTokens().Where(t => !t.IsKind(SyntaxKind.EndOfFileToken)))
+        List<BaseNamespaceDeclarationSyntax> namespaces = fingerprint.Root.DescendantNodes().OfType<BaseNamespaceDeclarationSyntax>().ToList();
+        List<SyntaxToken> code = [];
+        List<Import> imports = [];
+        List<int> directivesAt = [];
+        int directive = 0;
+        for (int i = 0; i <= fingerprint.Tokens.Count; i++)
         {
-            if (token.Parent?.FirstAncestorOrSelf<UsingDirectiveSyntax>() is { } directive && IsPlain(directive))
+            for (; directive < fingerprint.StructureAt.Count && fingerprint.StructureAt[directive] <= i; directive++)
             {
-                if (token == directive.SemicolonToken)
-                {
-                    imports.Add(directive.NamespaceOrType.ToString());
-                }
-
-                continue;
+                directivesAt.Add(code.Count);
             }
 
-            rest.Add(token);
+            if (i == fingerprint.Tokens.Count)
+            {
+                break;
+            }
+
+            SyntaxToken token = fingerprint.Tokens[i];
+            if (token.Parent?.FirstAncestorOrSelf<UsingDirectiveSyntax>() is not { } import || !IsPlain(import))
+            {
+                code.Add(token);
+            }
+            else if (token == import.SemicolonToken)
+            {
+                int scope = import.Parent is BaseNamespaceDeclarationSyntax ns ? namespaces.IndexOf(ns) : -1;
+                imports.Add(new Import(import.NamespaceOrType.ToString(), scope, directive));
+            }
         }
 
-        return (rest, imports);
+        return new Parts(code, imports, directivesAt);
     }
 
     private static bool IsPlain(UsingDirectiveSyntax d) =>
         d.Alias is null && d.StaticKeyword.IsKind(SyntaxKind.None) && d.GlobalKeyword.IsKind(SyntaxKind.None) &&
         d.UnsafeKeyword.IsKind(SyntaxKind.None);
+
+    /// <summary>A using, the namespace it is in (-1 for the file) and how many directives come before it.</summary>
+    private sealed record Import(string Name, int Scope, int DirectivesBefore);
+
+    private sealed record Parts(List<SyntaxToken> Code, List<Import> Imports, List<int> DirectivesAt)
+    {
+        public IEnumerable<string> Names => Imports.Select(i => i.Name);
+    }
 }

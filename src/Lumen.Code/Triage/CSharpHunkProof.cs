@@ -1,3 +1,4 @@
+using Lumen.Domain;
 using Lumen.Triage;
 
 namespace Lumen.Code.Triage;
@@ -30,12 +31,31 @@ public sealed record CSharpHunkProof(CodeFingerprint Before, CodeFingerprint Aft
             return null;
         }
 
+        if (ChangesLineEndingInAToken(before, context.Hunk))
+        {
+            return null;
+        }
+
         return CodeFingerprint.Of(applied) is { } after ? new CSharpHunkProof(before, after) : null;
+    }
+
+    /// <summary>
+    /// A line replaced by the same text differs only in its line ending, which the parsed diff no longer holds. Inside
+    /// a multi-line string that ending is part of the value.
+    /// </summary>
+    private static bool ChangesLineEndingInAToken(CodeFingerprint before, DiffHunk hunk)
+    {
+        HashSet<string> added = hunk.Lines.Where(l => l.Kind == DiffLineKind.Added).Select(l => l.Text.TrimEnd('\r')).ToHashSet(StringComparer.Ordinal);
+        List<int> sameText = hunk.Lines.Where(l => l.Kind == DiffLineKind.Removed && added.Contains(l.Text.TrimEnd('\r'))).Select(l => l.OldNumber!.Value).ToList();
+        return sameText.Count > 0 && before.LinesEndingInsideAToken.Overlaps(sameText);
     }
 
     public bool SameTokens => CodeFingerprint.SameTokens(Before.Tokens, After.Tokens);
 
     public bool SameComments => Before.Comments.SequenceEqual(After.Comments, StringComparer.Ordinal);
+
+    /// <summary>The same directives around the same code. Only meaningful when both sides have as many tokens.</summary>
+    public bool SameLayout => SameStructure && Before.StructureAt.SequenceEqual(After.StructureAt);
 
     public bool SameStructure => Before.Structure.SequenceEqual(After.Structure, StringComparer.Ordinal);
 }

@@ -12,6 +12,9 @@ internal sealed class MoveIndex
 {
     private const double EditedMoveSimilarity = 0.5;
 
+    /// <summary>Two members of 5,000 lines: comparing longer ones takes more memory than the answer is worth.</summary>
+    private const long MaxComparedLinePairs = 25_000_000;
+
     private readonly Dictionary<(string Path, int Line), MoveLabel> _baseLabels = [];
     private readonly Dictionary<(string Path, int Line), MoveLabel> _headLabels = [];
 
@@ -26,13 +29,13 @@ internal sealed class MoveIndex
             if (context.Sources.Base(file.Path) is { } baseText && removedLines.Count > 0 &&
                 context.Workspace.GetOrAdd("fingerprint:base:" + file.Path, () => CodeFingerprint.Of(baseText)) is { } before)
             {
-                removed.AddRange(Wholly(before.Root, file.Path, baseText, removedLines));
+                removed.AddRange(Wholly(before, file.Path, baseText, removedLines));
             }
 
             if (context.Sources.Head(file.Path) is { } headText && addedLines.Count > 0 &&
                 context.Workspace.GetOrAdd("fingerprint:head:" + file.Path, () => CodeFingerprint.Of(headText)) is { } after)
             {
-                added.AddRange(Wholly(after.Root, file.Path, headText, addedLines));
+                added.AddRange(Wholly(after, file.Path, headText, addedLines));
             }
         }
 
@@ -57,7 +60,7 @@ internal sealed class MoveIndex
         foreach (Member r in unpairedRemoved)
         {
             List<Member> sameName = unpairedAdded.Where(d => d.Kind == r.Kind && d.Name == r.Name).ToList();
-            if (sameName.Count != 1 || unpairedRemoved.Count(o => o.Kind == r.Kind && o.Name == r.Name) != 1)
+            if (sameName.Count != 1 || (long)r.Lines.Count * sameName[0].Lines.Count > MaxComparedLinePairs || unpairedRemoved.Count(o => o.Kind == r.Kind && o.Name == r.Name) != 1)
             {
                 continue;
             }
@@ -114,8 +117,11 @@ internal sealed class MoveIndex
     }
 
     /// <summary>Outermost members whose every non-blank line is among <paramref name="changedLines"/>.</summary>
-    private static IEnumerable<Member> Wholly(SyntaxNode root, string path, string text, HashSet<int> changedLines)
+    private static IEnumerable<Member> Wholly(CodeFingerprint fingerprint, string path, string text, HashSet<int> changedLines)
     {
+        SyntaxNode root = fingerprint.Root;
+        IReadOnlySet<int> stringLines = fingerprint.LinesEndingInsideAToken;
+
         // A member moved into or out of an #if region compiles under different conditions: no moves in such files.
         if (root.DescendantTrivia().Any(t => t.IsKind(SyntaxKind.IfDirectiveTrivia)))
         {
@@ -141,11 +147,18 @@ internal sealed class MoveIndex
                 continue;
             }
 
+            // A line that starts or ends inside a string keeps its spacing: it is part of the value.
+            string TextOf(int n)
+            {
+                string line = stringLines.Contains(n - 1) ? lines[n - 1] : lines[n - 1].TrimStart();
+                return stringLines.Contains(n) ? line : line.TrimEnd();
+            }
+
             int start = tree.GetLineSpan(hasDirective ? node.Span : node.FullSpan).StartLinePosition.Line + 1;
             int end = tree.GetLineSpan(node.Span).EndLinePosition.Line + 1;
             List<MemberLine> memberLines = Enumerable.Range(start, end - start + 1)
-                .Where(n => n - 1 < lines.Length && !string.IsNullOrWhiteSpace(lines[n - 1]))
-                .Select(n => new MemberLine(n, lines[n - 1].Trim()))
+                .Where(n => n - 1 < lines.Length && (stringLines.Contains(n - 1) || !string.IsNullOrWhiteSpace(lines[n - 1])))
+                .Select(n => new MemberLine(n, TextOf(n)))
                 .ToList();
             if (memberLines.Count == 0 || !memberLines.All(l => changedLines.Contains(l.Number)))
             {
