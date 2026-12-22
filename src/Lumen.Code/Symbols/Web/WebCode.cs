@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using Lumen.Code.Slicing;
+using Lumen.Code.Slicing.Links;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -35,6 +36,9 @@ internal sealed partial class WebCode
 
     public static WebCode Empty { get; } = new(new Dictionary<string, string>(StringComparer.Ordinal));
 
+    /// <summary>The C# endpoints, for the requests TypeScript makes.</summary>
+    public ApiEndpoints Endpoints { get; private init; } = new(RepositoryIndex.Build([]));
+
     public WebStats Stats { get; private set; } = new(new Dictionary<string, LinkResolutionCounts>(), 0, 0, 0, 0, 0, TimeSpan.Zero);
 
 
@@ -65,7 +69,7 @@ internal sealed partial class WebCode
 
         TextLines lines = new(text);
         int from = Math.Max(1, line);
-        return string.Join('\n', Enumerable.Range(from, Math.Max(0, Math.Min(count, lines.Count - from + 1))).Select(lines.LineText)).TrimEnd();
+        return string.Join('\n', Enumerable.Range(from, Math.Max(0, Math.Min(count, lines.Count - from + 1))).Select(l => lines.LineText(l))).TrimEnd();
     }
 
     /// <summary>The key a C# type or member is known by in markup links.</summary>
@@ -124,8 +128,8 @@ internal sealed partial class WebCode
             texts[path] = text;
         }
 
-        WebCode web = new(texts);
         RepositoryIndex index = RepositoryIndex.Build(workspace.AllPaths.Select(p => KeyValuePair.Create(p, texts.GetValueOrDefault(p) ?? "")));
+        WebCode web = new(texts) { Endpoints = index.ApiEndpoints };
         ct.ThrowIfCancellationRequested();
         LinkGraph graph = LinkResolver.Build(index);
         LinkResolver.Navigator nav = new(index);

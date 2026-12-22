@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Lumen.Code.TypeScript;
+using Lumen.Code.TypeScript.Navigation;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
@@ -27,6 +29,7 @@ public sealed class CodeWorkspace : IDisposable
     private readonly ConcurrentDictionary<ProjectId, Web.RazorFlavor?> _flavors = new();
     private readonly Lock _gate = new();
     private readonly Lazy<Task<Web.WebCode>> _web;
+    private readonly Lazy<TsCode> _typeScript;
 
     private CodeWorkspace(AdhocWorkspace workspace, Dictionary<string, List<DocumentId>> documents, IReadOnlyList<WorkspaceProject> projects, IReadOnlyList<SkippedProject> skipped, WorkspaceStats stats)
     {
@@ -36,6 +39,7 @@ public sealed class CodeWorkspace : IDisposable
         Skipped = skipped;
         Stats = stats;
         _web = new Lazy<Task<Web.WebCode>>(() => Task.Run(BuildWebAsync), LazyThreadSafetyMode.ExecutionAndPublication);
+        _typeScript = new Lazy<TsCode>(() => new TsCode(TypeScriptTexts, AllPaths));
     }
 
     /// <summary>Every path of the side (the slicer's resolver needs to know a script exists even when it isn't read).</summary>
@@ -49,6 +53,13 @@ public sealed class CodeWorkspace : IDisposable
 
     /// <summary>Why the views, scripts and stylesheets have no navigation, when building it failed; null otherwise.</summary>
     public string? WebProblem { get; private set; }
+
+    /// <summary>TypeScript, TSX and JSX, and the files that say where their imports lead.</summary>
+    public IReadOnlyDictionary<string, string> TypeScriptTexts { get; private init; } = new Dictionary<string, string>();
+
+    internal bool HasTypeScript => TypeScriptTexts.Keys.Any(TypeScriptSource.IsTypeScript);
+
+    internal TsCode TypeScript => _typeScript.Value;
 
     /// <summary>
     /// Starts (once) and waits for the web side: markup links, script and stylesheet names, and the views' C# projections
@@ -175,6 +186,7 @@ public sealed class CodeWorkspace : IDisposable
         IReadOnlyDictionary<string, string> buildTexts = await files.ReadAsync(buildFiles, cancellationToken).ConfigureAwait(false);
         IReadOnlyDictionary<string, string> sources = await files.ReadAsync(csharp, cancellationToken).ConfigureAwait(false);
         IReadOnlyDictionary<string, string> webTexts = await files.ReadAsync(webPaths, cancellationToken).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string> typeScript = await files.ReadAsync([.. all.Where(TsCode.Reads)], cancellationToken).ConfigureAwait(false);
         TimeSpan readTime = read.Elapsed;
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -218,6 +230,7 @@ public sealed class CodeWorkspace : IDisposable
         {
             AllPaths = all,
             WebTexts = webTexts.Where(kv => kv.Value.Length <= options.MaxFileChars).ToDictionary(kv => RepoPath.Normalize(kv.Key), kv => kv.Value, StringComparer.Ordinal),
+            TypeScriptTexts = typeScript.Where(kv => kv.Value.Length <= options.MaxFileChars).ToDictionary(kv => RepoPath.Normalize(kv.Key), kv => kv.Value, StringComparer.Ordinal),
             SourceTexts = sourceText.Where(kv => kv.Value.Length <= options.MaxFileChars).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
         };
     }

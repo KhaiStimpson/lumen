@@ -30,6 +30,7 @@ public static class OutlineKinds
         CodeSymbolKind.StyleRule => "rule",
         CodeSymbolKind.Section => "section",
         CodeSymbolKind.Namespace => "namespace",
+        CodeSymbolKind.TypeAlias => "type",
         _ => "symbol",
     };
 }

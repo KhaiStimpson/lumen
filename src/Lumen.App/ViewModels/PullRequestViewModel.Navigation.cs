@@ -288,11 +288,11 @@ public sealed partial class PullRequestViewModel
         return inSource;
     }
 
-    /// <summary>"ILogger&lt;TCategoryName&gt; is in Microsoft.Extensions.Logging.Abstractions 10.0.0.0: a framework or package assembly, so there's no source to open."</summary>
+    /// <summary>"ILogger&lt;TCategoryName&gt; is in Microsoft.Extensions.Logging.Abstractions 10.0.0.0: a framework or package, so there's no source to open."</summary>
     internal static string MetadataMessage(string name, string assembly) =>
         assembly.Length > 0
-            ? $"{Describe(name)} is in {assembly}: a framework or package assembly, so there's no source to open."
-            : $"{Describe(name)} comes from a framework or package assembly, so there's no source to open.";
+            ? $"{Describe(name)} is in {assembly}: a framework or package, so there's no source to open."
+            : $"{Describe(name)} comes from a framework or package, so there's no source to open.";
 
     private static string LinkNote(NavigableSpan span) => span.Reason.Length > 0 ? span.Reason : "Followed a link.";
 

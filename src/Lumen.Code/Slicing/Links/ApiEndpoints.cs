@@ -46,6 +46,8 @@ internal sealed partial class ApiEndpoints
 
     public static string NodeOf(CSharpFile file, MappedEndpoint endpoint) => string.Create(CultureInfo.InvariantCulture, $"{file.Path}::{endpoint.Verb ?? "ANY"} {string.Join('/', Split(endpoint.Template))}");
 
+    public bool IsEmpty => _all.Count == 0;
+
     public IEnumerable<ApiEndpoint> In(string path) => _all.Where(e => e.File == path);
 
     private void Controller(RepositoryIndex index, CSharpFile file, TypeInfo type)

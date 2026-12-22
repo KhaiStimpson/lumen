@@ -57,6 +57,13 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
 
     public bool HasMessage => Message is not null;
 
+    /// <summary>What a finished search can't promise to have found.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNote))]
+    public partial string? Note { get; private set; }
+
+    public bool HasNote => Note is not null;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProgressLabel))]
     public partial int Searched { get; private set; }
@@ -183,6 +190,7 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
         if (update.Done)
         {
             _final = [.. update.FinalUsages];
+            Note = update.Status == SymbolStatus.Ready && update.StatusMessage.Length > 0 ? update.StatusMessage : null;
             IsSearching = false;
         }
 

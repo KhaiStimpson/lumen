@@ -9,12 +9,17 @@ namespace Lumen.Code.Symbols;
 
 public sealed partial class SymbolQueries
 {
-    /// <summary>Views, WebForms pages, scripts and stylesheets: navigated through markup links.</summary>
-    public static bool IsWebFile(string path) => WebCode.KindOf(path) is WebFileKind.Razor or WebFileKind.WebForms or WebFileKind.Script or WebFileKind.Style;
+    /// <summary>Views, WebForms pages, scripts, stylesheets and TypeScript: navigated without Roslyn.</summary>
+    public static bool IsWebFile(string path) => IsTypeScript(path) || WebCode.KindOf(path) is WebFileKind.Razor or WebFileKind.WebForms or WebFileKind.Script or WebFileKind.Style;
 
     /// <summary>True when a view, script or stylesheet is in this side's code (it may still be loading).</summary>
     public async Task<bool> HasWebFileAsync(string path, CancellationToken ct)
     {
+        if (IsTypeScript(path))
+        {
+            return workspace.TypeScript.Has(RepoPath.Normalize(path));
+        }
+
         WebCode web = await workspace.WebAsync(ct).ConfigureAwait(false);
         return web.File(path) is not null;
     }
@@ -353,6 +358,11 @@ public sealed partial class SymbolQueries
     public async Task<UsageSubject?> SubjectAtAsync(string path, int line, int column, CancellationToken ct = default)
     {
         path = RepoPath.Normalize(path);
+        if (IsTypeScript(path))
+        {
+            return await TypeScriptSubjectAsync(path, line, column, ct).ConfigureAwait(false);
+        }
+
         if (!IsWebFile(path))
         {
             IReadOnlyList<ISymbol> symbols = await SymbolsAtAsync(path, line, column, ct).ConfigureAwait(false);
@@ -423,6 +433,11 @@ public sealed partial class SymbolQueries
             };
         }
 
+        if (subject.TypeScript is { } target)
+        {
+            return await TypeScriptUsagesAsync(target, search, progress, ct).ConfigureAwait(false);
+        }
+
         WebCode web = await workspace.WebAsync(ct).ConfigureAwait(false);
         List<Usage> usages = WebUsages(web, subject.Keys, definitionsOnly: search != UsageSearch.References);
         progress?.Report(new UsageProgress(usages, 1, 1));
@@ -477,7 +492,7 @@ public sealed partial class SymbolQueries
         }
 
         WebCode web = await workspace.WebAsync(ct).ConfigureAwait(false);
-        return [.. WebUsages(web, [key]).Where(u => u.Kind != UsageKind.Definition)];
+        return [.. WebUsages(web, [key]).Where(u => u.Kind != UsageKind.Definition), .. await RequestUsagesAsync(symbol, ct).ConfigureAwait(false)];
     }
 
     /// <summary>The kind a reference in a view's projection is: <c>@model</c> and <c>@inject</c> say how the view uses the type.</summary>

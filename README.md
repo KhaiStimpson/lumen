@@ -192,6 +192,12 @@ and the C# in a view (`@Model.Order.Number`) is C#. Removed lines are read again
 hover, find references and go to definition on the base side, and a base location outside the change opens read-only
 with a banner saying it is the base.
 
+TypeScript, TSX and JSX navigate by syntax and imports: functions, components, types, props, destructured names and
+members whose type is written in the code, through index files, path aliases and workspace packages. A component's
+attribute goes to its prop, a `fetch` or axios address to the C# endpoint it calls, and a controller action's
+references list those requests. Types aren't worked out, so a member of an inferred type has no answer rather than a
+guess, and a search for a member's references says it may miss such uses. A name from a package says which package.
+
 Find all references lists every use with the line, the kind of use in words (reference, call, renders, posts to, model
 of, used as tag helper, selects, loads…) and the member around it; a page handler lists the forms and AJAX calls that
 reach it. Above each changed type or member a quiet lens says "N references, M outside this change" (click it, or

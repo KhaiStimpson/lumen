@@ -1,7 +1,7 @@
 namespace Lumen.Code.TypeScript.Modules;
 
 /// <summary>The modules of one commit and what they name in each other.</summary>
-internal sealed class ModuleGraph(IReadOnlyDictionary<string, ModuleFile> files, ModuleResolver resolver)
+internal sealed class ModuleGraph(Func<string, ModuleFile?> files, ModuleResolver resolver)
 {
     /// <summary>Real chains of index files are a handful long; each step here is a stack frame.</summary>
     private const int MaxDepth = 100;
@@ -19,7 +19,7 @@ internal sealed class ModuleGraph(IReadOnlyDictionary<string, ModuleFile> files,
             return Trail.Forked;
         }
 
-        if (!visited.Add(new ModuleOrigin(path, name)) || !files.TryGetValue(path, out ModuleFile? file))
+        if (!visited.Add(new ModuleOrigin(path, name)) || files(path) is not { } file)
         {
             return Trail.None;
         }

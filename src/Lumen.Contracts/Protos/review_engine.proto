@@ -1153,6 +1153,8 @@ enum CodeSymbolKind {
   CODE_SYMBOL_KIND_STYLE_RULE = 27;
   // A Razor @section.
   CODE_SYMBOL_KIND_SECTION = 28;
+  // A TypeScript type.
+  CODE_SYMBOL_KIND_TYPE_ALIAS = 29;
 }
 
 // A place in the code, with the symbol it is about and where it stands in the review. A metadata symbol (framework or
@@ -1390,6 +1392,7 @@ message SymbolUsage {
 // complete list in final_usages (definitions first, enclosing members filled in), which replaces what was streamed.
 message UsagesUpdate {
   SymbolStatus status = 1;
+  // Why there are none; with READY, what the search can't promise to have found (last message).
   string status_message = 2;
   // The symbol searched for, in C# display form (first message).
   string symbol = 3;
