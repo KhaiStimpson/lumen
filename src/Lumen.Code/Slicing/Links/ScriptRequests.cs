@@ -19,7 +19,6 @@ internal sealed class ScriptRequests(ScriptModules modules)
     // A parameter in a resolved URL is "#" and its place: no name starts so.
     private const char Parameter = '#';
 
-    private static readonly string[] Clients = ["axios", "ky"];
 
     private static readonly string[] Verbs = ["get", "post", "put", "delete", "patch"];
 
@@ -78,7 +77,7 @@ internal sealed class ScriptRequests(ScriptModules modules)
 
         if (package is not null)
         {
-            return Clients.Contains(package) && callee.Length <= 2 && (callee.Length == 1 || verb is not null || callee[1] == "request") ? FromClient([]) : [];
+            return TypeScriptReader.ClientPackages.Contains(package) && callee.Length <= 2 && (callee.Length == 1 || verb is not null || callee[1] == "request") ? FromClient([]) : [];
         }
 
         if (target is not { } known)
@@ -117,7 +116,8 @@ internal sealed class ScriptRequests(ScriptModules modules)
                     at = -1;
                 }
 
-                if (at < 0)
+                // getOrders(init) names its address and leaves the method to the caller.
+                if (at < 0 && inner.Method.Kind is not (MethodSourceKind.Name or MethodSourceKind.Options))
                 {
                     continue;
                 }

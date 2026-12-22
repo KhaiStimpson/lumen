@@ -1,9 +1,10 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Lumen.Code.Slicing.Links;
 
 /// <summary>The routes the C# code answers, from the attributes of controllers and the minimal APIs it maps.</summary>
-internal sealed class ApiEndpoints
+internal sealed partial class ApiEndpoints
 {
     /// <summary>Endpoints a request may be for before saying so stops being useful.</summary>
     public const int MaxPossible = 3;
@@ -56,7 +57,7 @@ internal sealed class ApiEndpoints
         }
 
         string controller = type.SimpleName.EndsWith("Controller", StringComparison.Ordinal) ? type.SimpleName[..^"Controller".Length] : type.SimpleName;
-        foreach (MemberInfo action in type.Members.Where(m => m is { Kind: "method", IsPublic: true } && m.Routes.Count > 0))
+        foreach (MemberInfo action in type.Members.Where(m => m is { Kind: "method", IsPublic: true } && m.Routes.Count > 0 && !m.Attributes.Contains("NonAction")))
         {
             List<RouteTemplate> verbs = [.. action.Routes.Where(r => r.Verb is not null)];
             List<RouteTemplate> own = [.. action.Routes.Where(r => r.Verb is null)];
@@ -143,7 +144,8 @@ internal sealed class ApiEndpoints
         {
             int most = sure.Max(f => f.Written);
             List<ApiEndpoint> best = [.. sure.Where(f => f.Written == most).Select(f => f.Endpoint).DistinctBy(e => e.Node)];
-            return best is [var only] && !request.IsGuess && (request.Verb is not null || sure.DistinctBy(f => f.Endpoint.Node).Count() == 1) ? (only, []) : (null, best);
+            return best is [var only] && !request.IsGuess && request.Verb is not null ? (only, [])
+                : (null, request.Verb is null ? [.. sure.Select(f => f.Endpoint).DistinctBy(e => e.Node)] : best);
         }
 
         if (fits.Count == 0 && !request.IsOpen && path.Length > 1)
@@ -179,7 +181,18 @@ internal sealed class ApiEndpoints
 
             string given = path[i];
             bool isPartlyKnown = given.Contains('*', StringComparison.Ordinal);
-            if (wanted.Contains('{', StringComparison.Ordinal))
+            if (wanted.Contains('{', StringComparison.Ordinal) && !(wanted[0] == '{' && wanted.IndexOf('}', StringComparison.Ordinal) == wanted.Length - 1))
+            {
+                // "{name}.json": what is written around the parameter has to be there.
+                string around = Parameters().Replace(wanted, "*");
+                if (!isPartlyKnown && !System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(around, given))
+                {
+                    return (Fit.No, 0);
+                }
+
+                fit = isPartlyKnown ? Fit.Maybe : fit;
+            }
+            else if (wanted[0] == '{')
             {
                 if (!isPartlyKnown && !Allows(wanted, given))
                 {
@@ -207,6 +220,9 @@ internal sealed class ApiEndpoints
     private static bool Allows(string parameter, string value) =>
         parameter.Contains(":int", StringComparison.Ordinal) || parameter.Contains(":long", StringComparison.Ordinal) ? long.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)
         : !parameter.Contains(":guid", StringComparison.Ordinal) || Guid.TryParse(value, out _);
+
+    [GeneratedRegex(@"\{[^{}]*\}")]
+    private static partial Regex Parameters();
 
     private enum Fit
     {

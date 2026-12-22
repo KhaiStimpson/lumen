@@ -21,6 +21,9 @@ internal static partial class TypeScriptReader
     /// <summary>Pieces one URL is put together from.</summary>
     private const int MaxUrlParts = 100;
 
+    /// <summary>The packages whose functions make requests.</summary>
+    internal static readonly string[] ClientPackages = ["axios", "ky"];
+
     public static TypeScriptFile Read(string path, TypeScriptTree tree)
     {
         ModuleFile module = ModuleReader.Read(tree);
@@ -308,7 +311,7 @@ internal static partial class TypeScriptReader
                     _parameters = [reading.Text(parameter)];
                 }
 
-                if (tree.Nodes[value].Kind == "call_expression" && tree.Child(value, "function") is { } function && reading.Dotted(function) is { } callee && callee.EndsWith(".create", StringComparison.Ordinal))
+                if (tree.Nodes[value].Kind == "call_expression" && tree.Child(value, "function") is { } function && reading.Dotted(function) is { } callee && callee.EndsWith(".create", StringComparison.Ordinal) && reading.IsClientPackage(callee.Split('.')[0]))
                 {
                     int options = tree.Child(value, "arguments") is { } arguments ? reading.Named(arguments).FirstOrDefault() : 0;
                     _clientBase = options > 0 && tree.Nodes[options].Kind == "object" && (reading.Property(options, "baseURL") ?? reading.Property(options, "prefixUrl")) is { } start
@@ -380,7 +383,7 @@ internal static partial class TypeScriptReader
                     return;
                 }
 
-                if (arguments.Length == 0 || reading.Dotted(function) is not { } callee)
+                if (reading.Dotted(function) is not { } callee)
                 {
                     return;
                 }
@@ -389,9 +392,9 @@ internal static partial class TypeScriptReader
                     tree.Nodes[a].Kind == "object" ? reading.Property(a, "url") is { } url ? reading.Url(url, locals, 0) : null : reading.Url(a, locals, 0),
                     reading.Method(a, locals, 0)))];
 
-                // api.get('orders') is a path without a slash when api is this repository's; anything else's text is not.
-                bool isKnown = reading.IsKnown(callee.Split('.')[0]);
-                if (read.Any(a => a.Url is { } parts && parts.Any(p => p.Kind == UrlPartKind.Name || (p.Kind == UrlPartKind.Literal && (isKnown || p.Text.Contains('/', StringComparison.Ordinal))))))
+                // Any call of this repository's own code may wrap a request; of others' only those given a path are.
+                if (callee.StartsWith("this.", StringComparison.Ordinal) || reading.IsKnown(callee.Split('.')[0])
+                    || read.Any(a => a.Url is { } parts && parts.Any(p => p.Kind == UrlPartKind.Name || (p.Kind == UrlPartKind.Literal && p.Text.Contains('/', StringComparison.Ordinal)))))
                 {
                     if (callee.StartsWith("this.", StringComparison.Ordinal) && name.Contains('.', StringComparison.Ordinal))
                     {
@@ -404,6 +407,8 @@ internal static partial class TypeScriptReader
         }
 
         private TypeScriptTree Tree => tree;
+
+        private bool IsClientPackage(string name) => module.Imports.Any(i => ClientPackages.Contains(i.Specifier) && i.Names.Any(n => n.Local == name));
 
         private bool IsKnown(string name) =>
             (_imported ??= module.Imports.SelectMany(i => i.Names).Select(n => n.Local).ToHashSet(StringComparer.Ordinal)).Contains(name) || _declared.Contains(name);

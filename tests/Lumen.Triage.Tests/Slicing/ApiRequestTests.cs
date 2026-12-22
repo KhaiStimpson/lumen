@@ -18,6 +18,9 @@ public sealed class ApiRequestTests
             [HttpPost] public object Create() => 1;
             [HttpDelete("{id:int}")] public object Delete(int id) => 1;
             [HttpGet("/health/{name?}")] public object Health(string name) => 1;
+            [HttpGet("files/{name}.json")] public object File(string name) => 1;
+            [HttpGet("internal"), NonAction] public object Internal() => 1;
+            [HttpPatch("total")] public object Total() => 1;
             [HttpGet("by-key/{key:guid}")] public object ByKey(System.Guid key) => 1;
         }
         """;
@@ -43,6 +46,10 @@ public sealed class ApiRequestTests
     [InlineData("fetch('/api/orders/' + id, { method: 'delete' })", "OrdersController.Delete")]
     [InlineData("fetch('/api/orders', { method: 'PUT' })", "")]
     [InlineData("fetch('/api/orders', { method: verb })", "? OrdersController.Create, ? OrdersController.List")]
+    [InlineData("fetch('/api/orders/total', { method: verb })", "? OrdersController.Total")]
+    [InlineData("fetch('/api/orders/files/a.json')", "OrdersController.File")]
+    [InlineData("fetch('/api/orders/files/a.txt')", "")]
+    [InlineData("fetch('/api/orders/internal')", "")]
     [InlineData("fetch('https://localhost:5001/api/orders')", "OrdersController.List")]
     [InlineData("fetch('https://api.example.com/api/orders')", "? OrdersController.List")]
     [InlineData("fetch('/health')", "OrdersController.Health")]
@@ -74,6 +81,9 @@ public sealed class ApiRequestTests
     [InlineData("async function request<T>(path: string, init?: RequestInit) { return (await fetch(`/api${path}`, init)).json() as T; }", "request<Order[]>('/orders')", "OrdersController.List")]
     [InlineData("const send = (method: string, path: string) => fetch('/api/' + path, { method }); const post = (path: string) => send('POST', path);", "post('orders')", "? OrdersController.Create, OrdersController.Create")]
     [InlineData("class Api { private root = '/api/orders'; one(id: number) { return fetch(`/api/orders/${id}`); } } const api = new Api();", "api.one(3)", "OrdersController.Get")]
+    [InlineData("const find = (init?: RequestInit) => fetch('/api/orders', init);", "find({ method: 'POST' })", "? OrdersController.Create, ? OrdersController.List, OrdersController.Create")]
+    [InlineData("const find = (init?: RequestInit) => fetch('/api/orders', init);", "find()", "? OrdersController.Create, ? OrdersController.List, OrdersController.List")]
+    [InlineData("const cache = { create: () => new Map() }; const values = cache.create();", "values.get('/api/orders')", "")]
     [InlineData("const api = { orders: { list: () => fetch('/api/orders') } };", "api.orders.list()", "OrdersController.List")]
     public void AClientOrWrapperIsFollowedToTheRequestItMakes(string shared, string call, string expected) =>
         Assert.Equal(expected, Called(("api/OrdersController.cs", Orders), ("web/shared.ts", $"import axios from 'axios';\n{shared}\nfunction use() {{ return {call}; }}")));
@@ -105,6 +115,13 @@ public sealed class ApiRequestTests
     }
 
     [Theory]
+    [InlineData("new[] { \"GET\", \"POST\" }", "GET api/orders")]
+    [InlineData("[HttpMethods.Get]", "GET api/orders")]
+    [InlineData("new[] { \"POST\" }", "")]
+    public void MapMethodsAnswersOnlyTheMethodsItLists(string methods, string expected) =>
+        Assert.Equal(expected, Called(("api/Program.cs", $"app.MapMethods(\"/api/orders\", {methods}, () => 1);"), ("web/orders.ts", "export const load = () => fetch('/api/orders');")));
+
+    [Theory]
     [InlineData("public abstract class Base : ControllerBase { } [Route(\"api/orders\")] public class A : Base { [HttpGet] public object List() => 1; }", "A.List")]
     [InlineData("[Route(\"api/[controller]\")] public abstract class Base : ControllerBase { } public class OrdersController : Base { [HttpGet] public object List() => 1; }", "OrdersController.List")]
     [InlineData("[Route(\"api/orders\")] public class A : ControllerBase { [HttpGet, Route(\"\")] public object List() => 1; }", "A.List")]
@@ -126,6 +143,9 @@ public sealed class ApiRequestTests
     [InlineData("[{ path: '/orders', element: <Orders /> }]", "const Orders = lazy(() => import('./Orders'));", "Orders /orders")]
     [InlineData("[{ path: '/orders', lazy: () => import('./Orders') }]", "", "Orders /orders")]
     [InlineData("[{ path: '/orders', label: 'Orders' }]", "import { Orders } from './Orders';", "")]
+    [InlineData("[]", "import { Orders } from './Orders';\nconst menu = [{ path: '/orders', Component: Orders }];", "")]
+    [InlineData("list", "import { Orders } from './Orders';\nconst list = [{ path: '/orders', Component: Orders }];", "Orders /orders")]
+    [InlineData("[]", "import { Route as Shown } from 'react-router';\nimport { Orders } from './Orders';\nconst more = <Shown path='/orders' element={<Orders />} />;", "Orders /orders")]
     public void ARouteObjectNamesItsPage(string routes, string import, string expected) => Assert.Equal(expected, PagesOf($"export const router = createBrowserRouter({routes});", import));
 
     private static string PagesOf(string router, string import)

@@ -59,15 +59,30 @@ public static partial class CSharpReader
 
             HashSet<string> declared = call.ArgumentList.DescendantNodes().Select(n => DeclaredIdentifier(n).ValueText).Where(n => n.Length > 0).ToHashSet(StringComparer.Ordinal);
             FileLinePositionSpan span = tree.GetLineSpan(call.Span);
-            found.Add(new MappedEndpoint(name == "MapMethods" ? null : name["Map".Length..].ToUpperInvariant(), $"{prefix.Template}/{template}", prefix.Method, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1)
+            MappedEndpoint endpoint = new(null, $"{prefix.Template}/{template}", prefix.Method, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1)
             {
                 Names = TypeNames(call.ArgumentList.DescendantNodes().OfType<SimpleNameSyntax>(), declared, null),
                 Accessed = call.ArgumentList.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Select(a => a.Name.Identifier.ValueText).ToHashSet(StringComparer.Ordinal),
                 Type = call.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault()?.Identifier.ValueText,
-            });
+            };
+            found.AddRange(Verbs(name, call).Select(verb => endpoint with { Verb = verb }));
         }
 
         return found;
+    }
+
+    /// <summary>The methods a call maps: MapGet's one, or those in the list given to MapMethods. A list that isn't written out there maps nothing we can name.</summary>
+    private static IEnumerable<string> Verbs(string name, InvocationExpressionSyntax call)
+    {
+        if (name != "MapMethods")
+        {
+            return [name["Map".Length..].ToUpperInvariant()];
+        }
+
+        return call.ArgumentList.Arguments.Count < 2 ? []
+            : call.ArgumentList.Arguments[1].Expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>()
+                .Select(e => TextOf(e) ?? (e is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "HttpMethods" }, Name.Identifier.ValueText: var method } ? method : null))
+                .OfType<string>().Select(v => v.ToUpperInvariant()).Distinct(StringComparer.Ordinal);
     }
 
     /// <summary><c>app.MapGroup("/api/orders").MapOrders()</c>: what the routes a method maps start with.</summary>

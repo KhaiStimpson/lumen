@@ -170,7 +170,8 @@ internal sealed class ScriptModules
         IEnumerable<int> lines = Enumerable.Range(route.StartLine, route.EndLine - route.StartLine + 1);
         if (_imports[router.Path].TryGetValue(name, out (string Specifier, string Name) import))
         {
-            lines = lines.Append(router.ImportLines[import.Specifier]);
+            // import { OrdersPage, OrderPage } from './pages' is about both.
+            lines = _imports[router.Path].Values.Count(i => i.Specifier == import.Specifier) > 1 ? lines : lines.Append(router.ImportLines[import.Specifier]);
         }
         else if (router.Find(name) is { LoadedModules.Count: 1 } loaded)
         {

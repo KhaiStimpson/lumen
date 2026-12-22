@@ -43,7 +43,7 @@ public static partial class Slicer
                 {
                     kept.Add(seed);
                 }
-                else if (callers.Select(c => c.Page).Distinct().ToList() is [var only])
+                else if (CallersOfChanges(seed.Files[0], callers).Select(c => c.Page).Distinct().ToList() is [var only])
                 {
                     only.Whole.Add(seed.Files[0]);
                 }
@@ -55,12 +55,22 @@ public static partial class Slicer
         private bool IsReadWithPages(string file, List<(Seed Page, string Node)> callers)
         {
             HashSet<string> called = callers.Select(c => c.Node).ToHashSet(StringComparer.Ordinal);
-            List<string> changedEndpoints = [.. _index.ApiEndpoints.In(file).Where(e => Touches(_changed[file].ChangedHeadLines, e.StartLine, e.EndLine)).Select(e => e.Node)];
+            HashSet<string> changedEndpoints = ChangedEndpoints(file);
 
             // Program.cs is every page's and joins no slice, so all that changed in it must be with a page already.
             return IsEveryPages(file) ? changedEndpoints.Count > 0 && changedEndpoints.All(called.Contains)
-                : changedEndpoints.Count == 0 || changedEndpoints.Exists(called.Contains);
+                : changedEndpoints.Count == 0 || changedEndpoints.Any(called.Contains);
         }
+
+        /// <summary>The calls to endpoints that changed; all of them when what changed is around the endpoints.</summary>
+        private List<(Seed Page, string Node)> CallersOfChanges(string file, List<(Seed Page, string Node)> callers)
+        {
+            HashSet<string> changed = ChangedEndpoints(file);
+            return changed.Count == 0 ? callers : [.. callers.Where(c => changed.Contains(c.Node))];
+        }
+
+        private HashSet<string> ChangedEndpoints(string file) =>
+            [.. _index.ApiEndpoints.In(file).Where(e => Touches(_changed[file].ChangedHeadLines, e.StartLine, e.EndLine)).Select(e => e.Node)];
 
         /// <summary>A router belongs to every page, unless all that changed in it is the route of one changed page.</summary>
         private void RouterLines(List<Seed> seeds, List<int> draftOf)

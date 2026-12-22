@@ -105,7 +105,7 @@ public static partial class Slicer
             Dictionary<string, int> own = new(StringComparer.Ordinal);
             for (int i = 0; i < seeds.Count; i++)
             {
-                foreach (string file in seeds[i].Files)
+                foreach (string file in seeds[i].Files.Concat(seeds[i].Whole))
                 {
                     own.TryAdd(file, i);
                 }
@@ -168,7 +168,10 @@ public static partial class Slicer
             {
                 // Grown from the shared files the seeds reach themselves, so the rest get the link that leads to them.
                 List<string> direct = shared.Where(f => users[f].Count > 0).OrderBy(f => f, StringComparer.Ordinal).ToList();
-                foreach ((string? node, Link? link) in Grow(graph, direct.Count > 0 ? direct : shared.OrderBy(f => f, StringComparer.Ordinal), null, options.DepthCap, walls, only))
+
+                // Not from TypeScript: the seeds grew through what they use of it, and the rest of the file is no one's.
+                List<string> starts = [.. (direct.Count > 0 ? direct : [.. shared.Order(StringComparer.Ordinal)]).Where(f => !_index.TypeScript.ContainsKey(f))];
+                foreach ((string? node, Link? link) in Grow(graph, starts, null, options.DepthCap, walls, only))
                 {
                     if (link is null || !eligible.Contains(node) || owner.ContainsKey(node))
                     {

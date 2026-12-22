@@ -12,7 +12,7 @@ public static partial class Slicer
         /// <summary>Member nodes growth starts from besides the files (a minimal API's route).</summary>
         public IReadOnlyList<string> Nodes { get; init; } = [];
 
-        /// <summary>For a page: the C# files whose changed endpoints only it calls, so all they use is its own as well.</summary>
+        /// <summary>For a page: the C# files whose changed endpoints only it calls. They are its own with all they use, whoever calls the rest of them.</summary>
         public HashSet<string> Whole { get; init; } = new(StringComparer.Ordinal);
     }
 

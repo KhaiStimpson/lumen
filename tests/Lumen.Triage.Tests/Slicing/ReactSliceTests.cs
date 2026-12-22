@@ -147,6 +147,40 @@ public sealed class ReactSliceTests
     }
 
     [Fact]
+    public void AControllerIsReadWithThePageWhoseEndpointChangedThoughAnotherPageCallsTheRest()
+    {
+        SliceResult result = Slice(("web/src/pages/OrdersPage.tsx", [4]), ("web/src/pages/OrderPage.tsx", [2]), ("api/Controllers/OrdersController.cs", [8]));
+
+        Assert.Equal("OrdersPage", Holding(result, "api/Controllers/OrdersController.cs").Title);
+        Assert.Equal(["OrderPage", "OrdersPage"], result.Slices.Select(s => s.Title));
+    }
+
+    [Fact]
+    public void WhatNoPageUsesOfASharedFileIsNotSharedWithIt()
+    {
+        SliceResult result = Slice("web/src/pages/OrdersPage.tsx", "web/src/pages/OrderPage.tsx", "web/src/api/shopApi.ts", "api/Services/ProductList.cs");
+
+        Assert.Equal(SliceKind.Shared, Holding(result, "web/src/api/shopApi.ts").Kind);
+        Assert.Equal(SliceKind.UnlinkedUsed, Holding(result, "api/Services/ProductList.cs").Kind);
+    }
+
+    [Fact]
+    public void AnImportOfTwoPagesIsNotOnePages()
+    {
+        LinkGraph graph = LinkResolver.Build(RepositoryIndex.Build(new Dictionary<string, string>
+        {
+            ["web/App.tsx"] = "import { Routes, Route } from 'react-router-dom';\nimport { One, Two } from './pages';\nexport const App = () => <Routes>\n<Route path=\"one\" element={<One />} />\n<Route path=\"two\" element={<Two />} />\n</Routes>;",
+            ["web/pages.ts"] = "export * from './One';\nexport * from './Two';",
+            ["web/One.tsx"] = "export const One = () => <p />;",
+            ["web/Two.tsx"] = "export const Two = () => <p />;",
+        }));
+
+        SliceResult result = Slicer.Slice(graph, [.. new[] { ("web/App.tsx", 2), ("web/One.tsx", 1) }.Select(c => new ChangedFileFacts(c.Item1, FileChangeKind.Modified, new HashSet<int> { c.Item2 }, 1, false, 1))]);
+
+        Assert.Equal("Site-wide and startup", Holding(result, "web/App.tsx").Title);
+    }
+
+    [Fact]
     public void AControllerKeepsItsSliceWhenThePageCallsNothingThatChangedInIt()
     {
         SliceResult result = Slice(("web/src/pages/OrdersPage.tsx", [4]), ("api/Controllers/OrdersController.cs", [10]), ("api/Services/OrderReader.cs", [1]));

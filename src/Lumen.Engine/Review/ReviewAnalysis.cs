@@ -153,7 +153,7 @@ public sealed partial class ReviewAnalysis(
         List<string> indexed = paths.Where(RepositoryIndex.IsIndexed).ToList();
         IReadOnlyDictionary<string, string> texts = await checkout.ReadHeadFilesAsync(indexed, ct).ConfigureAwait(false);
         IEnumerable<KeyValuePair<string, string>> files = paths.Select(p => new KeyValuePair<string, string>(p, texts.GetValueOrDefault(p) ?? ""));
-        return RepositoryIndex.Build(files, Parsed, ct);
+        return RepositoryIndex.Build(files, Parsed, indexed.Count(p => RepositoryIndex.IsTypeScript(p) && !texts.ContainsKey(p)), ct);
     }
 
     /// <summary>
@@ -164,7 +164,7 @@ public sealed partial class ReviewAnalysis(
     {
         List<string> large = [.. snapshot.Files.Where(f => f.Kind != Domain.FileChangeKind.Deleted && f.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && f.Additions + f.Deletions > memberUnitLines).Select(f => f.Path)];
         IReadOnlyDictionary<string, string> texts = large.Count == 0 ? new Dictionary<string, string>() : await checkout.ReadHeadFilesAsync(large, ct).ConfigureAwait(false);
-        return RepositoryIndex.Build(texts, Parsed, ct);
+        return RepositoryIndex.Build(texts, Parsed, cancellationToken: ct);
     }
 
     /// <summary>

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Lumen.Code.TypeScript.Modules;
 
 namespace Lumen.Code.Slicing;
@@ -17,6 +18,8 @@ internal static partial class TypeScriptReader
                 return [];
             }
 
+            _routeNames = [.. module.Imports.Where(i => RouterPackages.Contains(i.Specifier)).SelectMany(i => i.Names).Where(n => n.Name == "Route").Select(n => n.Local)];
+            _routeLists = RouteLists();
             List<ScriptRoute> routes = [];
             for (int i = 0; i < tree.Nodes.Count; i++)
             {
@@ -26,7 +29,7 @@ internal static partial class TypeScriptReader
                     int? shown = Attribute(opening, "element") ?? Attribute(opening, "Component") ?? Attribute(opening, "component");
                     Add(routes, i, shown, Attribute(opening, "lazy"));
                 }
-                else if (IsRouteObject(i) && !(Property(i, "children") is { } children && Named(children).Any()))
+                else if (IsRouteObject(i) && IsInRoutes(i) && !(Property(i, "children") is { } children && Named(children).Any()))
                 {
                     Add(routes, i, Property(i, "element") ?? Property(i, "Component") ?? Property(i, "component"), Property(i, "lazy"));
                 }
@@ -48,10 +51,50 @@ internal static partial class TypeScriptReader
         }
 
         private bool IsRouteElement(int node) => tree.Nodes[node].Kind is "jsx_element" or "jsx_self_closing_element"
-            && tree.Child(Opening(node), "name") is { } name && tree.TextOf(name) is "Route";
+            && tree.Child(Opening(node), "name") is { } name && _routeNames.Contains(Text(name));
 
         private bool IsRouteObject(int node) => tree.Nodes[node].Kind == "object" && (Property(node, "path") is not null || Property(node, "index") is not null)
             && (Property(node, "element") ?? Property(node, "Component") ?? Property(node, "component") ?? Property(node, "lazy") ?? Property(node, "children")) is not null;
+
+        private HashSet<string> _routeNames = [];
+        private HashSet<string> _routeLists = [];
+        private readonly Dictionary<int, bool> _inRoutes = [];
+
+        /// <summary>Names given to <c>createBrowserRouter(routes)</c> or <c>useRoutes(routes)</c>.</summary>
+        private HashSet<string> RouteLists() => [.. Enumerable.Range(0, tree.Nodes.Count).Where(IsRouterCall).SelectMany(i => tree.Child(i, "arguments") is { } list ? Named(list).Take(1) : [])
+            .Where(a => tree.Nodes[a].Kind == "identifier").Select(Text)];
+
+        private bool IsRouterCall(int node) => tree.Nodes[node].Kind == "call_expression" && tree.Child(node, "function") is { } function
+            && tree.Nodes[function].Kind is "identifier" or "member_expression" && Dotted(function) is { } callee && RouterCall().IsMatch(callee);
+
+        /// <summary>
+        /// A menu in the router's file has a path and a component too: a route is in what a router is given, or in a list
+        /// named or typed as routes.
+        /// </summary>
+        private bool IsInRoutes(int node)
+        {
+            List<int> above = [];
+            bool found = false;
+            for (int at = node; at > 0 && !_inRoutes.TryGetValue(at, out found); at = tree.Nodes[at].Parent)
+            {
+                above.Add(at);
+                if (IsRouterCall(at) || (tree.Nodes[at].Kind == "variable_declarator" && IsRouteList(at)))
+                {
+                    found = true;
+                    break;
+                }
+            }
+
+            above.ForEach(a => _inRoutes[a] = found);
+            return found;
+        }
+
+        private bool IsRouteList(int declarator) => tree.Child(declarator, "name") is { } name
+            && (_routeLists.Contains(Text(name)) || tree.TextOf(name).Contains("route", StringComparison.OrdinalIgnoreCase)
+                || (tree.Child(declarator, "type") is { } type && tree.TextOf(type).Contains("RouteObject", StringComparison.Ordinal)));
+
+        [GeneratedRegex(@"^(\w+\.)?(create\w*Router|useRoutes)$")]
+        private static partial Regex RouterCall();
 
         private bool HasRoutesInside(int element) => tree.Nodes[element].Kind == "jsx_element"
             && Enumerable.Range(element + 1, Math.Max(0, tree.Nodes[element].After - element - 1)).Any(IsRouteElement);

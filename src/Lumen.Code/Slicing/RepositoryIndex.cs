@@ -102,6 +102,8 @@ public sealed class RepositoryIndex
         return IsBuildConfig(p) || TypeScriptSource.IsTypeScript(p) || ModuleResolver.IsConfig(p) || Path.GetExtension(p).ToLowerInvariant() is ".cs" or ".cshtml" or ".js" or ".mjs" or ".aspx" or ".ascx" or ".master" or ".css" or ".scss" or ".sass" or ".less";
     }
 
+    public static bool IsTypeScript(string path) => TypeScriptSource.IsTypeScript(path);
+
     private static bool IsBuildConfig(string path) => Path.GetFileName(path).ToLowerInvariant() is "bundleconfig.json" or "compilerconfig.json";
 
     /// <summary>Parses files; a file that can't be read is left out rather than failing the whole index.</summary>
@@ -109,9 +111,9 @@ public sealed class RepositoryIndex
 
     /// <summary>
     /// Parses files, reusing <paramref name="cache"/>'s parse of any file whose path and content are unchanged, so a new
-    /// commit only re-reads what it changed.
+    /// commit only re-reads what it changed. <paramref name="missing"/> TypeScript files had no text to give.
     /// </summary>
-    public static RepositoryIndex Build(IEnumerable<KeyValuePair<string, string>> files, ParsedFileCache? cache, CancellationToken cancellationToken = default)
+    public static RepositoryIndex Build(IEnumerable<KeyValuePair<string, string>> files, ParsedFileCache? cache, int missing = 0, CancellationToken cancellationToken = default)
     {
         Dictionary<string, CSharpFile> csharp = new(StringComparer.Ordinal);
         Dictionary<string, RazorFile> razor = new(StringComparer.Ordinal);
@@ -207,7 +209,7 @@ public sealed class RepositoryIndex
             }
         }
 
-        return new RepositoryIndex(csharp, razor, scripts, webForms, all, styles, buildConfigs, typeScript, moduleConfigs) { UnreadTypeScript = unread };
+        return new RepositoryIndex(csharp, razor, scripts, webForms, all, styles, buildConfigs, typeScript, moduleConfigs) { UnreadTypeScript = unread + missing };
     }
 
     private static object? Parse(string path, string text, CancellationToken cancellationToken) => IsBuildConfig(path) ? MarkupReaders.ReadBuildConfig(path, text) : Path.GetExtension(path).ToLowerInvariant() switch
