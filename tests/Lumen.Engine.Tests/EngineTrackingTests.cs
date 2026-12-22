@@ -20,50 +20,20 @@ public sealed class EngineTrackingTests : IAsyncLifetime
     private const string OrderService = "src/Shop.Web/Services/OrderService.cs";
     private const string Dashboard = "src/Shop.Web/Services/DashboardService.cs";
 
-    private readonly string _pipe = $"lumen-test-{Guid.NewGuid():N}";
-    private readonly string _dataDir = Path.Combine(Path.GetTempPath(), $"lumen-test-{Guid.NewGuid():N}");
+    private readonly EngineSession _engine = new();
     private readonly FakeGitHub _gitHub = new();
     private readonly FixtureRepository _repo = FixtureRepository.Create();
-    private Microsoft.AspNetCore.Builder.WebApplication? _engine;
-    private Grpc.Net.Client.GrpcChannel? _channel;
 
-    private ReviewEngine.ReviewEngineClient Client => new(_channel!);
+    private ReviewEngine.ReviewEngineClient Client => _engine.Client;
 
     private LocalBranchRef Branch => new() { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch };
 
-    public async ValueTask InitializeAsync()
-    {
-        _engine = EngineHost.Build(
-            new EngineOptions { PipeName = _pipe, DataDirectory = _dataDir },
-            services =>
-            {
-                services.RemoveAll<IGitHubClient>();
-                services.AddSingleton<IGitHubClient>(_gitHub);
-                services.RemoveAll<Lumen.Storage.ISecretStore>();
-                services.AddSingleton<Lumen.Storage.ISecretStore>(new Lumen.Storage.UnavailableSecretStore());
-            });
-        await _engine.StartAsync();
-        _channel = EngineEndpoint.CreateChannel(_pipe);
-    }
+    public async ValueTask InitializeAsync() => await _engine.StartAsync(_gitHub);
 
     public async ValueTask DisposeAsync()
     {
-        _channel?.Dispose();
-        if (_engine is not null)
-        {
-            await _engine.StopAsync();
-            await _engine.DisposeAsync();
-        }
-
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        await _engine.DisposeAsync();
         _repo.Dispose();
-        try
-        {
-            Directory.Delete(_dataDir, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
     }
 
     [Fact]

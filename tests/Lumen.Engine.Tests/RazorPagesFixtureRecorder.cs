@@ -31,7 +31,7 @@ public sealed class RazorPagesFixtureRecorder
         string? fixtures = Environment.GetEnvironmentVariable("LUMEN_RECORD_RAZOR");
         if (string.IsNullOrEmpty(fixtures))
         {
-            return;
+            Assert.Skip("Records a fixture: set LUMEN_RECORD_RAZOR.");
         }
 
         using FixtureRepository created = FixtureRepository.Create();

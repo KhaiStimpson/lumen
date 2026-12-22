@@ -42,54 +42,26 @@ public class CommentsAndImportsClassifierTests
         Assert.Equal(["comments and doc comments only"], hunk.Reasons);
     }
 
-    [Fact]
-    public void NearMissCommentPlusCodeChangeIsNotCommentsOnly()
+    [Theory]
+    [InlineData("// Sums the lines.\n    public int Total(int[] lines) => lines.Sum();", "// Sums the lines twice.\n    public int Total(int[] lines) => lines.Sum() * 2;")]
+    [InlineData("    public int Total", "    // public int Total")]
+    public void ACommentEditThatAlsoChangesCodeIsNotCommentsOnly(string from, string to)
     {
-        string head = Base
-            .Replace("// Sums the lines.", "// Sums the lines twice.", StringComparison.Ordinal)
-            .Replace("lines.Sum();", "lines.Sum() * 2;", StringComparison.Ordinal);
-
-        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(Base, head).Class);
+        Assert.Contains(from, Base, StringComparison.Ordinal);
+        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(Base, Base.Replace(from, to, StringComparison.Ordinal)).Class);
     }
 
-    [Fact]
-    public void CommentingOutCodeIsNotCommentsOnly()
+    [Theory]
+    [InlineData("using System.Linq;", "using System.Linq;\nusing System.Text;", FoldKind.Open, "usings added: System.Text|name binding may change")]
+    [InlineData("using System;\n", "", FoldKind.Open, "usings removed: System|name binding may change")]
+    [InlineData("using System;\nusing System.Linq;", "using System.Linq;\nusing System;", FoldKind.Mechanical, "usings reordered")]
+    public void ChangedUsingsAreImportsOnlyAndOnlyAReorderFolds(string from, string to, FoldKind fold, string reasons)
     {
-        string head = Base.Replace("    public int Total", "    // public int Total", StringComparison.Ordinal);
-
-        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(Base, head).Class);
-    }
-
-    [Fact]
-    public void AddedUsingIsImportsOnly()
-    {
-        HunkTriage hunk = TriageHarness.Single(Base, Base.Replace("using System.Linq;", "using System.Linq;\nusing System.Text;", StringComparison.Ordinal));
+        HunkTriage hunk = TriageHarness.Single(Base, Base.Replace(from, to, StringComparison.Ordinal));
 
         Assert.Equal(ChangeClass.ImportsOnly, hunk.Class);
-        Assert.Equal(FoldKind.Open, hunk.Fold);
-        Assert.Equal(["usings added: System.Text", "name binding may change"], hunk.Reasons);
-    }
-
-    [Fact]
-    public void RemovedUsingIsImportsOnly()
-    {
-        HunkTriage hunk = TriageHarness.Single(Base, Base.Replace("using System;\n", "", StringComparison.Ordinal));
-
-        Assert.Equal(ChangeClass.ImportsOnly, hunk.Class);
-        Assert.Equal(FoldKind.Open, hunk.Fold);
-        Assert.Equal(["usings removed: System", "name binding may change"], hunk.Reasons);
-    }
-
-    [Fact]
-    public void ReorderedUsingsAreImportsOnly()
-    {
-        string head = Base.Replace("using System;\nusing System.Linq;", "using System.Linq;\nusing System;", StringComparison.Ordinal);
-
-        HunkTriage hunk = TriageHarness.Single(Base, head);
-
-        Assert.Equal(ChangeClass.ImportsOnly, hunk.Class);
-        Assert.Equal(FoldKind.Mechanical, hunk.Fold);
-        Assert.Equal(["usings reordered"], hunk.Reasons);
+        Assert.Equal(fold, hunk.Fold);
+        Assert.Equal(reasons.Split('|'), hunk.Reasons);
     }
 
     [Fact]

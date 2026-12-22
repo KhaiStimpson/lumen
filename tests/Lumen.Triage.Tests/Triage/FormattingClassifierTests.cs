@@ -55,29 +55,32 @@ public class FormattingClassifierTests
         Assert.NotEqual(FoldKind.Mechanical, hunk.Fold);
     }
 
-    [Fact]
-    public void NearMissReorderedTokensIsNotFormatting()
+    /// <summary>What was edited, then the code before and after.</summary>
+    public static TheoryData<string, string, string> NearMisses => new()
     {
-        string head = Base.Replace("var sum = a + b;", "var sum = b + a;", StringComparison.Ordinal);
+        { "tokens in another order", Base, Base.Replace("var sum = a + b;", "var sum = b + a;", StringComparison.Ordinal) },
+        { "whitespace inside a string", Base, Base.Replace("\"total: \"", "\"total:  \"", StringComparison.Ordinal) },
+        {
+            "whitespace inside a multi-line raw string",
+            "class Q\n{\n    const string Sql = \"\"\"\n        select *\n        from orders\n        \"\"\";\n}\n",
+            "class Q\n{\n    const string Sql = \"\"\"\n        select *\n          from orders\n        \"\"\";\n}\n"
+        },
+        { "a preprocessor condition", "class C\n{\n#if DEBUG\n    int X;\n#endif\n}\n", "class C\n{\n#if  RELEASE\n    int X;\n#endif\n}\n" },
+        {
+            "a comment opened over code",
+            "class C\n{\n    int X; /* note */\n    int Y;\n    int Z; /* end */\n}\n",
+            "class C\n{\n    int X; /* note\n    int Y;\n    int Z; /* end */\n}\n"
+        },
+        { "a file that does not parse", "class C {\n    int X;\n", "class C {\n        int X;\n" },
+    };
 
-        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(Base, head).Class);
-    }
-
-    [Fact]
-    public void WhitespaceInsideAStringIsNotFormatting()
+    [Theory]
+    [MemberData(nameof(NearMisses))]
+    public void ANearMissIsNotFormatting(string edit, string before, string after)
     {
-        string head = Base.Replace("\"total: \"", "\"total:  \"", StringComparison.Ordinal);
+        ChangeClass found = TriageHarness.Single(before, after).Class;
 
-        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(Base, head).Class);
-    }
-
-    [Fact]
-    public void WhitespaceChangeInsideAMultiLineRawStringIsNotFormatting()
-    {
-        const string before = "class Q\n{\n    const string Sql = \"\"\"\n        select *\n        from orders\n        \"\"\";\n}\n";
-        string after = before.Replace("        from orders", "          from orders", StringComparison.Ordinal);
-
-        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(before, after).Class);
+        Assert.True(found == ChangeClass.BehaviourChange, $"{edit}: {found}");
     }
 
     [Fact]
@@ -87,33 +90,6 @@ public class FormattingClassifierTests
         string after = before.Replace("keeps totals", "keeps grand totals", StringComparison.Ordinal);
 
         Assert.NotEqual(ChangeClass.Formatting, TriageHarness.Single(before, after).Class);
-    }
-
-    [Fact]
-    public void ChangedPreprocessorConditionIsNotFormatting()
-    {
-        const string before = "class C\n{\n#if DEBUG\n    int X;\n#endif\n}\n";
-        string after = before.Replace("#if DEBUG", "#if  RELEASE", StringComparison.Ordinal);
-
-        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(before, after).Class);
-    }
-
-    [Fact]
-    public void OpeningACommentThatSwallowsCodeIsNotFormatting()
-    {
-        const string before = "class C\n{\n    int X; /* note */\n    int Y;\n    int Z; /* end */\n}\n";
-        string after = before.Replace("int X; /* note */", "int X; /* note", StringComparison.Ordinal);
-
-        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(before, after).Class);
-    }
-
-    [Fact]
-    public void FileThatDoesNotParseProvesNothing()
-    {
-        const string before = "class C {\n    int X;\n";
-        const string after = "class C {\n        int X;\n";
-
-        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(before, after).Class);
     }
 
     [Fact]

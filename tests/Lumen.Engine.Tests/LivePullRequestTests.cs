@@ -17,7 +17,7 @@ public sealed class LivePullRequestTests(ITestOutputHelper output)
     {
         if (!PullRequestKey.TryParse(Environment.GetEnvironmentVariable("LUMEN_LIVE_PR"), out PullRequestKey? key))
         {
-            return;
+            Assert.Skip("Needs the network: set LUMEN_LIVE_PR.");
         }
 
         string pipe = $"lumen-live-{Guid.NewGuid():N}";

@@ -331,61 +331,24 @@ public sealed class UnifiedDiffParserTests
         Assert.Empty(file.Hunks);
     }
 
-    [Fact]
-    public void StripsQuotesFromQuotedPaths()
+    [Theory]
+    [InlineData("src/My File.cs", "src/My File.cs")]
+    [InlineData("docs/caf\\303\\251.md", "docs/café.md")]
+    public void DecodesQuotedPaths(string quoted, string path)
     {
-        string diff = Diff(
-            "diff --git \"a/src/My File.cs\" \"b/src/My File.cs\"",
-            "--- \"a/src/My File.cs\"",
-            "+++ \"b/src/My File.cs\"",
-            "@@ -1 +1 @@",
-            "-x",
-            "+y");
+        string text = Diff($"diff --git \"a/{quoted}\" \"b/{quoted}\"", $"--- \"a/{quoted}\"", $"+++ \"b/{quoted}\"", "@@ -1 +1 @@", "-x", "+y");
+        string binary = Diff($"diff --git \"a/{quoted}\" \"b/{quoted}\"", "index 1111111..2222222 100644", $"Binary files \"a/{quoted}\" and \"b/{quoted}\" differ");
 
-        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
+        Assert.Equal((path, false), Read(text));
 
-        Assert.Equal("src/My File.cs", file.Path);
-    }
+        // Without --- and +++ lines the path comes from the git header.
+        Assert.Equal((path, true), Read(binary));
 
-    [Fact]
-    public void TakesPathFromGitHeaderWhenNoFileHeadersArePresent()
-    {
-        string diff = Diff(
-            "diff --git \"a/docs/My Doc.bin\" \"b/docs/My Doc.bin\"",
-            "index 1111111..2222222 100644",
-            "Binary files \"a/docs/My Doc.bin\" and \"b/docs/My Doc.bin\" differ");
-
-        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
-
-        Assert.Equal("docs/My Doc.bin", file.Path);
-        Assert.True(file.IsBinary);
-    }
-
-    [Fact]
-    public void DecodesEscapesInQuotedPaths()
-    {
-        string diff = Diff(
-            "diff --git \"a/docs/caf\\303\\251.md\" \"b/docs/caf\\303\\251.md\"",
-            "--- \"a/docs/caf\\303\\251.md\"",
-            "+++ \"b/docs/caf\\303\\251.md\"",
-            "@@ -1 +1 @@",
-            "-x",
-            "+y");
-
-        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
-
-        Assert.Equal("docs/café.md", file.Path);
-    }
-
-    [Fact]
-    public void DecodesEscapesInBinaryPathsWithoutFileHeaders()
-    {
-        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(Diff(
-            "diff --git \"a/docs/caf\\303\\251.bin\" \"b/docs/caf\\303\\251.bin\"",
-            "Binary files \"a/docs/caf\\303\\251.bin\" and \"b/docs/caf\\303\\251.bin\" differ")));
-
-        Assert.Equal("docs/café.bin", file.Path);
-        Assert.True(file.IsBinary);
+        static (string Path, bool IsBinary) Read(string diff)
+        {
+            UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff));
+            return (file.Path, file.IsBinary);
+        }
     }
 
     [Fact]

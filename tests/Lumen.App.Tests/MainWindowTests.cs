@@ -154,11 +154,10 @@ public sealed class MainWindowTests
     }
 
     [AvaloniaFact]
-    public async Task ShortcutsDoNotFireWhileATextBoxHasFocus()
+    public async Task ShortcutsWaitWhileATextBoxHasFocusAndWorkAgainAfterEscape()
     {
         await using Session session = await Session.OpenAsync();
         PullRequestViewModel pr = session.PullRequest;
-        FileEntryViewModel? file = pr.SelectedFile;
 
         // The palette's box: Ctrl+K opens the palette with it focused.
         session.Window.KeyPressQwerty(PhysicalKey.K, RawInputModifiers.Control);
@@ -167,28 +166,11 @@ public sealed class MainWindowTests
         TextBox? goToFile = session.Window.FindControl<TextBox>("GoToFile");
         Assert.NotNull(goToFile);
         Assert.Same(goToFile, session.Window.FocusManager?.GetFocusedElement());
-
+        FileEntryViewModel? file = pr.SelectedFile;
         await session.PressAsync(PhysicalKey.Period);
         Assert.Same(file, pr.SelectedFile);
         await session.PressAsync(PhysicalKey.I);
         Assert.True(pr.IsRightPaneOpen);
-    }
-
-    [AvaloniaFact]
-    public async Task EscapeLeavesTheTextBoxAndShortcutsWorkAgain()
-    {
-        await using Session session = await Session.OpenAsync();
-        PullRequestViewModel pr = session.PullRequest;
-
-        // The palette's box: Ctrl+K opens the palette with it focused.
-        session.Window.KeyPressQwerty(PhysicalKey.K, RawInputModifiers.Control);
-        session.Window.KeyReleaseQwerty(PhysicalKey.K, RawInputModifiers.Control);
-        await Fixture.PumpAsync();
-        TextBox? goToFile = session.Window.FindControl<TextBox>("GoToFile");
-        Assert.NotNull(goToFile);
-        FileEntryViewModel? file = pr.SelectedFile;
-        await session.PressAsync(PhysicalKey.Period);
-        Assert.Same(file, pr.SelectedFile);
 
         await session.PressAsync(PhysicalKey.Escape);
         Assert.IsNotType<TextBox>(session.Window.FocusManager?.GetFocusedElement());

@@ -31,7 +31,7 @@ public sealed class LocalFixtureRecorder
         string? commit = Environment.GetEnvironmentVariable("LUMEN_LOCAL_COMMIT");
         if (string.IsNullOrEmpty(output) || string.IsNullOrEmpty(repo) || string.IsNullOrEmpty(commit))
         {
-            return;
+            Assert.Skip("Records a fixture: set LUMEN_RECORD_LOCAL, LUMEN_TRIAGE_REPO and LUMEN_LOCAL_COMMIT.");
         }
 
         string head = (await Git(repo, "rev-parse", commit))!.Trim();

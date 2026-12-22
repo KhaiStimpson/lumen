@@ -8,70 +8,18 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Lumen.Engine.Tests;
 
 /// <summary>The review client over the real pipe, with GitHub and git faked.</summary>
-public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
+public sealed class EngineReviewClientTests : IAsyncLifetime
 {
     private static readonly PullRequestRef Pr = new() { Owner = "acme", Name = "billing", Number = 42 };
 
-    private readonly string _pipe = $"lumen-test-{Guid.NewGuid():N}";
-    private readonly string _dataDir = Path.Combine(Path.GetTempPath(), $"lumen-test-{Guid.NewGuid():N}");
+    private readonly EngineSession _engine = new();
     private readonly FakeGitHub _gitHub = new();
-    private Microsoft.AspNetCore.Builder.WebApplication? _engine;
-    private GrpcChannelHolder? _channel;
 
-    private ReviewEngine.ReviewEngineClient Client => _channel!.Client;
+    private ReviewEngine.ReviewEngineClient Client => _engine.Client;
 
-    public async ValueTask InitializeAsync()
-    {
-        IPullRequestCheckout checkout = WorkerScenario.CreateCheckout(Path.Combine(_dataDir, "checkout"));
-        _engine = EngineHost.Build(
-            new EngineOptions { PipeName = _pipe, DataDirectory = _dataDir, FollowInterval = TimeSpan.FromMilliseconds(200) },
-            services =>
-            {
-                services.RemoveAll<IGitHubClient>();
-                services.AddSingleton<IGitHubClient>(_gitHub);
-                services.RemoveAll<IRepositoryWorkspace>();
-                services.AddSingleton<IRepositoryWorkspace>(new FakeWorkspace(checkout));
-                services.RemoveAll<Lumen.Storage.ISecretStore>();
-                services.AddSingleton<Lumen.Storage.ISecretStore>(new Lumen.Storage.UnavailableSecretStore());
-            });
-        await _engine.StartAsync();
-        _channel = new GrpcChannelHolder(_pipe);
-    }
+    public async ValueTask InitializeAsync() => await _engine.StartAsync(_gitHub, _engine.WorkerWorkspace(), followInterval: TimeSpan.FromMilliseconds(200));
 
-    public void Dispose() => _channel?.Dispose();
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_engine is not null)
-        {
-            await _engine.StopAsync();
-            await _engine.DisposeAsync();
-        }
-
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        try
-        {
-            Directory.Delete(_dataDir, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
-    }
-
-    private sealed class GrpcChannelHolder : IDisposable
-    {
-        private readonly Grpc.Net.Client.GrpcChannel _channel;
-
-        public GrpcChannelHolder(string pipe)
-        {
-            _channel = EngineEndpoint.CreateChannel(pipe);
-            Client = new ReviewEngine.ReviewEngineClient(_channel);
-        }
-
-        public ReviewEngine.ReviewEngineClient Client { get; }
-
-        public void Dispose() => _channel.Dispose();
-    }
+    public ValueTask DisposeAsync() => _engine.DisposeAsync();
 
     private static Domain.InboxItem Item(string repo, int number, string author, DateTimeOffset updated) => new()
     {

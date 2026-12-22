@@ -23,7 +23,7 @@ public sealed class FixtureTriageRecorder
         string? repo = Environment.GetEnvironmentVariable("LUMEN_TRIAGE_REPO");
         if (string.IsNullOrEmpty(fixture) || string.IsNullOrEmpty(repo))
         {
-            return;
+            Assert.Skip("Records a fixture: set LUMEN_RECORD_TRIAGE and LUMEN_TRIAGE_REPO.");
         }
 
         string path = Path.Combine(fixture, "events.jsonl");

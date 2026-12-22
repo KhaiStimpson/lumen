@@ -10,53 +10,21 @@ namespace Lumen.Engine.Tests;
 /// <summary>Slicing past its budget falls back to the file list without holding back the folds or the red flags.</summary>
 public sealed class EngineSliceBudgetTests : IAsyncLifetime
 {
-    private readonly string _pipe = $"lumen-test-{Guid.NewGuid():N}";
-    private readonly string _dataDir = Path.Combine(Path.GetTempPath(), $"lumen-test-{Guid.NewGuid():N}");
+    private readonly EngineSession _engine = new();
     private readonly FixtureRepository _repo = FixtureRepository.Create();
-    private Microsoft.AspNetCore.Builder.WebApplication? _engine;
-    private Grpc.Net.Client.GrpcChannel? _channel;
 
-    public async ValueTask InitializeAsync()
-    {
-        _engine = EngineHost.Build(
-            new EngineOptions { PipeName = _pipe, DataDirectory = _dataDir },
-            services =>
-            {
-                services.RemoveAll<IGitHubClient>();
-                services.AddSingleton<IGitHubClient>(new FakeGitHub());
-                services.RemoveAll<Lumen.Storage.ISecretStore>();
-                services.AddSingleton<Lumen.Storage.ISecretStore>(new Lumen.Storage.UnavailableSecretStore());
-                services.RemoveAll<Review.ReviewAnalysisOptions>();
-                services.AddSingleton(new Review.ReviewAnalysisOptions { SliceBudget = TimeSpan.Zero });
-            });
-        await _engine.StartAsync();
-        _channel = EngineEndpoint.CreateChannel(_pipe);
-    }
+    public async ValueTask InitializeAsync() => await _engine.StartAsync(configure: services => services.Replace(ServiceDescriptor.Singleton(new Review.ReviewAnalysisOptions { SliceBudget = TimeSpan.Zero })));
 
     public async ValueTask DisposeAsync()
     {
-        _channel?.Dispose();
-        if (_engine is not null)
-        {
-            await _engine.StopAsync();
-            await _engine.DisposeAsync();
-        }
-
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        await _engine.DisposeAsync();
         _repo.Dispose();
-        try
-        {
-            Directory.Delete(_dataDir, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
     }
 
     [Fact]
     public async Task OverBudgetFallsBackToTheFileListAndTheFlagsStillArrive()
     {
-        ReviewEngine.ReviewEngineClient client = new(_channel!);
+        ReviewEngine.ReviewEngineClient client = _engine.Client;
         using CancellationTokenSource cts = new(TimeSpan.FromSeconds(60));
         using AsyncServerStreamingCall<PullRequestEvent> call = client.WatchPullRequest(
             new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } },

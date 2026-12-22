@@ -13,48 +13,18 @@ namespace Lumen.Engine.Tests;
 /// <summary>Local branches end to end over a real named pipe: read-only on the clone, no GitHub, no posting.</summary>
 public sealed class EngineLocalBranchTests : IAsyncLifetime
 {
-    private readonly string _pipe = $"lumen-test-{Guid.NewGuid():N}";
-    private readonly string _dataDir = Path.Combine(Path.GetTempPath(), $"lumen-test-{Guid.NewGuid():N}");
+    private readonly EngineSession _engine = new();
     private readonly FakeGitHub _gitHub = new();
     private readonly FixtureRepository _repo = FixtureRepository.Create();
-    private Microsoft.AspNetCore.Builder.WebApplication? _engine;
-    private Grpc.Net.Client.GrpcChannel? _channel;
 
-    private ReviewEngine.ReviewEngineClient Client => new(_channel!);
+    private ReviewEngine.ReviewEngineClient Client => _engine.Client;
 
-    public async ValueTask InitializeAsync()
-    {
-        _engine = EngineHost.Build(
-            new EngineOptions { PipeName = _pipe, DataDirectory = _dataDir },
-            services =>
-            {
-                services.RemoveAll<IGitHubClient>();
-                services.AddSingleton<IGitHubClient>(_gitHub);
-                services.RemoveAll<Lumen.Storage.ISecretStore>();
-                services.AddSingleton<Lumen.Storage.ISecretStore>(new Lumen.Storage.UnavailableSecretStore());
-            });
-        await _engine.StartAsync();
-        _channel = EngineEndpoint.CreateChannel(_pipe);
-    }
+    public async ValueTask InitializeAsync() => await _engine.StartAsync(_gitHub);
 
     public async ValueTask DisposeAsync()
     {
-        _channel?.Dispose();
-        if (_engine is not null)
-        {
-            await _engine.StopAsync();
-            await _engine.DisposeAsync();
-        }
-
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        await _engine.DisposeAsync();
         _repo.Dispose();
-        try
-        {
-            Directory.Delete(_dataDir, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
     }
 
     [Fact]
@@ -195,7 +165,7 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
         TimeSpan triageAt = arrivals[kinds.IndexOf(PullRequestEvent.EventOneofCase.TriageReady)];
         TimeSpan wait = slicesAt - filesAt;
         double share = ready.DurationMs / Math.Max(1, wait.TotalMilliseconds);
-        Assert.True(
+        ClockChecks.True(
             share >= MinSlicerShare,
             string.Create(CultureInfo.InvariantCulture, $"slices took {wait.TotalMilliseconds:N0} ms after the files but the slicer ran for only {ready.DurationMs:N0} ms of it ({share:P0}); triage was ready {(triageAt - filesAt).TotalMilliseconds:N0} ms after the files"));
     }
@@ -214,6 +184,7 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
     {
         if (Environment.GetEnvironmentVariable("LUMEN_SLICE_REPLAY")?.Split('|') is not [var clone, var baseRef, var headRef])
         {
+            Assert.Skip("Needs a local clone: set LUMEN_SLICE_REPLAY.");
             return;
         }
 
