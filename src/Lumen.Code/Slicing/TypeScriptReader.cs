@@ -401,7 +401,7 @@ internal static partial class TypeScriptReader
                         callee = name[..name.LastIndexOf('.')] + callee["this".Length..];
                     }
 
-                    _calls.Add(new ScriptCall(callee, read, reading.LineOf(tree.Nodes[call].Start)));
+                    _calls.Add(new ScriptCall(callee, read, reading.LineOf(tree.Nodes[call].Start), tree.Nodes[call].End));
                 }
             }
         }

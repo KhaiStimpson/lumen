@@ -24,8 +24,8 @@ internal sealed class TsCodeFile(string path, string text, ModuleFile module)
     /// <summary>Texts that name another module, inside their quotes.</summary>
     public List<(int Start, int Length)> Specifiers { get; } = [];
 
-    /// <summary>Calls, by their line: where a request the slicer found is written.</summary>
-    public List<TsCallSite> Calls { get; } = [];
+    /// <summary>Calls, by where they end: where a request the slicer found is written.</summary>
+    public Dictionary<int, TsCallSite> Calls { get; } = [];
 
     public Dictionary<string, TsSymbol> Values { get; } = new(StringComparer.Ordinal);
 
@@ -91,4 +91,4 @@ internal sealed class TsCodeFile(string path, string text, ModuleFile module)
 
 /// <param name="Start">What is called.</param>
 /// <param name="UrlStart">The text it is given first, or as its <c>url</c>; -1 when that isn't a text.</param>
-internal sealed record TsCallSite(int Line, int Start, int Length, int UrlStart, int UrlLength);
+internal sealed record TsCallSite(int Start, int Length, int UrlStart, int UrlLength);

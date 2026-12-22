@@ -350,7 +350,7 @@ public sealed partial class SymbolQueries
                 continue;
             }
 
-            foreach (TsName name in file.Names.Where(n => n.Use is TsNameUse.Extends or TsNameUse.Implements && type.Places.Exists(p => n.Start >= p.Start && n.Start < p.To) && Around(file, n.Start) == type))
+            foreach (TsName name in file.Names.Where(n => n.Use is TsNameUse.Extends or TsNameUse.Implements && type.Places.Exists(p => n.Start >= p.Start && n.Start < p.To) && Around(file, n.Start)?.Id == type.Id))
             {
                 if (code.TargetOf(file, name) is { Symbol: { } found } above && seen.Add((above.Path, found.Id)))
                 {
@@ -412,7 +412,7 @@ public sealed partial class SymbolQueries
     private async Task<List<(TsCallSite Site, TsRequest Request)>> RequestsInAsync(TsCode code, TsCodeFile file, CancellationToken ct)
     {
         // Reading every file to resolve one address is only worth it when there is an address.
-        if (!file.Calls.Exists(c => c.UrlStart >= 0 && file.Text.AsSpan(c.UrlStart, c.UrlLength).Contains('/')))
+        if (!file.Calls.Values.Any(c => c.UrlStart >= 0 && file.Text.AsSpan(c.UrlStart, c.UrlLength).Contains('/')))
         {
             return [];
         }

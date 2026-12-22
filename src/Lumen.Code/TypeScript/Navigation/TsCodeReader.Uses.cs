@@ -54,7 +54,7 @@ internal static partial class TsCodeReader
         {
             string name = Text(i);
             TsSymbol? symbol = null;
-            Scope? scope = _inside[tree.Nodes[i].Parent];
+            Scope? scope = ScopeOf(i);
 
             // export { Order } passes on whichever there is, a type or a value.
             bool isEither = tree.Nodes[tree.Nodes[i].Parent].Kind is "export_specifier" or "export_statement";
@@ -88,6 +88,11 @@ internal static partial class TsCodeReader
         private TsNameUse UseOf(int node)
         {
             int parent = tree.Nodes[node].Parent;
+            while (tree.Nodes[parent].Kind is "generic_type" or "parenthesized_expression" or "non_null_expression")
+            {
+                (node, parent) = (parent, tree.Nodes[parent].Parent);
+            }
+
             switch (tree.Nodes[parent].Kind)
             {
                 case "jsx_opening_element" or "jsx_self_closing_element":
@@ -101,8 +106,6 @@ internal static partial class TsCodeReader
                 // The grammar reads await api.get<Order>('/x') as (await api.get)<Order>('/x').
                 case "await_expression" when tree.Nodes[parent].Field == "function":
                     return TsNameUse.Call;
-                case "generic_type":
-                    return UseOf(parent);
                 case "extends_clause" when tree.Nodes[node].Field is "value" or null:
                 case "extends_type_clause" or "class_heritage":
                     return TsNameUse.Extends;

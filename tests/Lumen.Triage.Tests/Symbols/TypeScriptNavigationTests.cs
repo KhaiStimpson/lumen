@@ -327,6 +327,21 @@ public sealed class TypeScriptNavigationTests
     [InlineData("try {} catch (error) {\n  |error;\n}", 1)]
     [InlineData("for (const item of []) {\n  |item;\n}", 1)]
     [InlineData("const api = {\n  orders: {\n    list() {},\n  },\n};\napi.orders.|list();", 3)]
+    [InlineData("class Base {\n  save() {}\n}\nclass Child extends Base {\n  static save() {}\n}\nnew Child().|save();", 2)]
+    [InlineData("class Base {\n  static save() {}\n}\nclass Child extends Base {\n  save() {}\n}\nChild.|save();", 2)]
+    [InlineData("class Item {\n  read() {}\n  static read() {}\n}\nItem.|read();", 3)]
+    [InlineData("class Item {\n  static read() {}\n  read() {}\n  static make() { this.|read(); }\n}", 2)]
+    [InlineData("class Item {\n  static read() {}\n  read() {}\n  go() { this.|read(); }\n}", 3)]
+    [InlineData("const Item = class {\n  static read() {}\n  read() {}\n};\nnew Item().|read();", 3)]
+    [InlineData("const fallback = 1;\nfunction render(value = |fallback) {\n  var fallback = 2;\n  return value + fallback;\n}", 1)]
+    [InlineData("const item = 1;\nfunction collect() {\n  for (var item of [1, 2]) {}\n  return |item;\n}", 3)]
+    [InlineData("type Item = number;\ntype Unbox<T> = T extends Array<infer Item>\n  ? Item\n  : |Item;", 1)]
+    [InlineData("type Item = number;\ntype Unbox<T> = T extends Array<infer Item>\n  ? |Item\n  : Item;", 2)]
+    [InlineData("namespace Shop {\n  export interface Item {}\n  export const Item = 1;\n}\nlet a: Shop.|Item;", 2)]
+    [InlineData("interface Item {\n  id: number;\n}\nconst item = {\n  id: 1,\n} as Item;\nitem.|id;", 2)]
+    [InlineData("const item = {\n  id: 1,\n} as const;\nitem.|id;", 2)]
+    [InlineData("interface Item {\n  id: number;\n}\nconst item = { |id: 1 } as Item;", 2)]
+    [InlineData("interface Item {\n  id: number;\n}\nconst item = { |id: 1 } as unknown as Item;", 4)]
     public async Task ScopesAndMembersFollowTheLanguage(string marked, int expectedLine)
     {
 
@@ -343,6 +358,9 @@ public sealed class TypeScriptNavigationTests
     [InlineData("class A {\n  id = 1;\n  go() { return function () { return this.|id; }; }\n}")]
     [InlineData("type A = B;\ntype B = A;\nlet a: A;\na.|x;")]
     [InlineData("import { gone } from './gone';\n|gone();")]
+    [InlineData("interface Item {\n  id: number;\n}\n({ id: 1 } satisfies Item).|id;")]
+    [InlineData("interface Factory {\n  make(): void;\n}\ndeclare const Maker: Factory;\nnew Maker().|make();")]
+    [InlineData("class Item {\n  static read() {}\n}\nnew Item().|read();")]
     public async Task WhatCouldBeSeveralThingsHasNoAnswer(string marked)
     {
         (int line, int column) = Caret(marked, out string text);
@@ -366,6 +384,94 @@ public sealed class TypeScriptNavigationTests
     }
 
     [Fact]
+    public async Task ATypeOfAModuleIsTheTypeNotTheValueOfItsName()
+    {
+        Dictionary<string, string> files = new()
+        {
+            ["model.ts"] = "export const Item = 1;\nexport interface Item {}",
+            ["use.ts"] = "import * as Model from './model';\nexport type Wrapped = Model.Item;\nexport const one = Model.Item;",
+        };
+
+        Assert.Equal(2, Assert.Single(await DefinitionAsync(files, "use.ts", "Wrapped = Model.|Item")).Place.Line);
+        Assert.Equal(1, Assert.Single(await DefinitionAsync(files, "use.ts", "one = Model.|Item")).Place.Line);
+    }
+
+    [Fact]
+    public async Task ReferencesFollowANameThroughAModuleExportedAsANamespace()
+    {
+        Dictionary<string, string> files = new()
+        {
+            ["core.ts"] = "export function work() {}",
+            ["bridge.ts"] = "export { work } from './core';\nexport * as again from './index';",
+            ["index.ts"] = "export * as tools from './bridge';",
+            ["use.ts"] = "import { tools } from './index';\ntools.work();",
+        };
+
+        IReadOnlyList<Usage> usages = await UsagesAsync(files, "core.ts", "|work", UsageSearch.References);
+
+        Assert.Equal(["core.ts:1 Definition", "bridge.ts:1 Reference", "use.ts:2 Call"], Shown(usages));
+    }
+
+    [Fact]
+    public async Task AVarThatRepeatsAParameterIsThatParameter()
+    {
+        Dictionary<string, string> files = new() { ["a.ts"] = "function f(value: number) {\n  var value;\n  return value;\n}" };
+
+        Assert.Equal([1, 2], (await DefinitionAsync(files, "a.ts", "return |value")).Select(d => d.Place.Line));
+    }
+
+    [Fact]
+    public async Task ACallInParenthesesIsACall()
+    {
+        Dictionary<string, string> files = new() { ["a.ts"] = "function work() {}\n(work)();\n(work!)();" };
+
+        Assert.Equal(["a.ts:2 Call", "a.ts:3 Call"], Shown(await UsagesAsync(files, "a.ts", "|work", UsageSearch.Callers)));
+    }
+
+    [Fact]
+    public async Task ASearchSurvivesItsFileBeingReadAgain()
+    {
+        Dictionary<string, string> files = Enumerable.Range(0, 400).ToDictionary(i => $"n{i}.ts", _ => "export const count = 1;");
+        files["a.ts"] = "interface Base {}\ninterface Child extends Base {}";
+        SymbolQueries queries = await QueriesAsync(files);
+        (int line, int column) = At(files["a.ts"], "|Child");
+        UsageSubject subject = (await queries.SubjectAtAsync("a.ts", line, column))!;
+
+        foreach (string path in files.Keys.Where(p => p != "a.ts"))
+        {
+            await queries.FileAsync(path);
+        }
+
+        Assert.Equal(1, Assert.Single(await queries.UsagesAsync(subject, UsageSearch.Bases, null)).Place.Line);
+    }
+
+    [Theory]
+    [InlineData("const url = '/api/orders';\nexport function load() { console.log('/api/|orders'); return fetch(url); }", 0)]
+    [InlineData("export function load() { fetch('/api/|orders'); fetch('/api/backorders'); }", 7)]
+    [InlineData("export function load() { fetch('/api/orders'); fetch('/api/|backorders'); }", 9)]
+    [InlineData("export function load() { return fetch('/api/|orders').then(r => r.json()).catch(() => []); }", 7)]
+    public async Task AnAddressIsTheOneItsOwnCallRequests(string marked, int expectedLine)
+    {
+        (int line, int column) = Caret(marked, out string text);
+        SymbolQueries queries = await QueriesAsync(new Dictionary<string, string> { [Controller] = TwoLists, ["orders.ts"] = text });
+
+        IReadOnlyList<DefinitionResult> found = await queries.DefinitionAsync("orders.ts", line, column);
+
+        Assert.Equal(expectedLine, found.Count == 0 ? 0 : Assert.Single(found).Place.Line);
+    }
+
+    [Fact]
+    public async Task ARequestsReferenceIsItsCallNotAnotherTextOnTheLine()
+    {
+        const string text = "const url = '/api/orders';\nexport function load() { console.log('/api/orders'); return fetch(url); }";
+        Dictionary<string, string> files = new() { [Controller] = TwoLists, ["orders.ts"] = text };
+
+        Usage request = Assert.Single(await UsagesAsync(files, Controller, "|List()", UsageSearch.References), u => u.Kind == UsageKind.Request);
+
+        Assert.Equal(Position(text, text.IndexOf("fetch(url)", StringComparison.Ordinal)), (request.Place.Line, request.Place.Column));
+    }
+
+    [Fact]
     public async Task HostileFilesAreAnsweredInBoundedWork()
     {
         // Each of these takes for ever, or gigabytes, when every type is followed or every line is copied.
@@ -373,9 +479,11 @@ public sealed class TypeScriptNavigationTests
         string circle = "const a = b.c, b = a.c;\ninterface C extends D {}\ninterface D extends C {}\nlet c: C;\nc.x;";
         string bundle = string.Concat(Enumerable.Range(0, 20_000).Select(i => $"let v{i}=v{i / 2};"));
         string nested = string.Concat(Enumerable.Repeat("function f(){", 200)) + "f();" + new string('}', 200);
-        SymbolQueries queries = await QueriesAsync(new Dictionary<string, string> { ["doubling.ts"] = doubling, ["circle.ts"] = circle, ["bundle.ts"] = bundle, ["nested.ts"] = nested });
+        string blocks = string.Concat(Enumerable.Repeat("{}", 100_000));
+        string inferred = "type A = B extends " + string.Concat(Enumerable.Repeat("[", 200)) + string.Join(',', Enumerable.Repeat("infer C", 20_000)) + new string(']', 200) + " ? C : C;";
+        SymbolQueries queries = await QueriesAsync(new Dictionary<string, string> { ["blocks.ts"] = blocks, ["inferred.ts"] = inferred, ["doubling.ts"] = doubling, ["circle.ts"] = circle, ["bundle.ts"] = bundle, ["nested.ts"] = nested });
 
-        foreach (string path in new[] { "doubling.ts", "circle.ts", "bundle.ts", "nested.ts" })
+        foreach (string path in new[] { "blocks.ts", "inferred.ts", "doubling.ts", "circle.ts", "bundle.ts", "nested.ts" })
         {
             FileSemantics file = (await queries.FileAsync(path))!;
             Assert.All(file.Navigable, n => Assert.InRange(n.Place!.LineText.Length, 0, 400));
@@ -383,6 +491,19 @@ public sealed class TypeScriptNavigationTests
 
         Assert.NotEmpty((await queries.SearchUsagesAsync("nested.ts", 1, 200 * "function f(){".Length, UsageSearch.References, null))!.Value.Usages);
     }
+
+    private const string TwoLists = """
+        using Microsoft.AspNetCore.Mvc;
+
+        [Route("api")]
+        public class OrdersController : ControllerBase
+        {
+            [HttpGet("orders")]
+            public IActionResult List() => Ok();
+            [HttpGet("backorders")]
+            public IActionResult Late() => Ok();
+        }
+        """;
 
     private static async Task<SymbolQueries> QueriesAsync(IReadOnlyDictionary<string, string> texts)
     {

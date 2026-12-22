@@ -28,6 +28,12 @@ internal sealed class TsSymbol(int id, string name, string word, CodeSymbolKind 
 
     public Dictionary<string, TsSymbol> Members { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>A class's static members, or the types in a namespace: names that may also be among <see cref="Members"/>.</summary>
+    public Dictionary<string, TsSymbol>? Others { get; set; }
+
+    /// <summary>A class, or the constant that holds one.</summary>
+    public bool IsClass { get; set; }
+
     /// <summary>Where members it doesn't have itself come from: its type, its class, what it extends.</summary>
     public TsShape? Shape { get; set; }
 

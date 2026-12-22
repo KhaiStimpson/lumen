@@ -44,6 +44,9 @@ internal static partial class TsCodeReader
         /// <summary>What <c>this</c> is inside each node, when that is known.</summary>
         private readonly TsSymbol?[] _this = new TsSymbol?[tree.Nodes.Count];
 
+        /// <summary>Where <c>this</c> is the class, not one of it.</summary>
+        private readonly bool[] _isStatic = new bool[tree.Nodes.Count];
+
         /// <summary>Names that declare, so don't use.</summary>
         private readonly bool[] _taken = new bool[tree.Nodes.Count];
 
@@ -71,14 +74,18 @@ internal static partial class TsCodeReader
             for (int i = 1; i < tree.Nodes.Count; i++)
             {
                 TypeScriptNode node = tree.Nodes[i];
-                Scope outer = _inside[node.Parent];
+                Scope outer = ScopeOf(i);
                 _this[i] = _this[node.Parent];
+                _isStatic[i] = node.Kind == "class_static_block" || (tree.Nodes[node.Parent].Kind == "class_body" ? IsStatic(i) : _isStatic[node.Parent]);
                 _inside[i] = !node.IsNamed ? outer : node.Kind switch
                 {
                     "function_declaration" or "generator_function_declaration" or "function_expression" or "generator_function" or "function_signature" or "arrow_function"
                         or "method_definition" or "method_signature" or "abstract_method_signature" or "call_signature" or "construct_signature" or "function_type" or "constructor_type"
                         or "class_static_block" or "internal_module" or "module" => new Scope(outer, isFunction: true),
-                    "statement_block" or "class_declaration" or "abstract_class_declaration" or "class" or "interface_declaration" or "type_alias_declaration" or "for_statement"
+
+                    // A default value can't see what the body declares.
+                    "statement_block" => new Scope(outer, isFunction: node.Field == "body" && _inside[node.Parent] != _inside[tree.Nodes[node.Parent].Parent] && _inside[node.Parent].IsFunction),
+                    "class_declaration" or "abstract_class_declaration" or "class" or "interface_declaration" or "type_alias_declaration" or "for_statement"
                         or "for_in_statement" or "catch_clause" or "switch_body" or "enum_body" or "index_signature" or "conditional_type" => new Scope(outer, isFunction: false),
                     _ => outer,
                 };
@@ -87,6 +94,41 @@ internal static partial class TsCodeReader
                     Declare(i, node, outer);
                 }
             }
+        }
+
+        /// <summary>The scope a node is in. What a conditional type infers is only known where the condition holds.</summary>
+        private Scope ScopeOf(int i)
+        {
+            TypeScriptNode node = tree.Nodes[i];
+            Scope scope = _inside[node.Parent];
+            return tree.Nodes[node.Parent].Kind == "conditional_type" && node.Field != "consequence" ? scope.Parent! : scope;
+        }
+
+        private bool IsStatic(int member) => tree.Children(member).Any(c => tree.Nodes[c].Kind == "static");
+
+        /// <summary>Where a <c>var</c> declares: its function's body, or its parameters when it repeats one.</summary>
+        private static Scope Hoisted(Scope scope)
+        {
+            while (!scope.IsFunction && scope.Parent is { } parent)
+            {
+                scope = parent;
+            }
+
+            return scope;
+        }
+
+        /// <summary>The condition that an <c>infer</c> is in.</summary>
+        private Scope? Condition(int infer)
+        {
+            for (int node = infer; tree.Nodes[node].Parent is >= 0 and var parent && node > 0; node = parent)
+            {
+                if (tree.Nodes[parent].Kind == "conditional_type" && tree.Nodes[node].Field == "right")
+                {
+                    return _inside[parent];
+                }
+            }
+
+            return null;
         }
 
         private void Declare(int i, TypeScriptNode node, Scope outer)
@@ -145,7 +187,8 @@ internal static partial class TsCodeReader
                     Variable(i, node, outer);
                     break;
                 case "for_in_statement" when tree.Child(i, "kind") is { } kind && tree.Child(i, "left") is { } left:
-                    Bind(left, i, _inside[i], tree.TextOf(kind).ToString(), CodeSymbolKind.Local, null);
+                    string word = tree.TextOf(kind).ToString();
+                    Bind(left, i, word == "var" ? Hoisted(outer) : _inside[i], word, CodeSymbolKind.Local, null);
                     break;
                 case "required_parameter" or "optional_parameter" when tree.Child(i, "pattern") is { } pattern:
                     Parameter(i, pattern, outer);
@@ -172,7 +215,7 @@ internal static partial class TsCodeReader
                     Declared(i, i, outer, "type parameter", CodeSymbolKind.TypeParameter, value: false, type: true);
                     break;
                 case "infer_type" when Named(i).Cast<int?>().FirstOrDefault(c => tree.Nodes[c!.Value].Kind == "type_identifier") is { } inferred:
-                    Add(inferred, i, outer, "type parameter", CodeSymbolKind.TypeParameter, value: false, type: true);
+                    Add(inferred, i, Condition(i) ?? outer, "type parameter", CodeSymbolKind.TypeParameter, value: false, type: true);
                     break;
                 case "index_signature" when tree.Child(i, "name") is { } key:
                     Add(key, i, _inside[i], "parameter", CodeSymbolKind.Parameter, value: true, type: false);
@@ -203,6 +246,7 @@ internal static partial class TsCodeReader
             // const Client = class { … } is the constant's class.
             Owns(i, "body", symbol);
             symbol = tree.Child(i, "body") is { } body ? _owners[body] : symbol;
+            symbol.IsClass = true;
             _this[i] = symbol;
             foreach (int heritage in Named(i).Where(c => tree.Nodes[c].Kind == "class_heritage"))
             {
@@ -210,6 +254,28 @@ internal static partial class TsCodeReader
                 IEnumerable<int> clauses = Named(heritage).Where(c => tree.Nodes[c].Kind is "extends_clause" or "implements_clause");
                 symbol.Shape = Join(symbol.Shape, clauses.Any() ? clauses.Where(c => tree.Nodes[c].Kind == "extends_clause").SelectMany(c => Named(c).Take(1)).Select(ValueShape) : Named(heritage).Take(1).Select(ValueShape));
             }
+        }
+
+        /// <summary>The type in <c>x as Order</c>; null for <c>as const</c>, which says nothing of the kind.</summary>
+        private int? Cast(int node)
+        {
+            while (tree.Nodes[node].Kind is "as_expression" or "satisfies_expression" or "non_null_expression" or "parenthesized_expression")
+            {
+                int[] parts = [.. Named(node)];
+                if (parts.Length == 0)
+                {
+                    return null;
+                }
+
+                if (tree.Nodes[node].Kind == "as_expression" && parts.Length == 2)
+                {
+                    return parts[1];
+                }
+
+                node = parts[0];
+            }
+
+            return null;
         }
 
         private void Variable(int i, TypeScriptNode node, Scope outer)
@@ -220,19 +286,16 @@ internal static partial class TsCodeReader
             }
 
             string word = tree.Nodes[node.Parent].Kind == "variable_declaration" ? "var" : tree.Child(node.Parent, "kind") is { } kind ? tree.TextOf(kind).ToString() : "const";
-            Scope scope = outer;
-            while (word == "var" && !scope.IsFunction && scope.Parent is { } parent)
-            {
-                scope = parent;
-            }
-
-            TsShape? shape = tree.Child(i, "type") is { } type ? ShapeOf(type) : null;
-            int? value = tree.Child(i, "value") is { } v ? Unwrapped(v) : null;
+            Scope scope = word == "var" ? Hoisted(outer) : outer;
+            int? given = tree.Child(i, "value");
+            int? value = given is { } v ? Unwrapped(v) : null;
+            int? type = tree.Child(i, "type") ?? (given is { } g ? Cast(g) : null);
+            TsShape? shape = type is { } t ? ShapeOf(t) : null;
             string made = value is { } m ? tree.Nodes[m].Kind : "";
             bool isFunction = made is "arrow_function" or "function_expression" or "generator_function";
             if (tree.Nodes[name].Kind != "identifier")
             {
-                Bind(name, i, scope, word, CodeSymbolKind.Local, shape ?? (value is { } from ? ValueShape(from) : null));
+                Bind(name, i, scope, word, CodeSymbolKind.Local, shape ?? (value is { } from && type is null ? ValueShape(from) : null));
                 return;
             }
 
@@ -261,18 +324,19 @@ internal static partial class TsCodeReader
             }
             else if (made == "object")
             {
-                if (shape is null)
+                if (type is null)
                 {
                     _owners[written] = symbol;
                 }
-                else
+                // { … } as unknown as Order: nothing says that its keys are an order's.
+                else if (shape is not null && (tree.Child(i, "type") is not null || tree.Nodes[written].Parent == given))
                 {
                     _written[written] = shape;
                 }
             }
-            else if (made == "new_expression")
+            else if (made == "new_expression" && type is null)
             {
-                symbol.Shape ??= ValueShape(written);
+                symbol.Shape = ValueShape(written);
             }
             else if (made == "class")
             {
@@ -478,7 +542,7 @@ internal static partial class TsCodeReader
                 : tree.Nodes[arguments[0]].Kind != "object" ? arguments[0]
                 : Named(arguments[0]).Where(p => tree.Child(p, "key") is { } key && tree.TextOf(key) is "url").Select(p => tree.Child(p, "value")).FirstOrDefault();
             bool isText = url is { } u && tree.Nodes[u].Kind is "string" or "template_string" && Length(url.Value) > 2;
-            file.Calls.Add(new TsCallSite(file.Lines.Position(node.Start).Line, tree.Nodes[callee].Start, Length(callee), isText ? tree.Nodes[url!.Value].Start + 1 : -1, isText ? Length(url!.Value) - 2 : 0));
+            file.Calls.TryAdd(node.End, new TsCallSite(tree.Nodes[callee].Start, Length(callee), isText ? tree.Nodes[url!.Value].Start + 1 : -1, isText ? Length(url!.Value) - 2 : 0));
         }
 
         private void Member(int i, TypeScriptNode node)
@@ -519,7 +583,8 @@ internal static partial class TsCodeReader
             };
 
             TsSpan span = Span(name, i, tree.Child(i, "body") is not null || !isMethod);
-            if (owner is not null && owner.Members.TryGetValue(text, out TsSymbol? known))
+            Dictionary<string, TsSymbol>? members = owner is null ? null : tree.Nodes[node.Parent].Kind == "class_body" && IsStatic(i) ? owner.Others ??= new(StringComparer.Ordinal) : owner.Members;
+            if (members is not null && members.TryGetValue(text, out TsSymbol? known))
             {
                 Also(known, span);
                 return;
@@ -527,9 +592,9 @@ internal static partial class TsCodeReader
 
             TsSymbol symbol = New(text, name, i, word, kind, isTop: false, owner?.Id ?? -1, null);
             symbol.Places[0] = span;
-            if (owner is not null)
+            if (members is not null)
             {
-                owner.Members[text] = symbol;
+                members[text] = symbol;
             }
 
             // Only a namespace's or an enum's members are names on their own.
@@ -538,9 +603,10 @@ internal static partial class TsCodeReader
                 (_inside[node.Parent].Values ??= new(StringComparer.Ordinal)).TryAdd(text, symbol);
             }
 
-            symbol.Shape = tree.Child(i, "type") is { } type ? ShapeOf(type) : null;
+            int? type = tree.Child(i, "type") ?? (tree.Child(i, "value") is { } given ? Cast(given) : null);
+            symbol.Shape = type is { } t ? ShapeOf(t) : null;
             symbol.Detail = isMethod ? text + Signature(i) : value is { } arrow && isFunction ? text + Signature(arrow) : text + Annotation(i);
-            if (value is { } inner && symbol.Shape is null)
+            if (value is { } inner && type is null)
             {
                 if (tree.Nodes[inner].Kind == "object")
                 {
@@ -567,6 +633,12 @@ internal static partial class TsCodeReader
                 return null;
             }
 
+            // function f(x) { var x; }: both are the parameter.
+            if (word == "var" && scope.Parent is { } around && around.Values?.GetValueOrDefault(text) is { Kind: CodeSymbolKind.Parameter })
+            {
+                scope = around;
+            }
+
             TsSymbol? known = (value ? scope.Values?.GetValueOrDefault(text) : null) ?? (type ? scope.Types?.GetValueOrDefault(text) : null);
             if (known is not null && known.Word != "import")
             {
@@ -587,7 +659,15 @@ internal static partial class TsCodeReader
             // What a namespace holds is its member too.
             TsSymbol? space = kind is CodeSymbolKind.Parameter or CodeSymbolKind.TypeParameter ? null : SpaceAround(tree.Nodes[whole].Parent);
             TsSymbol symbol = New(text, name, whole, word, kind, scope.Parent is null, space?.Id ?? -1, import);
-            space?.Members.TryAdd(text, symbol);
+            if (space is not null)
+            {
+                (value ? space.Members : space.Others ??= new(StringComparer.Ordinal)).TryAdd(text, symbol);
+                if (value && type)
+                {
+                    (space.Others ??= new(StringComparer.Ordinal)).TryAdd(text, symbol);
+                }
+            }
+
             if (value)
             {
                 (scope.Values ??= new(StringComparer.Ordinal))[text] = symbol;
@@ -703,7 +783,7 @@ internal static partial class TsCodeReader
                 }
 
                 _names.Add(new TsName(tree.Nodes[key].Start, Length(key)) { Owner = shape });
-                return new TsShape([tree.Nodes[key].Start]);
+                return new TsShape([tree.Nodes[key].Start], IsValue: true);
             }
         }
 
@@ -765,19 +845,20 @@ internal static partial class TsCodeReader
         /// <summary>What members are read from an expression: a name, a member, <c>this</c>, <c>new Client()</c>, <c>(x as Order)</c>.</summary>
         private TsShape? ValueShape(int node)
         {
-            while (tree.Nodes[node].Kind is "parenthesized_expression" or "non_null_expression" && Named(node).Cast<int?>().FirstOrDefault() is { } inner)
+            // What satisfies a type keeps its own.
+            while (tree.Nodes[node].Kind is "parenthesized_expression" or "non_null_expression" or "satisfies_expression" && Named(node).Cast<int?>().FirstOrDefault() is { } inner)
             {
                 node = inner;
             }
 
             return tree.Nodes[node].Kind switch
             {
-                "identifier" => new TsShape([tree.Nodes[node].Start]),
-                "this" => _this[node] is { } own ? new TsShape([], own.Id) : null,
-                "super" => _this[node]?.Shape,
-                "member_expression" or "nested_identifier" when tree.Child(node, "property") is { } property => new TsShape([tree.Nodes[property].Start]),
-                "new_expression" when tree.Child(node, "constructor") is { } type => ValueShape(type),
-                "as_expression" or "satisfies_expression" when Named(node).ToArray() is [_, var type] => ShapeOf(type),
+                "identifier" => new TsShape([tree.Nodes[node].Start], IsValue: true),
+                "this" => _this[node] is { } own ? new TsShape([], own.Id, !own.IsClass || _isStatic[node]) : null,
+                "super" => _this[node]?.Shape is { } above ? above with { IsValue = _isStatic[node] } : null,
+                "member_expression" or "nested_identifier" when tree.Child(node, "property") is { } property => new TsShape([tree.Nodes[property].Start], IsValue: true),
+                "new_expression" when tree.Child(node, "constructor") is { } type && ValueShape(type) is { } made => made with { IsValue = false },
+                "as_expression" when Named(node).ToArray() is [_, var type] => ShapeOf(type),
                 _ => null,
             };
         }

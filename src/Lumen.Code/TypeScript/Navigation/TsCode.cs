@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Lumen.Code.Slicing;
 using Lumen.Code.Slicing.Links;
+using Lumen.Code.Symbols;
 using Lumen.Code.TypeScript.Modules;
 
 namespace Lumen.Code.TypeScript.Navigation;
@@ -16,6 +17,9 @@ internal sealed class TsCode
 
     /// <summary>Types and names followed for one name; each may be a few stack frames deeper.</summary>
     private const int MaxSteps = 300;
+
+    /// <summary>Modules exported from one another as namespaces that are followed.</summary>
+    private const int MaxModules = 50;
 
     private readonly IReadOnlyDictionary<string, string> _texts;
     private readonly ModuleResolver _resolver;
@@ -98,7 +102,7 @@ internal sealed class TsCode
 
         TsTarget? target = name.Module is { } module ? Imported(file, module, name.IsType)
             : name.Symbol is { } symbol ? symbol.Import is { } import ? Imported(file, import, name.IsType) : TargetOf(file, symbol)
-            : name.Owner is { } owner ? name.IsProp ? Prop(file, owner, TextOf(file, name), asking) : Member(file, owner, TextOf(file, name), asking)
+            : name.Owner is { } owner ? name.IsProp ? Prop(file, owner, TextOf(file, name), asking) : Member(file, owner, TextOf(file, name), name.IsType, asking)
             : null;
 
         // Given up on is not an answer to keep: asked by itself, it may have one.
@@ -133,9 +137,9 @@ internal sealed class TsCode
             : null;
     }
 
-    private TsTarget? Member(TsCodeFile file, TsShape owner, string name, Asking asking)
+    private TsTarget? Member(TsCodeFile file, TsShape owner, string name, bool isType, Asking asking)
     {
-        if (owner.Symbol >= 0 && MemberOf(new TsTarget(file.Path, file.Symbols[owner.Symbol]), file, name, asking) is { } own)
+        if (owner.Symbol >= 0 && MemberOf(new TsTarget(file.Path, file.Symbols[owner.Symbol]), file, name, owner.IsValue, isType, asking) is { } own)
         {
             return own;
         }
@@ -144,7 +148,7 @@ internal sealed class TsCode
         {
             foreach (TsName from in file.NamesFrom(start))
             {
-                if (TargetOf(file, from, asking) is { } target && File(target.Path) is { } there && MemberOf(target, there, name, asking) is { } found)
+                if (TargetOf(file, from, asking) is { } target && File(target.Path) is { } there && MemberOf(target, there, name, owner.IsValue, isType, asking) is { } found)
                 {
                     return found;
                 }
@@ -154,7 +158,7 @@ internal sealed class TsCode
         return null;
     }
 
-    private TsTarget? MemberOf(TsTarget target, TsCodeFile there, string name, Asking asking)
+    private TsTarget? MemberOf(TsTarget target, TsCodeFile there, string name, bool isValue, bool isType, Asking asking)
     {
         if (!asking.Step())
         {
@@ -164,16 +168,29 @@ internal sealed class TsCode
         if (target.Symbol is not { } symbol)
         {
             // import * as api from './api'
-            return Exported(target.Path, name, isType: false);
+            return Exported(target.Path, name, isType);
         }
 
-        if (symbol.Members.TryGetValue(name, out TsSymbol? member))
+        // new Client() where Client is a constant: what it makes is up to that constant's type, which isn't worked out.
+        if (!isValue && !symbol.IsClass && symbol.Kind is not (CodeSymbolKind.Interface or CodeSymbolKind.TypeAlias or CodeSymbolKind.Enum or CodeSymbolKind.Namespace))
+        {
+            return null;
+        }
+
+        bool isStatic = symbol.IsClass && isValue;
+        if (((isStatic || isType ? symbol.Others?.GetValueOrDefault(name) : null) ?? (isStatic ? null : symbol.Members.GetValueOrDefault(name))) is { } member)
         {
             return new TsTarget(there.Path, member);
         }
 
-        // An alias of an object type and more is its own holder of members.
-        return symbol.Shape is { } shape ? Member(there, shape.Symbol == symbol.Id ? shape with { Symbol = -1 } : shape, name, asking) : null;
+        if (symbol.Shape is not { } shape)
+        {
+            return null;
+        }
+
+        // An alias of an object type and more is its own holder of members; a class has of its base what is asked of it.
+        shape = shape.Symbol == symbol.Id ? shape with { Symbol = -1 } : shape;
+        return Member(there, symbol.IsClass ? shape with { IsValue = isValue } : shape, name, isType, asking);
     }
 
     private TsTarget? Prop(TsCodeFile file, TsShape component, string name, Asking asking)
@@ -182,7 +199,7 @@ internal sealed class TsCode
         {
             if (TargetOf(file, from, asking) is { Symbol.Props: { } props } target && File(target.Path) is { } there)
             {
-                return Member(there, props, name, asking);
+                return Member(there, props, name, isType: false, asking);
             }
         }
 
@@ -210,7 +227,7 @@ internal sealed class TsCode
     /// </summary>
     public async Task<IReadOnlyList<string>> CandidatesAsync(TsTarget target, CancellationToken cancellationToken)
     {
-        if (target.Symbol is { IsTopLevel: false, Container: < 0 } or { Kind: Symbols.CodeSymbolKind.Constructor })
+        if (target.Symbol is { IsTopLevel: false, Container: < 0 } or { Kind: CodeSymbolKind.Constructor })
         {
             return [target.Path];
         }
@@ -223,6 +240,7 @@ internal sealed class TsCode
         RepositoryIndex index = await IndexAsync(cancellationToken).ConfigureAwait(false);
         ModuleGraph graph = new(p => index.TypeScript.GetValueOrDefault(p)?.Module, _resolver);
         Dictionary<(string Path, string Name), bool> asked = [];
+        Dictionary<string, bool> passes = new(StringComparer.Ordinal);
         List<string> found = target.Path.Length > 0 && Has(target.Path) ? [target.Path] : [];
         foreach (TypeScriptFile file in index.TypeScript.Values.Where(f => f.Path != target.Path).OrderBy(f => f.Path, StringComparer.Ordinal))
         {
@@ -254,14 +272,27 @@ internal sealed class TsCode
                 // Through "* as api" any of its exports may be meant, one that is only passed on too.
                 string? wanted = target.Symbol?.Name;
                 asked[(path, name)] = reaches = path == target.Path && (wanted is null || name == "*")
-                    || (wanted is not null && (name == "*" ? Passes(path) : graph.Origin(path, name)?.Path == target.Path));
+                    || (wanted is not null && (name == "*" ? Passes(path, 0) : Leads(path, name, 0)));
             }
 
             return reaches;
         }
 
-        bool Passes(string path) => index.TypeScript.TryGetValue(path, out TypeScriptFile? file)
-            && file.Module.Exports.Any(e => e.Name == "*" ? _resolver.Resolve(path, e.Specifier!, cancellationToken) is not null : graph.Origin(path, e.Name)?.Path == target.Path);
+        // export * as tools from './bridge': the name is a whole module, which may pass it on in turn.
+        bool Leads(string path, string name, int depth) => graph.Origin(path, name) is { } origin && (origin.Path == target.Path || (origin.Name == "*" && Passes(origin.Path, depth + 1)));
+
+        bool Passes(string path, int depth)
+        {
+            if (passes.TryGetValue(path, out bool known))
+            {
+                return known;
+            }
+
+            // Modules may pass each other on in circles. A file too many is read for nothing; one too few is a use missed.
+            passes[path] = true;
+            return depth > MaxModules || (passes[path] = index.TypeScript.TryGetValue(path, out TypeScriptFile? file)
+                && file.Module.Exports.Any(e => e.Name == "*" ? _resolver.Resolve(path, e.Specifier!, cancellationToken) is not null : Leads(path, e.Name, depth)));
+        }
     }
 
     /// <summary>Every name of a file that stands for <paramref name="target"/>.</summary>
@@ -301,15 +332,11 @@ internal sealed class TsCode
         return found;
     }
 
-    /// <summary>
-    /// Where a request is written: the call on its line, and the text of its address when it has one there. Several calls
-    /// on a line are told apart by that text; otherwise there is no telling.
-    /// </summary>
+    /// <summary>Where a request is written: its call, and the text of its address when that is written there.</summary>
     public static TsCallSite? SiteOf(TsCodeFile file, ScriptRequest request)
     {
-        List<TsCallSite> calls = [.. file.Calls.Where(c => c.Line == request.Line)];
-        List<TsCallSite> written = [.. calls.Where(c => c.UrlStart >= 0 && IsAddress(file.Text.Substring(c.UrlStart, c.UrlLength), request.Path))];
-        return written is [var only] ? only : written.Count == 0 && calls is [var single] ? single with { UrlStart = -1 } : null;
+        TsCallSite? call = file.Calls.GetValueOrDefault(request.End);
+        return call is null || (call.UrlStart >= 0 && IsAddress(file.Text.Substring(call.UrlStart, call.UrlLength), request.Path)) ? call : call with { UrlStart = -1 };
     }
 
     private static bool IsAddress(string text, string path)

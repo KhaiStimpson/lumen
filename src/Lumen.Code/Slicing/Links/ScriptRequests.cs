@@ -104,7 +104,7 @@ internal sealed class ScriptRequests(ScriptModules modules)
             : first?.Method ?? MethodSource.Get);
 
         IEnumerable<Raw> Made(List<UrlPart> prefix, MethodSource method) =>
-            first?.Url is { } url ? [new Raw(prefix, [.. url.SelectMany(p => Resolved(path, declaration, p, 0)).Take(MaxParts)], InTermsOfParameters(declaration, method), call.Line)] : [];
+            first?.Url is { } url ? [new Raw(prefix, [.. url.SelectMany(p => Resolved(path, declaration, p, 0)).Take(MaxParts)], InTermsOfParameters(declaration, method), call.Line, call.End)] : [];
 
         IEnumerable<Raw> Wrapped(string where, ScriptDeclaration wrapper)
         {
@@ -133,7 +133,7 @@ internal sealed class ScriptRequests(ScriptModules modules)
                         : MethodSource.Unknown,
                     _ => inner.Method,
                 };
-                yield return new Raw(inner.Prefix, url, method, call.Line) { IsGuess = inner.IsGuess };
+                yield return new Raw(inner.Prefix, url, method, call.Line, call.End) { IsGuess = inner.IsGuess };
             }
         }
 
@@ -227,14 +227,14 @@ internal sealed class ScriptRequests(ScriptModules modules)
 
         string[] segments = url.Split('?', '#')[0].Split('/', StringSplitOptions.RemoveEmptyEntries);
         return segments.All(s => s.Contains('*', StringComparison.Ordinal)) ? null
-            : new ScriptRequest(raw.Method.Kind == MethodSourceKind.Literal ? raw.Method.Text : null, string.Join('/', segments), isOpen, raw.IsGuess || isElsewhere, raw.Line);
+            : new ScriptRequest(raw.Method.Kind == MethodSourceKind.Literal ? raw.Method.Text : null, string.Join('/', segments), isOpen, raw.IsGuess || isElsewhere, raw.Line, raw.End);
     }
 
     private static string TextOf(List<UrlPart> parts) =>
         string.Concat(parts.TakeWhile(p => p.Kind != UrlPartKind.Query).Select(p => p.Kind == UrlPartKind.Literal ? p.Text.Replace("*", "", StringComparison.Ordinal) : "*"));
 
     /// <summary>A request whose names are all parameters of the declaration it is in.</summary>
-    private sealed record Raw(List<UrlPart> Prefix, List<UrlPart> Url, MethodSource Method, int Line)
+    private sealed record Raw(List<UrlPart> Prefix, List<UrlPart> Url, MethodSource Method, int Line, int End)
     {
         public bool IsGuess { get; init; }
     }
@@ -244,4 +244,5 @@ internal sealed class ScriptRequests(ScriptModules modules)
 /// <param name="Path">"api/orders/*", with a <c>*</c> for what is only known at run time.</param>
 /// <param name="IsOpen">Something unknown comes before the path: a base URL from the environment.</param>
 /// <param name="IsGuess">It may not be a request to this repository at all.</param>
-internal sealed record ScriptRequest(string? Verb, string Path, bool IsOpen, bool IsGuess, int Line);
+/// <param name="End">Where its call ends in the file. In <c>fetch(url).then(show)</c> two calls start at one place.</param>
+internal sealed record ScriptRequest(string? Verb, string Path, bool IsOpen, bool IsGuess, int Line, int End);

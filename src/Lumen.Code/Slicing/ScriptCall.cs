@@ -1,7 +1,7 @@
 namespace Lumen.Code.Slicing;
 
 /// <summary>A call written in TypeScript: <c>fetch(url, { method })</c>, <c>api.get('/orders')</c>, <c>request(path, init)</c>.</summary>
-internal sealed record ScriptCall(string Callee, IReadOnlyList<ScriptArgument> Arguments, int Line);
+internal sealed record ScriptCall(string Callee, IReadOnlyList<ScriptArgument> Arguments, int Line, int End);
 
 /// <param name="Url">The argument as text, or an options object's <c>url</c>; null when it is neither.</param>
 /// <param name="Method">What an options object says about the HTTP method.</param>
