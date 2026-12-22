@@ -80,6 +80,9 @@ jobs:
 
           if (-not (Test-Path (Join-Path $app 'Lumen.exe'))) { throw 'Lumen.exe missing from the publish output' }
           if (-not (Test-Path (Join-Path $app 'engine/Lumen.Engine.exe'))) { throw 'engine/Lumen.Engine.exe missing from the publish output' }
+          foreach ($library in 'tree-sitter', 'tree-sitter-typescript', 'tree-sitter-tsx') {
+            if (-not (Test-Path (Join-Path $app "engine/$library.dll"))) { throw "engine/$library.dll missing from the publish output" }
+          }
 
           # The MIT licence and the third-party licences travel with the binaries.
           Copy-Item LICENSE, THIRD-PARTY-NOTICES.md -Destination $app

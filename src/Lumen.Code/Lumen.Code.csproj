@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <!-- For the source-generated native calls in TypeScript/TreeSitterNative.cs. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Lumen.Domain\Lumen.Domain.csproj" />
     <ProjectReference Include="..\Lumen.Triage\Lumen.Triage.csproj" />
@@ -9,6 +14,15 @@
     <PackageReference Include="Acornima" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <!-- Only the native parser and its two TypeScript grammars are used (below): the package carries every platform and
+         some thirty languages, and its managed binding has no way to stop a parse. -->
+    <PackageReference Include="TreeSitter.DotNet" ExcludeAssets="all" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <TreeSitterLibrary Include="tree-sitter;tree-sitter-typescript;tree-sitter-tsx" />
+    <None Include="@(TreeSitterLibrary->'$(PkgTreeSitter_DotNet)\runtimes\win-x64\native\%(Identity).dll')" Link="%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

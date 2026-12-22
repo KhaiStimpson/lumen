@@ -103,6 +103,8 @@ it in new and changed code anyway.
   the `.csproj` XML alone, because a pull request's build logic would execute on the reviewer's machine. Nothing in a
   pull request is checked out, built or run; files are read from git objects.
 - Nothing in a pull request may choose a path or a program that the engine then uses.
+- Pull-request text is parsed only through the gates that bound it: `CSharpSource` for C#, `TypeScriptSource` for
+  TypeScript, TSX and JSX (native code). Never call Roslyn's parser or tree-sitter directly on it.
 
 ## Screenshots
 
