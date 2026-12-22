@@ -58,7 +58,9 @@ internal sealed class EngineSession : IAsyncDisposable
             await _engine.DisposeAsync();
         }
 
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        // A write that ended after the store closed can hold the file; closing a store on the same file lets it go.
+        // Never ClearAllPools: it closes the connections of the tests running beside this one.
+        await new SqliteReviewStore(Path.Combine(DataDirectory, "review.db"), TimeProvider.System).DisposeAsync();
         try
         {
             Directory.Delete(DataDirectory, recursive: true);
