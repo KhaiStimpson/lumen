@@ -53,7 +53,7 @@ public sealed partial class PullRequestViewModel
             if (diff is not null && LineFor(kept, diff) is { } line)
             {
                 int? start = kept.StartLine is { } from ? line - (kept.Line - from) : null;
-                Drafts.Add(new CommentDraftViewModel(kept.Id, kept.Path, kept.Side, line, start, kept.SuggestionBase) { Body = kept.Body, IsInPane = kept.IsInPane });
+                Drafts.Add(new CommentDraftViewModel(kept.Id, kept.Path, kept.Side, line, start, kept.AnchorText) { Body = kept.Body, IsInPane = kept.IsInPane });
                 continue;
             }
 
@@ -111,15 +111,15 @@ public sealed partial class PullRequestViewModel
     private static int? LineFor(CommentDraftViewModel kept, FileDiff diff)
     {
         List<DiffLine> lines = [.. diff.Hunks.SelectMany(h => h.Lines)];
-        if (kept.SuggestionBase is not { } text)
+        if (kept.AnchorText is not { } text)
         {
-            return lines.Any(l => (kept.Side == LineSide.Left ? l.OldNumber : l.NewNumber) == kept.Line) ? kept.Line : null;
+            return lines.Any(l => NumberOn(kept.Side, l) == kept.Line) ? kept.Line : null;
         }
 
         string[] wanted = text.Split('\n');
-        Dictionary<int, string> head = lines.Where(l => l.NewNumber > 0).DistinctBy(l => l.NewNumber).ToDictionary(l => l.NewNumber, l => l.Text);
-        return head.Keys
-            .Where(end => wanted.Index().All(w => head.TryGetValue(end - wanted.Length + 1 + w.Index, out string? line) && line == w.Item))
+        Dictionary<int, string> side = lines.Where(l => NumberOn(kept.Side, l) > 0).DistinctBy(l => NumberOn(kept.Side, l)).ToDictionary(l => NumberOn(kept.Side, l), l => l.Text);
+        return side.Keys
+            .Where(end => wanted.Index().All(w => side.TryGetValue(end - wanted.Length + 1 + w.Index, out string? line) && line == w.Item))
             .OrderBy(end => Math.Abs(end - kept.Line))
             .Select(end => (int?)end)
             .FirstOrDefault();

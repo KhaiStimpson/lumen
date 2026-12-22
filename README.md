@@ -23,7 +23,7 @@ For a read-only review before there's a pull request, paste a local clone's path
 
 ## Inside a review
 
-Read the conversation, commits and checks alongside the diff. Select one or more lines to draft a comment or suggestion. When you're ready, submit the review as **Comment**, **Approve** or **Request changes**.
+Read the conversation, commits and checks alongside the diff. Select one or more lines to draft a comment or suggestion. What you haven't sent yet stays when you reload; if its line is gone, the text moves to the Conversation's comment box. When you're ready, submit the review as **Comment**, **Approve** or **Request changes**.
 
 Use **Peek definition** (`Alt+F12`) or **Find all references** to follow a symbol without losing your place. On a removed line, Review looks up the symbol in the base revision.
 

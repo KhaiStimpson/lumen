@@ -13,6 +13,9 @@ public class HeldReviewSource : DispatchProxy
 
     public Func<string, object?[], Task?> Hold { get; set; } = (_, _) => null;
 
+    /// <summary>Changes a reply before the app sees it, given the method's name.</summary>
+    public Func<string, object, object> Change { get; set; } = (_, reply) => reply;
+
     public static (IReviewSource Source, HeldReviewSource Control) Around(IReviewSource inner)
     {
         IReviewSource proxy = Create<IReviewSource, HeldReviewSource>();
@@ -24,19 +27,21 @@ public class HeldReviewSource : DispatchProxy
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         object?[] arguments = args ?? [];
-        if (Hold(targetMethod!.Name, arguments) is not { } gate)
+        Task? gate = Hold(targetMethod!.Name, arguments);
+        if (!targetMethod.ReturnType.IsGenericType || targetMethod.ReturnType.GetGenericTypeDefinition() != typeof(Task<>))
         {
             return targetMethod.Invoke(_inner, arguments);
         }
 
         MethodInfo held = typeof(HeldReviewSource).GetMethod(nameof(AfterAsync), BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(targetMethod.ReturnType.GetGenericArguments()[0]);
-        return held.Invoke(null, [gate, targetMethod, _inner, arguments]);
+        return held.Invoke(null, [gate ?? Task.CompletedTask, targetMethod, this, arguments]);
     }
 
-    private static async Task<T> AfterAsync<T>(Task gate, MethodInfo method, IReviewSource inner, object?[] args)
+    private static async Task<T> AfterAsync<T>(Task gate, MethodInfo method, HeldReviewSource source, object?[] args)
     {
         await gate;
-        return await (Task<T>)method.Invoke(inner, args)!;
+        T reply = await (Task<T>)method.Invoke(source._inner, args)!;
+        return (T)source.Change(method.Name, reply!);
     }
 }

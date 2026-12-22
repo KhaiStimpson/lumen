@@ -58,15 +58,15 @@ public sealed partial class PullRequestViewModel
             side,
             line,
             startLine,
-            side == LineSide.Right ? LinesText(file.Path, Math.Min(line, startLine ?? line), Math.Max(line, startLine ?? line)) : null);
+            LinesText(file.Path, Math.Min(line, startLine ?? line), Math.Max(line, startLine ?? line), side));
         Drafts.Add(draft);
         RebuildCurrentDiff();
         DraftOpened?.Invoke(this, draft);
         return draft;
     }
 
-    /// <summary>Head-side text of lines <paramref name="from"/>..<paramref name="to"/> from the loaded diff.</summary>
-    internal string? LinesText(string path, int from, int to)
+    /// <summary>One side's text of lines <paramref name="from"/>..<paramref name="to"/> from the loaded diff.</summary>
+    internal string? LinesText(string path, int from, int to, LineSide side = LineSide.Right)
     {
         if (!_diffCache.TryGetValue(DiffKey(path), out FileDiff? diff))
         {
@@ -74,13 +74,15 @@ public sealed partial class PullRequestViewModel
         }
 
         List<string> lines = diff.Hunks.SelectMany(h => h.Lines)
-            .Where(l => l.NewNumber >= from && l.NewNumber <= to)
-            .DistinctBy(l => l.NewNumber)
-            .OrderBy(l => l.NewNumber)
+            .Where(l => NumberOn(side, l) >= from && NumberOn(side, l) <= to)
+            .DistinctBy(l => NumberOn(side, l))
+            .OrderBy(l => NumberOn(side, l))
             .Select(l => l.Text)
             .ToList();
         return lines.Count == to - from + 1 ? string.Join('\n', lines) : null;
     }
+
+    private static int NumberOn(LineSide side, DiffLine line) => side == LineSide.Left ? line.OldNumber : line.NewNumber;
 
     private IEnumerable<CardAnchor> DraftAnchors(string path) =>
         Drafts.Where(d => d.Path == path && !d.IsInPane).Select(d => new CardAnchor(d.Id, d.Side, d.Line));

@@ -2,6 +2,7 @@ using Avalonia.Headless.XUnit;
 using Lumen.App.Diff;
 using Lumen.App.Services;
 using Lumen.App.ViewModels;
+using Lumen.Contracts;
 
 namespace Lumen.App.Tests;
 
@@ -40,6 +41,24 @@ public sealed class KeptTextTests
     }
 
     [AvaloniaFact]
+    public async Task AnUnsentCommentOnARemovedLineFollowsThatLine()
+    {
+        (IReviewSource source, HeldReviewSource held) = HeldReviewSource.Around(Fixture.CreateSource());
+        PullRequestViewModel pr = await OpenAsync(source);
+        await pr.SelectFileAsync(pr.Files.First(f => f.Model.Deletions > 0));
+        await Fixture.WaitUntilAsync(() => pr.CurrentDiff is not null);
+        int removed = pr.CurrentDiff!.Rows.First(r => r.Kind == DiffRowKind.Removed).OldNumber;
+        pr.StartLineComment(LineSide.Left, removed)!.Body = "Why drop this?";
+        held.Change = (_, reply) => reply is FileDiff diff ? OneLineLower(diff) : reply;
+
+        await ReloadAsync(pr);
+
+        CommentDraftViewModel kept = Assert.Single(pr.Drafts);
+        Assert.Equal((LineSide.Left, removed + 1, "Why drop this?"), (kept.Side, kept.Line, kept.Body));
+        Assert.False(kept.CanSuggest);
+    }
+
+    [AvaloniaFact]
     public async Task APathThatCouldNotBeSavedStaysInTheBox()
     {
         (IReviewSource source, HeldReviewSource held) = HeldReviewSource.Around(Fixture.CreateSource());
@@ -56,11 +75,23 @@ public sealed class KeptTextTests
         Assert.Empty(settings.MechanicalPaths);
     }
 
-    private static async Task<PullRequestViewModel> OpenAsync()
+    private static async Task<PullRequestViewModel> OpenAsync(IReviewSource? source = null)
     {
-        PullRequestViewModel pr = await Fixture.LoadAsync(Fixture.CreateSource());
+        PullRequestViewModel pr = await Fixture.LoadAsync(source ?? Fixture.CreateSource());
         await Fixture.WaitUntilAsync(() => pr.HasDetails && pr.Threads.Count > 0);
         return pr;
+    }
+
+    /// <summary>The diff after the base gained a line above the change.</summary>
+    private static FileDiff OneLineLower(FileDiff diff)
+    {
+        FileDiff moved = diff.Clone();
+        foreach (DiffLine line in moved.Hunks.SelectMany(h => h.Lines).Where(l => l.OldNumber > 0))
+        {
+            line.OldNumber++;
+        }
+
+        return moved;
     }
 
     private static async Task ReloadAsync(PullRequestViewModel pr)
