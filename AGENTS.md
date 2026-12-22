@@ -28,6 +28,20 @@ gRPC on a named pipe. The analysis is static and runs on the user's machine; the
   only (`ReferenceOutputAssembly="false"`) and copies it next to itself as `engine\`; everything else goes over gRPC.
 - Tests live in `tests/<Project>.Tests`. `tests/Shared` is compiled into several test projects.
 
+In the app, `ViewModels/` holds what is on screen and `Views/` draws it. `PullRequestViewModel` is one class in several
+files, one per concern (`.Navigation.cs`, `.Comments.cs`, ...). `Services/IReviewSource.cs` is the app's only way to the
+engine: `EngineReviewSource` when it runs, `FixtureReviewSource` for tests and captures.
+
+## What not to break
+
+People's machines keep a database, a cache and settings from earlier versions.
+
+- Slice and fold ids, content fingerprints and cache keys are stored. `StoredIdentityTests` pins them: a changed value
+  there loses reviewed marks.
+- Raise `TriageRunner.ClassifierVersion` when a classifier's answer changes, or old answers keep coming from the cache.
+- Schema migrations are only added, never edited.
+- `Lumen.exe` and the engine keep accepting their arguments (`LaunchOptionsTests`, `EngineOptionsTests`).
+
 ## Build, test, format
 
 ```bash
@@ -102,8 +116,8 @@ dotnet run --project src/Lumen.App -- --fixture tests/fixtures/contoso-shop-42 -
 - `--capture-script` steps are in `src/Lumen.App/DevCapture*.cs`. `scripts/fixture-repo.sh` turns the Razor Pages
   fixture into a throwaway git repository for `--local-repo`; `scripts/capture-code-area.sh` renders the code area's
   set.
-- Proof screenshots go to a git-ignored folder (see `.gitignore`), never into a commit. Only the README's images
-  under `docs/screenshots/readme/` are committed.
+- Proof screenshots go under `docs/screenshots/`, which git ignores. Only the README's images in
+  `docs/screenshots/readme/` are committed.
 
 ## The repository is public
 

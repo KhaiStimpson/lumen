@@ -488,12 +488,9 @@ $RECYCLE.BIN/
 .flow/
 
 
-# Code area screenshots: rendered locally by scripts/capture-code-area.sh, never committed
-docs/screenshots/code-area/
-# Dossier and review screenshots: rendered locally (real engine, and the app tests' screens), never committed
-docs/screenshots/dossier/
-# Feedback view screenshots: rendered locally from the fixtures by the capture script, never committed
-docs/screenshots/feedback/
+# Proof screenshots are rendered locally; only the README's images are committed
+docs/screenshots/*
+!docs/screenshots/readme/
 
 # Local databases (a tool run from the repository folder): never part of the repository
 *.sqlite3
