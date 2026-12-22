@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Lumen.Code.Flags.Scripts;
 using Lumen.Domain;
 using Lumen.Triage;
 using Microsoft.CodeAnalysis;
@@ -25,6 +26,8 @@ public static partial class RedFlags
         new WarningsSilencedDetector(),
         new DependenciesDetector(),
         new SecurityConfigDetector(),
+        new SecretExposedDetector(),
+        new ScriptDetector(),
     ];
 
     /// <summary>
@@ -99,18 +102,17 @@ public static partial class RedFlags
         FlagKind.SwallowedErrors => "Swallowed errors",
         FlagKind.WarningsSilenced => "Warnings silenced",
         FlagKind.DependenciesAndBuild => "Dependencies and build",
+        FlagKind.SecretExposed => "Secret exposed",
         _ => "Security config",
     };
 
     private static RedFlag WithIdentity(RedFlag flag, FlagFile file)
     {
         SyntaxTree? tree = flag.Side == DiffSide.Right ? file.HeadTree : file.BaseTree;
-        string? text = flag.Side == DiffSide.Right ? file.HeadText : file.BaseText;
-        string line = text?.Split('\n') is { } lines && flag.Line >= 1 && flag.Line <= lines.Length ? lines[flag.Line - 1] : "";
         return flag with
         {
             Member = flag.Member.Length > 0 ? flag.Member : tree is null ? "" : MemberAt(tree, flag.Line),
-            NormalisedLine = flag.NormalisedLine.Length > 0 ? flag.NormalisedLine : RedFlag.Normalise(line),
+            NormalisedLine = flag.NormalisedLine.Length > 0 ? flag.NormalisedLine : RedFlag.Normalise(flag.Side == DiffSide.Right ? file.HeadLine(flag.Line) : file.BaseLine(flag.Line)),
         };
     }
 

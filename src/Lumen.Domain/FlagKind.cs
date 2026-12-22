@@ -18,4 +18,5 @@ public enum FlagKind
     WarningsSilenced,
     DependenciesAndBuild,
     SecurityConfig,
+    SecretExposed,
 }

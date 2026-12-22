@@ -33,7 +33,8 @@ public sealed partial class SwallowedErrorsDetector : IRedFlagDetector
             }
         }
 
-        if (HasScript(file.Path))
+        // TypeScript is read from its syntax, when it can be, by ScriptDetector.
+        if (HasScript(file.Path) && file.HeadScript is null)
         {
             foreach (DiffLine line in file.AddedCode.Where(l => EmptyFail().IsMatch(l.Text)))
             {

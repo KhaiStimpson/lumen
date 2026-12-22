@@ -41,6 +41,7 @@ public sealed partial class FlagViewModel(RedFlag flag) : ObservableObject
         FlagKind.WarningsSilenced => "Warnings silenced",
         FlagKind.DependenciesAndBuild => "Dependencies and build",
         FlagKind.SecurityConfig => "Security config changed",
+        FlagKind.SecretExposed => "Secret in the browser",
         _ => "Flag",
     };
 
