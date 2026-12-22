@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using Grpc.Core;
 using Lumen.App.Services;
 using Lumen.Contracts;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -205,14 +206,11 @@ public sealed partial class PullRequestViewModel
         ShowTab(PullRequestTab.Files);
     }
 
-    [RelayCommand]
-    private Task SelectCommitCommandAsync(CommitViewModel? commit) => commit is null ? Task.CompletedTask : SelectCommitAsync(commit, extend: false);
-
     public string LastReviewedLabel => Details?.LastReviewedSha is not { Length: > 0 } sha
         ? "You haven't reviewed this pull request yet"
         : Details.LastReviewedIsOpen
-            ? $"Since you last opened it ({Short(sha)})"
-            : $"Since your last review ({Short(sha)})";
+            ? $"Since you last opened it ({CommitSha.Abbreviate(sha)})"
+            : $"Since your last review ({CommitSha.Abbreviate(sha)})";
 
     public bool CanShowSinceLastReview => Details?.LastReviewedSha is { Length: > 0 } sha && sha != _headSha;
 
@@ -419,7 +417,7 @@ public sealed partial class PullRequestViewModel
 
     private void ApplyHeadChanged(HeadChanged changed)
     {
-        NewHeadLabel = $"New commits were pushed ({Short(changed.OldSha)} → {Short(changed.NewSha)}). Reload to review them.";
+        NewHeadLabel = $"New commits were pushed ({CommitSha.Abbreviate(changed.OldSha)} → {CommitSha.Abbreviate(changed.NewSha)}). Reload to review them.";
         Feedback.RecheckThreadChanges();
     }
 
@@ -481,6 +479,4 @@ public sealed partial class PullRequestViewModel
         Feedback.RefreshFeedback();
         Feedback.ApplyInitialMode();
     }
-
-    internal static string Short(string sha) => sha.Length > 7 ? sha[..7] : sha;
 }

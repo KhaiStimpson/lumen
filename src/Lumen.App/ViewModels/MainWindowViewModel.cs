@@ -1,10 +1,9 @@
-using Avalonia;
-using Avalonia.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Lumen.App.Services;
 using Lumen.Contracts;
 using Lumen.Domain;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -103,10 +102,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     public partial SettingsSection Section { get; set; }
 
-    public string SourceDescription => _source.Description;
-
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PullRequest), nameof(IsPullRequestOpen), nameof(IsHome), nameof(WindowTitle))]
+    [NotifyPropertyChangedFor(nameof(PullRequest), nameof(IsHome), nameof(WindowTitle))]
     public partial object Current { get; set; }
 
     /// <summary>The taskbar and Alt+Tab name: the open pull request, then the product.</summary>
@@ -147,8 +144,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
     }
 
     public PullRequestViewModel? PullRequest => Current as PullRequestViewModel;
-
-    public bool IsPullRequestOpen => PullRequest is not null;
 
     /// <summary>Ctrl+K. Its input is the title bar's search box.</summary>
     public CommandPaletteViewModel Palette { get; }
@@ -317,7 +312,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             {
                 pr.Feedback.ShowSinceReview(login);
                 return Task.CompletedTask;
-            }, commits switch { < 0 => FeedbackRules.ShortSha(sha), 1 => "1 commit", _ => $"{commits} commits" }));
+            }, commits switch { < 0 => CommitSha.Abbreviate(sha), 1 => "1 commit", _ => $"{commits} commits" }));
         }
     }
 

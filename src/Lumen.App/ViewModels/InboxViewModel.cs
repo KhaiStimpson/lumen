@@ -60,19 +60,10 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task OpenAsync() => _open(Reference);
 
-    [RelayCommand]
-    private Task OpenRecentAsync(string reference)
-    {
-        Reference = reference;
-        return _open(reference);
-    }
-
     /// <summary>Local clones reviewed before, newest first.</summary>
     public ObservableCollection<LocalBranchItemViewModel> LocalBranches { get; } = [];
 
     public bool HasLocalBranches => LocalBranches.Count > 0;
-
-    public string LocalCountLabel => LocalBranches.Count == 0 ? "" : LocalBranches.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>The "Open local branch…" form.</summary>
     [ObservableProperty]
@@ -115,8 +106,7 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
         try
         {
             LocalBranches reply = await _source.ListLocalBranchesAsync(CancellationToken.None).ConfigureAwait(true);
-            DateTimeOffset now = _time.GetUtcNow();
-            LocalBranches.ReplaceWith(reply.Items.Select(i => new LocalBranchItemViewModel(i, r => _openLocal?.Invoke(r) ?? Task.CompletedTask, now)));
+            LocalBranches.ReplaceWith(reply.Items.Select(i => new LocalBranchItemViewModel(i, r => _openLocal?.Invoke(r) ?? Task.CompletedTask)));
         }
         catch (RpcException)
         {
@@ -127,7 +117,6 @@ public sealed partial class InboxViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(HasLocalBranches));
-        OnPropertyChanged(nameof(LocalCountLabel));
         RebuildRows();
     }
 

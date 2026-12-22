@@ -59,8 +59,6 @@ public sealed class InboxItemViewModel(InboxItem item, DateTimeOffset now)
         _ => "No checks",
     };
 
-    public bool HasChecks => Model.Checks != InboxCheckState.None;
-
     public string ReviewLabel => Model.Review switch
     {
         InboxReviewState.Approved => "Approved",
@@ -68,17 +66,6 @@ public sealed class InboxItemViewModel(InboxItem item, DateTimeOffset now)
         InboxReviewState.Awaiting => "Awaiting review",
         _ => "",
     };
-
-    /// <summary>"approved", "changes" or "awaiting", for the pill colour.</summary>
-    public string ReviewKind => Model.Review switch
-    {
-        InboxReviewState.Approved => "approved",
-        InboxReviewState.ChangesRequested => "changes",
-        InboxReviewState.Awaiting => "awaiting",
-        _ => "",
-    };
-
-    public bool HasReviewState => ReviewLabel.Length > 0;
 
     /// <summary>"now", "5m", "3h", "2d", "Oct 3".</summary>
     public static string Age(DateTimeOffset at, DateTimeOffset now)

@@ -20,6 +20,7 @@ using Lumen.App.Diff;
 using Lumen.App.Diff.Symbols;
 using Lumen.App.Services;
 using Lumen.Contracts;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -314,7 +315,7 @@ public sealed partial class PullRequestViewModel
             list => { if (DefinitionPicker == list) { DefinitionPicker = null; } });
     }
 
-    private static string FileOf(string path) => path[(path.LastIndexOf('/') + 1)..];
+    private static string FileOf(string path) => PathNames.FileName(path);
 
     private Task NothingHere()
     {

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Lumen.App.Diff;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -10,7 +11,7 @@ namespace Lumen.App.ViewModels;
 /// </summary>
 public sealed record NavigationPlace(string Path, bool IsSource, LineSide Side, int Line, int Column, double ScrollOffset, bool FullFile, int DocumentLine, LineSide SourceSide = LineSide.Right)
 {
-    public string FileName => Path[(Path.LastIndexOf('/') + 1)..];
+    public string FileName => PathNames.FileName(Path);
 
     /// <summary>"InvoiceService.cs line 28" (or "… base line 12").</summary>
     public string Label => Line > 0

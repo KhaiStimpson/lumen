@@ -13,8 +13,6 @@ namespace Lumen.Code.Triage;
 /// </summary>
 public sealed class DestructiveMigrationClassifier : IHunkClassifier
 {
-    private const string MigrationReason = "Database migration";
-
     public HunkVerdict? Classify(HunkContext context)
     {
         if (!IsMigration(context.File.Path) ||
@@ -45,7 +43,7 @@ public sealed class DestructiveMigrationClassifier : IHunkClassifier
 
         if (rest.Count > 0)
         {
-            parts.Add(new HunkPart(ChangeClass.Generated, FoldKind.Mechanical, [MigrationReason], null, rest));
+            parts.Add(new HunkPart(ChangeClass.Generated, FoldKind.Mechanical, [MechanicalClassifier.MigrationReason], null, rest));
         }
 
         return new(ChangeClass.BehaviourChange, FoldKind.Open, parts.SelectMany(p => p.Reasons).Distinct().ToList()) { Parts = parts };

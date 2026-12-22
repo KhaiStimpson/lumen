@@ -94,15 +94,9 @@ public sealed partial class SliceViewModel : ObservableObject
     /// <summary>"handlers OnGetAsync, OnPostSaveAsync".</summary>
     public string SectionsLabel => HasSections ? "handlers " + string.Join(", ", Model.Sections) : "";
 
-    /// <summary>" · handlers Page, OnPostSave" after the caption, or nothing.</summary>
-    public string SectionsSuffix => HasSections ? " · " + SectionsLabel : "";
-
     public string SeedPath => Model.SeedPath;
 
     public string FilesLabel => Files.Count == 1 ? "1 file" : string.Create(CultureInfo.InvariantCulture, $"{Files.Count} files");
-
-    /// <summary>"Order.cs › OrderEditInput.cs › OrderService.cs › …".</summary>
-    public string ReadingOrderLabel => string.Join(" › ", Files.Select(f => f.Name));
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LinesLabel), nameof(ToReadLabel))]

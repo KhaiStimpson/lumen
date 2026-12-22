@@ -78,7 +78,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>Set when reviewing a local branch: posting controls are hidden and nothing goes to GitHub.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsLocal), nameof(CanPost), nameof(NumberLabel), nameof(RepositoryLabel), nameof(LocalLabel), nameof(IsDossierTab), nameof(IsReviewTab))]
+    [NotifyPropertyChangedFor(nameof(IsLocal), nameof(CanPost), nameof(NumberLabel), nameof(RepositoryLabel), nameof(IsDossierTab), nameof(IsReviewTab))]
     public partial LocalBranchRef? Local { get; private set; }
 
     partial void OnLocalChanged(LocalBranchRef? value) => Feedback.Raise(nameof(FeedbackViewModel.HasFeedbackMode));
@@ -91,9 +91,6 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     public string NumberLabel => IsLocal ? "Local" : $"#{Ref.Number}";
 
     public string RepositoryLabel => IsLocal ? Local!.ClonePath : $"{Ref.Owner} / {Ref.Name}";
-
-    /// <summary>"C:\src\app · against main · Local branch: comments stay on this machine".</summary>
-    public string LocalLabel => Local is null ? "" : $"{Local.ClonePath} · against {Local.BaseRef} · Local branch: nothing is posted";
 
     /// <summary>"Pull request" or "Local branch", over the details in the file list.</summary>
     public string ReviewKindLabel => IsLocal ? "Local branch" : "Pull request";
@@ -143,8 +140,6 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>The head commit (or, for a working tree, the snapshot tree) the review shows.</summary>
     public string HeadSha => _headSha;
-
-    public string HeadShort => _headSha.Length > 7 ? _headSha[..7] : _headSha;
 
     /// <summary>What folds, per hunk; null until the engine sends it (or when it could not compute it).</summary>
     [ObservableProperty]
@@ -583,7 +578,6 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         Deletions = snapshot.Files.Sum(f => f.Deletions);
         _headSha = snapshot.HeadSha;
         OnPropertyChanged(nameof(HeadSha));
-        OnPropertyChanged(nameof(HeadShort));
         OnPropertyChanged(nameof(ChangedLines));
         OnPropertyChanged(nameof(ShrinkLabel));
         _snapshotBody = snapshot.Body;

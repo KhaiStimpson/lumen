@@ -1,4 +1,5 @@
 using System.Globalization;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -7,9 +8,9 @@ public sealed class ReferenceGroupViewModel(string path, bool inChange, bool inM
 {
     public string Path { get; } = path;
 
-    public string FileName => Path.Length == 0 ? "Framework or package assemblies" : Path[(Path.LastIndexOf('/') + 1)..];
+    public string FileName => Path.Length == 0 ? "Framework or package assemblies" : PathNames.FileName(Path);
 
-    public string Directory => Path.LastIndexOf('/') is var slash and > 0 ? Path[..slash] : "";
+    public string Directory => PathNames.Directory(Path);
 
     public bool InChange { get; } = inChange;
 

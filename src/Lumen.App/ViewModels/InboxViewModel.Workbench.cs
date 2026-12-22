@@ -694,10 +694,7 @@ public sealed partial class InboxViewModel
             .Select(r => (Full: r, Name: r[(r.IndexOf('/', StringComparison.Ordinal) + 1)..]))
             .Select(r => Item(names[r.Name] > 1 ? r.Full : r.Name, $"repo:{r.Full}", tip: r.Full))
             .OrderByDescending(i => i.Count).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase));
-        OnPropertyChanged(nameof(HasSavedViews));
     }
-
-    public bool HasSavedViews => SavedViews.Count > 0;
 
     public ObservableCollection<FacetViewModel> Facets { get; } = [];
 
@@ -872,9 +869,6 @@ public sealed partial class InboxViewModel
             Notice = $"Deleted “{item.Name}”.";
         }
     }
-
-    [RelayCommand]
-    private void DismissNotice() => Notice = null;
 
     /// <summary>Saved views live in the engine's inbox settings; the watched repositories go back unchanged.</summary>
     private async Task<bool> StoreViewsAsync(List<SavedInboxView> views)

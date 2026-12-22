@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Lumen.Contracts;
 using Lumen.Domain;
+using Lumen.Domain.Display;
 using Lumen.Engine.Mapping;
 using Lumen.Engine.Sessions;
 using Lumen.Triage;
@@ -151,7 +152,7 @@ public sealed partial class Tracking(
         {
             // The old head is gone (history rewritten): compare each unit's changed lines with what was remembered.
             reply.HistoryRewritten = true;
-            reply.Note = $"The head you last looked at ({Short(old)}) no longer exists: history was rewritten, so files were compared by their changed lines.";
+            reply.Note = $"The head you last looked at ({CommitSha.Abbreviate(old)}) no longer exists: history was rewritten, so files were compared by their changed lines.";
             List<Domain.UnitFingerprint> before = await LoadAsync<List<Domain.UnitFingerprint>>(FingerprintKey(session.Target, old), ct).ConfigureAwait(false) ?? [];
             Dictionary<string, string> was = before.ToDictionary(u => u.Unit, u => u.Fingerprint, StringComparer.Ordinal);
             HashSet<string> changedPaths = session.Units.Values.Where(u => !was.TryGetValue(u.Unit, out string? fp) || fp != u.Fingerprint).Select(u => u.Path).ToHashSet(StringComparer.Ordinal);
@@ -226,8 +227,6 @@ public sealed partial class Tracking(
         string? json = await cache.GetCacheAsync(key, ct).ConfigureAwait(false);
         return json is null ? null : JsonSerializer.Deserialize<T>(json, Json);
     }
-
-    private static string Short(string sha) => sha.Length > 7 ? sha[..7] : sha;
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{PullRequest}: couldn't tick Viewed on {Path}")]
     private static partial void LogViewedNotSynced(ILogger logger, Exception exception, PullRequestKey pullRequest, string path);

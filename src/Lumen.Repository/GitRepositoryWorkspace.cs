@@ -47,8 +47,8 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         RepositoryRef repo = key.Repository;
         ValidateName(repo.Owner, nameof(key));
         ValidateName(repo.Name, nameof(key));
-        ValidateSha(baseSha, nameof(baseSha));
-        ValidateSha(headSha, nameof(headSha));
+        GitNames.Sha(baseSha);
+        GitNames.Sha(headSha);
         baseSha = baseSha.ToLowerInvariant();
         headSha = headSha.ToLowerInvariant();
 
@@ -83,8 +83,8 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         RepositoryRef repo = key.Repository;
         ValidateName(repo.Owner, nameof(key));
         ValidateName(repo.Name, nameof(key));
-        ValidateSha(baseSha, nameof(baseSha));
-        ValidateSha(headSha, nameof(headSha));
+        GitNames.Sha(baseSha);
+        GitNames.Sha(headSha);
         baseSha = baseSha.ToLowerInvariant();
         headSha = headSha.ToLowerInvariant();
 
@@ -387,17 +387,6 @@ public sealed partial class GitRepositoryWorkspace : IRepositoryWorkspace
         }
     }
 
-    private static void ValidateSha(string value, string paramName)
-    {
-        if (value is null || !ShaPattern().IsMatch(value))
-        {
-            throw new ArgumentException($"'{value}' is not a full commit SHA.", paramName);
-        }
-    }
-
     [GeneratedRegex("^[A-Za-z0-9._-]+$")]
     private static partial Regex NamePattern();
-
-    [GeneratedRegex("^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$")]
-    private static partial Regex ShaPattern();
 }

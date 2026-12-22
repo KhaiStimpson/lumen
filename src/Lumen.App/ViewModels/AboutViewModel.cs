@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -28,7 +29,7 @@ public sealed class AboutViewModel
         int plus = informationalVersion.IndexOf('+', StringComparison.Ordinal);
         Version = plus < 0 ? informationalVersion : informationalVersion[..plus];
         string commit = plus < 0 ? "" : informationalVersion[(plus + 1)..];
-        Commit = commit.Length > 7 ? commit[..7] : commit;
+        Commit = CommitSha.Abbreviate(commit);
     }
 
     public string Version { get; }

@@ -20,7 +20,7 @@ public sealed class TriageSources(IReadOnlyDictionary<string, string> baseTexts,
     public static async Task<TriageSources> LoadAsync(PullRequestSnapshot snapshot, IPullRequestCheckout checkout, CancellationToken cancellationToken)
     {
         // Migrations are mechanical files, but their dangerous operations are pulled out, so they are read too.
-        List<ChangedFile> files = snapshot.Files.Where(f => !f.IsBinary && (!f.Mechanical.IsMechanical || f.Mechanical.Reason == "Database migration")).ToList();
+        List<ChangedFile> files = snapshot.Files.Where(f => !f.IsBinary && (!f.Mechanical.IsMechanical || f.Mechanical.Reason == MechanicalClassifier.MigrationReason)).ToList();
         List<ChangedFile> baseFiles = files.Where(f => f.Kind != FileChangeKind.Added).ToList();
         List<ChangedFile> headFiles = files.Where(f => f.Kind != FileChangeKind.Deleted).ToList();
         try

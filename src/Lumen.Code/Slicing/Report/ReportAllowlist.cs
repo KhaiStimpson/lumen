@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Lumen.Domain.Display;
 
 namespace Lumen.Code.Slicing.Report;
 
@@ -69,7 +70,7 @@ public static partial class ReportAllowlist
     /// </summary>
     public static string ExtensionOf(string path)
     {
-        string name = path[(path.LastIndexOf('/') + 1)..].ToLowerInvariant();
+        string name = PathNames.FileName(path).ToLowerInvariant();
         foreach (string compound in Extensions.Where(e => e.Count(c => c == '.') > 1).OrderByDescending(e => e.Length))
         {
             if (name.EndsWith(compound, StringComparison.Ordinal) && name.Length > compound.Length)

@@ -156,8 +156,6 @@ internal static class SchemaMigrator
         """,
     ];
 
-    public static int LatestVersion => Migrations.Count;
-
     public static async Task MigrateAsync(SqliteConnection connection, CancellationToken cancellationToken)
     {
         // BEGIN IMMEDIATE (deferred: false) serializes concurrent migrators, including other processes.

@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Lumen.Contracts;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -112,7 +113,7 @@ public sealed partial class FeedbackItemViewModel : ObservableObject
 
     public bool HasSuggestion => Model.Comments.FirstOrDefault()?.Body.Contains("```suggestion", StringComparison.Ordinal) == true;
 
-    private string ChangeSha => FeedbackRules.ShortSha(Change?.CommitSha ?? "");
+    private string ChangeSha => CommitSha.Abbreviate(Change?.CommitSha ?? "");
 
     /// <summary>The author has replied (posted) since the reviewer's last word.</summary>
     public bool AuthorReplied => Model.Comments.Skip(1).Any(c => !c.IsPending && FeedbackRules.SameLogin(c.Author, PullRequestAuthor));
@@ -186,22 +187,8 @@ public sealed partial class FeedbackItemViewModel : ObservableObject
         }
     }
 
-    public bool HasNoteLabel => NoteLabel.Length > 0;
-
-    /// <summary>A short word for the By reviewer list: "looks addressed", "untouched", "needs a reply", "waiting on priya-n".</summary>
-    public string StateWord => State switch
-    {
-        FeedbackState.Resolved => "resolved",
-        FeedbackState.WaitingOnReviewer => IsReplyQueued ? "reply queued" : $"waiting on {Reviewer}",
-        _ when IsQuestion => "needs a reply",
-        _ when LooksAddressed => "looks addressed",
-        _ when IsChanged => "line changed",
-        _ when Change is not null => "untouched",
-        _ => "open",
-    };
-
     /// <summary>"What priya-n saw (3f2a1c0)".</summary>
-    public string SawLabel => $"What {Reviewer} saw ({FeedbackRules.ShortSha(Model.OriginalCommitSha)})";
+    public string SawLabel => $"What {Reviewer} saw ({CommitSha.Abbreviate(Model.OriginalCommitSha)})";
 
     public string NowLabel => IsChanged ? $"now ({ChangeSha})" : "unchanged since";
 
@@ -242,7 +229,7 @@ public sealed partial class FeedbackItemViewModel : ObservableObject
     public bool HasLooksAddressedHint => LooksAddressedHint.Length > 0;
 
     /// <summary>What the author's reply starts with when the lines changed: they finish the sentence.</summary>
-    public string? SuggestedReply => ViewerIsAuthor && LooksAddressed && !IsReplyQueued && Change is { } change ? $"Fixed in {FeedbackRules.ShortSha(change.CommitSha)}. " : null;
+    public string? SuggestedReply => ViewerIsAuthor && LooksAddressed && !IsReplyQueued && Change is { } change ? $"Fixed in {CommitSha.Abbreviate(change.CommitSha)}. " : null;
 
     public IReadOnlyList<ThreadCommentViewModel> Comments => Thread.Comments;
 

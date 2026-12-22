@@ -71,9 +71,6 @@ public sealed partial class PullRequestPrefetcher(
     public PullRequestInfo? Recent(PullRequestKey key) =>
         _known.TryGetValue(key, out (PullRequestInfo Info, DateTimeOffset At) known) && time.GetUtcNow() - known.At < Fresh ? known.Info : null;
 
-    /// <summary>Completes when the prefetch under way for <paramref name="key"/> (if any) finishes; for tests.</summary>
-    public Task WhenIdleAsync(PullRequestKey key) => _inFlight.TryGetValue(key, out Task? task) ? task : Task.CompletedTask;
-
     public void Dispose() => _slots.Dispose();
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "{PullRequest}: couldn't prefetch")]

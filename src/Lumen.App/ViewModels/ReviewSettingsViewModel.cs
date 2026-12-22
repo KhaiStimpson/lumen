@@ -25,7 +25,7 @@ public sealed partial class ReviewSettingsViewModel(IReviewSource source) : Obse
     public partial ReviewSettingsReply? Reply { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsRepositoryScope), nameof(ScopeCaption), nameof(SettingsFilePath))]
+    [NotifyPropertyChangedFor(nameof(IsRepositoryScope), nameof(SettingsFilePath))]
     public partial SettingsScope Scope { get; set; }
 
     [ObservableProperty]
@@ -58,10 +58,6 @@ public sealed partial class ReviewSettingsViewModel(IReviewSource source) : Obse
     public string RepositoryFullName => _repository is { } r ? $"{r.Owner}/{r.Name}" : "";
 
     public bool IsRepositoryScope => Scope == SettingsScope.Repository && HasRepository;
-
-    public string ScopeCaption => IsRepositoryScope
-        ? $"Only {RepositoryFullName}. Its lists add to the ones for all repositories."
-        : "Every repository, unless one adds its own.";
 
     public string SettingsFilePath => Reply is null ? "" : IsRepositoryScope ? Reply.RepositorySettingsPath : Reply.SettingsPath;
 

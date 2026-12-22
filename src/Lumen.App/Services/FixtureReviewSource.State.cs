@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Google.Protobuf;
@@ -573,9 +572,6 @@ public sealed partial class FixtureReviewSource
         _events.Add(evt);
         Broadcast(evt);
     }
-
-    /// <summary>Since-my-last-look for this fixture (tests and capture scripts).</summary>
-    public void SetSinceLastLook(SinceLastLook since) => _sinceLastLook = since;
 
     public Task<SinceLastLook> GetSinceLastLookAsync(PullRequestRef pullRequest, CancellationToken cancellationToken) =>
         Task.FromResult(_sinceLastLook?.Clone() ?? new SinceLastLook { NewHeadSha = _details.HeadSha });

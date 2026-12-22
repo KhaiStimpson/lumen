@@ -1,7 +1,6 @@
 using Lumen.Code.Slicing.Links;
 using static Lumen.Code.Slicing.Links.BuildOutputLinks;
 using static Lumen.Code.Slicing.Links.PageResolution;
-using static Lumen.Code.Slicing.Links.ScriptEdges;
 using static Lumen.Code.Slicing.Links.ScriptResolution;
 using static Lumen.Code.Slicing.Links.StyleEdges;
 using static Lumen.Code.Slicing.Links.ViewResolution;
@@ -54,8 +53,6 @@ public static partial class LinkResolver
         public PageRoute? Page(string from, string page) => ResolvePage(Pages, from, page);
 
         public PageRoute? PageOfView(string view) => PageLookup.For(Pages).ByView.GetValueOrDefault(view);
-
-        public PageRoute? PageAtRoute(string route) => PageLookup.For(Pages).ByRoute.GetValueOrDefault(route);
 
         /// <summary>"path::Type.OnPostSaveAsync" nodes for a handler name on a page model file.</summary>
         public static IEnumerable<string> Handlers(CSharpFile pageModel, string handler) => HandlerMembers(pageModel, handler, verb: null);

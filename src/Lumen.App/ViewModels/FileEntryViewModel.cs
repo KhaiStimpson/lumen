@@ -80,7 +80,7 @@ public sealed partial class FileEntryViewModel(ChangedFileSummary file) : Observ
 
     /// <summary>Changed lines by fold; null until the triage arrives.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsMechanicalOnly), nameof(MechanicalLabel), nameof(OpenLines), nameof(OpenLinesLabel))]
+    [NotifyPropertyChangedFor(nameof(IsMechanicalOnly), nameof(MechanicalLabel), nameof(OpenLines))]
     public partial FoldLines? FoldLines { get; set; }
 
     /// <summary>Every changed line was proven mechanical: greyed in the tree, still one click away.</summary>
@@ -92,8 +92,6 @@ public sealed partial class FileEntryViewModel(ChangedFileSummary file) : Observ
 
     /// <summary>Lines left open by default in this file.</summary>
     public int OpenLines => FoldLines?.Open ?? Model.Additions + Model.Deletions;
-
-    public string OpenLinesLabel => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{OpenLines:N0} to read");
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFlags), nameof(FlagCountLabel))]

@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Lumen.Domain;
 using Lumen.GitHub.Internal;
@@ -109,10 +110,10 @@ public sealed partial class GitHubRestClient : IGitHubClient
         string? after = null;
         do
         {
-            PullRequestNode pullRequest = await GetPullRequestNodeAsync(key, PullRequestFilesQuery, after, cancellationToken).ConfigureAwait(false);
-            FileConnection files = pullRequest.Files ?? throw new GitHubApiException("GitHub returned no files for the pull request.");
-            viewed.UnionWith(files.Nodes.Where(f => f.ViewerViewedState == "VIEWED").Select(f => f.Path));
-            after = files.PageInfo.HasNextPage ? files.PageInfo.EndCursor : null;
+            JsonObject pullRequest = await PullRequestNodeAsync(key, PullRequestFilesQuery, after, cancellationToken).ConfigureAwait(false);
+            JsonNode files = pullRequest["files"] ?? throw new GitHubApiException("GitHub returned no files for the pull request.");
+            viewed.UnionWith(Nodes(files).Where(f => Str(f["viewerViewedState"]) == "VIEWED").Select(f => Str(f["path"])));
+            after = NextCursor(files["pageInfo"]);
         }
         while (after is not null);
 
@@ -124,12 +125,10 @@ public sealed partial class GitHubRestClient : IGitHubClient
         ArgumentNullException.ThrowIfNull(key);
         ArgumentException.ThrowIfNullOrEmpty(path);
 
-        PullRequestNode pullRequest = await GetPullRequestNodeAsync(key, PullRequestIdQuery, null, cancellationToken).ConfigureAwait(false);
-        string mutation = viewed ? MarkFileAsViewedMutation : UnmarkFileAsViewedMutation;
+        JsonObject pullRequest = await PullRequestNodeAsync(key, PullRequestIdQuery, null, cancellationToken).ConfigureAwait(false);
         await GraphQlAsync(
-            new GraphQlRequest<FileViewedVariables>(mutation, new FileViewedVariables(pullRequest.Id, path)),
-            GitHubGraphQlJsonContext.Default.GraphQlRequestFileViewedVariables,
-            GitHubGraphQlJsonContext.Default.GraphQlResponseJsonElement,
+            viewed ? MarkFileAsViewedMutation : UnmarkFileAsViewedMutation,
+            new JsonObject { ["pullRequestId"] = Str(pullRequest["id"]), ["path"] = path },
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -165,39 +164,18 @@ public sealed partial class GitHubRestClient : IGitHubClient
         }
         """;
 
-    private async Task<PullRequestNode> GetPullRequestNodeAsync(PullRequestKey key, string query, string? after, CancellationToken cancellationToken)
+    private async Task<JsonObject> PullRequestNodeAsync(PullRequestKey key, string query, string? after, CancellationToken cancellationToken)
     {
-        RepositoryData data = await GraphQlAsync(
-            new GraphQlRequest<PullRequestFilesVariables>(
-                query,
-                new PullRequestFilesVariables(key.Repository.Owner, key.Repository.Name, key.Number, after)),
-            GitHubGraphQlJsonContext.Default.GraphQlRequestPullRequestFilesVariables,
-            GitHubGraphQlJsonContext.Default.GraphQlResponseRepositoryData,
-            cancellationToken).ConfigureAwait(false);
-        return data.Repository?.PullRequest
-            ?? throw new GitHubApiException(HttpStatusCode.NotFound, $"GitHub GraphQL: pull request {key} was not found.");
-    }
-
-    /// <summary>GraphQL reports most failures as 200 with an <c>errors</c> array, so those become exceptions here.</summary>
-    private async Task<TData> GraphQlAsync<TVariables, TData>(
-        GraphQlRequest<TVariables> body,
-        JsonTypeInfo<GraphQlRequest<TVariables>> requestType,
-        JsonTypeInfo<GraphQlResponse<TData>> responseType,
-        CancellationToken cancellationToken)
-    {
-        using HttpRequestMessage request = new(HttpMethod.Post, new Uri("graphql", UriKind.Relative))
+        JsonObject variables = PullRequestVariables(key);
+        if (after is not null)
         {
-            Content = new StringContent(JsonSerializer.Serialize(body, requestType), Encoding.UTF8, "application/json"),
-        };
-        using HttpResponseMessage response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
-        GraphQlResponse<TData> result = await ReadAsync(response, responseType, cancellationToken).ConfigureAwait(false);
-        if (result.Errors is { Count: > 0 } errors)
-        {
-            string message = string.Join("; ", errors.Select(e => e.Message));
-            throw new GitHubApiException(response.StatusCode, $"GitHub GraphQL request failed: {message}", message);
+            // GraphQL rejects a variable the query does not declare, so it is left out for a query without pages.
+            variables["after"] = after;
         }
 
-        return result.Data ?? throw new GitHubApiException(response.StatusCode, "GitHub GraphQL returned no data.");
+        JsonObject data = await GraphQlAsync(query, variables, cancellationToken).ConfigureAwait(false);
+        return data["repository"]?["pullRequest"] as JsonObject
+            ?? throw new GitHubApiException(HttpStatusCode.NotFound, $"GitHub GraphQL: pull request {key} was not found.");
     }
 
     private static Uri PullRequestUri(PullRequestKey key, string suffix) =>
@@ -294,33 +272,5 @@ public sealed partial class GitHubRestClient : IGitHubClient
         }
 
         return new GitHubApiException(response.StatusCode, summary, gitHubMessage);
-    }
-
-    private static Uri? FindNextLink(HttpResponseMessage response)
-    {
-        if (!response.Headers.TryGetValues("Link", out IEnumerable<string>? values))
-        {
-            return null;
-        }
-
-        foreach (string link in values.SelectMany(v => v.Split(',')))
-        {
-            string[] parts = link.Split(';');
-            string target = parts[0].Trim();
-            if (target.Length < 2 || target[0] != '<' || target[^1] != '>')
-            {
-                continue;
-            }
-
-            bool isNext = parts.Skip(1).Any(p =>
-                p.Replace(" ", string.Empty, StringComparison.Ordinal)
-                    .Equals("rel=\"next\"", StringComparison.OrdinalIgnoreCase));
-            if (isNext && Uri.TryCreate(target[1..^1], UriKind.Absolute, out Uri? uri))
-            {
-                return uri;
-            }
-        }
-
-        return null;
     }
 }

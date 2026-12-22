@@ -1,4 +1,5 @@
 using Lumen.Contracts;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -18,7 +19,7 @@ public sealed class SliceEdgeViewModel(SliceEdge edge)
     private static string FileName(string node)
     {
         string path = node.Split("::", 2)[0];
-        string name = path[(path.LastIndexOf('/') + 1)..];
+        string name = PathNames.FileName(path);
         return node.Contains("::", StringComparison.Ordinal) ? $"{name} · {node.Split("::", 2)[1]}" : name;
     }
 }

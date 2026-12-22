@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Lumen.Domain;
+using Lumen.Domain.Display;
 
 namespace Lumen.Code.Slicing.Report;
 
@@ -842,7 +843,7 @@ public static partial class SlicingReportBuilder
 
     private static string Stem(string path)
     {
-        string name = path[(path.LastIndexOf('/') + 1)..];
+        string name = PathNames.FileName(path);
         string extension = ReportAllowlist.ExtensionOf(path);
         return extension.StartsWith('.') && name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? name[..^extension.Length] : Path.GetFileNameWithoutExtension(name);
     }

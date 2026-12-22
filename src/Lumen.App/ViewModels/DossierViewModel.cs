@@ -8,6 +8,7 @@ using Grpc.Core;
 using Lumen.App.Diff;
 using Lumen.App.Services;
 using Lumen.Contracts;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -43,7 +44,6 @@ public sealed partial class DossierViewModel : ObservableObject
         DossierCallers.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(DossierCallersHeading));
-            OnPropertyChanged(nameof(HasDossierCallers));
             OnPropertyChanged(nameof(DossierPeekKeysLabel));
         };
     }
@@ -66,7 +66,7 @@ public sealed partial class DossierViewModel : ObservableObject
 
     /// <summary>"method · in Shop.Web.Services.OrderService · line 42".</summary>
     public string DossierSubtitle => DossierMember is { } member
-        ? string.Create(CultureInfo.InvariantCulture, $"{OutlineKinds.Label(member.Kind)} · {(DossierPath is { } path ? path[(path.LastIndexOf('/') + 1)..] : "")}:{member.Line}{(member.Changed ? " · changed" : "")}")
+        ? string.Create(CultureInfo.InvariantCulture, $"{OutlineKinds.Label(member.Kind)} · {(DossierPath is { } path ? PathNames.FileName(path) : "")}:{member.Line}{(member.Changed ? " · changed" : "")}")
         : "";
 
     private IReadOnlyList<string> _dossierParents = [];
@@ -351,8 +351,6 @@ public sealed partial class DossierViewModel : ObservableObject
         RefreshDossierRead();
         OnPropertyChanged(nameof(DossierCallersHeading));
     }
-
-    public bool HasDossierCallers => DossierCallers.Count > 0;
 
     /// <summary>"1", "1–4", "1–9": the digit keys that peek at a caller.</summary>
     public string DossierPeekKeysLabel => Math.Min(DossierCallers.Count, 9) switch

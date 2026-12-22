@@ -8,6 +8,7 @@ using Grpc.Core;
 using Lumen.App.Diff;
 using Lumen.App.Services;
 using Lumen.Contracts;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -275,7 +276,7 @@ public sealed partial class SlicesViewModel : ObservableObject
         if (tests.Files.Count > 0)
         {
             // Ordered by name, so a test sits next to the others for the same code; each says what it tests.
-            List<SliceFile> ordered = tests.Files.OrderBy(f => f.Path[(f.Path.LastIndexOf('/') + 1)..], StringComparer.Ordinal).ToList();
+            List<SliceFile> ordered = tests.Files.OrderBy(f => PathNames.FileName(f.Path), StringComparer.Ordinal).ToList();
             tests.Files.Clear();
             tests.Files.AddRange(ordered);
             result.Add(tests);
@@ -564,7 +565,7 @@ public sealed partial class SlicesViewModel : ObservableObject
         Flags.Where(f => f.Path == path).Select(f => new CardAnchor(FlagCardPrefix + f.Id, f.IsOldSide ? LineSide.Left : LineSide.Right, f.Line));
 
     internal IEnumerable<GutterMarker> FlagMarkers(string path) =>
-        Flags.Where(f => f.Path == path && !f.IsOldSide).Select(f => new GutterMarker(f.Id, f.Line, "flag", f == CurrentFlag, false, false));
+        Flags.Where(f => f.Path == path && !f.IsOldSide).Select(f => new GutterMarker(f.Id, f.Line, f == CurrentFlag));
 
     public FlagCardContext? ResolveFlagCard(string cardId) =>
         cardId.StartsWith(FlagCardPrefix, StringComparison.Ordinal) && Flags.FirstOrDefault(f => f.Id == cardId[FlagCardPrefix.Length..]) is { } flag
@@ -823,7 +824,7 @@ public sealed partial class SlicesViewModel : ObservableObject
         }
         else
         {
-            SinceLookLabel = $"Since your last look · {PullRequestViewModel.Short(since.OldHeadSha)} → {PullRequestViewModel.Short(since.NewHeadSha)}";
+            SinceLookLabel = $"Since your last look · {CommitSha.Abbreviate(since.OldHeadSha)} → {CommitSha.Abbreviate(since.NewHeadSha)}";
         }
 
         Dictionary<string, int> lines = since.Files.ToDictionary(f => f.Path, f => f.Hunks.Sum(h => h.Lines.Count(l => l.Kind != DiffLineKind.Context)), StringComparer.Ordinal);
