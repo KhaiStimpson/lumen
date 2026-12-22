@@ -36,6 +36,12 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
         return this;
     }
 
+    public FakeHttpMessageHandler Throw(Exception exception)
+    {
+        _responses.Enqueue(() => throw exception);
+        return this;
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Dictionary<string, string> headers = request.Headers.ToDictionary(h => h.Key, h => string.Join(", ", h.Value), StringComparer.OrdinalIgnoreCase);

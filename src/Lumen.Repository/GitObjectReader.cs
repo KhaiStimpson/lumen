@@ -91,6 +91,9 @@ internal static class GitObjectReader
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardInput = true,
+
+            // Paths go in as bytes git compares; the console's code page would lose accents and other scripts.
+            StandardInputEncoding = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };

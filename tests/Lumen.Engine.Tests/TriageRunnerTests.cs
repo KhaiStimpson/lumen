@@ -91,6 +91,16 @@ public class TriageRunnerTests
     }
 
     [Fact]
+    public void ChangedPathRulesAreADifferentEntryForTriageAndSlices()
+    {
+        ReviewSettings[] settings = [ReviewSettings.Default, new() { SkippedPaths = ["legacy/**"] }, new() { MechanicalPaths = ["legacy/**"] }];
+        List<string> versions = [.. settings.Select(s => TriageRunner.VersionFor(s, "base"))];
+
+        Assert.Equal(3, versions.Distinct().Count());
+        Assert.Equal(3, versions.Select(v => Review.ReviewAnalysis.CacheKey(new PullRequestTarget(Key), "head", v)).Distinct().Count());
+    }
+
+    [Fact]
     public async Task RetargetedPullRequestDoesNotReuseTriageFromADifferentMergeBase()
     {
         MemoryStore store = new();

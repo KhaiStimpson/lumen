@@ -46,7 +46,7 @@ public sealed partial class ReviewAnalysis(
         Task<TriageResult?> triageTask,
         CancellationToken cancellationToken)
     {
-        Task<SliceResult> slicing = SliceAsync(session, snapshot, checkout, triageTask, cancellationToken);
+        Task<SliceResult> slicing = SliceAsync(session, snapshot, checkout, settings, triageTask, cancellationToken);
         TriageResult? triage = await triageTask.ConfigureAwait(false);
 
         // Flags come from triage and marks from storage: neither waits on slicing, which can take minutes on a big change.
@@ -65,9 +65,10 @@ public sealed partial class ReviewAnalysis(
         await SaveSummaryAsync(session, snapshot, triage, cancellationToken).ConfigureAwait(false);
     }
 
-    public static string CacheKey(ReviewTarget target, string head, string mergeBase) => $"slices:{Slicer.Version}:{target.Key}:{head}:{mergeBase}";
+    /// <summary>Slices are built from triage, so whatever makes triage out of date does the same to them.</summary>
+    public static string CacheKey(ReviewTarget target, string head, string triageVersion) => $"slices:{Slicer.Version}:{target.Key}:{head}:{triageVersion}";
 
-    private async Task<SliceResult> SliceAsync(PullRequestSession session, Domain.PullRequestSnapshot snapshot, IPullRequestCheckout checkout, Task<TriageResult?> triageTask, CancellationToken ct)
+    private async Task<SliceResult> SliceAsync(PullRequestSession session, Domain.PullRequestSnapshot snapshot, IPullRequestCheckout checkout, ReviewSettings settings, Task<TriageResult?> triageTask, CancellationToken ct)
     {
         await Task.Yield();
         Stopwatch stopwatch = Stopwatch.StartNew();
@@ -83,7 +84,7 @@ public sealed partial class ReviewAnalysis(
             // the time goes in the app itself (no log needed).
             // A head sliced before needs neither the repository's files nor its index: the slicing report builds the
             // index when it is asked for.
-            string key = CacheKey(session.Target, snapshot.HeadSha, snapshot.MergeBaseSha);
+            string key = CacheKey(session.Target, snapshot.HeadSha, TriageRunner.VersionFor(settings, snapshot.MergeBaseSha));
             if (await cache.GetCacheAsync(key, ct).ConfigureAwait(false) is { } cached && JsonSerializer.Deserialize<SliceResult>(cached, Json) is { } hit)
             {
                 session.SliceRun = new SlicingRun(null, hit, times with { Total = stopwatch.Elapsed, FromCache = true });
@@ -184,7 +185,7 @@ public sealed partial class ReviewAnalysis(
             List<IGrouping<string, (Domain.DiffLine Line, int At)>> byMember = members.Count == 0 ? [] : lines.GroupBy(x => members.FirstOrDefault(m => x.At >= m.StartLine && x.At <= m.EndLine).Unit ?? file.Path).ToList();
             if (byMember.Count(g => g.Key != file.Path) < 2)
             {
-                units[file.Path] = new Domain.UnitFingerprint(file.Path, file.Path, Fingerprint(lines.Select(x => x.Line)), lines.Count(IsOpen));
+                units[file.Path] = new Domain.UnitFingerprint(file.Path, file.Path, file is { IsBinary: true, HeadBlob: { } blob } ? Hash("blob:" + blob) : Fingerprint(lines.Select(x => x.Line)), lines.Count(IsOpen));
                 continue;
             }
 
@@ -233,9 +234,10 @@ public sealed partial class ReviewAnalysis(
 
     public static string Fingerprint(IEnumerable<Domain.DiffLine> lines)
     {
-        string text = string.Join('\n', lines.Select(l => (l.Kind == Domain.DiffLineKind.Added ? "+" : "-") + Domain.RedFlag.Normalise(l.Text)));
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16].ToLowerInvariant();
+        return Hash(string.Join('\n', lines.Select(l => (l.Kind == Domain.DiffLineKind.Added ? "+" : "-") + Domain.RedFlag.Normalise(l.Text))));
     }
+
+    private static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16].ToLowerInvariant();
 
     public static SlicesReady ToProto(SliceResult result, IEnumerable<Domain.UnitFingerprint> units)
     {

@@ -54,14 +54,7 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
     public async Task<string> GetDiffAsync(CancellationToken cancellationToken)
     {
         IReadOnlyDictionary<string, string>? env = await _environment(cancellationToken).ConfigureAwait(false);
-        GitResult result = await _git.RunAsync(
-            _gitDir,
-            [
-                "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
-                "--src-prefix=a/", "--dst-prefix=b/", "-M", "-U3", MergeBaseSha, HeadSha, "--",
-            ],
-            cancellationToken,
-            env).ConfigureAwait(false);
+        GitResult result = await _git.RunAsync(_gitDir, GitDiff.Arguments(MergeBaseSha, HeadSha), cancellationToken, env).ConfigureAwait(false);
         return result.StandardOutput;
     }
 
@@ -70,23 +63,7 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
         ValidateSha(fromSha);
         ValidateSha(toSha);
         IReadOnlyDictionary<string, string>? env = await _environment(cancellationToken).ConfigureAwait(false);
-        List<string> args =
-        [
-            "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
-            "--src-prefix=a/", "--dst-prefix=b/", "-M", "-U3",
-        ];
-        if (ignoreWhitespace)
-        {
-            args.Add("-w");
-        }
-
-        args.AddRange([fromSha, toSha, "--"]);
-        if (paths is not null)
-        {
-            args.AddRange(paths.Select(NormalizeRelative));
-        }
-
-        GitResult result = await _git.RunAsync(_gitDir, args, cancellationToken, env).ConfigureAwait(false);
+        GitResult result = await _git.RunAsync(_gitDir, GitDiff.Arguments(fromSha, toSha, ignoreWhitespace, paths?.Select(NormalizeRelative)), cancellationToken, env).ConfigureAwait(false);
         return result.StandardOutput;
     }
 

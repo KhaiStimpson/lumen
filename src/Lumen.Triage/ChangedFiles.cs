@@ -17,7 +17,7 @@ public static class ChangedFiles
                 f.Deletions,
                 f.IsBinary,
                 MechanicalClassifier.Classify(f.Path, f.Hunks, mechanicalPaths),
-                f.Hunks) { Similarity = f.Similarity })
+                f.Hunks) { Similarity = f.Similarity, HeadBlob = f.HeadBlob })
             .OrderBy(f => f.Path, StringComparer.Ordinal),
     ];
 }
