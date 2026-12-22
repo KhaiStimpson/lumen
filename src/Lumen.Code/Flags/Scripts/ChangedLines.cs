@@ -60,11 +60,11 @@ internal sealed class ChangedLines
         return (DiffSide.Left, _runs[run].OldFrom);
     }
 
-    /// <summary>The change nearest above an unchanged head line, or the first one.</summary>
+    /// <summary>The change nearest above an unchanged head line, or the first one: what it removed, if anything, is what kept the line from counting.</summary>
     public (DiffSide Side, int Line) Above(int line)
     {
         Run run = _runs[Math.Max(0, FirstEndingAfter(DiffSide.Right, line) - 1)];
-        return run.NewTo > run.NewFrom ? (DiffSide.Right, run.NewTo - 1) : (DiffSide.Left, run.OldTo - 1);
+        return run.OldTo > run.OldFrom ? (DiffSide.Left, run.OldTo - 1) : (DiffSide.Right, run.NewTo - 1);
     }
 
     private void Close(int oldFrom, int oldTo, int newFrom, int newTo)

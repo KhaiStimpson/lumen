@@ -90,6 +90,13 @@ public sealed class TypeScriptFlagTests
         Assert.Equal((5, "B"), (flag.Line, flag.Member));
     }
 
+    [Fact]
+    public void ANoteInsideTheMarkupIsNoChangeToIt()
+    {
+        const string before = "export const A = () => (\n  <p\n    dangerouslySetInnerHTML={{\n      // Summary\n      __html: order.text,\n    }}\n  />\n);\n";
+        Assert.Empty(Changed(Page, before, before.Replace("Summary", "The summary", StringComparison.Ordinal)));
+    }
+
     // Type checking and lint rules
 
     [Theory]
@@ -179,7 +186,25 @@ public sealed class TypeScriptFlagTests
         Assert.Equal((DiffSide.Left, 2), (flag.Side, flag.Line));
     }
 
+    [Fact]
+    public void AnAnyAddedAboveAnEditedOneIsTheNewOne()
+    {
+        RedFlag flag = Assert.Single(Changed(Page, "const old: any = load();\n", "const added: any = read();\nconst old: any = reload();\n"));
+        Assert.Equal(1, flag.Line);
+    }
+
+    [Fact]
+    public void ARuleWhoseCommentMarksAreTakenAwayIsNew() =>
+        Assert.Single(Changed("eslint.config.js", "// 'no-alert': 'off',\n", "'no-alert': 'off',\n"));
+
     // Swallowed errors
+
+    [Fact]
+    public void HandlingOneErrorDoesNotHideDroppingAnother()
+    {
+        RedFlag flag = Assert.Single(Changed(Page, "load().catch(report);\nsave().catch(() => {});\n", "load().catch(() => {});\nsave().catch(report);\n"));
+        Assert.Equal(1, flag.Line);
+    }
 
     [Fact]
     public void EditingWhatADroppedErrorIsAboutIsNotNew()
@@ -249,6 +274,7 @@ public sealed class TypeScriptFlagTests
     [InlineData("it('saves', { 'skip': true }, () => {});", "Test skipped: `it { 'skip': true }`.")]
     [InlineData("it.skipIf(slow)('saves', () => {});", "Test skipped: `it.skipIf`.")]
     [InlineData("xit('saves', () => {});", "Test skipped: `xit`.")]
+    [InlineData("runner.xit('saves', () => {});", "Test skipped: `xit`.")]
     [InlineData("it.skip.each`a\n${1}`('saves', () => {});", "Test skipped: `it.skip`.")]
     [InlineData("it('saves', { skip: true }, () => {});", "Test skipped: `it { skip: true }`.")]
     public void SkippedAndFocusedTestsAreFlagged(string code, string message) => Assert.Equal([message], Added(PageTest, code, FlagKind.WeakenedTests));
@@ -258,6 +284,7 @@ public sealed class TypeScriptFlagTests
     [InlineData("it.each([1])('saves %i', () => {});")]
     [InlineData("it('saves', { skip: false }, () => {});")]
     [InlineData("test.skip(false, 'unsupported');")]
+    [InlineData("chart.fit('width');")]
     [InlineData("it('runs', () => { rows.skip(2); chart.only('x'); });")]
     [InlineData("// it.only('saves', () => {});")]
     [InlineData("it('explains it.only', () => {});")]
@@ -271,6 +298,14 @@ public sealed class TypeScriptFlagTests
     {
         const string before = "it.skip('saves', () => {\n  expect(1).toBe(1);\n});\n";
         Assert.Empty(Changed(PageTest, before, before.Replace("toBe(1)", "toBe(2)", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void ASkipIsShownWhereItWasTurnedOn()
+    {
+        const string before = "it(\n  'loads',\n  {\n    skip: false,\n  },\n  check,\n);\nit.skipIf(\n  false,\n)('saves', check);\n";
+        string after = before.Replace("'loads'", "'loads all'", StringComparison.Ordinal).Replace("false", "true", StringComparison.Ordinal);
+        Assert.Equal([4, 9], Changed(PageTest, before, after).Select(f => f.Line));
     }
 
     // Secrets
@@ -317,6 +352,9 @@ public sealed class TypeScriptFlagTests
         RedFlag code = Assert.Single(Changed(Page, "export {};\n", "export {};\nconst key = import.meta.env.VITE_API_SECRET ?? 'hunter2';\n"));
         Assert.Equal("VITE_API_SECRET", code.NormalisedLine);
         Assert.Empty(Changed(".env", "A=1\n", "A=1\nVITE_API_URL=VITE_HUNTER_SECRET\n"));
+        Assert.Empty(Changed(".env", "A=1\n", "A=1\nTITLE=\"See VITE_HUNTER_SECRET: hunter2\"\n"));
+        RedFlag named = Assert.Single(Changed(Page, "class A {\n}\n", "class A {\n  [import.meta.env.VITE_API_SECRET ?? 'hunter2']() {}\n}\n"));
+        Assert.DoesNotContain("hunter2", named.ToString(), StringComparison.Ordinal);
         Assert.Single(Changed(".env", "TITLE='VITE_API_SECRET'\n", "VITE_API_SECRET=hunter2\n"));
         Assert.Empty(Added(Page, "export const help = 'VITE_API_SECRET';", FlagKind.SecretExposed));
     }

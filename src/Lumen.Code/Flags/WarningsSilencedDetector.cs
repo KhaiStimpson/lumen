@@ -14,7 +14,7 @@ public sealed partial class WarningsSilencedDetector : IRedFlagDetector
     {
         string name = Path.GetFileName(file.Path);
         bool isLintConfig = IsLintConfig(name);
-        HashSet<string> offBefore = isLintConfig ? file.Removed.SelectMany(l => RulesOff(l.Text)).ToHashSet(StringComparer.Ordinal) : [];
+        HashSet<string> offBefore = isLintConfig ? file.Removed.Where(l => !IsCommentLine(l.Text)).SelectMany(l => RulesOff(l.Text)).ToHashSet(StringComparer.Ordinal) : [];
         foreach (DiffLine line in file.AddedCode)
         {
             bool silenced = (file.IsCSharp && (Pragma().IsMatch(line.Text) || line.Text.Contains("SuppressMessage", StringComparison.Ordinal)))
