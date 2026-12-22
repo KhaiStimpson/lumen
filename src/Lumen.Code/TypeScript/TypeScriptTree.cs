@@ -48,16 +48,18 @@ internal sealed class TypeScriptTree(string text, IReadOnlyList<TypeScriptNode> 
         for (int i = 0; i < wire.Length; i++)
         {
             WireNode node = wire[i];
+            int siblingEnd = 0;
             while (open.TryPeek(out int last) && nodes[last].After == i)
             {
-                open.Pop();
+                siblingEnd = nodes[open.Pop()].End;
             }
 
-            // The root covers every node; each other node lies in the innermost one still open.
+            // The root covers every node; each other node lies in the innermost one still open, after its last sibling (the
+            // node closed last, if any closed here).
             bool fits = open.TryPeek(out int parent)
                 ? node.Parent == parent && node.After <= nodes[parent].After && node.Start >= nodes[parent].Start && node.End <= nodes[parent].End
                 : i == 0 && node.Parent == -1 && node.After == wire.Length && node.Start >= 0 && node.End <= text.Length;
-            if (!fits || node.After <= i || node.End < node.Start || node.Kind >= kinds.Length || node.Field >= fields.Length || open.Count > ParseLimits.MaxDepth)
+            if (!fits || node.Start < siblingEnd || node.After <= i || node.End < node.Start || node.Kind >= kinds.Length || node.Field >= fields.Length || open.Count > ParseLimits.MaxDepth)
             {
                 throw new InvalidDataException("The parse worker's answer is not a tree over the text it was given.");
             }

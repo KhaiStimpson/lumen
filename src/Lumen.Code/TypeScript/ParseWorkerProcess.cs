@@ -24,7 +24,8 @@ internal sealed class ParseWorkerProcess : IDisposable
     private readonly string[][] _kinds;
     private readonly string[][] _fields;
 
-    public ParseWorkerProcess()
+    /// <summary>Starts a worker and waits until it can parse. Fails with an <see cref="IOException"/> when it doesn't get there.</summary>
+    public ParseWorkerProcess(CancellationToken cancellationToken)
     {
         ProcessStartInfo start = new(Path.Combine(AppContext.BaseDirectory, "Lumen.ParseWorker.exe"))
         {
@@ -61,13 +62,12 @@ internal sealed class ParseWorkerProcess : IDisposable
         // tree-sitter says why it aborts; read so that the pipe can't fill, and dropped.
         _process.BeginErrorReadLine();
         _output = new BinaryReader(new BufferedStream(_process.StandardOutput.BaseStream));
-
-        // Unbuffered: disposing it mustn't write to a worker that is gone.
         _input = new BinaryWriter(_process.StandardInput.BaseStream);
         try
         {
-            using CancellationTokenSource slow = new(StartLimit);
-            using CancellationTokenRegistration kill = slow.Token.Register(Kill);
+            using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            stop.CancelAfter(StartLimit);
+            using CancellationTokenRegistration kill = stop.Token.Register(Kill);
             int grammars = Enum.GetValues<ScriptGrammar>().Length;
             _kinds = new string[grammars][];
             _fields = new string[grammars][];
@@ -86,6 +86,9 @@ internal sealed class ParseWorkerProcess : IDisposable
 
     /// <summary>False once it was killed or died: it can't be asked again.</summary>
     public bool IsUsable { get; private set; } = true;
+
+    /// <summary>Whether the process is gone, asked for or not.</summary>
+    public bool HasExited => _process.HasExited;
 
     /// <summary>
     /// The file's tree, or null when the worker refused it, ran out of memory, crashed or was killed because
@@ -121,7 +124,15 @@ internal sealed class ParseWorkerProcess : IDisposable
         IsUsable = false;
         Kill();
         _output.Dispose();
-        _input.Dispose();
+        try
+        {
+            _input.Dispose();
+        }
+        catch (IOException)
+        {
+            // It writes out what it still holds, and the worker is gone.
+        }
+
         _job.Dispose();
         _process.Dispose();
     }
@@ -151,7 +162,8 @@ internal sealed class ParseWorkerProcess : IDisposable
         return names;
     }
 
-    private void Kill()
+    /// <summary>Ends the process; whoever is reading its answer gets the end of the stream.</summary>
+    internal void Kill()
     {
         try
         {

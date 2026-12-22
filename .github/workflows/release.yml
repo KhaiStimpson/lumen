@@ -83,9 +83,10 @@ jobs:
           # The worker loads its native libraries and exits when its input is empty: this proves it starts as released. From
           # its own folder, as the engine starts it: elsewhere .NET forgives a missing deps.json.
           Push-Location (Join-Path $app 'engine')
-          $null | & ./Lumen.ParseWorker.exe | Out-Null
+          $worker = { $null | & ./Lumen.ParseWorker.exe | Out-Null; $LASTEXITCODE }
+          $check = Start-Job -WorkingDirectory $PWD -ScriptBlock $worker | Wait-Job -Timeout 60
           Pop-Location
-          if ($LASTEXITCODE) { throw "engine/Lumen.ParseWorker.exe doesn't run from the publish output" }
+          if (-not $check -or (Receive-Job $check) -ne 0) { throw "engine/Lumen.ParseWorker.exe doesn't run from the publish output" }
 
           # The MIT licence and the third-party licences travel with the binaries.
           Copy-Item LICENSE, THIRD-PARTY-NOTICES.md -Destination $app

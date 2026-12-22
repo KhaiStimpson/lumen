@@ -13,7 +13,7 @@ internal static class TypeScriptSource
     private static readonly TimeSpan MaxTime = TimeSpan.FromSeconds(3);
 
     // For the life of the engine; Windows ends the workers with it.
-    private static readonly ParseWorkerPool Workers = new(Math.Clamp(Environment.ProcessorCount / 2, 1, 4));
+    private static readonly ParseWorkerPool Workers = new(Math.Clamp(Environment.ProcessorCount / 2, 1, 4), stop => new ParseWorkerProcess(stop));
 
     public static bool IsTypeScript(string path) => GrammarFor(path) is not null;
 

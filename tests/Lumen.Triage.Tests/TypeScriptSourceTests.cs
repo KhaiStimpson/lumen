@@ -97,20 +97,81 @@ public sealed class TypeScriptSourceTests
     }
 
     [Fact]
-    public void AFileThatWouldTakeMinutesIsGivenUpOnAndTheNextOneIsRead()
+    public void AFileThatWouldTakeMinutesIsStoppedByTheClock()
     {
-        Assert.Null(TypeScriptSource.Parse("a.ts", Repeat("'", 100_000), TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken));
+        using ParseWorkerProcess worker = new(TestContext.Current.CancellationToken);
+        using CancellationTokenSource stop = new(TimeSpan.FromMilliseconds(300));
 
-        Assert.False(Parse("a.tsx", OrdersPage).HasErrors);
+        Assert.Null(worker.Parse(ScriptGrammar.TypeScript, Repeat("'", 100_000), stop.Token));
+
+        // Ended, that is, and not an answer that refuses the file: a worker that answers can be used again.
+        Assert.False(worker.IsUsable);
     }
 
     [Fact]
-    public void AFileThatWouldTakeGigabytesIsGivenUpOnAndTheNextOneIsRead()
+    public void AFileThatWouldTakeGigabytesIsStoppedByTheMemoryLimitAlone()
     {
-        // The time limit is out of the way: only the worker's memory limit can end this one.
-        Assert.Null(TypeScriptSource.Parse("a.tsx", Repeat("f<a,", 25_000), TimeSpan.FromMinutes(5), TestContext.Current.CancellationToken));
+        using ParseWorkerProcess worker = new(TestContext.Current.CancellationToken);
 
-        Assert.False(Parse("a.tsx", OrdersPage).HasErrors);
+        Assert.Null(worker.Parse(ScriptGrammar.Tsx, Repeat("f<a,", 25_000), TestContext.Current.CancellationToken));
+        Assert.False(worker.IsUsable);
+    }
+
+    [Fact]
+    public void AStoppedOrDeadWorkerIsReplacedAndAWorkingOneKept()
+    {
+        List<ParseWorkerProcess> started = [];
+        using ParseWorkerPool pool = new(1, stop =>
+        {
+            started.Add(new ParseWorkerProcess(stop));
+            return started[^1];
+        });
+        TypeScriptTree? Read(string text, TimeSpan limit) => pool.Parse(ScriptGrammar.TypeScript, text, limit, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(Read("const x = 1;", TimeSpan.FromMinutes(1)));
+        Assert.NotNull(Read("const x = 1;", TimeSpan.FromMinutes(1)));
+        Assert.Single(started);
+
+        Assert.Null(Read(Repeat("'", 100_000), TimeSpan.FromMilliseconds(300)));
+        Assert.NotNull(Read("const x = 1;", TimeSpan.FromMinutes(1)));
+        Assert.Equal(2, started.Count);
+
+        started[1].Kill();
+        Assert.True(SpinWait.SpinUntil(() => started[1].HasExited, TimeSpan.FromSeconds(30)));
+        Assert.NotNull(Read("const x = 1;", TimeSpan.FromMinutes(1)));
+        Assert.Equal(3, started.Count);
+    }
+
+    [Fact]
+    public void AWorkerThatCannotStartLeavesTheFileUnread()
+    {
+        using ParseWorkerPool pool = new(1, _ => throw new EndOfStreamException());
+        using CancellationTokenSource cancelled = new();
+        cancelled.Cancel();
+
+        Assert.Null(pool.Parse(ScriptGrammar.TypeScript, "const x = 1;", TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken));
+        Assert.Throws<EndOfStreamException>(() => new ParseWorkerProcess(cancelled.Token));
+    }
+
+    [Theory]
+    [InlineData(false, 10)]
+    [InlineData(true, 10)]
+    [InlineData(true, 1_500)]
+    [InlineData(true, 100_000)]
+    public void AWorkerThatDiedWhileIdleIsClearedAwayQuietly(bool usedBefore, int length)
+    {
+        ParseWorkerProcess worker = new(TestContext.Current.CancellationToken);
+        if (usedBefore)
+        {
+            Assert.NotNull(worker.Parse(ScriptGrammar.TypeScript, "const x = 1;", TestContext.Current.CancellationToken));
+        }
+
+        worker.Kill();
+        Assert.True(SpinWait.SpinUntil(() => worker.HasExited, TimeSpan.FromSeconds(30)));
+
+        Assert.Null(worker.Parse(ScriptGrammar.TypeScript, new string(' ', length), TestContext.Current.CancellationToken));
+        Assert.False(worker.IsUsable);
+        worker.Dispose();
     }
 
     [Fact]
@@ -130,6 +191,7 @@ public sealed class TypeScriptSourceTests
         "a child outside its parent",
         "a sibling with another node's parent",
         "a subtree that ends past its parent's",
+        "a sibling that starts before the last one ends",
         "a kind the grammar doesn't have",
     };
 
@@ -147,6 +209,7 @@ public sealed class TypeScriptSourceTests
             "a child outside its parent" => [root with { End = 4 }, first, second],
             "a sibling with another node's parent" => [root, first, second with { Parent = 1 }],
             "a subtree that ends past its parent's" => [root, first, second with { After = 4 }],
+            "a sibling that starts before the last one ends" => [root, first, second with { Start = 1 }],
             "a kind the grammar doesn't have" => [root, first, second with { Kind = 1 }],
             _ => throw new ArgumentOutOfRangeException(nameof(fault)),
         };
@@ -180,12 +243,14 @@ public sealed class TypeScriptSourceTests
     }
 
     [Fact]
-    public void FilesAreReadInParallel()
-    {
-        int expected = Parse("a.tsx", OrdersPage).Nodes.Count;
-
-        Parallel.For(0, 500, _ => Assert.Equal(expected, Parse("a.tsx", OrdersPage).Nodes.Count));
-    }
+    public void FilesReadInParallelEachGetTheirOwnTree() =>
+        Parallel.For(0, 500, i =>
+        {
+            // Another length for each: a tree's places must be those of its own text.
+            string name = "x" + new string('y', i);
+            Assert.Equal([name], TextsOf(Parse("a.ts", $"function {name}() {{}}"), "function_declaration", "name"));
+            Assert.Equal(name.Length + 14, Parse("a.ts", $"function {name}() {{}}").Nodes[0].End);
+        });
 
     /// <summary>Walking down from the root meets every node once, in order: none is skipped or shared.</summary>
     private static void AssertWellFormed(TypeScriptTree tree)
