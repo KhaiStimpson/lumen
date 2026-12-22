@@ -113,7 +113,7 @@ public sealed partial class GitHubRestClient : IGitHubClient
             JsonObject pullRequest = await PullRequestNodeAsync(key, PullRequestFilesQuery, after, cancellationToken).ConfigureAwait(false);
             JsonNode files = pullRequest["files"] ?? throw new GitHubApiException("GitHub returned no files for the pull request.");
             viewed.UnionWith(Nodes(files).Where(f => Str(f["viewerViewedState"]) == "VIEWED").Select(f => Str(f["path"])));
-            after = Bool(files["pageInfo"]?["hasNextPage"]) ? Str(files["pageInfo"]?["endCursor"]) : null;
+            after = NextCursor(files["pageInfo"]);
         }
         while (after is not null);
 

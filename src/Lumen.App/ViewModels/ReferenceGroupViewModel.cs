@@ -1,5 +1,5 @@
-using Lumen.Domain.Display;
 using System.Globalization;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 

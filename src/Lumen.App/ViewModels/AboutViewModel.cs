@@ -1,6 +1,6 @@
-using Lumen.Domain.Display;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 

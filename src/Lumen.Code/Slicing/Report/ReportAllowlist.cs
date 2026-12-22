@@ -1,5 +1,5 @@
-using Lumen.Domain.Display;
 using System.Text.RegularExpressions;
+using Lumen.Domain.Display;
 
 namespace Lumen.Code.Slicing.Report;
 
