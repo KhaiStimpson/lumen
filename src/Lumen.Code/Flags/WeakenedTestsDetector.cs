@@ -13,8 +13,6 @@ namespace Lumen.Code.Flags;
 /// </summary>
 public sealed partial class WeakenedTestsDetector : IRedFlagDetector
 {
-    private static readonly HashSet<string> TestAttributes = new(StringComparer.Ordinal) { "Fact", "Theory", "Test", "TestMethod", "TestCase" };
-
     public IEnumerable<RedFlag> Detect(FlagFile file, FlagContext context)
     {
         if (!TestPaths.IsTest(file.Path) && !Regex.IsMatch(file.Path, @"\.(spec|test)\.[jt]s$", RegexOptions.IgnoreCase))

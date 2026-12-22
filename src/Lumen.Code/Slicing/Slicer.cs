@@ -24,11 +24,6 @@ public static class Slicer
 
     private static readonly string[] SiteWideNames = ["_Layout", "_ViewImports", "_ViewStart"];
 
-    private static readonly HashSet<string> TestAttributes = new(StringComparer.Ordinal)
-    {
-        "Fact", "Theory", "Test", "TestMethod", "TestCase", "DataTestMethod", "SkippableFact", "SkippableTheory",
-    };
-
     /// <summary>The slicer's view of a change: changed head lines per file, and what folds, from the snapshot and its triage.</summary>
     public static List<ChangedFileFacts> Facts(PullRequestSnapshot snapshot, TriageResult? triage)
     {

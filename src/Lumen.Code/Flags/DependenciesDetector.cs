@@ -15,7 +15,10 @@ public sealed partial class DependenciesDetector : IRedFlagDetector
     {
         if (WarningsSilencedDetector.IsBuildFile(file.Path))
         {
-            Dictionary<string, string> removedPackages = file.Removed.Select(l => Package().Match(l.Text)).Where(m => m.Success).ToDictionary(m => m.Groups["id"].Value, m => m.Groups["v"].Value, StringComparer.OrdinalIgnoreCase);
+            // A package can be listed once per target framework: its versions pair up in order.
+            Dictionary<string, Queue<string>> removedPackages = file.Removed.Select(l => Package().Match(l.Text)).Where(m => m.Success)
+                .GroupBy(m => m.Groups["id"].Value, m => m.Groups["v"].Value, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => new Queue<string>(g), StringComparer.OrdinalIgnoreCase);
             bool other = false;
             foreach (DiffLine line in file.AddedCode)
             {
@@ -23,7 +26,7 @@ public sealed partial class DependenciesDetector : IRedFlagDetector
                 {
                     string id = package.Groups["id"].Value;
                     string version = package.Groups["v"].Value;
-                    yield return removedPackages.TryGetValue(id, out string? was)
+                    yield return removedPackages.TryGetValue(id, out Queue<string>? versions) && (versions.Count > 1 ? versions.Dequeue() : versions.Peek()) is { } was
                         ? new RedFlag(FlagKind.DependenciesAndBuild, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Package `{id}` upgraded: {was} → {version}.")
                         : new RedFlag(FlagKind.DependenciesAndBuild, file.Path, DiffSide.Right, line.NewNumber!.Value, $"Package `{id}` {version} added.");
                 }
