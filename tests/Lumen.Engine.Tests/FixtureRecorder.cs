@@ -22,6 +22,7 @@ public sealed class FixtureRecorder
         string? output = Environment.GetEnvironmentVariable("LUMEN_RECORD_FIXTURE");
         if (string.IsNullOrEmpty(output) || !PullRequestKey.TryParse(Environment.GetEnvironmentVariable("LUMEN_LIVE_PR"), out PullRequestKey? key))
         {
+            Assert.Skip("Records a fixture: set LUMEN_RECORD_FIXTURE and LUMEN_LIVE_PR.");
             return;
         }
 

@@ -14,7 +14,7 @@ public sealed class LivePendingReviewTests
     {
         if (!PullRequestKey.TryParse(Environment.GetEnvironmentVariable("LUMEN_LIVE_PENDING_PR"), out PullRequestKey? key))
         {
-            return;
+            Assert.Skip("Needs the network: set LUMEN_LIVE_PENDING_PR.");
         }
 
         using HttpClient http = new();

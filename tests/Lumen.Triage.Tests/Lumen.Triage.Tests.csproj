@@ -6,7 +6,6 @@
 
   <ItemGroup>
     <None Include="..\fixtures\triage\**" LinkBase="fixtures/triage" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\fixtures\contoso-shop-42\diffs.jsonl" LinkBase="fixtures/contoso-shop-42" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

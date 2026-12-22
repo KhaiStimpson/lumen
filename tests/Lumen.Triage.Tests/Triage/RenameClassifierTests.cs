@@ -80,48 +80,29 @@ public class RenameClassifierTests
         Assert.Equal(ChangeClass.Rename, hunk.Class);
     }
 
-    [Fact]
-    public void NearMissRenamePlusChangedLiteralIsNotRename()
+    /// <summary>What was edited, then the code before and after.</summary>
+    public static TheoryData<string, string, string> NearMisses => new()
     {
-        string head = Rename(Service, "subtotal", "gross").Replace("qty * rate", "qty * rate + 1", StringComparison.Ordinal);
+        { "a changed literal beside the rename", Service, Rename(Service, "subtotal", "gross").Replace("qty * rate", "qty * rate + 1", StringComparison.Ordinal) },
+        {
+            "one name becoming two",
+            Service,
+            Service.Replace("var subtotal = qty * rate;", "var gross = qty * rate;", StringComparison.Ordinal).Replace("return Round(subtotal);", "return Round(net);", StringComparison.Ordinal)
+        },
+        { "a use left on the old name", Service, Service.Replace("var subtotal = qty * rate;", "var gross = qty * rate;\n        var subtotal = gross;", StringComparison.Ordinal) },
+        { "a new name that hides the field `rate`", Service, Rename(Service, "subtotal", "rate") },
+        { "two names swapped", "class C\n{\n    int M(int a, int b)\n    {\n        return a - b;\n    }\n}\n", "class C\n{\n    int M(int a, int b)\n    {\n        return b - a;\n    }\n}\n" },
+        { "an enum member", "enum Status\n{\n    Open,\n    Closed,\n}\n", "enum Status\n{\n    Open,\n    Shut,\n}\n" },
+        { "a member declared outside the pull request", "class C\n{\n    void M() => System.Console.Out.WriteLine();\n}\n", "class C\n{\n    void M() => System.Console.Error.WriteLine();\n}\n" },
+    };
 
-        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(Service, head).Class);
-    }
-
-    [Fact]
-    public void NearMissInconsistentMapIsNotRename()
+    [Theory]
+    [MemberData(nameof(NearMisses))]
+    public void ANearMissStaysReviewable(string edit, string before, string after)
     {
-        string head = Service
-            .Replace("var subtotal = qty * rate;", "var gross = qty * rate;", StringComparison.Ordinal)
-            .Replace("return Round(subtotal);", "return Round(net);", StringComparison.Ordinal);
+        ChangeClass found = TriageHarness.Single(before, after).Class;
 
-        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(Service, head).Class);
-    }
-
-    [Fact]
-    public void PartialRenameIsNotRename()
-    {
-        string head = Service.Replace("var subtotal = qty * rate;", "var gross = qty * rate;\n        var subtotal = gross;", StringComparison.Ordinal);
-
-        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(Service, head).Class);
-    }
-
-    [Fact]
-    public void RenameThatCapturesAnExistingNameIsNotRename()
-    {
-        // Renaming the local `subtotal` to `rate` now reads the local where the field was read.
-        string head = Rename(Service, "subtotal", "rate");
-
-        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(Service, head).Class);
-    }
-
-    [Fact]
-    public void SwappedNamesAreNotRename()
-    {
-        const string before = "class C\n{\n    int M(int a, int b)\n    {\n        return a - b;\n    }\n}\n";
-        const string after = "class C\n{\n    int M(int a, int b)\n    {\n        return b - a;\n    }\n}\n";
-
-        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(before, after).Class);
+        Assert.True(found == ChangeClass.BehaviourChange, $"{edit}: {found}");
     }
 
     [Theory]
@@ -130,23 +111,6 @@ public class RenameClassifierTests
     public void PublicMemberOrPublicParameterRenameStaysReviewable(string from, string to)
     {
         Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(Service, Rename(Service, from, to)).Class);
-    }
-
-    [Fact]
-    public void EnumMemberRenameStaysReviewable()
-    {
-        const string before = "enum Status\n{\n    Open,\n    Closed,\n}\n";
-
-        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(before, Rename(before, "Closed", "Shut")).Class);
-    }
-
-    [Fact]
-    public void RenameToASymbolDeclaredOutsideThePullRequestIsNotRename()
-    {
-        // `Console.Out` → `Console.Error`: neither is declared in the PR, so this is switching targets.
-        const string before = "class C\n{\n    void M() => System.Console.Out.WriteLine();\n}\n";
-
-        Assert.Equal(ChangeClass.BehaviourChange, TriageHarness.Single(before, before.Replace("Out", "Error", StringComparison.Ordinal)).Class);
     }
 
     [Theory]

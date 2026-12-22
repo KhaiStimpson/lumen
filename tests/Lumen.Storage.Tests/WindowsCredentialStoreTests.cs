@@ -8,6 +8,7 @@ public sealed class WindowsCredentialStoreTests
     {
         if (!OperatingSystem.IsWindows())
         {
+            Assert.Skip("The credential store is Windows only.");
             return;
         }
 

@@ -19,52 +19,19 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     private const string InvoiceService = "src/Shop.Web/Services/InvoiceService.cs";
     private static readonly PullRequestRef Pr = new() { Owner = "acme", Name = "billing", Number = 42 };
 
-    private readonly string _pipe = $"lumen-test-{Guid.NewGuid():N}";
-    private readonly string _dataDir = Path.Combine(Path.GetTempPath(), $"lumen-test-{Guid.NewGuid():N}");
+    private readonly EngineSession _engine = new();
     private readonly Lazy<FixtureRepository> _repo = new(() => FixtureRepository.Create());
-    private Microsoft.AspNetCore.Builder.WebApplication? _engine;
-    private Grpc.Net.Client.GrpcChannel? _channel;
 
-    private ReviewEngine.ReviewEngineClient Client => new(_channel!);
+    private ReviewEngine.ReviewEngineClient Client => _engine.Client;
 
-    public async ValueTask InitializeAsync()
-    {
-        IPullRequestCheckout checkout = WorkerScenario.CreateCheckout(Path.Combine(_dataDir, "checkout"));
-        _engine = EngineHost.Build(
-            new EngineOptions { PipeName = _pipe, DataDirectory = _dataDir },
-            services =>
-            {
-                services.RemoveAll<IGitHubClient>();
-                services.AddSingleton<IGitHubClient>(new FakeGitHub());
-                services.RemoveAll<IRepositoryWorkspace>();
-                services.AddSingleton<IRepositoryWorkspace>(new FakeWorkspace(checkout));
-                services.RemoveAll<Lumen.Storage.ISecretStore>();
-                services.AddSingleton<Lumen.Storage.ISecretStore>(new Lumen.Storage.UnavailableSecretStore());
-            });
-        await _engine.StartAsync();
-        _channel = EngineEndpoint.CreateChannel(_pipe);
-    }
+    public async ValueTask InitializeAsync() => await _engine.StartAsync(workspace: _engine.WorkerWorkspace());
 
     public async ValueTask DisposeAsync()
     {
-        _channel?.Dispose();
-        if (_engine is not null)
-        {
-            await _engine.StopAsync();
-            await _engine.DisposeAsync();
-        }
-
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        await _engine.DisposeAsync();
         if (_repo.IsValueCreated)
         {
             _repo.Value.Dispose();
-        }
-        try
-        {
-            Directory.Delete(_dataDir, recursive: true);
-        }
-        catch (IOException)
-        {
         }
     }
 

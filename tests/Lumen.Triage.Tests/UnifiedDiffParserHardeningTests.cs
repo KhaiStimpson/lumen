@@ -75,24 +75,18 @@ public sealed class UnifiedDiffParserHardeningTests
             hunk.Lines);
     }
 
-    [Fact]
-    public void KeepsAnOctalEscapeAboveAByteAsLiteralText()
+    [Theory]
+    [InlineData("diff --git \"a/\\777\" \"b/\\777\"\n+++ \"b/\\777\"", "\\777")] // an octal escape above a byte stays as text
+    [InlineData("diff --git a/x b/x\n+++ \"b/a\\18z\"", "a\\18z")] // so does an incomplete one
+    [InlineData("diff --git a/x b/x\n+++ \"b/a\\t\U0001F600.md\"", "a\t\U0001F600.md")] // characters outside the basic plane
+    [InlineData("diff --git a/foo b/bar b/foo b/bar\nold mode 100644\nnew mode 100755", "foo b/bar")] // both names contain the separator
+    [InlineData("diff --git src/foo.txt src/foo.txt\nold mode 100644\nnew mode 100755", "src/foo.txt")] // no a/ and b/ prefixes
+    public void ReadsUnusualPaths(string diff, string path)
     {
-        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(Diff(
-            "diff --git \"a/\\777\" \"b/\\777\"",
-            "+++ \"b/\\777\"")));
+        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(diff + "\n"));
 
-        Assert.Equal("\\777", file.Path);
-    }
-
-    [Fact]
-    public void KeepsAnIncompleteOctalEscapeAsLiteralText()
-    {
-        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(Diff(
-            "diff --git a/x b/x",
-            "+++ \"b/a\\18z\"")));
-
-        Assert.Equal("a\\18z", file.Path);
+        Assert.Equal(path, file.Path);
+        Assert.Equal(FileChangeKind.Modified, file.Kind);
     }
 
     [Fact]
@@ -103,39 +97,6 @@ public sealed class UnifiedDiffParserHardeningTests
         UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(Diff(header, "old mode 100644", "new mode 100755")));
 
         Assert.Equal("", file.Path);
-    }
-
-    [Fact]
-    public void KeepsCharactersOutsideTheBasicPlaneInQuotedPaths()
-    {
-        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(Diff(
-            "diff --git a/x b/x",
-            "+++ \"b/a\\t\U0001F600.md\"")));
-
-        Assert.Equal("a\t\U0001F600.md", file.Path);
-    }
-
-    [Fact]
-    public void SplitsAModeOnlyHeaderWhereBothNamesAreTheSame()
-    {
-        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(Diff(
-            "diff --git a/foo b/bar b/foo b/bar",
-            "old mode 100644",
-            "new mode 100755")));
-
-        Assert.Equal("foo b/bar", file.Path);
-        Assert.Equal(FileChangeKind.Modified, file.Kind);
-    }
-
-    [Fact]
-    public void TakesThePathFromAHeaderWithoutPrefixes()
-    {
-        UnifiedDiffParser.ParsedFile file = Assert.Single(UnifiedDiffParser.Parse(Diff(
-            "diff --git src/foo.txt src/foo.txt",
-            "old mode 100644",
-            "new mode 100755")));
-
-        Assert.Equal("src/foo.txt", file.Path);
     }
 
     [Fact]

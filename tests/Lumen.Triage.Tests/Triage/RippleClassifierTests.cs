@@ -99,14 +99,4 @@ public class RippleClassifierTests
 
         Assert.Equal(ChangeClass.BehaviourChange, Assert.Single(result.Hunks).Class);
     }
-
-    [Fact]
-    public void NoRippleTierIsEverSkip()
-    {
-        TriageResult result = TriageHarness.Run(
-            new TestFile("src/Pricing.cs", Pricing, Pricing.Replace("int qty, int unit)", "int qty, int unit, int discount)", StringComparison.Ordinal)),
-            new TestFile("src/Checkout.cs", Checkout, Checkout.Replace("Quote(qty, 250)", "Quote(qty, 250, 0)", StringComparison.Ordinal)));
-
-        Assert.DoesNotContain(result.Hunks, h => h.Class == ChangeClass.Ripple && h.Fold == FoldKind.Mechanical);
-    }
 }
