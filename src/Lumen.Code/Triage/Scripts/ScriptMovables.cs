@@ -1,7 +1,5 @@
 using Lumen.Code.Symbols.Web;
 using Lumen.Code.TypeScript;
-using Lumen.Code.TypeScript.Modules;
-using Lumen.Code.TypeScript.Navigation;
 using Lumen.Triage;
 
 namespace Lumen.Code.Triage.Scripts;
@@ -11,6 +9,9 @@ internal static class ScriptMovables
 {
     private const string RunsInPlace = "it runs where it stands, so its place decides what is ready by then";
 
+    /// <summary>Not asked for: a move to another file stays open whatever is there.</summary>
+    private static readonly Lazy<IReadOnlyList<string>> NoSurroundings = new([]);
+
     /// <summary>Those whose every line is among <paramref name="changedLines"/>.</summary>
     public static IEnumerable<Movable> Wholly(HunkContext context, string path, bool isBase, HashSet<int> changedLines)
     {
@@ -19,7 +20,13 @@ internal static class ScriptMovables
             yield break;
         }
 
+        // What moves past a 'use strict' that has code above it may make it count, or stop it from counting.
         TypeScriptTree tree = file.Tree;
+        if (tree.Children(0).Where(s => tree.Nodes[s].Kind != "comment").SkipWhile(s => IsText(tree, s)).Any(s => IsText(tree, s)))
+        {
+            yield break;
+        }
+
         TextLines lines = new(tree.Text);
         HashSet<int> textLines = LinesEndingInAText(tree, lines);
         List<Candidate> all = [.. Candidates(tree)];
@@ -36,7 +43,7 @@ internal static class ScriptMovables
             covered = tree.Nodes[candidate.Node].After;
 
             // Moving "// @ts-ignore" or "// eslint-disable-next-line" is more than moving code.
-            if (own.Any(l => ScriptFingerprint.ToolComment().IsMatch(l.Text)))
+            if (own.Any(l => ScriptFingerprint.IsForATool(path, l.Text)))
             {
                 continue;
             }
@@ -47,11 +54,13 @@ internal static class ScriptMovables
                 candidate.Name,
                 "script:" + string.Join('\u0001', file.TokensOf(candidate.Node).Select(t => $"{t.Kind}\u0002{t.Text}\u0002{(t.IsLineFree ? "" : t.HasLineBefore)}")),
                 candidate.Container,
-                new Lazy<IReadOnlyList<string>>(() => SurroundingsOf(context, path, isBase, file, candidate.Node)),
+                NoSurroundings,
                 named.GetValueOrDefault((candidate.Container, candidate.Name)) > 1 ? "it is declared in more than one place, and their order counts" : candidate.RunsInPlace ? RunsInPlace : null,
                 own);
         }
     }
+
+    private static bool IsText(TypeScriptTree tree, int statement) => tree.Nodes[statement].Kind == "expression_statement" && tree.Children(statement).Any(c => tree.Nodes[c].Kind == "string");
 
     /// <summary>
     /// Every name declared at the top or in a class there, as often as it is: overloads, a namespace that adds to a
@@ -114,7 +123,9 @@ internal static class ScriptMovables
                 continue;
             }
 
+            // ['total']() and 'total'() may be another total().
             string owner = tree.TextOf(named).ToString();
+            bool isPlain = tree.Children(body).Select(m => tree.Child(m, "name") ?? tree.Child(m, "property")).OfType<int>().All(k => tree.Nodes[k].Kind is "property_identifier" or "private_property_identifier");
             int decorator = -1;
             foreach (int member in tree.Children(body))
             {
@@ -135,7 +146,7 @@ internal static class ScriptMovables
                     // A decorator and a name in brackets run in order, and so do fields. A decorated member stays as it is.
                     if (decorator < 0)
                     {
-                        yield return new Candidate(member, member, tree.TextOf(key).ToString(), owner, tree.Nodes[member].Kind != "method_definition" || tree.Nodes[key].Kind == "computed_property_name"
+                        yield return new Candidate(member, member, tree.TextOf(key).ToString(), owner, tree.Nodes[member].Kind != "method_definition" || !isPlain
                             || tree.Children(member).Any(c => tree.Nodes[c].Kind == "decorator"), above);
                     }
 
@@ -203,150 +214,6 @@ internal static class ScriptMovables
 
         return found;
     }
-
-    /// <summary>
-    /// Why a declaration that moved to another file may leave something behind that means it, or be found by something
-    /// there that meant another; null when neither can be. Files that don't change aren't looked at, so an exported one
-    /// must still be exported from where it was.
-    /// </summary>
-    public static string? LeftBehind(HunkContext context, Movable from, Movable to)
-    {
-        if (from.Container.Length > 0)
-        {
-            return "it is now a member of another class";
-        }
-
-        if (ScriptHunkProof.Side(context, from.Path, isBase: true) is not { } fromBase || ScriptHunkProof.Side(context, to.Path, isBase: false) is not { } toHead)
-        {
-            return "a file it moved between can't be read";
-        }
-
-        string name = from.Name;
-        FileNames was = NamesByText(context, from.Path, true, fromBase);
-        FileNames now = NamesByText(context, to.Path, false, toHead);
-        if (!was.IsModule || !now.IsModule)
-        {
-            return "a file without imports or exports shares its names with others";
-        }
-
-        HashSet<string> given = [.. now.Exported[name]];
-        string[] exported = [.. was.Exported[name]];
-        FileNames? left = ScriptHunkProof.Side(context, from.Path, isBase: false) is { } fromHead ? NamesByText(context, from.Path, false, fromHead) : null;
-        if (!exported.All(e => left?.PassedOn[e].Any(x => x.Source is { } source && given.Contains(source) && IsFile(from.Path, x.Specifier!, to.Path)) == true))
-        {
-            return $"other files may still import it from {from.Path}";
-        }
-
-        if (left is null ? context.Sources.Head(from.Path) is not null : !left.Uses[name].All(n => IsOther(n) || IsImported(n, from.Path, to.Path, given)))
-        {
-            return $"{from.Path} still uses the name";
-        }
-
-        FileNames? there = ScriptHunkProof.Side(context, to.Path, isBase: true) is { } toBase ? NamesByText(context, to.Path, true, toBase) : null;
-        if (there is null ? context.Sources.Base(to.Path) is not null : !there.Uses[name].All(n => IsOther(n) || IsImported(n, to.Path, from.Path, exported)))
-        {
-            return $"{to.Path} already used the name";
-        }
-
-        return null;
-
-        // A parameter or a variable inside a function that happens to have the same name.
-        static bool IsOther(TsName use) => use.Symbol is { IsTopLevel: false, Import: null };
-
-        static bool IsImported(TsName use, string path, string target, IReadOnlyCollection<string> names) =>
-            use.Symbol?.Import is { } import && names.Contains(import.Name) && IsFile(path, import.Specifier, target);
-    }
-
-    /// <summary>A file's names to look up: a file that is split asks once for every declaration that moved.</summary>
-    private static FileNames NamesByText(HunkContext context, string path, bool isBase, ScriptFingerprint file) =>
-        context.Workspace.GetOrAdd((isBase ? "script-uses:base:" : "script-uses:head:") + path, () =>
-        {
-            TsCodeFile names = NamesOf(context, path, isBase, file);
-            return new FileNames(
-                names.Module.Imports.Any(i => i.Names.Count > 0) || names.Module.Exports.Count > 0,
-                names.Names.Where(n => n.Owner is null && n.Module is null).ToLookup(n => names.Text.Substring(n.Start, n.Length)),
-                names.Module.Exports.Where(e => e.Specifier is null && e.Source is not null).ToLookup(e => e.Source!, e => e.Name),
-                names.Module.Exports.Where(e => e.Specifier is not null).ToLookup(e => e.Name));
-        });
-
-    /// <summary>Whether a relative import names the file; an alias or a package may or may not.</summary>
-    private static bool IsFile(string path, string specifier, string target)
-    {
-        string module = ModuleOf(path, specifier);
-        string bare = target[..^Path.GetExtension(target).Length];
-        return specifier.StartsWith('.') && (module == bare || module == target || module == bare + ".js" || module == bare + ".jsx" || module + "/index" == bare);
-    }
-
-    private static TsCodeFile NamesOf(HunkContext context, string path, bool isBase, ScriptFingerprint file) =>
-        context.Workspace.GetOrAdd((isBase ? "script-names:base:" : "script-names:head:") + path, () => TsCodeReader.Read(path, file.Tree));
-
-    /// <summary>What each name used in a declaration, but not declared there, stands for as seen from its file.</summary>
-    private static List<string> SurroundingsOf(HunkContext context, string path, bool isBase, ScriptFingerprint file, int node)
-    {
-        TypeScriptTree tree = file.Tree;
-        TsCodeFile names = NamesOf(context, path, isBase, file);
-        (int from, int to) = (tree.Nodes[node].Start, tree.Nodes[node].End);
-        SortedSet<string> found = new(StringComparer.Ordinal);
-        foreach (TsName name in names.NamesIn(from, to).Where(n => n.Owner is null && n.Module is null))
-        {
-            string text = tree.Text.Substring(name.Start, name.Length);
-            string? meaning = name.Symbol is not { } symbol ? text is "__dirname" or "__filename" or "module" or "exports" ? $"{text} of {path}" : text
-                : symbol.Import is { } import ? $"{text} = {import.Name} of {ModuleOf(path, import.Specifier)}"
-                : symbol.Places.Exists(p => p.Start >= from && p.Start < to) ? null
-                : $"{text} of {path}";
-            if (meaning is not null)
-            {
-                found.Add(meaning);
-            }
-        }
-
-        foreach ((int start, int length) in names.Specifiers.Where(s => s.Start >= from && s.Start < to))
-        {
-            found.Add("loads " + ModuleOf(path, tree.Text.Substring(start, length)));
-        }
-
-        // 'use client', 'use strict'; and import.meta is the file's own.
-        found.UnionWith(tree.Children(0).TakeWhile(s => tree.Nodes[s].Kind is "comment" or "expression_statement").Where(s => tree.Nodes[s].Kind != "comment").Select(s => tree.TextOf(s).Trim(';').Trim("'\"").ToString()).Where(t => t.StartsWith("use ", StringComparison.Ordinal)));
-        if (tree.Nodes.Skip(node).Take(tree.Nodes[node].After - node).Any(n => n.Kind == "meta_property"))
-        {
-            found.Add("import.meta of " + path);
-        }
-
-        return [.. found];
-    }
-
-    /// <summary>
-    /// The module an import names, so that two files' imports can be compared. A package or an alias (<c>@/api</c>) depends
-    /// on the project the file is in, which is taken to be what is above its <c>src</c>.
-    /// </summary>
-    private static string ModuleOf(string path, string specifier)
-    {
-        if (!specifier.StartsWith('.'))
-        {
-            int source = ("/" + path).LastIndexOf("/src/", StringComparison.Ordinal);
-            return $"{specifier} in {(source < 0 ? Path.GetDirectoryName(path)?.Replace('\\', '/') : path[..source])}";
-        }
-
-        List<string> parts = [.. path.Split('/')[..^1]];
-        foreach (string part in specifier.Split('/'))
-        {
-            if (part == ".." && parts.Count > 0 && parts[^1] != "..")
-            {
-                parts.RemoveAt(parts.Count - 1);
-            }
-            else if (part is not ("." or ""))
-            {
-                parts.Add(part);
-            }
-        }
-
-        return string.Join('/', parts);
-    }
-
-    /// <param name="Uses">Every use of a name that isn't a member's.</param>
-    /// <param name="Exported">The names a declaration is exported under.</param>
-    /// <param name="PassedOn">What is exported from another module, by the name it gets.</param>
-    private sealed record FileNames(bool IsModule, ILookup<string, TsName> Uses, ILookup<string, string> Exported, ILookup<string, ModuleExport> PassedOn);
 
     /// <param name="Node">All that moves, with its <c>export</c>.</param>
     /// <param name="Before">The comments between it and what is before it.</param>

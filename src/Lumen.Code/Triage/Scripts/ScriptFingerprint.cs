@@ -218,9 +218,9 @@ internal sealed partial class ScriptFingerprint
     /// </summary>
     private static bool IsLineFree(string before, string after, string parent) =>
         parent is "jsx_opening_element" or "jsx_self_closing_element" or "jsx_closing_element" or "jsx_attribute"
-        || before is "{" or "(" or "[" or "," or ";" or ":" or "=" or "?" or "." or "?." or "=>" or "&&" or "||" or "??" or "|" or "&" or "+" or "*" or "%" or "..." or "===" or "!==" or "==" or "!="
+        || (before is not ("yield" or "async" or "return" or "throw" or "break" or "continue") && (before is "{" or "(" or "[" or "," or ";" or ":" or "=" or "?" or "." or "?." or "=>" or "&&" or "||" or "??" or "|" or "&" or "+" or "*" or "%" or "..." or "===" or "!==" or "==" or "!="
         || after is ")" or "]" or "}" or "," or ";" or ":" or "=" or "?" or "." or "?." or "&&" or "||" or "??" or "|" or "&" or "*" or "%" or "===" or "!==" or "==" or "!="
-        || (before is ")" or "}" or "]" && after is not ("++" or "--" or "!" or "=>" or "as" or "satisfies" or "is" or "(" or "[" or "<" or "{" or "`"));
+        || (before is ")" or "}" or "]" && after is not ("++" or "--" or "!" or "=>" or "as" or "satisfies" or "is" or "(" or "[" or "<" or "{" or "`"))));
 
     /// <summary>A semicolon or a comma that only ends something, so is as good as not there. Where it isn't, the tree differs too.</summary>
     private bool IsOnlyAnEnd(int i, TypeScriptNode node, int child)

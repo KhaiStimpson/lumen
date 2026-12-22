@@ -35,6 +35,8 @@ public sealed class TypeScriptFoldTests
     [InlineData("const a = <p>a b</p>;", "const a = <p>a  b</p>;")]
     [InlineData("const a = /a b/;", "const a = /a  b/;")]
     [InlineData("const a = b as C;", "const a = b⏎as C;")]
+    [InlineData("function* f() { yield* [1]; }", "function* f() { yield⏎* [1]; }")]
+    [InlineData("class A { async *f() {} }", "class A { async⏎*f() {} }")]
     [InlineData("while (a);⏎b();", "while (a)⏎b();")]
     [InlineData("// @ts-ignore⏎send(a, b);", "// @ts-ignore⏎send(⏎  a,⏎  b,⏎);")]
     [InlineData("const a = 1;", "const a = 1; }")]
@@ -84,6 +86,7 @@ public sealed class TypeScriptFoldTests
     [InlineData("import { a } from './a';", "import { a } from './b';", false)]
     [InlineData("import { a as b, b as a } from './a';", "import { a, b } from './a';", false)]
     [InlineData("import { a } from './a';⏎export * from './b';", "export * from './b';⏎import { a } from './a';", false)]
+    [InlineData("import { a } from './a';⏎log();", "log();⏎import { a } from './a';", false)]
     public void OnlyTheOrderOfImportedNamesFolds(string before, string after, bool folds) => Check(ChangeClass.ImportsOnly, folds, before + "⏎run();", after + "⏎run();");
 
     [Theory]
@@ -148,70 +151,54 @@ public sealed class TypeScriptFoldTests
         Assert.All(TriageHarness.Run(new TestFile("web/a.ts", moved + other, other + moved)).Hunks, h => Assert.Equal(FoldKind.Open, h.Fold));
     }
 
+    // Who else means it, and what its own names mean there, takes more than the changed files to know.
     [Theory]
-    [InlineData("import { limit } from '../limits';\n", "import { limit } from '../../limits';\n", FoldKind.Mechanical)]
-    [InlineData("import { limit } from '../limits';\n", "import { limit } from '../limits';\n", FoldKind.Open)]
-    [InlineData("import { limit } from '../limits';\n", "import { max as limit } from '../../limits';\n", FoldKind.Open)]
-    [InlineData("const limit = 1;\n", "const limit = 1;\n", FoldKind.Open)]
-    public void AFunctionThatMovesToAnotherFileFoldsWhenItsNamesMeanTheSame(string source, string target, FoldKind expected)
+    [InlineData("", "")]
+    [InlineData("export ", "export { total } from './b';\n")]
+    [InlineData("export ", "export type { total } from './b';\n")]
+    public void AFunctionThatMovesToAnotherFileIsShownAsAMoveAndStaysOpen(string export, string left)
     {
         const string rest = "export const kept = 1;\n";
 
         TriageResult result = TriageHarness.Run(
-            new TestFile("web/src/pages/a.ts", source + rest + Helper, source + rest),
-            new TestFile("web/src/pages/deep/b.ts", target + rest, target + rest + Helper));
+            new TestFile("web/a.ts", rest + left + export + Helper, rest + left),
+            new TestFile("web/b.ts", rest, rest + export + Helper));
 
-        Assert.All(result.Hunks, h => Assert.Equal((ChangeClass.Move, expected), (h.Class, h.Fold)));
+        Assert.All(result.Hunks, h => Assert.Equal((ChangeClass.Move, FoldKind.Open), (h.Class, h.Fold)));
         Assert.Equal(2, Assert.Single(result.Groups).Members.Count);
     }
 
-    // The function moves from a.ts to b.ts. What is left in either says who else means it.
     [Theory]
-    [InlineData("export ", "", "", FoldKind.Open)]
-    [InlineData("export ", "export { total } from './b';\n", "", FoldKind.Mechanical)]
-    [InlineData("export ", "export { sum as total } from './b';\n", "", FoldKind.Open)]
-    [InlineData("export ", "export { total } from './c';\n", "", FoldKind.Open)]
-    [InlineData("", "", "", FoldKind.Mechanical)]
-    [InlineData("", "export const tag = total([]);\n", "", FoldKind.Open)]
-    [InlineData("", "", "export const tag = total([]);\n", FoldKind.Open)]
-    public void AMoveToAnotherFileFoldsOnlyWhenNobodyIsLeftBehind(string export, string left, string there, FoldKind expected)
+    [InlineData("web/a.jsx", "/** @param {number} a */\nfunction total(a) {\n  return a.b;\n}\n", "/** @param {string} a */\nfunction total(a) {\n  return a.b;\n}\n", "")]
+    [InlineData("web/a.jsx", "function total() {\n  return this === undefined;\n}\n", "function total() {\n  return this === undefined;\n}\n", "'use strict';\n")]
+    public void AMoveThatChangesHowTheFunctionIsReadStaysOpen(string path, string from, string to, string first)
     {
-        const string rest = "export const kept = 1;\n";
-        string moved = export + "function total(rows) {\n  return rows.length;\n}\n";
+        string other = first + "page(1);\npage(2);\npage(3);\npage(4);\npage(5);\n";
 
-        TriageResult result = TriageHarness.Run(
-            new TestFile("web/a.ts", rest + left + moved, rest + left),
-            new TestFile("web/b.ts", rest + there, rest + there + moved));
-
-        Assert.All(result.Hunks, h => Assert.Equal((ChangeClass.Move, expected), (h.Class, h.Fold)));
-        Assert.Equal(2, result.Hunks.Count);
+        Assert.All(TriageHarness.Run(new TestFile(path, from + other, other + to)).Hunks, h => Assert.Equal(FoldKind.Open, h.Fold));
     }
 
     [Fact]
-    public void AHelperTakenOutToItsOwnFileFoldsWhenItIsImportedBack()
+    public void AMethodStaysOpenWhenItMovesInAClassWithBuiltNames()
     {
-        const string body = "function total(rows) {\n  const a = rows.a;\n  const b = rows.b;\n  return a + b;\n}\n";
-        const string rest = "export const kept = 1;\nexport const tag = total([]);\n";
+        const string method = "  get result() {\n    return 1;\n  }\n";
+        const string others = "  ['result']() {\n    return 2;\n  }\n  last() {\n    return 3;\n  }\n";
 
-        IReadOnlyList<HunkTriage> hunks = TriageHarness.Run(
-            new TestFile("web/a.ts", rest + body, "import { total } from './b';\n" + rest),
-            new TestFile("web/b.ts", null, "export " + body)).Hunks;
-
-        Assert.Contains(hunks, h => h is { Class: ChangeClass.Move, Fold: FoldKind.Mechanical });
-        Assert.All(hunks.Where(h => h.Class != ChangeClass.Move), h => Assert.Equal(FoldKind.Open, h.Fold));
+        Assert.All(TriageHarness.Run(new TestFile("web/a.jsx", "class A {\n" + method + others + "}\n", "class A {\n" + others + method + "}\n")).Hunks, h => Assert.Equal(FoldKind.Open, h.Fold));
     }
 
-    [Fact]
-    public void AMethodThatMovesToAClassOfTheSameNameInAnotherFileStaysOpen()
+    [Theory]
+    [InlineData("function total() {}⏎/** @type {typeof total} */⏎export let saved;", "function sum() {}⏎/** @type {typeof total} */⏎export let saved;")]
+    [InlineData("/** @jsx total */⏎import total from './h';⏎export const a = <p />;", "/** @jsx total */⏎import sum from './h';⏎export const a = <p />;")]
+    [InlineData("function total() {}⏎export const a = t\\u006ftal();", "function sum() {}⏎export const a = t\\u006ftal();")]
+    public void ARenameThatMissesAUseInACommentOrAnEscapeStaysOpen(string before, string after)
     {
-        const string method = "  total(rows) {\n    return rows.length;\n  }\n";
-        const string open = "export class Cart {\n  kept() {\n    return 1;\n  }\n";
+        // Far enough apart to be two hunks' worth of context.
+        string between = "⏎" + string.Concat(Enumerable.Range(0, 10).Select(i => $"step{i}();⏎"));
+        int cut = before.IndexOf('⏎', StringComparison.Ordinal);
+        int cutAfter = after.IndexOf('⏎', StringComparison.Ordinal);
 
-        IReadOnlyList<HunkTriage> hunks = TriageHarness.Run(
-            new TestFile("web/a.ts", open + method + "}\n", open + "}\n"),
-            new TestFile("web/b.ts", open + "}\n", open + method + "}\n")).Hunks;
-
-        Assert.All(hunks, h => Assert.Equal(FoldKind.Open, h.Fold));
+        Assert.All(TriageHarness.Run(new TestFile("web/a.jsx", Lines(before[..cut] + between + before[(cut + 1)..]), Lines(after[..cutAfter] + between + after[(cutAfter + 1)..]))).Hunks, h => Assert.Equal(FoldKind.Open, h.Fold));
     }
 
     // Each is declared in parts whose order counts.

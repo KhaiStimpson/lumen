@@ -14,7 +14,7 @@ namespace Lumen.Code.Triage.Scripts;
 internal sealed class ScriptRenameClassifier : IHunkClassifier
 {
     /// <summary>Names that mean something to the language, the module system or JSX, whoever declares them.</summary>
-    private static readonly HashSet<string> Special = new(StringComparer.Ordinal) { "arguments", "eval", "undefined", "async", "await", "yield", "let", "static", "require", "module", "exports", "React", "NaN", "Infinity", "globalThis" };
+    private static readonly HashSet<string> Special = new(StringComparer.Ordinal) { "arguments", "eval", "undefined", "async", "await", "yield", "let", "static", "require", "module", "exports", "React", "h", "NaN", "Infinity", "globalThis" };
 
     public HunkVerdict? Classify(HunkContext context)
     {
@@ -78,7 +78,7 @@ internal sealed class ScriptRenameClassifier : IHunkClassifier
     {
         if (Special.Contains(from) || Special.Contains(to)
             || ScriptHunkProof.Side(context, context.File.Path, isBase: true)?.Tree is not { } before || ScriptHunkProof.Side(context, context.File.Path, isBase: false)?.Tree is not { } after
-            || Mentions(before, to) || Mentions(after, from) || Mentions(before, "eval"))
+            || Mentions(before, to) || Mentions(after, from) || Mentions(before, "eval") || MayHideAUse(context.File.Path, before, from))
         {
             return false;
         }
@@ -90,6 +90,11 @@ internal sealed class ScriptRenameClassifier : IHunkClassifier
 
     /// <summary>Whether a tree has the word as a name of a value or a type.</summary>
     private static bool Mentions(TypeScriptTree tree, string name) => tree.Nodes.Any(n => IsName(n.Kind) && n.End - n.Start == name.Length && tree.Text.AsSpan(n.Start, name.Length).SequenceEqual(name));
+
+    /// <summary>A comment for a tool that says the name (<c>@jsx h</c>), or a name spelled with an escape.</summary>
+    private static bool MayHideAUse(string path, TypeScriptTree tree, string name) => Enumerable.Range(0, tree.Nodes.Count).Any(i =>
+        (tree.Nodes[i].Kind == "comment" && tree.TextOf(i).Contains(name, StringComparison.Ordinal) && ScriptFingerprint.IsForATool(path, tree.TextOf(i).ToString()))
+        || (IsName(tree.Nodes[i].Kind) && tree.TextOf(i).Contains('\\')));
 
     private static bool IsName(string kind) => kind is "identifier" or "type_identifier" or "shorthand_property_identifier" or "shorthand_property_identifier_pattern";
 

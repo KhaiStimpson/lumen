@@ -46,7 +46,7 @@ internal sealed class ScriptImportsClassifier : IHunkClassifier
     {
         TypeScriptTree tree = file.Tree;
         Parts parts = new([], [], [], []);
-        int loads = 0;
+        int above = 0;
         for (int i = 0; i < file.Statements.Count; i++)
         {
             (int statement, int from) = file.Statements[i];
@@ -55,7 +55,7 @@ internal sealed class ScriptImportsClassifier : IHunkClassifier
             // import x = require('x') runs where it is written.
             if (tree.Nodes[statement].Kind != "import_statement" || tree.Child(statement, "source") is null)
             {
-                loads += tree.Nodes[statement].Kind == "export_statement" && tree.Child(statement, "source") is not null ? 1 : 0;
+                above += tree.Nodes[statement].Kind == "comment" ? 0 : 1;
                 parts.Code.AddRange(tokens);
                 continue;
             }
@@ -70,8 +70,8 @@ internal sealed class ScriptImportsClassifier : IHunkClassifier
             }
             else
             {
-                // An "export … from" between them runs its module too.
-                parts.Run.Add($"{loads} {import}");
+                // An "export … from" above it runs its module first, and in CommonJS so does any other code.
+                parts.Run.Add($"{above} {import}");
             }
 
             parts.Names.AddRange(names.Length > 0 ? names : [string.Join(' ', tokens.Where(t => t.Kind is "identifier" or "string").Select(t => t.Text))]);
