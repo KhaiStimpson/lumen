@@ -165,7 +165,7 @@ public sealed class CodeWorkspace : IDisposable
     {
         options ??= new CodeWorkspaceOptions();
         Stopwatch total = Stopwatch.StartNew();
-        List<string> all = files.Paths.Select(RepoPath.Normalize).Distinct(StringComparer.Ordinal).ToList();
+        List<string> all = files.Paths.Select(RepoPath.Normalize).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         HashSet<string> allSet = new(all, StringComparer.OrdinalIgnoreCase);
         List<string> projectPaths = all.Where(p => p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) && !RepoPath.IsIgnored(p)).Order(StringComparer.Ordinal).ToList();
         List<string> buildFiles = all.Where(p => !RepoPath.IsIgnored(p) && (p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".props", StringComparison.OrdinalIgnoreCase)
