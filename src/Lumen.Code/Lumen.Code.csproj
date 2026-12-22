@@ -1,8 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <!-- For the source-generated native calls in TypeScript/WorkerJob.cs. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Lumen.Domain\Lumen.Domain.csproj" />
     <ProjectReference Include="..\Lumen.Triage\Lumen.Triage.csproj" />
+    <!-- Started as its own process; referenced for the shape of its messages. Whatever runs this code references it too and
+         brings its files: passed on from here as well, a self-contained publish finds two builds of it. -->
+    <ProjectReference Include="..\Lumen.ParseWorker\Lumen.ParseWorker.csproj" Private="false" />
   </ItemGroup>
 
   <ItemGroup>

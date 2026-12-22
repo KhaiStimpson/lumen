@@ -33,6 +33,10 @@ third-party software below, each under its own licence. Every component is used 
 | SQLite (native, e_sqlite3.dll) | Public domain | | https://sqlite.org/copyright.html |
 | Dapper | Apache-2.0 | Stack Exchange, Inc. | https://github.com/DapperLib/Dapper |
 | Acornima | BSD-3-Clause | Adam Simon | https://github.com/adams85/acornima |
+| tree-sitter (native, tree-sitter.dll, as built for TreeSitter.DotNet) | MIT | Copyright (c) 2018 Max Brunsfeld | https://github.com/tree-sitter/tree-sitter |
+| tree-sitter-typescript (native, tree-sitter-typescript.dll and tree-sitter-tsx.dll, as built for TreeSitter.DotNet) | MIT | Copyright (c) 2017 Max Brunsfeld | https://github.com/tree-sitter/tree-sitter-typescript |
+| tree-sitter-javascript (native, tree-sitter-javascript.dll, as built for TreeSitter.DotNet) | MIT | Copyright (c) 2014 Max Brunsfeld | https://github.com/tree-sitter/tree-sitter-javascript |
+| ICU headers (in tree-sitter.dll) | Unicode licence (ICU 58 and later) | Unicode, Inc. | https://github.com/unicode-org/icu |
 
 Build-time tools (Grpc.Tools, Microsoft.CodeAnalysis.BannedApiAnalyzers) and the test packages are not shipped.
 
@@ -360,6 +364,44 @@ HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
 LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.
+```
+
+### ICU (Unicode licence)
+
+```text
+COPYRIGHT AND PERMISSION NOTICE (ICU 58 and later)
+
+Copyright © 1991-2019 Unicode, Inc. All rights reserved.
+Distributed under the Terms of Use in https://www.unicode.org/copyright.html.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Unicode data files and any associated documentation
+(the "Data Files") or Unicode software and any associated documentation
+(the "Software") to deal in the Data Files or Software
+without restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, and/or sell copies of
+the Data Files or Software, and to permit persons to whom the Data Files
+or Software are furnished to do so, provided that either
+(a) this copyright and permission notice appear with all copies
+of the Data Files or Software, or
+(b) this copyright and permission notice appear in associated
+Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT OF THIRD PARTY RIGHTS.
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS
+NOTICE BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL
+DAMAGES, OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE,
+DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THE DATA FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder
+shall not be used in advertising or otherwise to promote the sale,
+use or other dealings in these Data Files or Software without prior
+written authorization of the copyright holder.
 ```
 
 ### Inter (SIL Open Font License 1.1)

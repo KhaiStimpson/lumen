@@ -16,8 +16,16 @@
     <ProjectReference Include="..\Lumen.GitHub\Lumen.GitHub.csproj" />
     <ProjectReference Include="..\Lumen.Repository\Lumen.Repository.csproj" />
     <ProjectReference Include="..\Lumen.Code\Lumen.Code.csproj" />
+    <ProjectReference Include="..\Lumen.ParseWorker\Lumen.ParseWorker.csproj" />
     <ProjectReference Include="..\Lumen.Triage\Lumen.Triage.csproj" />
     <ProjectReference Include="..\Lumen.Storage\Lumen.Storage.csproj" />
   </ItemGroup>
+
+  <!-- A build copies all of the parse worker; a publish leaves this file out, and self-contained it doesn't start without. -->
+  <Target Name="PublishParseWorkerDependencies" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(OutDir)Lumen.ParseWorker.deps.json" RelativePath="Lumen.ParseWorker.deps.json" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
 </Project>

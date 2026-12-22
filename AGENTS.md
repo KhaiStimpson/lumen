@@ -16,7 +16,8 @@ gRPC on a named pipe. The analysis is static and runs on the user's machine; the
 | `Lumen.Domain` | Review targets, pull requests, diffs, folds; the diff parser; ports | nothing |
 | `Lumen.Contracts` | `review_engine.proto` and the pipe channel | packages only |
 | `Lumen.Triage` | Fold pipeline seams, the mechanical file classifier | Domain |
-| `Lumen.Code` | Mechanical proofs, folds, link resolver, slicer, red flags, symbols | Domain, Triage |
+| `Lumen.ParseWorker` | The process that runs tree-sitter (native code) on TypeScript and JSX, for `Lumen.Code` | packages only |
+| `Lumen.Code` | Mechanical proofs, folds, link resolver, slicer, red flags, symbols | Domain, Triage, ParseWorker |
 | `Lumen.GitHub` | REST and GraphQL client, `gh` token source | Domain |
 | `Lumen.Repository` | git CLI: clones, fetch, diff, files read from git objects | Domain |
 | `Lumen.Storage` | SQLite: visits, folds, reviewed marks, cache | Domain |
@@ -103,6 +104,9 @@ it in new and changed code anyway.
   the `.csproj` XML alone, because a pull request's build logic would execute on the reviewer's machine. Nothing in a
   pull request is checked out, built or run; files are read from git objects.
 - Nothing in a pull request may choose a path or a program that the engine then uses.
+- Pull-request text is parsed only through the gates that bound it: `CSharpSource` for C#, `TypeScriptSource` for
+  TypeScript, TSX and JSX. Never call Roslyn's parser directly on it, and never run tree-sitter in the engine: some
+  files make it hang, take gigabytes or abort, and only ending its process stops that.
 
 ## Screenshots
 
