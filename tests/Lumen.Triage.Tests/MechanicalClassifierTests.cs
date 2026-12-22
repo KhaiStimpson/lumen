@@ -12,6 +12,10 @@ public sealed class MechanicalClassifierTests
     [InlineData("src/Forms/MainForm.designer.cs", "Generated code")]
     [InlineData("src/Api/Client.g.cs", "Generated code")]
     [InlineData("src/Api/Client.generated.cs", "Generated code")]
+    [InlineData("web/src/api/orders.generated.ts", "Generated code")]
+    [InlineData("web/src/routeTree.gen.ts", "Generated code")]
+    [InlineData("web/src/__generated__/schema.ts", "Generated code")]
+    [InlineData("web/bun.lock", "Lock file")]
     [InlineData("src/App/packages.lock.json", "Lock file")]
     [InlineData("web/package-lock.json", "Lock file")]
     [InlineData("web/yarn.lock", "Lock file")]
@@ -31,6 +35,8 @@ public sealed class MechanicalClassifierTests
     [InlineData("src/Migrations/README.md")]
     [InlineData("src/MigrationsHelper/Thing.cs")]
     [InlineData("src/Designer.cs")]
+    [InlineData("src/__generated__/Order.cs")]
+    [InlineData("web/src/generated.ts")]
     [InlineData("package.json")]
     public void LeavesNormalFilesAlone(string path)
     {

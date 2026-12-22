@@ -269,6 +269,27 @@ request. Thread cards in the diff say where they stand and link to Feedback; the
 N people" until you've opened Feedback, and on your own pull request it is **Replies**: your queued replies and who to
 re-request.
 
+### What is folded
+
+A fold hides lines the engine proved don't change what the program does, and says why. Opening it shows every line.
+In C#, TypeScript, TSX and JSX these fold:
+
+- **Formatting**: spaces and line breaks. In TypeScript also quotes, semicolons and trailing commas, as a formatter
+  changes them.
+- **Comments**, but not one that tells a tool something in TypeScript (`@ts-ignore`, `eslint-disable`, `prettier-ignore`),
+  or gives a type in JSX files (`@type`).
+- **Imports** that are only in another order. In TypeScript that is the names in the braces and `import type`:
+  the order of other imports is the order their modules run in, so a change to it stays open.
+- **Renames** of a name that nothing outside can see. In TypeScript: variables, parameters, functions and types that
+  aren't exported.
+- **Moves** of code that means the same in its new place. In TypeScript: functions and types, and methods in their class.
+  A move to another file is shown as a move but stays open: other files may still import it from the old one.
+- **Generated files**: `*.g.cs`, `*.generated.ts`, `*.gen.ts`, `__generated__/`, lock files and the like.
+
+Anything in doubt stays open, and so does a file with syntax errors, except for generated files, which are known by
+their names. What only shows in code that inspects itself isn't
+counted: the order of a class's methods, or a private function's name in a stack trace.
+
 ### How a change is grouped
 
 Every changed file is in exactly one slice. **Pages** are the changed entry points (Razor and WebForms pages, React pages,

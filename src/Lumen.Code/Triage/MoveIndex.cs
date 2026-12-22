@@ -1,3 +1,5 @@
+using Lumen.Code.Triage.Scripts;
+using Lumen.Code.TypeScript;
 using Lumen.Domain;
 using Lumen.Triage;
 using Microsoft.CodeAnalysis;
@@ -20,12 +22,19 @@ internal sealed class MoveIndex
 
     private MoveIndex(HunkContext context)
     {
-        List<Member> removed = new();
-        List<Member> added = new();
-        foreach (ChangedFile file in context.Snapshot.Files.Where(f => CSharpHunkProof.IsCSharp(f.Path)))
+        List<Movable> removed = new();
+        List<Movable> added = new();
+        foreach (ChangedFile file in context.Snapshot.Files.Where(f => CSharpHunkProof.IsCSharp(f.Path) || TypeScriptSource.IsTypeScript(f.Path)))
         {
             HashSet<int> removedLines = file.Hunks.SelectMany(h => h.Lines).Where(l => l.Kind == DiffLineKind.Removed).Select(l => l.OldNumber!.Value).ToHashSet();
             HashSet<int> addedLines = file.AddedLines().ToHashSet();
+            if (TypeScriptSource.IsTypeScript(file.Path))
+            {
+                removed.AddRange(removedLines.Count > 0 ? ScriptMovables.Wholly(context, file.Path, isBase: true, removedLines) : []);
+                added.AddRange(addedLines.Count > 0 ? ScriptMovables.Wholly(context, file.Path, isBase: false, addedLines) : []);
+                continue;
+            }
+
             if (context.Sources.Base(file.Path) is { } baseText && removedLines.Count > 0 &&
                 context.Workspace.GetOrAdd("fingerprint:base:" + file.Path, () => CodeFingerprint.Of(baseText)) is { } before)
             {
@@ -40,13 +49,13 @@ internal sealed class MoveIndex
         }
 
         // Exact moves: the same tokens deleted in one place and added in another.
-        Dictionary<string, Queue<Member>> addedByKey = added.GroupBy(m => m.Key).ToDictionary(g => g.Key, g => new Queue<Member>(g));
-        List<Member> unpairedRemoved = new();
-        foreach (Member r in removed)
+        Dictionary<string, Queue<Movable>> addedByKey = added.GroupBy(m => m.Key).ToDictionary(g => g.Key, g => new Queue<Movable>(g));
+        List<Movable> unpairedRemoved = new();
+        foreach (Movable r in removed)
         {
-            if (addedByKey.TryGetValue(r.Key, out Queue<Member>? queue) && queue.Count > 0)
+            if (addedByKey.TryGetValue(r.Key, out Queue<Movable>? queue) && queue.Count > 0)
             {
-                Member d = queue.Dequeue();
+                Movable d = queue.Dequeue();
                 Label(r, d, edited: false);
             }
             else
@@ -56,16 +65,16 @@ internal sealed class MoveIndex
         }
 
         // Edited moves: one deleted and one added member of the same kind and name, mostly the same lines.
-        List<Member> unpairedAdded = addedByKey.Values.SelectMany(q => q).ToList();
-        foreach (Member r in unpairedRemoved)
+        List<Movable> unpairedAdded = addedByKey.Values.SelectMany(q => q).ToList();
+        foreach (Movable r in unpairedRemoved)
         {
-            List<Member> sameName = unpairedAdded.Where(d => d.Kind == r.Kind && d.Name == r.Name).ToList();
+            List<Movable> sameName = unpairedAdded.Where(d => d.Kind == r.Kind && d.Name == r.Name).ToList();
             if (sameName.Count != 1 || (long)r.Lines.Count * sameName[0].Lines.Count > MaxComparedLinePairs || unpairedRemoved.Count(o => o.Kind == r.Kind && o.Name == r.Name) != 1)
             {
                 continue;
             }
 
-            Member d = sameName[0];
+            Movable d = sameName[0];
             List<(int A, int B)> matches = Lcs(r.Lines.Select(l => l.Text).ToList(), d.Lines.Select(l => l.Text).ToList());
             if (matches.Count >= EditedMoveSimilarity * Math.Max(r.Lines.Count, d.Lines.Count))
             {
@@ -81,7 +90,7 @@ internal sealed class MoveIndex
 
     public MoveLabel? HeadLabel(string path, int? line) => line is { } n && _headLabels.TryGetValue((path, n), out MoveLabel? l) ? l : null;
 
-    private void Label(Member r, Member d, bool edited, List<(int A, int B)>? matches = null)
+    private void Label(Movable r, Movable d, bool edited, List<(int A, int B)>? matches = null)
     {
         bool sameFile = r.Path == d.Path;
         string title = sameFile
@@ -90,9 +99,10 @@ internal sealed class MoveIndex
 
         (FoldKind tier, string? caveat) = (r, d) switch
         {
+            _ when !sameFile && TypeScriptSource.IsTypeScript(r.Path) => (FoldKind.Open, "other files may still import it from its old file, and names in it may mean something else in the new one"),
             _ when r.Container != d.Container => (FoldKind.Open, $"moved into `{d.Container}`: names in its body may bind differently"),
-            _ when !sameFile && !r.Usings.SequenceEqual(d.Usings) => (FoldKind.Open, "the destination file imports different namespaces: names may bind differently"),
-            _ when r.OrderSensitive => (FoldKind.Open, "member order decides initialisation order and struct layout"),
+            _ when !sameFile && !r.Surroundings.Value.SequenceEqual(d.Surroundings.Value) => (FoldKind.Open, "the destination file imports different modules or namespaces: names may bind differently"),
+            _ when (r.OrderCaveat ?? d.OrderCaveat) is { } order => (FoldKind.Open, order),
             _ => (FoldKind.Mechanical, null),
         };
         string reason = sameFile ? $"moved `{r.Name}` within the file" : $"moved `{r.Name}` from {r.Path} to {d.Path}";
@@ -117,7 +127,7 @@ internal sealed class MoveIndex
     }
 
     /// <summary>Outermost members whose every non-blank line is among <paramref name="changedLines"/>.</summary>
-    private static IEnumerable<Member> Wholly(CodeFingerprint fingerprint, string path, string text, HashSet<int> changedLines)
+    private static IEnumerable<Movable> Wholly(CodeFingerprint fingerprint, string path, string text, HashSet<int> changedLines)
     {
         SyntaxNode root = fingerprint.Root;
         IReadOnlySet<int> stringLines = fingerprint.LinesEndingInsideAToken;
@@ -156,9 +166,9 @@ internal sealed class MoveIndex
 
             int start = tree.GetLineSpan(hasDirective ? node.Span : node.FullSpan).StartLinePosition.Line + 1;
             int end = tree.GetLineSpan(node.Span).EndLinePosition.Line + 1;
-            List<MemberLine> memberLines = Enumerable.Range(start, end - start + 1)
+            List<MovableLine> memberLines = Enumerable.Range(start, end - start + 1)
                 .Where(n => n - 1 < lines.Length && (stringLines.Contains(n - 1) || !string.IsNullOrWhiteSpace(lines[n - 1])))
-                .Select(n => new MemberLine(n, TextOf(n)))
+                .Select(n => new MovableLine(n, TextOf(n)))
                 .ToList();
             if (memberLines.Count == 0 || !memberLines.All(l => changedLines.Contains(l.Number)))
             {
@@ -166,14 +176,14 @@ internal sealed class MoveIndex
             }
 
             covered.Add(node);
-            yield return new Member(
+            yield return new Movable(
                 path,
-                node.Kind(),
+                node.Kind().ToString(),
                 NameOf(node),
                 string.Join("\u0001", node.DescendantTokens().Select(t => $"{t.RawKind}:{t.Text}")),
                 ContainerOf(node),
-                UsingsOf(root),
-                IsOrderSensitive(node),
+                new Lazy<IReadOnlyList<string>>(() => UsingsOf(root)),
+                IsOrderSensitive(node) ? "member order decides initialisation order and struct layout" : null,
                 memberLines);
         }
     }
@@ -277,16 +287,4 @@ internal sealed class MoveIndex
 
         return result;
     }
-
-    private sealed record MemberLine(int Number, string Text);
-
-    private sealed record Member(
-        string Path,
-        SyntaxKind Kind,
-        string Name,
-        string Key,
-        string Container,
-        IReadOnlyList<string> Usings,
-        bool OrderSensitive,
-        IReadOnlyList<MemberLine> Lines);
 }

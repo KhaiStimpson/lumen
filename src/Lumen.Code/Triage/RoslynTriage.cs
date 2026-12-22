@@ -1,8 +1,9 @@
+using Lumen.Code.Triage.Scripts;
 using Lumen.Triage;
 
 namespace Lumen.Code.Triage;
 
-/// <summary>The full triage pipeline: file-level rules first, then the Roslyn proofs, cheapest and strictest first.</summary>
+/// <summary>The full triage pipeline: file-level rules first, then the proofs of C# and of TypeScript, cheapest and strictest first.</summary>
 public static class RoslynTriage
 {
     public static IReadOnlyList<IHunkClassifier> Classifiers() =>
@@ -13,6 +14,10 @@ public static class RoslynTriage
         new CommentsOnlyClassifier(),
         new ImportsOnlyClassifier(),
         new RenameClassifier(),
+        new ScriptFormattingClassifier(),
+        new ScriptCommentsClassifier(),
+        new ScriptImportsClassifier(),
+        new ScriptRenameClassifier(),
         new MoveClassifier(),
         new RippleClassifier(),
 
