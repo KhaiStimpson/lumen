@@ -52,6 +52,7 @@ public sealed partial class PullRequestViewModel
             }
         }
 
+        RestoreReplies();
         foreach (FileEntryViewModel file in Files.Concat(ScopeFiles))
         {
             file.ThreadCount = Threads.Count(t => t.Path == file.Path && t.IsOpen);

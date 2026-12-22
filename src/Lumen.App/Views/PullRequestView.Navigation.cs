@@ -95,7 +95,8 @@ public sealed partial class PullRequestView
             position?.Column ?? 0,
             editor.VerticalOffset,
             _viewModel.ShowFullFile,
-            caretShown ? documentLine : 0);
+            caretShown ? documentLine : 0,
+            _viewModel.Source?.Side ?? LineSide.Right);
     }
 
     private static FilePosition? FirstFilePosition(DiffEditor editor, int fromDocumentLine)

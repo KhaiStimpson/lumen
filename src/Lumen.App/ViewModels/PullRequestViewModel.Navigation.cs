@@ -350,7 +350,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>Where the reader is: from the view when it can say, else the top of the shown file.</summary>
     public NavigationPlace? CurrentPlace() =>
         CurrentPlaceProvider?.Invoke()
-        ?? (ShownPath is { } path ? new NavigationPlace(path, IsSourceView, LineSide.Right, 0, 0, 0, ShowFullFile, 0) : null);
+        ?? (ShownPath is { } path ? new NavigationPlace(path, IsSourceView, LineSide.Right, 0, 0, 0, ShowFullFile, 0, Source?.Side ?? LineSide.Right) : null);
 
     /// <summary>Remembers the current place before a jump (go to definition, peek's Open, go to line, another file).</summary>
     internal void RecordJump()
@@ -384,7 +384,7 @@ public sealed partial class PullRequestViewModel
         {
             if (place.IsSource)
             {
-                if (!await OpenSourceAsync(place.Path).ConfigureAwait(true))
+                if (!await OpenSourceAsync(place.Path, place.SourceSide).ConfigureAwait(true))
                 {
                     return;
                 }
@@ -466,7 +466,7 @@ public sealed partial class PullRequestViewModel
     }
 
     /// <summary>The definition's file: its diff in the full file when it is part of the change, else its text.</summary>
-    private async Task<DiffDocument?> PeekDocumentAsync(SymbolLocation target)
+    internal async Task<DiffDocument?> PeekDocumentAsync(SymbolLocation target)
     {
         LineSide side = target.Side == CodeSide.Base ? LineSide.Left : LineSide.Right;
         SourceFile text;
@@ -491,7 +491,7 @@ public sealed partial class PullRequestViewModel
             {
                 try
                 {
-                    diff = await _source.GetFileDiffAsync(new GetFileDiffRequest { PullRequest = Ref, Path = target.Path, IgnoreWhitespace = IgnoreWhitespace }, _lifetime.Token).ConfigureAwait(true);
+                    diff = await _source.GetFileDiffAsync(DiffRequest(target.Path), _lifetime.Token).ConfigureAwait(true);
                     _diffCache[key] = diff;
                 }
                 catch (RpcException)

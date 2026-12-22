@@ -114,6 +114,40 @@ public sealed class ReferencesTests
         gate.TrySetResult();
     }
 
+    [AvaloniaFact]
+    public async Task ClosingThePanelDuringASearchEndsItQuietly()
+    {
+        await using NavigationSession session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
+        PullRequestViewModel pr = session.PullRequest;
+        TaskCompletionSource never = new();
+        session.Source.UsagesOverride = (request, ct) => SlowStream(never.Task, ct);
+        await session.CaretOnAsync("GetInvoicesForPeriodAsync");
+        Task search = pr.FindAllReferencesAtCaretAsync();
+        await Fixture.WaitUntilAsync(() => pr.References is { Rows.Count: 2 });
+
+        pr.CloseReferencesPanel();
+        await search;
+
+        Assert.Null(pr.References);
+    }
+
+    [AvaloniaFact]
+    public async Task ANewSearchStopsACallerSearchThatHasNotAnsweredYet()
+    {
+        await using NavigationSession session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);
+        PullRequestViewModel pr = session.PullRequest;
+        TaskCompletionSource gate = new();
+        session.Source.UsagesOverride = (request, ct) => request.Search == UsageSearch.Callers ? SlowStream(gate.Task, ct) : SlowStream(Task.CompletedTask, ct);
+        await session.CaretOnAsync("GetInvoicesForPeriodAsync");
+
+        Task callers = pr.FindCallersAtCaretAsync();
+        await pr.FindAllReferencesAtCaretAsync();
+        gate.TrySetResult();
+        await callers;
+
+        Assert.Equal(UsageSearch.References, pr.References!.Search);
+    }
+
     private static async IAsyncEnumerable<UsagesUpdate> SlowStream(Task gate, [EnumeratorCancellation] CancellationToken ct)
     {
         yield return new UsagesUpdate { Status = SymbolStatus.Ready, Symbol = "Task<List<Invoice>> InvoiceService.GetInvoicesForPeriodAsync(…)", SymbolKind = CodeSymbolKind.Method };

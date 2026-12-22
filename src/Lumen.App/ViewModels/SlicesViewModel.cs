@@ -795,7 +795,10 @@ public sealed partial class SlicesViewModel : ObservableObject
         try
         {
             SinceLastLook since = await _source.GetSinceLastLookAsync(_review.Ref, _lifetime).ConfigureAwait(true);
-            ApplySinceLastLook(since);
+            if (ShowSinceLastLook)
+            {
+                ApplySinceLastLook(since);
+            }
         }
         catch (RpcException ex) when (!(ex.StatusCode == StatusCode.Cancelled && _lifetime.IsCancellationRequested))
         {

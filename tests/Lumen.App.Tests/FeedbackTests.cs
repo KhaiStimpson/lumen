@@ -25,7 +25,7 @@ public sealed class FeedbackTests
     private static FixtureReviewSource Source(int number, string? viewer = null) => new(Directory(number), viewerLogin: viewer);
 
     /// <summary>Opens a fixture and waits for the threads and what git says changed since them.</summary>
-    private static async Task<PullRequestViewModel> OpenAsync(FixtureReviewSource source, int number)
+    private static async Task<PullRequestViewModel> OpenAsync(IReviewSource source, int number)
     {
         PullRequestViewModel pr = new(source, Ref(number));
         pr.Start();
@@ -269,6 +269,54 @@ public sealed class FeedbackTests
         Assert.True(source.Threads.Single(t => t.Id == "PRRT_1").IsResolved);
         Assert.False(source.Threads.Single(t => t.Id == "PRRT_2").IsResolved, "queued without resolve");
         Assert.Equal("2 replies posted; asked priya-n to review again", pr.Toast);
+        await pr.DisposeAsync();
+    }
+
+    [AvaloniaFact]
+    public async Task ReRequestingAsksOnlyTheReviewersThatWereTicked()
+    {
+        FixtureReviewSource source = Source(412);
+        PullRequestViewModel pr = await OpenAsync(source, 412);
+        pr.PendingComments.Clear();
+
+        Assert.True(await pr.Feedback.PostRepliesAsync(["priya-n", "alex-r"]));
+
+        Assert.Equal(["priya-n", "alex-r"], Assert.Single(source.ReviewerRequests).Logins);
+        await pr.DisposeAsync();
+    }
+
+    [AvaloniaFact]
+    public async Task ResolvedThreadsStayShownWhenTheListRefreshes()
+    {
+        PullRequestViewModel pr = await OpenAsync(Source(412), 412);
+        pr.Feedback.FeedbackGrouping = FeedbackGrouping.Reviewer;
+        FeedbackGroupViewModel group = pr.Feedback.FeedbackGroups.First(g => g.HasResolved);
+        group.IsResolvedShown = true;
+
+        pr.Feedback.RefreshFeedback();
+
+        Assert.True(pr.Feedback.FeedbackGroups.Single(g => g.Key == group.Key).IsResolvedShown);
+        await pr.DisposeAsync();
+    }
+
+    [AvaloniaFact]
+    public async Task AFailedComparisonDoesNotLeaveAnotherReviewersFilesUp()
+    {
+        (IReviewSource source, HeldReviewSource held) = HeldReviewSource.Around(Source(412));
+        PullRequestViewModel pr = await OpenAsync(source, 412);
+        pr.Feedback.ShowSinceReview("priya-n");
+        await pr.Feedback.LoadSinceAsync();
+        Assert.True(pr.Feedback.HasSinceFiles);
+        held.Hold = (method, _) => method == nameof(IReviewSource.GetDiffRangeAsync)
+            ? Task.FromException(new Grpc.Core.RpcException(new Grpc.Core.Status(Grpc.Core.StatusCode.Unavailable, "no network")))
+            : null;
+
+        pr.Feedback.ShowSinceReview("dmitri-k");
+        await pr.Feedback.LoadSinceAsync();
+
+        Assert.Equal("Couldn't compare: no network", pr.Feedback.SinceNote);
+        Assert.Empty(pr.Feedback.SinceFiles);
+        Assert.Empty(pr.Feedback.SinceUntouched);
         await pr.DisposeAsync();
     }
 

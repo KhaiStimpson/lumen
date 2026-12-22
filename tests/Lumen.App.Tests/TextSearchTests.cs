@@ -37,6 +37,13 @@ public sealed class TextSearchTests
     }
 
     [Fact]
+    public void WholeWordAppliesToEveryAlternativeOfARegularExpression()
+    {
+        // Without grouping, the boundary before belongs to the first alternative only, so "rder" would match inside "order".
+        Assert.Equal([new FindMatch(3, 1, 6)], Find("return|rder", new SearchOptions(MatchCase: true, WholeWord: true, UseRegex: true)));
+    }
+
+    [Fact]
     public void RegularExpressionsMatchAndAnInvalidOneIsAWrittenError()
     {
         IReadOnlyList<FindMatch> matches = Find(@"Order\w*", new SearchOptions(MatchCase: true, UseRegex: true));

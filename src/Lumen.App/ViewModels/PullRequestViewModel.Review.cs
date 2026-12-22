@@ -253,6 +253,7 @@ public sealed partial class PullRequestViewModel
 
     private void ResetReviewClientState()
     {
+        KeepUnsentText();
         Drafts.Clear();
         Threads.Clear();
         CurrentThread = null;

@@ -52,6 +52,9 @@ public sealed partial class PullRequestViewModel
     private Task SearchAtCaretAsync(UsageSearch search) =>
         CurrentSymbolRequest() is { } request ? FindUsagesAsync(request, search) : NothingHere();
 
+    /// <summary>Stops a search that opens no panel until it has finished, while one runs.</summary>
+    private Action? _stopUnanswered;
+
     /// <summary>
     /// Runs a usage search at a position. References always open the panel and stream into it; the other searches
     /// finish first, then go straight to a single answer or open the panel when there are several.
@@ -66,6 +69,8 @@ public sealed partial class PullRequestViewModel
 
         // A new search replaces the old one (and stops it if it is still running).
         References?.Close();
+        _stopUnanswered?.Invoke();
+        _stopUnanswered = null;
 #pragma warning disable CA2000 // The panel is disposed when it closes (CloseReferences) or, for a search that only navigates, after its answer.
         ReferencesViewModel panel = new(search, subject, OpenReferenceAsync, CloseReferences, _lifetime.Token);
 #pragma warning restore CA2000
@@ -73,6 +78,10 @@ public sealed partial class PullRequestViewModel
         {
             References = panel;
             ReferencesFocusRequested?.Invoke(this, EventArgs.Empty);
+        }
+        else
+        {
+            _stopUnanswered = panel.Cancel;
         }
 
         FindUsagesRequest request = new() { PullRequest = Ref, Path = at.Path, Side = at.Side, Line = at.Line, Column = at.Column, Search = search };
@@ -101,10 +110,18 @@ public sealed partial class PullRequestViewModel
         }
 
         panel.Stop("The search ended early.");
-        if (search == UsageSearch.References || panel.Token.IsCancellationRequested)
+        if (search == UsageSearch.References)
         {
             return;
         }
+
+        if (panel.Token.IsCancellationRequested)
+        {
+            panel.Dispose();
+            return;
+        }
+
+        _stopUnanswered = null;
 
         // Implementations, callers, bases: one answer goes straight there, several open the panel, none says so.
         List<ReferenceRowViewModel> results = panel.Rows;
@@ -238,6 +255,8 @@ public sealed partial class PullRequestViewModel
 
     private void ResetReferences()
     {
+        _stopUnanswered?.Invoke();
+        _stopUnanswered = null;
         References?.Close();
         References = null;
     }

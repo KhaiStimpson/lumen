@@ -268,8 +268,10 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        // Escape closes an inspector sheet (narrow windows) first, and focus goes back to the row that opened it.
-        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && InspectorDock.CloseOpenSheet())
+        // Escape closes an inspector sheet (narrow windows) first, and focus goes back to the row that opened it. The
+        // submit dialog and the key list lie over the sheet, so they close before it.
+        bool dialogOpen = vm.PullRequest is { IsSubmitOpen: true } or { IsKeysOpen: true };
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && !dialogOpen && InspectorDock.CloseOpenSheet())
         {
             e.Handled = true;
             return;

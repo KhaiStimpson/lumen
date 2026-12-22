@@ -27,6 +27,9 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
         _open = open;
         _close = close;
         _search = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+
+        // Kept, because the search still asks for it after closing the panel has disposed the source.
+        Token = _search.Token;
     }
 
     public UsageSearch Search { get; }
@@ -34,7 +37,7 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
     public string Heading => UsageLabels.Heading(Search);
 
     /// <summary>Cancelled by the panel's Cancel, a new search or closing the panel.</summary>
-    public CancellationToken Token => _search.Token;
+    public CancellationToken Token { get; }
 
     /// <summary>The searched symbol's signature (the name at the caret until the engine says).</summary>
     [ObservableProperty]

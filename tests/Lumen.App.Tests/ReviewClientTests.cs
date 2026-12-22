@@ -64,6 +64,38 @@ public sealed class ReviewClientTests
     }
 
     [AvaloniaFact]
+    public async Task ShiftClickDoesNotExtendFromALineClickedInAnotherFile()
+    {
+        await using AppSession session = await AppSession.OpenAsync();
+        DiffEditor editor = session.Find<DiffEditor>("Editor");
+        List<LineCommentRequest> requests = [];
+        editor.LineCommentRequested += (_, request) => requests.Add(request);
+        await OpenFileAsync(session, ProgramPath);
+        await ClickGutterAsync(session, editor, 67, RawInputModifiers.None);
+
+        await OpenFileAsync(session, Fixture.TopPointPath);
+        int line = editor.Diff!.Rows.First(r => r.Kind == DiffRowKind.Added).NewNumber;
+        await ClickGutterAsync(session, editor, line, RawInputModifiers.Shift);
+
+        Assert.Equal([new LineCommentRequest(LineSide.Right, 67, null), new LineCommentRequest(LineSide.Right, line, null)], requests);
+    }
+
+    private static async Task ClickGutterAsync(AppSession session, DiffEditor editor, int newLine, RawInputModifiers modifiers)
+    {
+        int documentLine = editor.Diff!.DocumentLineForNewLine(newLine)!.Value;
+        await editor.RevealDocumentLineAsync(documentLine, null);
+        await Fixture.PumpAsync(5);
+        editor.TextView.EnsureVisualLines();
+        VisualLine visual = editor.TextView.GetVisualLine(documentLine)!;
+        DiffGutterMargin gutter = editor.GetVisualDescendants().OfType<DiffGutterMargin>().Single();
+        Point at = gutter.TranslatePoint(new Point(9, visual.VisualTop - editor.TextView.VerticalOffset + 4), session.Window)!.Value;
+        session.Window.MouseMove(at, modifiers);
+        session.Window.MouseDown(at, MouseButton.Left, modifiers);
+        session.Window.MouseUp(at, MouseButton.Left, modifiers);
+        await Fixture.PumpAsync(10);
+    }
+
+    [AvaloniaFact]
     public async Task RangesSuggestionsAndTheBaseSide()
     {
         await using AppSession session = await AppSession.OpenAsync();

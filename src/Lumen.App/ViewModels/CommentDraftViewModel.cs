@@ -8,7 +8,7 @@ namespace Lumen.App.ViewModels;
 /// <summary>A comment being written on a line or range of the diff. Lives until added, posted or cancelled.</summary>
 public sealed partial class CommentDraftViewModel : ObservableObject
 {
-    public CommentDraftViewModel(string id, string path, LineSide side, int line, int? startLine, string? suggestionBase)
+    public CommentDraftViewModel(string id, string path, LineSide side, int line, int? startLine, string? anchorText)
     {
         Id = id;
         Path = path;
@@ -20,7 +20,7 @@ public sealed partial class CommentDraftViewModel : ObservableObject
             Line = Math.Max(startLine!.Value, line);
         }
 
-        SuggestionBase = suggestionBase;
+        AnchorText = anchorText;
     }
 
     public string Id { get; }
@@ -33,8 +33,11 @@ public sealed partial class CommentDraftViewModel : ObservableObject
 
     public int? StartLine { get; }
 
-    /// <summary>The selected lines' text, for "Suggest change" and its preview.</summary>
-    public string? SuggestionBase { get; }
+    /// <summary>The selected lines' text: how a reload finds them again when they moved.</summary>
+    public string? AnchorText { get; }
+
+    /// <summary>The selected lines' text, for "Suggest change" and its preview; a removed line can't have one.</summary>
+    public string? SuggestionBase => Side == LineSide.Right ? AnchorText : null;
 
     public string RangeLabel => (StartLine is { } start
             ? string.Create(CultureInfo.InvariantCulture, $"Lines {start}–{Line}")
@@ -74,5 +77,5 @@ public sealed partial class CommentDraftViewModel : ObservableObject
     [ObservableProperty]
     public partial string? Error { get; set; }
 
-    public bool CanSuggest => Side == LineSide.Right && SuggestionBase is not null;
+    public bool CanSuggest => SuggestionBase is not null;
 }

@@ -239,6 +239,9 @@ public sealed partial class PullRequestViewModel
 
     private bool _applyingScope;
 
+    /// <summary>Counts the scopes asked for, so a slow range that answers after a newer choice is dropped.</summary>
+    private int _scopeVersion;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasScope), nameof(ScopeLabel), nameof(ScopeNote), nameof(ScopeEndsAtHead))]
     public partial DiffScope? Scope { get; private set; }
@@ -256,6 +259,7 @@ public sealed partial class PullRequestViewModel
 
     private async Task ApplyScopeAsync(DiffScope scope)
     {
+        int version = ++_scopeVersion;
         try
         {
             DiffRange range = await _source.GetDiffRangeAsync(
@@ -266,6 +270,10 @@ public sealed partial class PullRequestViewModel
                     IgnoreWhitespace = IgnoreWhitespace,
                 },
                 _lifetime.Token).ConfigureAwait(true);
+            if (version != _scopeVersion)
+            {
+                return;
+            }
 
             ScopeFiles.Clear();
             foreach (ChangedFileSummary file in range.Files)
@@ -298,6 +306,10 @@ public sealed partial class PullRequestViewModel
                 Toast = "No changes in that range.";
             }
         }
+        catch (RpcException) when (version != _scopeVersion)
+        {
+            // Something else is on screen by now.
+        }
         catch (RpcException ex)
         {
             Toast = $"Couldn't show those changes: {ex.Status.Detail}";
@@ -310,6 +322,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>Since my last look: each file reduced to its range diff, from the engine's per-file comparison.</summary>
     internal void ApplySinceLookScope(SinceLastLook since, string label, string? note)
     {
+        ++_scopeVersion;
         string key = $"since:{since.OldHeadSha}..{since.NewHeadSha}";
         DiffScope scope = new(since.OldHeadSha, since.NewHeadSha, label, IsSinceLastReview: true) { Note = note, KeyOverride = key };
         foreach (FileDiff file in since.Files)
@@ -337,6 +350,7 @@ public sealed partial class PullRequestViewModel
     [RelayCommand]
     public async Task ClearScopeAsync()
     {
+        ++_scopeVersion;
         if (Scope is null)
         {
             return;
