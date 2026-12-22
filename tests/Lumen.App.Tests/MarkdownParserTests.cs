@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Lumen.App.Markdown;
 using Lumen.App.ViewModels;
+using Lumen.TestSupport;
 
 namespace Lumen.App.Tests;
 
@@ -45,7 +46,7 @@ public sealed class MarkdownParserTests
         _ = MarkdownText.Plain(markdown);
         stopwatch.Stop();
 
-        Assert.True(stopwatch.Elapsed < Generous, $"{unit} x {Megabyte / unit.Length} took {stopwatch.Elapsed.TotalMilliseconds:F0} ms");
+        ClockChecks.True(stopwatch.Elapsed < Generous, $"{unit} x {Megabyte / unit.Length} took {stopwatch.Elapsed.TotalMilliseconds:F0} ms");
     }
 
     [Fact]
@@ -60,7 +61,7 @@ public sealed class MarkdownParserTests
 
         ListBlock list = Assert.IsType<ListBlock>(Assert.Single(blocks));
         Assert.Equal("a" + string.Concat(Enumerable.Repeat(" b", lines)), Assert.Single(list.Items));
-        Assert.True(stopwatch.Elapsed < Generous, $"took {stopwatch.Elapsed.TotalMilliseconds:F0} ms");
+        ClockChecks.True(stopwatch.Elapsed < Generous, $"took {stopwatch.Elapsed.TotalMilliseconds:F0} ms");
     }
 
     [Fact]

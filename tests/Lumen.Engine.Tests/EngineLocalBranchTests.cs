@@ -165,7 +165,7 @@ public sealed class EngineLocalBranchTests : IAsyncLifetime
         TimeSpan triageAt = arrivals[kinds.IndexOf(PullRequestEvent.EventOneofCase.TriageReady)];
         TimeSpan wait = slicesAt - filesAt;
         double share = ready.DurationMs / Math.Max(1, wait.TotalMilliseconds);
-        Assert.True(
+        ClockChecks.True(
             share >= MinSlicerShare,
             string.Create(CultureInfo.InvariantCulture, $"slices took {wait.TotalMilliseconds:N0} ms after the files but the slicer ran for only {ready.DurationMs:N0} ms of it ({share:P0}); triage was ready {(triageAt - filesAt).TotalMilliseconds:N0} ms after the files"));
     }

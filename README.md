@@ -308,6 +308,7 @@ Opt-in suites that touch the network or a local clone. Without their variables t
 | `LUMEN_LIVE_PR` + `LUMEN_RECORD_FIXTURE=<dir>` | Re-record a UI fixture |
 | `LUMEN_LIVE_PENDING_PR=owner/repo#n` | Creates and deletes a pending review on a scratch PR (never submits) — run only on a PR you own |
 | `LUMEN_SLICE_REPLAY=<clone>\|<base>\|<head>` | Opens a local branch through the engine and prints its slices, flags and timings (local git only) |
+| `LUMEN_CLOCK_CHECKS=1` | Also fails tests that ran too slowly (the Markdown parser on hostile text, slices after the files). Run on a quiet machine; CI leaves it off |
 | `LUMEN_RECORD_RAZOR=<tests/fixtures>` | Re-records the Razor Pages fixtures through the engine (no network) |
 | `LUMEN_RECORD_TRIAGE=<fixture>` + `LUMEN_TRIAGE_REPO=<clone>` | Re-records a fixture's triage from a local clone |
 | `LUMEN_RECORD_LOCAL=<dir>` + `LUMEN_TRIAGE_REPO=<clone>` + `LUMEN_LOCAL_COMMIT=<commit>` | Records a local commit as a UI fixture |
