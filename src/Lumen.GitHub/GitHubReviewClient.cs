@@ -282,7 +282,7 @@ public sealed partial class GitHubRestClient
         {
             JsonNode? contexts = pullRequest?["head"]?["nodes"]?[0]?["commit"]?["statusCheckRollup"]?["contexts"];
             checks.AddRange(Nodes(contexts).Select(ToCheck));
-            if (!Bool(contexts?["pageInfo"]?["hasNextPage"]) || Str(contexts?["pageInfo"]?["endCursor"]) is not { Length: > 0 } after)
+            if (NextCursor(contexts?["pageInfo"]) is not { } after)
             {
                 return checks;
             }
@@ -430,7 +430,7 @@ public sealed partial class GitHubRestClient
             threads.AddRange(Nodes(pr["reviewThreads"]).Select(ToThread));
 
             JsonNode? page = pr["reviewThreads"]?["pageInfo"];
-            after = Bool(page?["hasNextPage"]) ? Str(page?["endCursor"]) : null;
+            after = NextCursor(page);
         }
         while (after is not null);
 
@@ -813,6 +813,10 @@ public sealed partial class GitHubRestClient
         var login when Str(actor?["__typename"]) == "Bot" && !login.EndsWith("[bot]", StringComparison.OrdinalIgnoreCase) => login + "[bot]",
         var login => login,
     };
+
+    /// <summary>Where the next page starts, or null on the last one (and when GitHub names no cursor, which would ask forever).</summary>
+    private static string? NextCursor(JsonNode? pageInfo) =>
+        Bool(pageInfo?["hasNextPage"]) && Str(pageInfo?["endCursor"]) is { Length: > 0 } cursor ? cursor : null;
 
     private static int Int(JsonNode? node) => IntOrNull(node) ?? 0;
 

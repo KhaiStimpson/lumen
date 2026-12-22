@@ -212,6 +212,14 @@ public sealed class GitHubRestClientTests : IDisposable
         Assert.Equal("Resource not accessible by integration", ex.GitHubMessage);
     }
 
+    [Fact]
+    public async Task ReadingViewedFilesStopsWhenGitHubNamesNoNextPage()
+    {
+        _handler.Respond(HttpStatusCode.OK, FilesJson(true, null, ("a.cs", "VIEWED")));
+
+        Assert.Equal(["a.cs"], await _client.GetViewedFilesAsync(Key, CancellationToken.None));
+    }
+
     private static string FilesJson(bool hasNext, string? cursor, params (string Path, string State)[] files)
     {
         string nodes = string.Join(",", files.Select(f => $"{{\"path\":\"{f.Path}\",\"viewerViewedState\":\"{f.State}\"}}"));

@@ -281,6 +281,20 @@ public sealed class GitHubReviewClientTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadingThreadsStopsWhenGitHubNamesNoNextPage()
+    {
+        _handler.Respond(HttpStatusCode.OK, """
+            {"data":{"viewer":{"login":"mona"},"repository":{"pullRequest":{"id":"PR_1",
+              "reviewThreads":{"pageInfo":{"hasNextPage":true,"endCursor":null},"nodes":[]}}}}}
+            """);
+
+        ReviewThreadsResult result = await _client.GetReviewThreadsAsync(Key, CancellationToken.None);
+
+        Assert.Empty(result.Threads);
+        Assert.Single(_handler.Requests);
+    }
+
+    [Fact]
     public async Task ResolveAndUnresolveUseTheirMutations()
     {
         _handler
