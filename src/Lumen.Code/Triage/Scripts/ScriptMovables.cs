@@ -22,7 +22,7 @@ internal static class ScriptMovables
         TextLines lines = new(tree.Text);
         HashSet<int> textLines = LinesEndingInAText(tree, lines);
         List<Candidate> all = [.. Candidates(tree)];
-        Dictionary<(string, string), int> named = all.GroupBy(c => (c.Container, c.Name)).ToDictionary(g => g.Key, g => g.Count());
+        Dictionary<(string, string), int> named = Declared(tree).GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count());
         int covered = 0;
         foreach (Candidate candidate in all)
         {
@@ -47,8 +47,39 @@ internal static class ScriptMovables
                 "script:" + string.Join('\u0001', file.TokensOf(candidate.Node).Select(t => $"{t.Kind}\u0002{t.Text}\u0002{(t.IsLineFree ? "" : t.HasLineBefore)}")),
                 candidate.Container,
                 new Lazy<IReadOnlyList<string>>(() => SurroundingsOf(context, path, isBase, file, candidate.Node)),
-                named[(candidate.Container, candidate.Name)] > 1 ? "it is declared more than once, and the last one counts" : candidate.RunsInPlace ? RunsInPlace : null,
+                named.GetValueOrDefault((candidate.Container, candidate.Name)) > 1 ? "it is declared in more than one place, and their order counts" : candidate.RunsInPlace ? RunsInPlace : null,
                 own);
+        }
+    }
+
+    /// <summary>
+    /// Every name declared at the top or in a class there, as often as it is: overloads, a namespace that adds to a
+    /// function and a getter with its setter don't move by themselves.
+    /// </summary>
+    private static IEnumerable<(string Container, string Name)> Declared(TypeScriptTree tree)
+    {
+        foreach (int statement in tree.Children(0))
+        {
+            int declaration = statement;
+            while (tree.Nodes[declaration].Kind is "export_statement" or "ambient_declaration" or "expression_statement"
+                && tree.Children(declaration).FirstOrDefault(c => tree.Nodes[c].IsNamed && tree.Nodes[c].Kind is not ("comment" or "decorator"), -1) is >= 0 and int inner)
+            {
+                declaration = inner;
+            }
+
+            IEnumerable<int> declarations = tree.Nodes[declaration].Kind is "lexical_declaration" or "variable_declaration" ? tree.Children(declaration) : [declaration];
+            foreach (int name in declarations.Select(c => tree.Child(c, "name")).OfType<int>())
+            {
+                yield return ("", tree.TextOf(name).ToString());
+            }
+
+            if (tree.Nodes[declaration].Kind is "class_declaration" or "abstract_class_declaration" && tree.Child(declaration, "name") is { } owner && tree.Child(declaration, "body") is { } body)
+            {
+                foreach (int key in tree.Children(body).Select(m => tree.Child(m, "name") ?? tree.Child(m, "property")).OfType<int>())
+                {
+                    yield return (tree.TextOf(owner).ToString(), tree.TextOf(key).ToString());
+                }
+            }
         }
     }
 
@@ -172,11 +203,79 @@ internal static class ScriptMovables
         return found;
     }
 
+    /// <summary>
+    /// Why a declaration that moved to another file may leave something behind that means it, or be found by something
+    /// there that meant another; null when neither can be. Files that don't change aren't looked at, so an exported one
+    /// must still be exported from where it was.
+    /// </summary>
+    public static string? LeftBehind(HunkContext context, Movable from, Movable to)
+    {
+        if (from.Container.Length > 0)
+        {
+            return "it is now a member of another class";
+        }
+
+        if (ScriptHunkProof.Side(context, from.Path, isBase: true) is not { } fromBase || ScriptHunkProof.Side(context, to.Path, isBase: false) is not { } toHead)
+        {
+            return "a file it moved between can't be read";
+        }
+
+        string name = from.Name;
+        TsCodeFile was = NamesOf(context, from.Path, true, fromBase);
+        TsCodeFile now = NamesOf(context, to.Path, false, toHead);
+        if (!IsModule(was) || !IsModule(now))
+        {
+            return "a file without imports or exports shares its names with others";
+        }
+
+        HashSet<string> given = [.. now.Module.Exports.Where(e => e.Specifier is null && e.Source == name).Select(e => e.Name)];
+        string[] exported = [.. was.Module.Exports.Where(e => e.Specifier is null && e.Source == name).Select(e => e.Name)];
+        TsCodeFile? left = ScriptHunkProof.Side(context, from.Path, isBase: false) is { } fromHead ? NamesOf(context, from.Path, false, fromHead) : null;
+        if (!exported.All(e => left?.Module.Exports.Any(x => x.Name == e && x.Specifier is { } s && x.Source is { } source && given.Contains(source) && IsFile(from.Path, s, to.Path)) == true))
+        {
+            return $"other files may still import it from {from.Path}";
+        }
+
+        if (left is null ? context.Sources.Head(from.Path) is not null : !left.Names.Where(n => Means(left, n)).All(n => IsOther(n) || IsImported(n, from.Path, to.Path, given)))
+        {
+            return $"{from.Path} still uses the name";
+        }
+
+        TsCodeFile? there = ScriptHunkProof.Side(context, to.Path, isBase: true) is { } toBase ? NamesOf(context, to.Path, true, toBase) : null;
+        if (there is null ? context.Sources.Base(to.Path) is not null : !there.Names.Where(n => Means(there, n)).All(n => IsOther(n) || IsImported(n, to.Path, from.Path, exported)))
+        {
+            return $"{to.Path} already used the name";
+        }
+
+        return null;
+
+        static bool IsModule(TsCodeFile file) => file.Module.Imports.Any(i => i.Names.Count > 0) || file.Module.Exports.Count > 0;
+
+        bool Means(TsCodeFile file, TsName use) => use.Owner is null && use.Module is null && file.Text.AsSpan(use.Start, use.Length).SequenceEqual(name);
+
+        // A parameter or a variable inside a function that happens to have the same name.
+        static bool IsOther(TsName use) => use.Symbol is { IsTopLevel: false, Import: null };
+
+        static bool IsImported(TsName use, string path, string target, IReadOnlyCollection<string> names) =>
+            use.Symbol?.Import is { } import && names.Contains(import.Name) && IsFile(path, import.Specifier, target);
+    }
+
+    /// <summary>Whether a relative import names the file; an alias or a package may or may not.</summary>
+    private static bool IsFile(string path, string specifier, string target)
+    {
+        string module = ModuleOf(path, specifier);
+        string bare = target[..^Path.GetExtension(target).Length];
+        return specifier.StartsWith('.') && (module == bare || module == target || module == bare + ".js" || module == bare + ".jsx" || module + "/index" == bare);
+    }
+
+    private static TsCodeFile NamesOf(HunkContext context, string path, bool isBase, ScriptFingerprint file) =>
+        context.Workspace.GetOrAdd((isBase ? "script-names:base:" : "script-names:head:") + path, () => TsCodeReader.Read(path, file.Tree));
+
     /// <summary>What each name used in a declaration, but not declared there, stands for as seen from its file.</summary>
     private static List<string> SurroundingsOf(HunkContext context, string path, bool isBase, ScriptFingerprint file, int node)
     {
         TypeScriptTree tree = file.Tree;
-        TsCodeFile names = context.Workspace.GetOrAdd((isBase ? "script-names:base:" : "script-names:head:") + path, () => TsCodeReader.Read(path, tree));
+        TsCodeFile names = NamesOf(context, path, isBase, file);
         (int from, int to) = (tree.Nodes[node].Start, tree.Nodes[node].End);
         SortedSet<string> found = new(StringComparer.Ordinal);
         foreach (TsName name in names.NamesIn(from, to).Where(n => n.Owner is null && n.Module is null))

@@ -56,7 +56,7 @@ internal sealed class MoveIndex
             if (addedByKey.TryGetValue(r.Key, out Queue<Movable>? queue) && queue.Count > 0)
             {
                 Movable d = queue.Dequeue();
-                Label(r, d, edited: false);
+                Label(context, r, d, edited: false);
             }
             else
             {
@@ -78,7 +78,7 @@ internal sealed class MoveIndex
             List<(int A, int B)> matches = Lcs(r.Lines.Select(l => l.Text).ToList(), d.Lines.Select(l => l.Text).ToList());
             if (matches.Count >= EditedMoveSimilarity * Math.Max(r.Lines.Count, d.Lines.Count))
             {
-                Label(r, d, edited: true, matches);
+                Label(context, r, d, edited: true, matches);
                 unpairedAdded.Remove(d);
             }
         }
@@ -90,7 +90,7 @@ internal sealed class MoveIndex
 
     public MoveLabel? HeadLabel(string path, int? line) => line is { } n && _headLabels.TryGetValue((path, n), out MoveLabel? l) ? l : null;
 
-    private void Label(Movable r, Movable d, bool edited, List<(int A, int B)>? matches = null)
+    private void Label(HunkContext context, Movable r, Movable d, bool edited, List<(int A, int B)>? matches = null)
     {
         bool sameFile = r.Path == d.Path;
         string title = sameFile
@@ -101,6 +101,7 @@ internal sealed class MoveIndex
         {
             _ when r.Container != d.Container => (FoldKind.Open, $"moved into `{d.Container}`: names in its body may bind differently"),
             _ when !sameFile && !r.Surroundings.Value.SequenceEqual(d.Surroundings.Value) => (FoldKind.Open, "the destination file imports different modules or namespaces: names may bind differently"),
+            _ when !sameFile && TypeScriptSource.IsTypeScript(r.Path) && ScriptMovables.LeftBehind(context, r, d) is { } left => (FoldKind.Open, left),
             _ when (r.OrderCaveat ?? d.OrderCaveat) is { } order => (FoldKind.Open, order),
             _ => (FoldKind.Mechanical, null),
         };

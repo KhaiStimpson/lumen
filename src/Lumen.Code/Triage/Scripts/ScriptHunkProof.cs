@@ -16,7 +16,7 @@ internal sealed record ScriptHunkProof(ScriptFingerprint Before, ScriptFingerpri
     /// </summary>
     private const int MaxParsed = 20_000_000;
 
-    /// <summary>Null when the file isn't TypeScript, a side can't be read in full, or the hunk touches a comment that is for a tool.</summary>
+    /// <summary>Null when the file isn't TypeScript, a side has errors or can't be read in full, or the hunk touches a comment that is for a tool.</summary>
     public static ScriptHunkProof? For(HunkContext context) =>
         context.Workspace.GetOrAdd($"script-proof:{context.File.Path}:{context.Hunk.OldStart}:{context.Hunk.NewStart}", () => Create(context));
 
@@ -30,8 +30,8 @@ internal sealed record ScriptHunkProof(ScriptFingerprint Before, ScriptFingerpri
 
         // A renamed file may be read by another grammar: .ts and .tsx disagree on <T>x.
         if (!TypeScriptSource.IsTypeScript(path) || context.File.Kind == FileChangeKind.Added || (context.File.OldPath is { } old && Path.GetExtension(old) != Path.GetExtension(path))
-            || context.Hunk.Lines.Any(l => ScriptFingerprint.ToolComment().IsMatch(l.Text))
-            || Side(context, path, isBase: true) is not { } before || HunkApplier.ApplyToBase(context.BaseText!, context.Hunk) is not { } applied)
+            || context.Hunk.Lines.Any(l => ScriptFingerprint.IsForATool(path, l.Text))
+            || Side(context, path, isBase: true) is not { } before || Side(context, path, isBase: false) is null || HunkApplier.ApplyToBase(context.BaseText!, context.Hunk) is not { } applied)
         {
             return null;
         }
@@ -44,7 +44,7 @@ internal sealed record ScriptHunkProof(ScriptFingerprint Before, ScriptFingerpri
         }
 
         // A line of a long comment for a tool doesn't say so itself.
-        return before.Comments.Except(after.Comments).Concat(after.Comments.Except(before.Comments)).Any(c => ScriptFingerprint.ToolComment().IsMatch(c)) ? null : new ScriptHunkProof(before, after);
+        return before.Comments.Except(after.Comments).Concat(after.Comments.Except(before.Comments)).Any(c => ScriptFingerprint.IsForATool(path, c)) ? null : new ScriptHunkProof(before, after);
     }
 
     public bool SameTokens => _sameTokens ??= ScriptToken.AreSame(Before.Tokens, After.Tokens);

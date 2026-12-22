@@ -42,8 +42,15 @@ internal sealed partial class ScriptFingerprint
         TypeScriptSource.Parse(path, text) is { HasErrors: false, Nodes.Count: > 0 } tree ? new ScriptFingerprint(tree) : null;
 
     /// <summary>A comment that tells a tool something: the type checker, a linter, a bundler. To change or move one is to change what it does.</summary>
-    [GeneratedRegex(@"@ts-|@jsx|@jest|@vitest|@vite|[@#]__|@flow|@license|@preserve|eslint|tslint|jshint|jslint|oxlint|biome|prettier|istanbul|\bc8\b|\bv8\b|webpack|turbopack|sourceMappingURL|<\s*(reference|amd)|\bglobals?\s|@(swc|babel|esbuild|rollup|parcel)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"@ts-|@jsx|@internal|@jest|@vitest|@vite|[@#]__|@flow|@license|@preserve|eslint|tslint|jshint|jslint|oxlint|biome|prettier|istanbul|\bc8\b|\bv8\b|webpack|turbopack|sourceMappingURL|<\s*(reference|amd)|\bglobals?\s|@(swc|babel|esbuild|rollup|parcel)", RegexOptions.IgnoreCase)]
     public static partial Regex ToolComment();
+
+    /// <summary>As <see cref="ToolComment"/>; in JavaScript the type checker also reads its types from comments.</summary>
+    public static bool IsForATool(string path, string comment) =>
+        ToolComment().IsMatch(comment) || (path.EndsWith(".jsx", StringComparison.OrdinalIgnoreCase) && TypeComment().IsMatch(comment));
+
+    [GeneratedRegex(@"@(type|typedef|param|arg|argument|returns?|template|satisfies|callback|prop|property|extends|augments|implements|enum|this|overload|import|class|constructor|readonly|private|protected|public|override)\b")]
+    private static partial Regex TypeComment();
 
     /// <summary>The tokens of one node.</summary>
     public IEnumerable<ScriptToken> TokensOf(int node)
@@ -244,6 +251,12 @@ internal sealed partial class ScriptFingerprint
 
         // [a,,] has a hole, and nothing may follow ...rest.
         if (isLast || Tree.Nodes[next].Kind is not (")" or "]" or "}" or ">"))
+        {
+            return false;
+        }
+
+        // (...rest: T[]) has its dots inside the parameter.
+        if (node.Kind == "formal_parameters" && Tree.Children(i).Any(c => Tree.Child(c, "pattern") is { } pattern && Tree.Nodes[pattern].Kind == "rest_pattern"))
         {
             return false;
         }

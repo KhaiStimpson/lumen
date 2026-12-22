@@ -276,15 +276,19 @@ In C#, TypeScript, TSX and JSX these fold:
 
 - **Formatting**: spaces and line breaks. In TypeScript also quotes, semicolons and trailing commas, as a formatter
   changes them.
-- **Comments**, but not one that tells a tool something in TypeScript (`@ts-ignore`, `eslint-disable`, `prettier-ignore`).
+- **Comments**, but not one that tells a tool something in TypeScript (`@ts-ignore`, `eslint-disable`, `prettier-ignore`),
+  or gives a type in JSX files (`@type`).
 - **Imports** that are only in another order. In TypeScript that is the names in the braces and `import type`:
   the order of other imports is the order their modules run in, so a change to it stays open.
 - **Renames** of a name that nothing outside can see. In TypeScript: variables, parameters, functions and types that
   aren't exported.
 - **Moves** of code that means the same in its new place. In TypeScript: functions and types, and methods in their class.
+  An exported one that moves to another file folds only when its old file still exports it: Sagaro Review doesn't check
+  here whether every file that imports it was updated.
 - **Generated files**: `*.g.cs`, `*.generated.ts`, `*.gen.ts`, `__generated__/`, lock files and the like.
 
-Anything in doubt stays open, and so does a file with syntax errors.
+Anything in doubt stays open, and so does a file with syntax errors. What only shows in code that inspects itself isn't
+counted: the order of a class's methods, or a private function's name in a stack trace.
 
 ### How a change is grouped
 

@@ -114,6 +114,13 @@ internal sealed class ScriptRenameClassifier : IHunkClassifier
             return null;
         }
 
+        // A function's name is also a value while the program runs.
+        if (declared.Exists(s => s.Word == "function") && tree.Nodes.Any(n => n.Kind == "property_identifier" && n.Field == "property" && tree.Text.AsSpan(n.Start, n.End - n.Start).SequenceEqual("name")
+            && tree.Child(n.Parent, "object") is { } owner && tree.TextOf(owner).SequenceEqual(name)))
+        {
+            return null;
+        }
+
         List<int> uses = [.. declared.SelectMany(s => s.Places.Select(_ => s.Id)).Select(Rank)];
         foreach (TsName use in file.Names.Where(n => n.Owner is null && n.Module is null && file.Text.AsSpan(n.Start, n.Length).SequenceEqual(name)))
         {

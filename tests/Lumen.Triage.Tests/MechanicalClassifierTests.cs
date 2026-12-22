@@ -35,6 +35,7 @@ public sealed class MechanicalClassifierTests
     [InlineData("src/Migrations/README.md")]
     [InlineData("src/MigrationsHelper/Thing.cs")]
     [InlineData("src/Designer.cs")]
+    [InlineData("src/__generated__/Order.cs")]
     [InlineData("web/src/generated.ts")]
     [InlineData("package.json")]
     public void LeavesNormalFilesAlone(string path)
