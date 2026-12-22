@@ -121,7 +121,7 @@ public sealed class EngineReviewClientTests : IAsyncLifetime, IDisposable
         Assert.True(watched.Unread);
 
         IReadOnlyList<InboxQuery> last = _gitHub.InboxSearches.Last().Queries;
-        Assert.Equal("is:open is:pr archived:false repo:acme/billing", last.Single(q => q.Id == "watched").Search);
+        Assert.Equal("is:open is:pr archived:false repo:acme/billing sort:updated-desc", last.Single(q => q.Id == "watched").Search);
     }
 
     [Fact]

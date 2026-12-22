@@ -37,17 +37,20 @@ public sealed partial class InboxService(
     private DateTimeOffset _lastAt;
     private Task? _poller;
 
+    /// <summary>GitHub returns the first 50 of each search, so the order decides which ones are missing.</summary>
+    private const string NewestFirst = " sort:updated-desc";
+
     public static IReadOnlyList<InboxQuery> QueriesFor(IReadOnlyList<string> watched)
     {
         List<InboxQuery> queries =
         [
-            new(ReviewRequested, "is:open is:pr archived:false review-requested:@me"),
-            new(Mine, "is:open is:pr archived:false author:@me"),
+            new(ReviewRequested, "is:open is:pr archived:false review-requested:@me" + NewestFirst),
+            new(Mine, "is:open is:pr archived:false author:@me" + NewestFirst),
         ];
         List<string> repos = watched.Where(IsRepository).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (repos.Count > 0)
         {
-            queries.Add(new(Watched, "is:open is:pr archived:false " + string.Join(' ', repos.Select(r => $"repo:{r}"))));
+            queries.Add(new(Watched, "is:open is:pr archived:false " + string.Join(' ', repos.Select(r => $"repo:{r}")) + NewestFirst));
         }
 
         return queries;

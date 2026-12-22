@@ -139,6 +139,7 @@ public sealed partial class GitHubRestClient
                   commit {
                     statusCheckRollup {
                       contexts(first: 100) {
+                        pageInfo { hasNextPage endCursor }
                         nodes {
                           __typename
                           ... on CheckRun { name status conclusion startedAt completedAt detailsUrl }
@@ -242,10 +243,55 @@ public sealed partial class GitHubRestClient
                 Str(c["message"]),
                 Login(c["author"]?["user"]) is { Length: > 0 } user && user != DeletedUser ? user : Str(c["author"]?["name"]),
                 Time(c["authoredDate"]) ?? default))],
-            Checks = [.. Nodes(pr["head"]?["nodes"]?[0]?["commit"]?["statusCheckRollup"]?["contexts"]).Select(ToCheck)],
+            Checks = await ChecksAsync(key, pr, cancellationToken).ConfigureAwait(false),
             ViewerLogin = viewer,
             ViewerLastReviewedSha = viewerReviewed,
         };
+    }
+
+    private const string ChecksQuery = """
+        query($owner: String!, $name: String!, $number: Int!, $after: String) {
+          repository(owner: $owner, name: $name) {
+            pullRequest(number: $number) {
+              head: commits(last: 1) {
+                nodes {
+                  commit {
+                    statusCheckRollup {
+                      contexts(first: 100, after: $after) {
+                        pageInfo { hasNextPage endCursor }
+                        nodes {
+                          __typename
+                          ... on CheckRun { name status conclusion startedAt completedAt detailsUrl }
+                          ... on StatusContext { context state targetUrl createdAt description }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        """;
+
+    /// <summary>The checks that came with the details, and any further pages of them.</summary>
+    private async Task<List<CheckRunInfo>> ChecksAsync(PullRequestKey key, JsonNode? pullRequest, CancellationToken cancellationToken)
+    {
+        List<CheckRunInfo> checks = [];
+        while (true)
+        {
+            JsonNode? contexts = pullRequest?["head"]?["nodes"]?[0]?["commit"]?["statusCheckRollup"]?["contexts"];
+            checks.AddRange(Nodes(contexts).Select(ToCheck));
+            if (!Bool(contexts?["pageInfo"]?["hasNextPage"]) || Str(contexts?["pageInfo"]?["endCursor"]) is not { Length: > 0 } after)
+            {
+                return checks;
+            }
+
+            JsonObject variables = PullRequestVariables(key);
+            variables["after"] = after;
+            JsonObject data = await GraphQlNodeAsync(ChecksQuery, variables, cancellationToken).ConfigureAwait(false);
+            pullRequest = data["repository"]?["pullRequest"];
+        }
     }
 
     private static TimelineItem? ToTimelineItem(JsonObject node)

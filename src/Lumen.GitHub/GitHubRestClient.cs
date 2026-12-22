@@ -223,8 +223,17 @@ public sealed partial class GitHubRestClient : IGitHubClient
         request.Headers.UserAgent.Add(UserAgentHeader);
         request.Headers.Add("X-GitHub-Api-Version", ApiVersion);
 
-        HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
+        HttpResponseMessage response;
+        try
+        {
+            response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // HttpClient reports its own timeout as a cancellation, which callers would take for the user's.
+            throw new HttpRequestException("GitHub took too long to answer.", ex);
+        }
+
         TrackRateLimit(response);
         if (response.IsSuccessStatusCode)
         {

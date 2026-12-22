@@ -255,6 +255,32 @@ public sealed class GitHubReviewClientTests : IDisposable
     }
 
     [Fact]
+    public async Task ATimeoutIsANetworkFailureNotACancellation()
+    {
+        _handler.Throw(new TaskCanceledException("The request timed out.", new TimeoutException()));
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => _client.GetPullRequestDetailsAsync(Key, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ChecksPastTheFirstPageAreRead()
+    {
+        static string Page(string name, string pageInfo) => """
+            {"data":{"viewer":{"login":"mona"},"repository":{"pullRequest":{"id":"PR_1","title":"t","author":{"login":"a"},"headRefOid":"h",
+              "head":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{ PAGE,
+                "nodes":[{"__typename":"CheckRun","name":"NAME","status":"COMPLETED","conclusion":"FAILURE"}]}}}}]}}}}}
+            """.Replace("PAGE", pageInfo, StringComparison.Ordinal).Replace("NAME", name, StringComparison.Ordinal);
+        _handler
+            .Respond(HttpStatusCode.OK, Page("first", "\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"c1\"}"))
+            .Respond(HttpStatusCode.OK, Page("last", "\"pageInfo\":{\"hasNextPage\":false}"));
+
+        PullRequestDetails details = await _client.GetPullRequestDetailsAsync(Key, CancellationToken.None);
+
+        Assert.Equal(["first", "last"], details.Checks.Select(c => c.Name));
+        Assert.Contains("c1", _handler.Requests[1].Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ResolveAndUnresolveUseTheirMutations()
     {
         _handler
