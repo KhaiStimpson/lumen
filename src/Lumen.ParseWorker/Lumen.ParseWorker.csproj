@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- For the source-generated native calls in TreeSitterNative.cs. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Only the native parser and three of its grammars are used (below): the package carries every platform and some
+         thirty languages. -->
+    <PackageReference Include="TreeSitter.DotNet" ExcludeAssets="all" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <TreeSitterLibrary Include="tree-sitter;tree-sitter-typescript;tree-sitter-tsx;tree-sitter-javascript" />
+    <None Include="@(TreeSitterLibrary->'$(PkgTreeSitter_DotNet)\runtimes\win-x64\native\%(Identity).dll')" Link="%(Filename)%(Extension)"
+          CopyToOutputDirectory="IfDifferent" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Lumen.Code" />
+    <InternalsVisibleTo Include="Lumen.Triage.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -33,8 +33,9 @@ third-party software below, each under its own licence. Every component is used 
 | SQLite (native, e_sqlite3.dll) | Public domain | | https://sqlite.org/copyright.html |
 | Dapper | Apache-2.0 | Stack Exchange, Inc. | https://github.com/DapperLib/Dapper |
 | Acornima | BSD-3-Clause | Adam Simon | https://github.com/adams85/acornima |
-| tree-sitter (native, tree-sitter.dll, as built for TreeSitter.DotNet) | MIT | Max Brunsfeld | https://github.com/tree-sitter/tree-sitter |
-| tree-sitter-typescript (native, tree-sitter-typescript.dll and tree-sitter-tsx.dll, as built for TreeSitter.DotNet) | MIT | Max Brunsfeld | https://github.com/tree-sitter/tree-sitter-typescript |
+| tree-sitter (native, tree-sitter.dll, as built for TreeSitter.DotNet) | MIT | Copyright (c) 2018 Max Brunsfeld | https://github.com/tree-sitter/tree-sitter |
+| tree-sitter-typescript (native, tree-sitter-typescript.dll and tree-sitter-tsx.dll, as built for TreeSitter.DotNet) | MIT | Copyright (c) 2017 Max Brunsfeld | https://github.com/tree-sitter/tree-sitter-typescript |
+| tree-sitter-javascript (native, tree-sitter-javascript.dll, as built for TreeSitter.DotNet) | MIT | Copyright (c) 2014 Max Brunsfeld | https://github.com/tree-sitter/tree-sitter-javascript |
 | ICU headers (in tree-sitter.dll) | Unicode licence (ICU 58 and later) | Unicode, Inc. | https://github.com/unicode-org/icu |
 
 Build-time tools (Grpc.Tools, Microsoft.CodeAnalysis.BannedApiAnalyzers) and the test packages are not shipped.

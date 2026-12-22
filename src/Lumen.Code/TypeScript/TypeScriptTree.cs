@@ -1,8 +1,10 @@
+using Lumen.ParseWorker;
+
 namespace Lumen.Code.TypeScript;
 
 /// <summary>
-/// A parsed TypeScript or JSX file, copied out of the native parser: nodes in reading order, each parent before its
-/// children, never nested past <see cref="TypeScriptSource.MaxDepth"/>.
+/// A parsed TypeScript or JSX file, as the parse worker answered: nodes in reading order, each parent before its
+/// children, never nested past <see cref="ParseLimits.MaxDepth"/>.
 /// </summary>
 internal sealed class TypeScriptTree(string text, IReadOnlyList<TypeScriptNode> nodes, bool hasErrors)
 {
@@ -36,5 +38,34 @@ internal sealed class TypeScriptTree(string text, IReadOnlyList<TypeScriptNode> 
         }
 
         return null;
+    }
+
+    /// <summary>The worker's answer, or an <see cref="InvalidDataException"/> when it is no tree over this text.</summary>
+    public static TypeScriptTree FromWire(string text, ReadOnlySpan<WireNode> wire, string[] kinds, string[] fields, bool hasErrors)
+    {
+        TypeScriptNode[] nodes = new TypeScriptNode[wire.Length];
+        Stack<int> open = new();
+        for (int i = 0; i < wire.Length; i++)
+        {
+            WireNode node = wire[i];
+            while (open.TryPeek(out int last) && nodes[last].After == i)
+            {
+                open.Pop();
+            }
+
+            // The root covers every node; each other node lies in the innermost one still open.
+            bool fits = open.TryPeek(out int parent)
+                ? node.Parent == parent && node.After <= nodes[parent].After && node.Start >= nodes[parent].Start && node.End <= nodes[parent].End
+                : i == 0 && node.Parent == -1 && node.After == wire.Length && node.Start >= 0 && node.End <= text.Length;
+            if (!fits || node.After <= i || node.End < node.Start || node.Kind >= kinds.Length || node.Field >= fields.Length || open.Count > ParseLimits.MaxDepth)
+            {
+                throw new InvalidDataException("The parse worker's answer is not a tree over the text it was given.");
+            }
+
+            nodes[i] = new TypeScriptNode(kinds[node.Kind], node.Field == 0 ? null : fields[node.Field], node.Start, node.End, node.Parent, node.After, node.Named != 0);
+            open.Push(i);
+        }
+
+        return new TypeScriptTree(text, nodes, hasErrors);
     }
 }

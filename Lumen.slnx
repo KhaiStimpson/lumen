@@ -6,6 +6,7 @@
     <Project Path="src/Lumen.Domain/Lumen.Domain.csproj" />
     <Project Path="src/Lumen.Engine/Lumen.Engine.csproj" />
     <Project Path="src/Lumen.GitHub/Lumen.GitHub.csproj" />
+    <Project Path="src/Lumen.ParseWorker/Lumen.ParseWorker.csproj" />
     <Project Path="src/Lumen.Repository/Lumen.Repository.csproj" />
     <Project Path="src/Lumen.Code/Lumen.Code.csproj" />
     <Project Path="src/Lumen.Storage/Lumen.Storage.csproj" />

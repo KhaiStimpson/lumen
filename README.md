@@ -290,6 +290,7 @@ refused, with the field at fault, if any name from the repository or the target 
 | `Lumen.Domain` | Review targets, pull requests, diffs, folds; unified diff parser; ports |
 | `Lumen.Triage` | Fold pipeline seams and the mechanical file classifier |
 | `Lumen.Code` | Mechanical proofs (rename, move, formatting, imports, comments, ripple, migrations), boilerplate folds, the link resolver and slicer, red-flag detectors |
+| `Lumen.ParseWorker` | A small process that parses TypeScript and JSX for the engine, with a memory limit; ended when a file takes too long |
 | `Lumen.GitHub` | REST and GraphQL client (inbox, details, threads, pending reviews, Viewed) and `gh` token source |
 | `Lumen.Repository` | git CLI: blobless clone, PR fetch, merge-base, diff, files read from git objects; read-only local clones |
 | `Lumen.Storage` | SQLite: visits, folds, reviewed marks and cache, keyed by review target |

@@ -4,10 +4,10 @@ using System.Runtime.InteropServices;
 // The assembly's only native libraries: never looked for on the PATH or in the working directory.
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
 
-namespace Lumen.Code.TypeScript;
+namespace Lumen.ParseWorker;
 
 /// <summary>
-/// The part of tree-sitter's C API (<c>tree_sitter/api.h</c>, 0.26) that <see cref="TypeScriptSource"/> uses.
+/// The part of tree-sitter's C API (<c>tree_sitter/api.h</c>, 0.26) that <see cref="ScriptParser"/> uses.
 /// Struct layouts must match the header of the packaged version.
 /// </summary>
 internal static unsafe partial class TreeSitterNative
@@ -15,37 +15,6 @@ internal static unsafe partial class TreeSitterNative
     private const string Core = "tree-sitter";
 
     public const int Utf16LittleEndian = 1;
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct Point
-    {
-        public uint Row;
-        public uint Column;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct Input
-    {
-        public void* Payload;
-        public delegate* unmanaged[Cdecl]<void*, uint, Point, uint*, byte*> Read;
-        public int Encoding;
-        public void* Decode;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct ParseState
-    {
-        public void* Payload;
-        public uint CurrentByteOffset;
-        public byte HasError;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct ParseOptions
-    {
-        public void* Payload;
-        public delegate* unmanaged[Cdecl]<ParseState*, byte> Progress;
-    }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct Node
@@ -70,6 +39,10 @@ internal static unsafe partial class TreeSitterNative
     [LibraryImport("tree-sitter-tsx", EntryPoint = "tree_sitter_tsx")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial nint TsxLanguage();
+
+    [LibraryImport("tree-sitter-javascript", EntryPoint = "tree_sitter_javascript")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial nint JavaScriptLanguage();
 
     [LibraryImport(Core, EntryPoint = "ts_language_symbol_count")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -100,9 +73,9 @@ internal static unsafe partial class TreeSitterNative
     [return: MarshalAs(UnmanagedType.U1)]
     public static partial bool ParserSetLanguage(nint parser, nint language);
 
-    [LibraryImport(Core, EntryPoint = "ts_parser_parse_with_options")]
+    [LibraryImport(Core, EntryPoint = "ts_parser_parse_string_encoding")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial nint ParserParse(nint parser, nint oldTree, Input input, ParseOptions options);
+    public static partial nint ParserParse(nint parser, nint oldTree, char* text, uint bytes, int encoding);
 
     [LibraryImport(Core, EntryPoint = "ts_tree_delete")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

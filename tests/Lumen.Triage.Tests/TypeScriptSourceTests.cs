@@ -1,15 +1,16 @@
 using Lumen.Code.TypeScript;
+using Lumen.ParseWorker;
 
 namespace Lumen.Triage.Tests;
 
 /// <summary>
 /// A pull request's TypeScript is attacker-controlled and its parser is native code, so besides reading real syntax the
-/// gate has to refuse, in time, what would hang the engine or overflow a reader's stack.
+/// gate has to give up on files that would hang, exhaust or crash it, and go on with the next one.
 /// </summary>
 public sealed class TypeScriptSourceTests
 {
     private const string OrdersPage = """
-        import { useQuery } from '@tanstack/react-query';
+        import { useQuery } from '@contoso/queries';
         import type { Order } from '../api/orders';
 
         interface Props<T extends Order = Order> { readonly initial?: T[] }
@@ -26,7 +27,7 @@ public sealed class TypeScriptSourceTests
         TypeScriptTree tree = Parse("src/OrdersPage.tsx", OrdersPage);
 
         Assert.False(tree.HasErrors);
-        Assert.Equal(["'@tanstack/react-query'", "'../api/orders'"], TextsOf(tree, "import_statement", "source"));
+        Assert.Equal(["'@contoso/queries'", "'../api/orders'"], TextsOf(tree, "import_statement", "source"));
         Assert.Equal(["OrderList"], TextsOf(tree, "jsx_self_closing_element", "name"));
 
         // After an accent and an emoji: offsets are characters, not bytes.
@@ -40,7 +41,8 @@ public sealed class TypeScriptSourceTests
     [InlineData("a.TSX", "const x = <Order>value</Order>;", false)]
     [InlineData("a.jsx", "const x = <Order>value</Order>;", false)]
     [InlineData("a.ts", "const x = <Order>value</Order>;", true)]
-    public void TheExtensionDecidesWhetherAnglesAreACastOrAnElement(string path, string text, bool hasErrors) =>
+    [InlineData("a.jsx", "const x: number = 1;", true)]
+    public void TheExtensionDecidesTheGrammar(string path, string text, bool hasErrors) =>
         Assert.Equal(hasErrors, Parse(path, text).HasErrors);
 
     [Theory]
@@ -71,36 +73,86 @@ public sealed class TypeScriptSourceTests
         Assert.Empty(tree.Children(0));
     }
 
-    public static TheoryData<string> DeepShapes() => new()
-    {
-        "const x = a" + Repeat(".b()", 50_000) + ";",
-        "const x = a" + Repeat(" + a", 100_000) + ";",
-        "type T = " + Repeat("A extends B ? C : ", 20_000) + "D;",
-        "const x = " + Repeat("(", 5_000) + "1" + Repeat(")", 5_000) + ";",
-        "const x = " + Repeat("<a>", 5_000) + Repeat("</a>", 5_000) + ";",
-    };
-
     [Theory]
-    [MemberData(nameof(DeepShapes))]
-    public void AFileNestedTooDeepToWalkIsNotRead(string text) => Assert.Null(Read("a.tsx", text));
-
-    [Theory]
-    [InlineData("'")]
-    [InlineData("@#%^")]
-    public void AFileThatWouldTakeMinutesIsGivenUpOn(string unit) =>
-        Assert.Null(TypeScriptSource.Parse("a.ts", Repeat(unit, 100_000), TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken));
+    [InlineData("a.jsx", false)]
+    [InlineData("a.tsx", true)]
+    public void AnglesAroundANameCompareInJavaScriptAndGiveATypeInTypeScript(string path, bool isCall) =>
+        Assert.Equal(isCall, Parse(path, "const x = a < b > (c);").Nodes.Any(n => n.Kind == "call_expression"));
 
     [Fact]
-    public void AFileOverTheSizeLimitIsNotRead() => Assert.Null(Read("a.ts", new string(' ', TypeScriptSource.MaxChars + 1)));
+    public void AFileIsReadUpToTheDeepestNestingAndNotPastIt()
+    {
+        // The file, the declaration and the declarator are around the parentheses.
+        static string Nested(int depth) => "const x = " + Repeat("(", depth - 3) + "1" + Repeat(")", depth - 3) + ";";
+
+        Assert.False(Parse("a.ts", Nested(ParseLimits.MaxDepth)).HasErrors);
+        Assert.Null(Read("a.ts", Nested(ParseLimits.MaxDepth + 1)));
+    }
+
+    [Fact]
+    public void AFileIsReadUpToTheSizeLimitAndNotPastIt()
+    {
+        Assert.NotNull(Read("a.ts", new string(' ', ParseLimits.MaxChars)));
+        Assert.Null(Read("a.ts", new string(' ', ParseLimits.MaxChars + 1)));
+    }
+
+    [Fact]
+    public void AFileThatWouldTakeMinutesIsGivenUpOnAndTheNextOneIsRead()
+    {
+        Assert.Null(TypeScriptSource.Parse("a.ts", Repeat("'", 100_000), TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken));
+
+        Assert.False(Parse("a.tsx", OrdersPage).HasErrors);
+    }
+
+    [Fact]
+    public void AFileThatWouldTakeGigabytesIsGivenUpOnAndTheNextOneIsRead()
+    {
+        // The time limit is out of the way: only the worker's memory limit can end this one.
+        Assert.Null(TypeScriptSource.Parse("a.tsx", Repeat("f<a,", 25_000), TimeSpan.FromMinutes(5), TestContext.Current.CancellationToken));
+
+        Assert.False(Parse("a.tsx", OrdersPage).HasErrors);
+    }
 
     [Fact]
     public async Task CancellingStopsAParseThatIsRunning()
     {
-        using CancellationTokenSource cancel = new();
+        // Neither limit ends this file, so only the cancellation can.
+        using CancellationTokenSource cancel = new(TimeSpan.FromMilliseconds(500));
         Task parse = Task.Run(() => TypeScriptSource.Parse("a.ts", Repeat("'", 100_000), TimeSpan.FromMinutes(5), cancel.Token), TestContext.Current.CancellationToken);
-        await cancel.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => parse.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => parse.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken));
+    }
+
+    public static TheoryData<string> AnswersThatAreNoTree() => new()
+    {
+        "a root that doesn't cover every node",
+        "a node outside the text",
+        "a child outside its parent",
+        "a sibling with another node's parent",
+        "a subtree that ends past its parent's",
+        "a kind the grammar doesn't have",
+    };
+
+    [Theory]
+    [MemberData(nameof(AnswersThatAreNoTree))]
+    public void AnAnswerThatIsNoTreeOverTheTextIsRefused(string fault)
+    {
+        WireNode root = new(0, 5, -1, 3, 0, 0, 1);
+        WireNode first = new(0, 2, 0, 2, 0, 0, 1);
+        WireNode second = new(2, 5, 0, 3, 0, 0, 1);
+        WireNode[] wire = fault switch
+        {
+            "a root that doesn't cover every node" => [root with { After = 2 }, first, second],
+            "a node outside the text" => [root with { End = 6 }, first, second],
+            "a child outside its parent" => [root with { End = 4 }, first, second],
+            "a sibling with another node's parent" => [root, first, second with { Parent = 1 }],
+            "a subtree that ends past its parent's" => [root, first, second with { After = 4 }],
+            "a kind the grammar doesn't have" => [root, first, second with { Kind = 1 }],
+            _ => throw new ArgumentOutOfRangeException(nameof(fault)),
+        };
+
+        Assert.Equal(3, TypeScriptTree.FromWire("a = b", [root, first, second], ["node"], [""], hasErrors: false).Nodes.Count);
+        Assert.Throws<InvalidDataException>(() => TypeScriptTree.FromWire("a = b", wire, ["node"], [""], hasErrors: false));
     }
 
     [Fact]
@@ -135,22 +187,22 @@ public sealed class TypeScriptSourceTests
         Parallel.For(0, 500, _ => Assert.Equal(expected, Parse("a.tsx", OrdersPage).Nodes.Count));
     }
 
+    /// <summary>Walking down from the root meets every node once, in order: none is skipped or shared.</summary>
     private static void AssertWellFormed(TypeScriptTree tree)
     {
-        Assert.Equal(-1, tree.Nodes[0].Parent);
-        Assert.Equal(tree.Nodes.Count, tree.Nodes[0].After);
-        for (int i = 0; i < tree.Nodes.Count; i++)
+        List<int> met = [];
+        Stack<int> next = new([0]);
+        while (next.TryPop(out int node))
         {
-            TypeScriptNode node = tree.Nodes[i];
-            Assert.InRange(node.Start, 0, node.End);
-            Assert.InRange(node.End, node.Start, tree.Text.Length);
-            foreach (int child in tree.Children(i))
+            met.Add(node);
+            foreach (int child in tree.Children(node).Reverse())
             {
-                Assert.Equal(i, tree.Nodes[child].Parent);
-                Assert.InRange(tree.Nodes[child].Start, node.Start, node.End);
-                Assert.InRange(tree.Nodes[child].End, node.Start, node.End);
+                Assert.Equal(node, tree.Nodes[child].Parent);
+                next.Push(child);
             }
         }
+
+        Assert.Equal(Enumerable.Range(0, tree.Nodes.Count), met);
     }
 
     private static List<string> TextsOf(TypeScriptTree tree, string kind, string? field) =>

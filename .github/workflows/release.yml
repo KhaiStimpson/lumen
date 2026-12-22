@@ -80,9 +80,12 @@ jobs:
 
           if (-not (Test-Path (Join-Path $app 'Lumen.exe'))) { throw 'Lumen.exe missing from the publish output' }
           if (-not (Test-Path (Join-Path $app 'engine/Lumen.Engine.exe'))) { throw 'engine/Lumen.Engine.exe missing from the publish output' }
-          foreach ($library in 'tree-sitter', 'tree-sitter-typescript', 'tree-sitter-tsx') {
-            if (-not (Test-Path (Join-Path $app "engine/$library.dll"))) { throw "engine/$library.dll missing from the publish output" }
-          }
+          # The worker loads its native libraries and exits when its input is empty: this proves it starts as released. From
+          # its own folder, as the engine starts it: elsewhere .NET forgives a missing deps.json.
+          Push-Location (Join-Path $app 'engine')
+          $null | & ./Lumen.ParseWorker.exe | Out-Null
+          Pop-Location
+          if ($LASTEXITCODE) { throw "engine/Lumen.ParseWorker.exe doesn't run from the publish output" }
 
           # The MIT licence and the third-party licences travel with the binaries.
           Copy-Item LICENSE, THIRD-PARTY-NOTICES.md -Destination $app
