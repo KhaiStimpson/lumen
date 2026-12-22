@@ -6,31 +6,90 @@ namespace Lumen.Code.TypeScript.Modules;
 /// <summary>
 /// Reads <c>resolve.alias</c> from a Vite config without running it. Understood are literal paths and the usual ways to
 /// write one next to the config (<c>path.resolve(__dirname, 'src')</c>, <c>fileURLToPath(new URL('./src', import.meta.url))</c>);
-/// an alias written any other way is left out.
+/// an alias written any other way is left out. So is all of a config that has syntax errors or could be one of several.
 /// </summary>
 internal static class ViteConfigReader
 {
+    /// <summary>Wrappers around the config object that are looked through; real ones have two or three.</summary>
+    private const int MaxDepth = 10;
+
     public static IReadOnlyList<PathAlias> Read(string path, string text, CancellationToken cancellationToken)
     {
         // A config in plain JavaScript reads the same as one with JSX, which is what the parse gate takes.
         string extension = Path.GetExtension(path);
         string readAs = extension is ".js" or ".mjs" or ".cjs" ? Path.ChangeExtension(path, ".jsx") : path;
-        if (TypeScriptSource.Parse(readAs, text, cancellationToken) is not { } tree)
+        if (TypeScriptSource.Parse(readAs, text, cancellationToken) is not { HasErrors: false } tree)
         {
             return [];
         }
 
         string folder = RepoPath.DirectoryOf(path);
-        for (int i = 0; i < tree.Nodes.Count; i++)
+        if (Exported(tree) is not { } exported)
         {
-            if (Value(tree, i, "resolve") is { } resolve && tree.Nodes[resolve].Kind == "object")
+            return [];
+        }
+
+        // Two that set it, as one for each mode does, leave open which one holds.
+        int[] resolves = [.. Configs(tree, exported, 0).Select(c => Property(tree, c, "resolve")).OfType<int>().Take(2)];
+        return resolves is [int resolve] && Property(tree, resolve, "alias") is { } alias ? [.. Aliases(tree, alias, folder)] : [];
+    }
+
+    /// <summary>What the file exports as its default: <c>export default x</c> or <c>module.exports = x</c>.</summary>
+    private static int? Exported(TypeScriptTree tree)
+    {
+        foreach (int statement in tree.Children(0))
+        {
+            if (tree.Nodes[statement].Kind == "export_statement" && tree.Child(statement, "value") is { } value)
             {
-                return tree.Children(resolve).Select(c => Value(tree, c, "alias")).OfType<int>().Take(1).SelectMany(a => Aliases(tree, a, folder)).ToList();
+                return value;
+            }
+
+            if (tree.Nodes[statement].Kind == "expression_statement" && Named(tree, statement) is [int assignment, ..] && tree.Nodes[assignment].Kind == "assignment_expression"
+                && tree.Child(assignment, "left") is { } left && tree.TextOf(left) is "module.exports")
+            {
+                return tree.Child(assignment, "right");
             }
         }
 
-        return [];
+        return null;
     }
+
+    /// <summary>The object literals an exported expression may come to.</summary>
+    private static IEnumerable<int> Configs(TypeScriptTree tree, int node, int depth)
+    {
+        if (depth > MaxDepth)
+        {
+            return [];
+        }
+
+        switch (tree.Nodes[node].Kind)
+        {
+            case "object":
+                return [node];
+            case "parenthesized_expression" or "as_expression" or "satisfies_expression" or "await_expression":
+                return Named(tree, node).Take(1).SelectMany(n => Configs(tree, n, depth + 1));
+            case "call_expression" when tree.Child(node, "function") is { } function && tree.TextOf(function) is "defineConfig" or "mergeConfig" && tree.Child(node, "arguments") is { } arguments:
+                return Named(tree, arguments).SelectMany(a => Configs(tree, a, depth + 1));
+            case "arrow_function" or "function_expression" when tree.Child(node, "body") is { } body:
+                return tree.Nodes[body].Kind == "statement_block"
+                    ? Returned(tree, body).SelectMany(r => Named(tree, r).Take(1)).SelectMany(r => Configs(tree, r, depth + 1))
+                    : Configs(tree, body, depth + 1);
+            case "identifier":
+                string name = tree.TextOf(node).ToString();
+                int[] values = [.. tree.Children(0).Where(s => tree.Nodes[s].Kind is "lexical_declaration" or "variable_declaration").SelectMany(tree.Children)
+                    .Where(d => tree.Nodes[d].Kind == "variable_declarator" && tree.Child(d, "name") is { } n && tree.TextOf(n).SequenceEqual(name))
+                    .Select(d => tree.Child(d, "value")).OfType<int>().Take(1)];
+                return values.SelectMany(v => Configs(tree, v, depth + 1));
+            default:
+                return [];
+        }
+    }
+
+    /// <summary>The return statements of a function, without those of functions inside it.</summary>
+    private static IEnumerable<int> Returned(TypeScriptTree tree, int node) => tree.Children(node).SelectMany(c =>
+        tree.Nodes[c].Kind == "return_statement" ? [c]
+        : tree.Nodes[c].Kind.EndsWith("_statement", StringComparison.Ordinal) || tree.Nodes[c].Kind is "statement_block" or "else_clause" ? Returned(tree, c)
+        : []);
 
     private static IEnumerable<PathAlias> Aliases(TypeScriptTree tree, int alias, string folder)
     {

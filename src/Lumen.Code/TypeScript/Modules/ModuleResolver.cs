@@ -16,27 +16,39 @@ internal sealed class ModuleResolver(IReadOnlySet<string> paths, IReadOnlyDictio
 
     private static readonly string[] ViteConfigNames = ["vite.config.ts", "vite.config.mts", "vite.config.cts", "vite.config.js", "vite.config.mjs", "vite.config.cjs"];
 
-    private static readonly string[] Extensions = [".ts", ".tsx", ".d.ts", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", ".json"];
+    private static readonly string[] Extensions = [".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", ".d.ts", ".json"];
 
     // What a written extension may stand for: TypeScript has the output's name in the import and the source on disk.
     private static readonly Dictionary<string, string[]> Sources = new(StringComparer.Ordinal)
     {
-        [".js"] = [".ts", ".tsx", ".d.ts"],
+        [".js"] = [".ts", ".tsx"],
         [".jsx"] = [".tsx"],
         [".mjs"] = [".mts"],
         [".cjs"] = [".cts"],
     };
 
+    private static readonly Dictionary<string, string> Declarations = new(StringComparer.Ordinal)
+    {
+        [".js"] = ".d.ts",
+        [".jsx"] = ".d.ts",
+        [".mjs"] = ".d.mts",
+        [".cjs"] = ".d.cts",
+    };
+
     private readonly TsConfigReader _tsConfigs = new(configs);
-    private readonly ConcurrentDictionary<string, IReadOnlyList<TsConfig>> _tsConfigsByFolder = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, IReadOnlyList<TsConfig>> _tsConfigsByFile = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ViteRoot?> _viteByFolder = new(StringComparer.Ordinal);
 
-    /// <summary>Files to hand to a resolver: they say where specifiers lead.</summary>
+    /// <summary>
+    /// Files to hand to a resolver: they say where specifiers lead. A config that others extend may have any name, so it is
+    /// known by its folder when that is called what such folders are.
+    /// </summary>
     public static bool IsConfig(string path)
     {
         string name = path[(path.LastIndexOf('/') + 1)..];
         return ViteConfigNames.Contains(name) || (name.EndsWith(".json", StringComparison.Ordinal)
-            && (name.StartsWith("tsconfig", StringComparison.Ordinal) || name.StartsWith("jsconfig", StringComparison.Ordinal)));
+            && (name.StartsWith("tsconfig", StringComparison.Ordinal) || name.StartsWith("jsconfig", StringComparison.Ordinal)
+                || path.Split('/')[..^1].Any(f => f is "tsconfig" or "tsconfigs" or "typescript-config")));
     }
 
     /// <summary>The file <paramref name="specifier"/> names in <paramref name="from"/>, or null.</summary>
@@ -50,38 +62,42 @@ internal sealed class ModuleResolver(IReadOnlySet<string> paths, IReadOnlyDictio
             return null;
         }
 
+        // Vite puts its aliases before all else, relative paths included, and doesn't look further when the file isn't there.
+        ViteRoot? vite = ViteFor(folder, cancellationToken);
+        if (vite is not null && vite.Aliases.FirstOrDefault(a => a.Match(clean) is not null) is { } alias)
+        {
+            return Target(alias, clean);
+        }
+
         if (clean is "." or ".." || clean.StartsWith("./", StringComparison.Ordinal) || clean.StartsWith("../", StringComparison.Ordinal))
         {
             return File(Join(folder, clean), clean.EndsWith('/') || clean is "." or "..");
         }
 
-        ViteRoot? vite = ViteFor(folder, cancellationToken);
-        if (Aliased(vite?.Aliases ?? [], clean, takeFirst: true) is { } aliased)
+        // Projects that both cover the file and disagree leave it open.
+        string[] found = [.. TsConfigsFor(from, folder).Select(c => ByConfig(c, clean)).OfType<string>().Distinct(StringComparer.Ordinal).Take(2)];
+        if (found.Length > 0)
         {
-            return aliased;
-        }
-
-        foreach (TsConfig config in TsConfigsFor(folder))
-        {
-            if ((Aliased(config.Paths, clean, takeFirst: false) ?? (config.BaseUrl is { } baseUrl && !clean.StartsWith('/') ? File(Join(baseUrl, clean)) : null)) is { } found)
-            {
-                return found;
-            }
+            return found is [string only] ? only : null;
         }
 
         // "/src/main.tsx" and "/logo.svg": from Vite's root, then its public folder.
         return clean.StartsWith('/') && vite is not null ? File(Join(vite.Folder, clean)) ?? File(Join(vite.Folder, "public" + clean)) : null;
     }
 
-    /// <param name="takeFirst">Vite applies the first alias that matches; TypeScript the most specific one.</param>
-    private string? Aliased(IReadOnlyList<PathAlias> aliases, string specifier, bool takeFirst)
+    private string? ByConfig(TsConfig config, string specifier)
     {
-        IEnumerable<PathAlias> matching = aliases.Where(a => a.Match(specifier) is not null);
-        PathAlias? alias = takeFirst ? matching.FirstOrDefault() : matching.OrderByDescending(a => a.Suffix is null).ThenByDescending(a => a.Pattern.Length).FirstOrDefault();
-        string? matched = alias?.Match(specifier);
+        // TypeScript takes the most specific pattern that matches.
+        PathAlias? alias = config.Paths.Where(a => a.Match(specifier) is not null).OrderByDescending(a => a.Suffix is null).ThenByDescending(a => a.Pattern.Length).FirstOrDefault();
+        return (alias is null ? null : Target(alias, specifier)) ?? (config.BaseUrl is { } baseUrl && !specifier.StartsWith('/') ? File(Join(baseUrl, specifier)) : null);
+    }
+
+    private string? Target(PathAlias alias, string specifier)
+    {
+        string? matched = alias.Match(specifier);
 
         // Neither tool allows a second "*", and filling in many could take all the memory there is.
-        return alias?.Targets.Where(t => t.Count(c => c == '*') <= 1).Select(t => File(Join("", t.Replace("*", matched, StringComparison.Ordinal)))).FirstOrDefault(f => f is not null);
+        return alias.Targets.Where(t => t.Count(c => c == '*') <= 1).Select(t => File(Join("", t.Replace("*", matched, StringComparison.Ordinal)))).FirstOrDefault(f => f is not null);
     }
 
     /// <summary>The file at <paramref name="path"/> as written, with an extension added, or the index file of the folder it is.</summary>
@@ -103,22 +119,21 @@ internal sealed class ModuleResolver(IReadOnlySet<string> paths, IReadOnlyDictio
 
     private string? AsFile(string path)
     {
-        if (paths.Contains(path))
-        {
-            return path;
-        }
-
+        // Source before its output, and code before its types.
         string extension = Path.GetExtension(path);
-        return Extensions.Select(e => path + e)
-            .Concat(Sources.GetValueOrDefault(extension, []).Select(e => path[..^extension.Length] + e))
+        string stem = path[..^extension.Length];
+        return Sources.GetValueOrDefault(extension, []).Select(e => stem + e)
+            .Append(path)
+            .Concat(Declarations.TryGetValue(extension, out string? declaration) ? [stem + declaration] : [])
+            .Concat(Extensions.Select(e => path + e))
             .FirstOrDefault(paths.Contains);
     }
 
     /// <summary>
-    /// The nearest config above a file. One that only lists projects (as Vite's template has it) leaves the paths to
-    /// them, so those of its projects that hold the folder come after it.
+    /// The nearest config above a file. One that covers nothing itself and only lists projects (as Vite's template has it)
+    /// leaves the file to those that cover it; when none does, it is still the best there is.
     /// </summary>
-    private IReadOnlyList<TsConfig> TsConfigsFor(string folder) => _tsConfigsByFolder.GetOrAdd(folder, _ =>
+    private IReadOnlyList<TsConfig> TsConfigsFor(string file, string folder) => _tsConfigsByFile.GetOrAdd(file, f =>
     {
         if (Nearest(folder, TsConfigNames) is not { } path)
         {
@@ -126,7 +141,8 @@ internal sealed class ModuleResolver(IReadOnlySet<string> paths, IReadOnlyDictio
         }
 
         TsConfig config = _tsConfigs.Read(path);
-        return [config, .. config.References.Where(r => Holds(RepoPath.DirectoryOf(r), folder)).Select(_tsConfigs.Read)];
+        TsConfig[] projects = config.Covers(f) ? [] : [.. config.References.Select(_tsConfigs.Read).Where(p => p.Covers(f))];
+        return projects.Length > 0 ? projects : [config];
     });
 
     private ViteRoot? ViteFor(string folder, CancellationToken cancellationToken)
@@ -168,8 +184,6 @@ internal sealed class ModuleResolver(IReadOnlySet<string> paths, IReadOnlyDictio
             folder = RepoPath.DirectoryOf(folder);
         }
     }
-
-    private static bool Holds(string outer, string folder) => outer.Length == 0 || folder == outer || folder.StartsWith(outer + "/", StringComparison.Ordinal);
 
     private sealed record ViteRoot(string Folder, IReadOnlyList<PathAlias> Aliases);
 }

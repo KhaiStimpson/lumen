@@ -95,8 +95,25 @@ internal static class ModuleReader
         int first = tree.Children(arguments).FirstOrDefault(c => tree.Nodes[c].IsNamed && tree.Nodes[c].Kind != "comment");
         if (first > 0 && Literal(tree, first) is { } literal)
         {
-            imports.Add(new ModuleImport(literal.Text, literal.Start, [], IsTypeOnly: false));
+            imports.Add(new ModuleImport(literal.Text, literal.Start, [], IsType(tree, call)));
         }
+    }
+
+    /// <summary>Whether <c>import('./x')</c> is written where a type goes: <c>let a: import('./x').T</c>, <c>typeof import('./x')</c>.</summary>
+    private static bool IsType(TypeScriptTree tree, int call)
+    {
+        int node = call;
+        while (tree.Nodes[tree.Nodes[node].Parent].Kind == "member_expression")
+        {
+            node = tree.Nodes[node].Parent;
+        }
+
+        int parent = tree.Nodes[node].Parent;
+        string kind = tree.Nodes[parent].Kind;
+        return kind.EndsWith("_type", StringComparison.Ordinal)
+            || kind is "type_annotation" or "type_arguments" or "type_query" or "type_alias_declaration" or "constraint"
+            || (kind is "as_expression" or "satisfies_expression" && tree.Children(parent).First() != node)
+            || (kind == "unary_expression" && HasToken(tree, parent, "typeof"));
     }
 
     private static void ReadExport(TypeScriptTree tree, int statement, List<ModuleExport> exports)

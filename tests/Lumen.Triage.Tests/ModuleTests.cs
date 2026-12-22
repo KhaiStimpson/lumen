@@ -136,16 +136,15 @@ public sealed class ModuleTests
     [Fact]
     public void AnExtendedConfigKeepsItsOwnFolder()
     {
-        ModuleResolver resolver = Resolver(["shared/lib/dates.ts", "web/src/local.ts", "web/app/routes.ts"], new()
+        ModuleResolver resolver = Resolver(["shared/lib/dates.ts", "web/app/routes.ts"], new()
         {
             ["base.json"] = "{}",
             ["tsconfig.base.json"] = """{ "compilerOptions": { "paths": { "#lib/*": ["shared/lib/*"], "#app/*": ["${configDir}/app/*"] } } }""",
-            ["web/tsconfig.json"] = """{ "extends": ["@contoso/tsconfig/base.json", "../tsconfig.base"], "compilerOptions": { "baseUrl": "src" } }""",
+            ["web/tsconfig.json"] = """{ "extends": ["@contoso/tsconfig/base.json", "../tsconfig.base"] }""",
         });
 
         Assert.Equal("shared/lib/dates.ts", resolver.Resolve("web/src/App.tsx", "#lib/dates"));
         Assert.Equal("web/app/routes.ts", resolver.Resolve("web/src/App.tsx", "#app/routes"));
-        Assert.Equal("web/src/local.ts", resolver.Resolve("web/src/App.tsx", "local"));
     }
 
     [Fact]
@@ -211,6 +210,7 @@ public sealed class ModuleTests
     [InlineData("not json")]
     [InlineData("[]")]
     [InlineData("""{ "extends": "./tsconfig.json", "references": [{ "path": "." }, 3], "compilerOptions": { "paths": { "*": "x", "@/*": [1] }, "baseUrl": 4 } }""")]
+    [InlineData("""{ "compilerOptions": { "baseUrl": ["src"], "paths": { "@/*": "./src/*" } }, "include": "src" }""")]
     [InlineData("""{ "compilerOptions": { "baseUrl": "/etc", "paths": { "@/*": ["/etc/*", "../../*", "C:/*"], "a*b*c": ["src/*"] } } }""")]
     public void AConfigThatMakesNoSenseResolvesNothingAndFailsNothing(string text)
     {
@@ -242,11 +242,151 @@ public sealed class ModuleTests
     [Fact]
     public void ATargetTakesTheMatchedPartOnlyOnce()
     {
-        string stars = new('*', 1_000_000);
+        string stars = new('*', 400_000);
         ModuleResolver resolver = Resolver(["src/a.ts"], new() { ["tsconfig.json"] = $$"""{ "compilerOptions": { "paths": { "@/*": ["{{stars}}", "./src/*"] } } }""" });
 
         Assert.Null(resolver.Resolve("src/App.tsx", "@/" + new string('b', 100_000)));
         Assert.Equal("src/a.ts", resolver.Resolve("src/App.tsx", "@/a"));
+    }
+
+    [Theory]
+    [InlineData("./a.js", "a.ts", "a.ts", "a.js", "a.js.ts")]
+    [InlineData("./a.js", "a.js", "a.js", "a.d.ts")]
+    [InlineData("./a.mjs", "a.mjs", "a.mjs", "a.d.mts")]
+    [InlineData("./a.mjs", "a.d.mts", "a.d.mts")]
+    [InlineData("./a", "a.js", "a.js", "a.d.ts")]
+    public void TheSourceComesBeforeItsOutputAndCodeBeforeItsTypes(string specifier, string expected, params string[] files)
+    {
+        Assert.Equal(expected, Resolver(files).Resolve("main.ts", specifier));
+    }
+
+    [Fact]
+    public void AFileTakesTheAliasesOfTheProjectThatIncludesIt()
+    {
+        ModuleResolver resolver = Resolver(["src/a.ts", "tools/a.ts", "both/a.ts"], new()
+        {
+            ["tsconfig.json"] = """{ "files": [], "references": [{ "path": "./tsconfig.tools.json" }, { "path": "./tsconfig.app.json" }] }""",
+            ["tsconfig.tools.json"] = """{ "include": ["tools/**/*.ts", "both"], "compilerOptions": { "paths": { "@/*": ["./tools/*"] } } }""",
+            ["tsconfig.app.json"] = """{ "include": ["src", "both"], "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }""",
+        });
+
+        Assert.Equal("src/a.ts", resolver.Resolve("src/main.ts", "@/a"));
+        Assert.Equal("tools/a.ts", resolver.Resolve("tools/main.ts", "@/a"));
+        Assert.Null(resolver.Resolve("both/main.ts", "@/a"));
+    }
+
+    [Fact]
+    public void InheritedPathsStartAtTheBaseUrlOfTheConfigThatInheritsThem()
+    {
+        ModuleResolver resolver = Resolver(["shared/a.ts", "web/src/shared/a.ts"], new()
+        {
+            ["tsconfig.base.json"] = """{ "compilerOptions": { "paths": { "@/*": ["./shared/*"] } } }""",
+            ["web/tsconfig.json"] = """{ "extends": "../tsconfig.base", "compilerOptions": { "baseUrl": "src" } }""",
+        });
+
+        Assert.Equal("web/src/shared/a.ts", resolver.Resolve("web/main.ts", "@/a"));
+        Assert.Equal("web/src/shared/a.ts", resolver.Resolve("web/main.ts", "shared/a"));
+    }
+
+    [Fact]
+    public void AnEmptyMapOfPathsClearsAnInheritedOne()
+    {
+        ModuleResolver resolver = Resolver(["src/a.ts"], new()
+        {
+            ["tsconfig.json"] = """{ "extends": ["./tsconfig.base", "./tsconfig.clear"] }""",
+            ["tsconfig.base.json"] = """{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }""",
+            ["tsconfig.clear.json"] = """{ "compilerOptions": { "paths": {} } }""",
+        });
+
+        Assert.Null(resolver.Resolve("main.ts", "@/a"));
+    }
+
+    [Theory]
+    [InlineData("tsconfig.app.json", true)]
+    [InlineData("web/vite.config.mts", true)]
+    [InlineData("configs/tsconfig/base.json", true)]
+    [InlineData("packages/typescript-config/react.json", true)]
+    [InlineData("package.json", false)]
+    [InlineData("src/tsconfig.ts", false)]
+    public void SharedConfigsAreFoundByTheirFolder(string path, bool expected)
+    {
+        Assert.Equal(expected, ModuleResolver.IsConfig(path));
+    }
+
+    [Fact]
+    public void AHugeConfigIsNotRead()
+    {
+        string text = """{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }""" + new string(' ', 1_000_000);
+
+        Assert.Null(Resolver(["src/a.ts"], new() { ["tsconfig.json"] = text }).Resolve("main.ts", "@/a"));
+    }
+
+    [Theory]
+    [InlineData("const old = { resolve: { alias: { '@': '/old' } } }; export default { resolve: { alias: { '@': '/src' } } };", "src/a.ts")]
+    [InlineData("const config = defineConfig({ resolve: { alias: { '@': '/src' } } }); export default config;", "src/a.ts")]
+    [InlineData("const config: UserConfig = { resolve: { alias: { '@': '/src' } } }; export default defineConfig(config);", "src/a.ts")]
+    [InlineData("export default defineConfig(async () => { const port = 1; return { resolve: { alias: { '@': '/src' } } }; });", "src/a.ts")]
+    [InlineData("export default { resolve: { alias: { '@': '/src' } } } satisfies UserConfig;", "src/a.ts")]
+    [InlineData("export default mergeConfig(base, defineConfig({ resolve: { alias: { '@': '/src' } } }));", "src/a.ts")]
+    [InlineData("module.exports = { resolve: { alias: { '@': '/src' } } };", "src/a.ts")]
+    [InlineData("export default defineConfig(({ mode }) => { if (mode) { return { resolve: { alias: { '@': '/old' } } }; } return { resolve: { alias: { '@': '/src' } } }; });", null)]
+    [InlineData("export default { plugins: [{ resolve: { alias: { '@': '/old' } } }] };", null)]
+    [InlineData("const a = b; const b = a; export default a;", null)]
+    [InlineData("export default { resolve: { alias: { '@': '/src' } } }; const = ;", null)]
+    public void OnlyTheConfigThatIsExportedCounts(string config, string? expected)
+    {
+        ModuleResolver resolver = Resolver(["src/a.ts", "old/a.ts"], new() { ["vite.config.ts"] = config });
+
+        Assert.Equal(expected, resolver.Resolve("main.ts", "@/a"));
+    }
+
+    [Fact]
+    public void AViteAliasComesBeforeEverythingElse()
+    {
+        ModuleResolver resolver = Resolver(["a.ts", "src/a.ts", "other/b.ts"], new()
+        {
+            ["vite.config.ts"] = "export default { resolve: { alias: { './a': '/src/a.ts', '@': '/src' } } };",
+            ["tsconfig.json"] = """{ "compilerOptions": { "paths": { "@/*": ["./other/*"] } } }""",
+        });
+
+        Assert.Equal("src/a.ts", resolver.Resolve("main.ts", "./a"));
+        Assert.Null(resolver.Resolve("main.ts", "@/b"));
+    }
+
+    [Fact]
+    public void AnImportWrittenAsATypeIsOneOfTypes()
+    {
+        ModuleFile file = Read("""
+            let a: import('./a').T | null = null;
+            let b: typeof import('./b');
+            let c = x as import('./c').T<string>;
+            type D = import('./d').A.B;
+            let e: Promise<import('./e').T>;
+            const f = await import('./f');
+            const g = (await import('./g')).run<string>();
+            import('./h').then(m => m.run());
+            const i = import('./i') as Promise<X>;
+            """);
+
+        Assert.Equal(["./a", "./b", "./c", "./d", "./e"], file.Imports.Where(i => i.IsTypeOnly).Select(i => i.Specifier));
+        Assert.Equal(["./f", "./g", "./h", "./i"], file.Imports.Where(i => !i.IsTypeOnly).Select(i => i.Specifier));
+    }
+
+    [Fact]
+    public void ANameThatIsAmbiguousFurtherDownStaysNobodys()
+    {
+        ModuleGraph graph = Graph(new()
+        {
+            ["index.ts"] = "export * from './ambiguous'; export * from './third';",
+            ["renamed.ts"] = "export { x as y } from './ambiguous';",
+            ["ambiguous.ts"] = "export * from './first'; export * from './second';",
+            ["first.ts"] = "export const x = 1;",
+            ["second.ts"] = "export const x = 2;",
+            ["third.ts"] = "export const x = 3;",
+        });
+
+        Assert.Null(graph.Origin("index.ts", "x"));
+        Assert.Null(graph.Origin("renamed.ts", "y"));
     }
 
     [Fact]
