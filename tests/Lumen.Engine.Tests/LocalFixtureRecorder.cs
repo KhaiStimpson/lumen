@@ -94,7 +94,6 @@ public sealed class LocalFixtureRecorder
         await File.WriteAllLinesAsync(Path.Combine(output, "events.jsonl"), events.Select(e => formatter.Format(e)));
         await File.WriteAllLinesAsync(Path.Combine(output, "diffs.jsonl"), diffs.Select(d => formatter.Format(d)));
         await engine.StopAsync();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
     }
 
     private static async Task ExtractAsync(string repo, string sha, string target)

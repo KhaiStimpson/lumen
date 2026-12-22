@@ -13,7 +13,6 @@ public sealed class SchemaMigratorTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
         Directory.Delete(_directory, recursive: true);
     }
 
@@ -46,7 +45,7 @@ public sealed class SchemaMigratorTests : IDisposable
     private async Task<string> CreateAsync(string name, IReadOnlyList<string> migrations)
     {
         string path = Path.Combine(_directory, name + ".db");
-        await using SqliteConnection connection = new($"Data Source={path}");
+        await using SqliteConnection connection = new($"Data Source={path};Pooling=False");
         await connection.OpenAsync(Ct);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = string.Join('\n', migrations)
@@ -65,7 +64,7 @@ public sealed class SchemaMigratorTests : IDisposable
             Assert.Null(await store.GetVisitAsync(new PullRequestTarget(new PullRequestKey(new RepositoryRef("acme", "shop"), 1)), Ct));
         }
 
-        await using SqliteConnection connection = new($"Data Source={path}");
+        await using SqliteConnection connection = new($"Data Source={path};Pooling=False");
         await connection.OpenAsync(Ct);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT m.name || '.' || c.name || ' ' || c.type || ' ' || c.pk FROM sqlite_master m, pragma_table_info(m.name) c WHERE m.type = 'table' ORDER BY 1;";

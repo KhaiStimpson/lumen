@@ -15,7 +15,6 @@ public sealed class SqliteReviewStoreTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
         if (Directory.Exists(_directory))
         {
             Directory.Delete(_directory, recursive: true);
@@ -107,7 +106,7 @@ public sealed class SqliteReviewStoreTests : IDisposable
     public async Task ADatabaseFromBeforeTheAiTablesWereRemovedKeepsItsVisitsAndLosesTheAiTables()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(DatabasePath)!);
-        using (SqliteConnection connection = new($"Data Source={DatabasePath}"))
+        using (SqliteConnection connection = new($"Data Source={DatabasePath};Pooling=False"))
         {
             await connection.OpenAsync(Ct);
             using SqliteCommand command = connection.CreateCommand();
@@ -128,7 +127,6 @@ public sealed class SqliteReviewStoreTests : IDisposable
             await command.ExecuteNonQueryAsync(Ct);
         }
 
-        SqliteConnection.ClearAllPools();
         await using SqliteReviewStore store = new(DatabasePath, TimeProvider.System);
 
         Assert.Equal("head-1", (await store.GetVisitAsync(Pr1, Ct))?.LastOpenedHead);
@@ -145,8 +143,7 @@ public sealed class SqliteReviewStoreTests : IDisposable
 
     private List<long> SchemaVersions()
     {
-        SqliteConnection.ClearAllPools();
-        using SqliteConnection connection = new($"Data Source={DatabasePath}");
+        using SqliteConnection connection = new($"Data Source={DatabasePath};Pooling=False");
         connection.Open();
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT Version FROM SchemaVersion ORDER BY Version;";
@@ -162,7 +159,7 @@ public sealed class SqliteReviewStoreTests : IDisposable
 
     private HashSet<string> Tables()
     {
-        using SqliteConnection connection = new($"Data Source={DatabasePath}");
+        using SqliteConnection connection = new($"Data Source={DatabasePath};Pooling=False");
         connection.Open();
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table';";

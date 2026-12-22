@@ -48,7 +48,6 @@ public sealed class RazorPagesFixtureRecorder
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             foreach (string file in Directory.EnumerateFiles(parent, "*", SearchOption.AllDirectories))
             {
                 File.SetAttributes(file, FileAttributes.Normal);
@@ -134,7 +133,6 @@ public sealed class RazorPagesFixtureRecorder
         await File.WriteAllTextAsync(inboxPath, Neutral(formatter.Format(inbox)) + "\n");
 
         await engine.StopAsync();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try
         {
             Directory.Delete(data, recursive: true);
