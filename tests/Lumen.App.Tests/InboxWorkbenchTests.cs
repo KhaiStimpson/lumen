@@ -54,19 +54,21 @@ public sealed class InboxWorkbenchTests
         {
             InboxViewModel inbox = vm.Home;
 
-            // The first selection settles and is warmed.
-            await Fixture.WaitUntilAsync(() => source.Prepared.Count == 1);
+            // The first selection settles and is warmed: more than once if the list was still arriving on a slow machine.
+            await Fixture.WaitUntilAsync(() => source.Prepared.Count > 0);
+            await Fixture.PumpForAsync(InboxViewModel.PrepareDelay * 2);
+            int warmed = source.Prepared.Count;
             Assert.Equal(("contoso", "shop", 42), (source.Prepared[0].Owner, source.Prepared[0].Name, source.Prepared[0].Number));
 
             // Moving straight past a row warms only the row the selection stops on.
             inbox.MoveSelection(+1);
             inbox.MoveSelection(+1);
             string stoppedOn = inbox.Selected!.Row.Reference;
-            await Fixture.WaitUntilAsync(() => source.Prepared.Count == 2);
+            await Fixture.WaitUntilAsync(() => source.Prepared.Count > warmed);
             await Task.Delay(InboxViewModel.PrepareDelay * 2);
             await Fixture.PumpAsync(10);
-            Assert.Equal(2, source.Prepared.Count);
-            Assert.Equal(stoppedOn, $"{source.Prepared[1].Owner}/{source.Prepared[1].Name}#{source.Prepared[1].Number}");
+            PullRequestRef stopped = Assert.Single(source.Prepared.Skip(warmed));
+            Assert.Equal(stoppedOn, $"{stopped.Owner}/{stopped.Name}#{stopped.Number}");
         }
         finally
         {

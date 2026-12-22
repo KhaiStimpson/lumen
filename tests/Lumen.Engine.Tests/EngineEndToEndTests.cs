@@ -162,7 +162,7 @@ public sealed class EngineEndToEndTests : IAsyncLifetime
 
         RpcException ex = await Assert.ThrowsAsync<RpcException>(async () =>
             await client.SetFileViewedAsync(new SetFileViewedRequest { PullRequest = Pr, Path = WorkerScenario.NewWorkerPath, Viewed = true }));
-        Assert.Equal(StatusCode.Unavailable, ex.StatusCode);
+        Assert.True(ex.StatusCode == StatusCode.Unavailable, ex.ToString());
         Assert.Contains("GraphQL failed", ex.Status.Detail, StringComparison.Ordinal);
     }
 

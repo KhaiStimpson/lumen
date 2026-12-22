@@ -197,7 +197,7 @@ public sealed class GitHubRestClientTests : IDisposable
         Assert.Equal(2, _handler.Requests.Count);
         Assert.DoesNotContain("$after", _handler.Requests[0].Body, StringComparison.Ordinal);
         string body = _handler.Requests[1].Body!;
-        Assert.Contains(mutation + "(", body, StringComparison.Ordinal);
+        Assert.Contains(" " + mutation + "(", body, StringComparison.Ordinal);
         Assert.Contains("\"pullRequestId\":\"PR_kw42\"", body, StringComparison.Ordinal);
         Assert.Contains("\"path\":\"src/a.cs\"", body, StringComparison.Ordinal);
     }
