@@ -201,6 +201,7 @@ public sealed partial class Tracking(
     public static string Patch(ChangedFile? file) =>
         file is null
             ? ""
+            : file is { IsBinary: true, HeadBlob: { } blob } ? "blob:" + blob
             : string.Join('\n', file.Hunks.SelectMany(h => h.Lines).Where(l => l.Kind != Domain.DiffLineKind.Context)
                 .Select(l => (l.Kind == Domain.DiffLineKind.Added ? "+" : "-") + Domain.RedFlag.Normalise(l.Text)));
 

@@ -16,10 +16,10 @@ public sealed partial class TriageRunner(ITriageStore store, ILogger<TriageRunne
     /// <summary>Bump when a classifier changes what it proves, so cached triage from older rules is not reused.</summary>
     public const string ClassifierVersion = "fold/4";
 
-    /// <summary>The cache version includes the classifier, mechanical path rules and the diff's merge base.</summary>
+    /// <summary>The cache version includes the classifier, path rules and the diff's merge base.</summary>
     public static string VersionFor(ReviewSettings settings, string mergeBaseSha)
     {
-        string rules = string.Join("\n", settings.MechanicalPaths);
+        string rules = string.Join("\n", settings.MechanicalPaths) + "\n\n" + string.Join("\n", settings.SkippedPaths);
         string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rules)))[..12];
         return $"{ClassifierVersion}:{hash}:{mergeBaseSha}";
     }

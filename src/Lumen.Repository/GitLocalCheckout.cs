@@ -18,19 +18,7 @@ internal sealed class GitLocalCheckout(GitRunner git, string root, string baseSh
 
     public async Task<string> GetRangeDiffAsync(string fromSha, string toSha, bool ignoreWhitespace, IReadOnlyList<string>? paths, CancellationToken cancellationToken)
     {
-        List<string> args = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--src-prefix=a/", "--dst-prefix=b/", "-M", "-U3"];
-        if (ignoreWhitespace)
-        {
-            args.Add("-w");
-        }
-
-        args.AddRange([Sha(fromSha), Sha(toSha), "--"]);
-        if (paths is not null)
-        {
-            args.AddRange(paths.Select(Relative));
-        }
-
-        return (await git.RunAsync(RootPath, args, cancellationToken).ConfigureAwait(false)).StandardOutput;
+        return (await git.RunAsync(RootPath, GitDiff.Arguments(Sha(fromSha), Sha(toSha), ignoreWhitespace, paths?.Select(Relative)), cancellationToken).ConfigureAwait(false)).StandardOutput;
     }
 
     public async Task<bool> IsAncestorAsync(string ancestor, string descendant, CancellationToken cancellationToken) =>

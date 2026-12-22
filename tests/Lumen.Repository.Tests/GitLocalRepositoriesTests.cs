@@ -34,6 +34,57 @@ public sealed class GitLocalRepositoriesTests : IDisposable
     }
 
     [Fact]
+    public async Task FilesWithSpacesAndAccentsKeepTheirPathsAndCanBeRead()
+    {
+        string[] paths = ["docs/My Notes.md", "docs/café.md", "docs/日本.md"];
+        foreach (string path in paths)
+        {
+            _repo.Write(path, "one\n");
+        }
+
+        LocalReview review = await OpenCommittedAsync();
+
+        IReadOnlyList<string> parsed = [.. UnifiedDiffParser.Parse(await review.Checkout.GetDiffAsync(CancellationToken.None)).Select(f => f.Path)];
+        Assert.All(paths, path => Assert.Contains(path, parsed));
+        Assert.Equal(paths.Order(StringComparer.Ordinal), (await review.Checkout.ReadHeadFilesAsync(paths, CancellationToken.None)).Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task AUsersGitSettingForBlankLinesDoesNotShiftLineNumbers()
+    {
+        _repo.Write("notes.txt", "one\n\nthree\n");
+        _repo.Git("add", "-A");
+        _repo.Git("commit", "-q", "-m", "notes");
+        string before = _repo.Git("rev-parse", "HEAD").Trim();
+        _repo.Git("config", "diff.suppressBlankEmpty", "true");
+        _repo.Write("notes.txt", "one\n\nchanged\n");
+        LocalReview review = await OpenCommittedAsync();
+
+        string diff = await review.Checkout.GetRangeDiffAsync(before, review.Checkout.HeadSha, false, null, CancellationToken.None);
+
+        Assert.Equal(3, Assert.Single(UnifiedDiffParser.Parse(diff)).Hunks[0].Lines.Single(l => l.Kind == DiffLineKind.Added).NewNumber);
+    }
+
+    [Fact]
+    public async Task AnIndexLockLeftByAKilledSnapshotDoesNotBlockTheNextOne()
+    {
+        LocalBranchTarget target = new(_repo.Root, "main", LocalHeadKind.WorkingTree, null);
+        string index = Repositories.PrivateIndexPath(target);
+        Directory.CreateDirectory(Path.GetDirectoryName(index)!);
+        await File.WriteAllTextAsync(index + ".lock", "");
+        _repo.Write("notes.txt", "new\n");
+
+        Assert.True((await Repositories.OpenAsync(target, CancellationToken.None)).HasUncommittedChanges);
+    }
+
+    private async Task<LocalReview> OpenCommittedAsync()
+    {
+        _repo.Git("add", "-A");
+        _repo.Git("commit", "-q", "-m", "more");
+        return await Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.Branch, FixtureRepository.HeadBranch), CancellationToken.None);
+    }
+
+    [Fact]
     public async Task TheMergeBaseIsListedAndReadFromTheObjectDatabase()
     {
         LocalReview review = await Repositories.OpenAsync(new LocalBranchTarget(_repo.Root, "main", LocalHeadKind.Branch, FixtureRepository.HeadBranch), CancellationToken.None);

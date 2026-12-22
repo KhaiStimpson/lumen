@@ -84,6 +84,9 @@ public sealed class GitLocalRepositories(string dataDirectory) : ILocalRepositor
         string index = PrivateIndexPath(target);
         Directory.CreateDirectory(Path.GetDirectoryName(index)!);
         File.Delete(index);
+
+        // Left behind when git was killed part-way; nothing else uses this index.
+        File.Delete(index + ".lock");
         Dictionary<string, string> env = new()
         {
             ["GIT_INDEX_FILE"] = index,

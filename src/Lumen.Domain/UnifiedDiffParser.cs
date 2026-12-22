@@ -17,6 +17,9 @@ public static partial class UnifiedDiffParser
         /// <summary>Git's similarity index for a rename or copy (100 when only the path changed).</summary>
         public int? Similarity { get; init; }
 
+        /// <summary>The id of the head side's contents; null when git gave none (a pure rename).</summary>
+        public string? HeadBlob { get; init; }
+
         public int Additions => Hunks.Sum(h => h.Lines.Count(l => l.Kind == DiffLineKind.Added));
 
         public int Deletions => Hunks.Sum(h => h.Lines.Count(l => l.Kind == DiffLineKind.Removed));
@@ -145,15 +148,22 @@ public static partial class UnifiedDiffParser
         {
             file.IsBinary = true;
         }
+        else if (line.StartsWith("index ", StringComparison.Ordinal) && line.IndexOf("..", StringComparison.Ordinal) is > 0 and int dots)
+        {
+            file.HeadBlob = line[(dots + 2)..].Split(' ')[0];
+        }
         else if (line.StartsWith("+++ ", StringComparison.Ordinal) && line != "+++ /dev/null")
         {
-            file.Path = StripPrefix(Unquote(line[4..]));
+            file.Path = StripPrefix(Unquote(HeaderName(line)));
         }
         else if (line.StartsWith("--- ", StringComparison.Ordinal) && line != "--- /dev/null")
         {
-            file.OldPath = StripPrefix(Unquote(line[4..]));
+            file.OldPath = StripPrefix(Unquote(HeaderName(line)));
         }
     }
+
+    /// <summary>Git ends an unquoted name that has a space with a tab; a tab that is part of a name is always quoted.</summary>
+    private static string HeaderName(string line) => line.EndsWith('\t') ? line[4..^1] : line[4..];
 
     /// <summary>
     /// Splits the names after <c>diff --git </c>. Unquoted names may contain spaces, so the split is ambiguous; like git,
@@ -330,6 +340,8 @@ public static partial class UnifiedDiffParser
 
         public int? Similarity { get; set; }
 
+        public string? HeadBlob { get; set; }
+
         /// <summary>
         /// A copy has no kind of its own: it is reported as a modified file with the copy's source as its old path, because
         /// its hunks are a diff against that source, which is how a modified file with an old path is read.
@@ -348,6 +360,7 @@ public static partial class UnifiedDiffParser
             Hunks)
         {
             Similarity = Kind == FileChangeKind.Renamed || (IsCopy && Kind == FileChangeKind.Modified) ? Similarity : null,
+            HeadBlob = HeadBlob,
         };
     }
 
