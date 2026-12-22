@@ -6,7 +6,7 @@ namespace Lumen.Code.TypeScript.Modules;
 
 /// <summary>
 /// Finds the file a specifier names, as Vite and TypeScript would, among the files of one commit. Nothing is installed or
-/// run, so a package (<c>react</c>) names no file here, and only a path that is in the commit is ever an answer.
+/// run, so of the packages only the repository's own name a file here, and only a path that is in the commit is ever an answer.
 /// </summary>
 /// <param name="paths">Every file of the commit.</param>
 /// <param name="configs">The texts of its <see cref="IsConfig"/> files.</param>
@@ -36,6 +36,7 @@ internal sealed class ModuleResolver(IReadOnlySet<string> paths, IReadOnlyDictio
     };
 
     private readonly TsConfigReader _tsConfigs = new(configs);
+    private readonly Lazy<WorkspacePackages> _packages = new(() => new WorkspacePackages(configs));
     private readonly ConcurrentDictionary<string, IReadOnlyList<TsConfig>> _tsConfigsByFile = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ViteRoot?> _viteByFolder = new(StringComparer.Ordinal);
 
@@ -46,7 +47,7 @@ internal sealed class ModuleResolver(IReadOnlySet<string> paths, IReadOnlyDictio
     public static bool IsConfig(string path)
     {
         string name = path[(path.LastIndexOf('/') + 1)..];
-        return ViteConfigNames.Contains(name) || (name.EndsWith(".json", StringComparison.Ordinal)
+        return ViteConfigNames.Contains(name) || name == "package.json" || (name.EndsWith(".json", StringComparison.Ordinal)
             && (name.StartsWith("tsconfig", StringComparison.Ordinal) || name.StartsWith("jsconfig", StringComparison.Ordinal)
                 || path.Split('/')[..^1].Any(f => f is "tsconfig" or "tsconfigs" or "typescript-config")));
     }
@@ -82,7 +83,12 @@ internal sealed class ModuleResolver(IReadOnlySet<string> paths, IReadOnlyDictio
         }
 
         // "/src/main.tsx" and "/logo.svg": from Vite's root, then its public folder.
-        return clean.StartsWith('/') && vite is not null ? File(Join(vite.Folder, clean)) ?? File(Join(vite.Folder, "public" + clean)) : null;
+        if (clean.StartsWith('/'))
+        {
+            return vite is null ? null : File(Join(vite.Folder, clean)) ?? File(Join(vite.Folder, "public" + clean));
+        }
+
+        return _packages.Value.Resolve(clean, p => File(p));
     }
 
     private string? ByConfig(TsConfig config, string specifier)

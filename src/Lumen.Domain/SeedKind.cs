@@ -14,4 +14,7 @@ public enum SeedKind
     Middleware,
     Filter,
     TestOnly,
+
+    /// <summary>A React component a route shows.</summary>
+    ReactPage,
 }

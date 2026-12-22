@@ -76,6 +76,9 @@
     <!-- Progress, or the since-my-last-look summary -->
     <StackPanel Grid.Row="1" Margin="14,10,14,4" Spacing="4">
       <TextBlock Name="SliceProgress" Classes="caption" Text="{Binding Slices.SliceProgressLabel}" TextWrapping="Wrap" IsVisible="{Binding Slices.IsAllSlices}" />
+      <Border Name="SliceNotice" Classes="callout warn" IsVisible="{Binding Slices.SliceNotice, Converter={x:Static ObjectConverters.IsNotNull}}" Padding="8,6">
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Slices.SliceNotice}" />
+      </Border>
       <StackPanel Spacing="3" IsVisible="{Binding Slices.ShowSinceLastLook}">
         <TextBlock Name="SinceSummary" Classes="caption" Text="{Binding Slices.SinceLookSummary}" TextWrapping="Wrap" />
         <Border Name="RewrittenHistory" Classes="callout warn" IsVisible="{Binding Slices.IsHistoryRewritten}" Padding="8,6">

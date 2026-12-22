@@ -16,6 +16,9 @@ public sealed record TypeInfo(string Name, string Namespace, string Path, string
     /// <summary>Raw attribute text, e.g. <c>HtmlTargetElement("currency-input")</c>.</summary>
     public IReadOnlyList<string> AttributeText { get; init; } = [];
 
+    /// <summary>A controller's own <c>[Route]</c>s.</summary>
+    public IReadOnlyList<RouteTemplate> Routes { get; init; } = [];
+
     /// <summary>Constructor and primary-constructor parameter types: what the type has injected.</summary>
     public IReadOnlyList<TypeRef> Injected { get; init; } = [];
 

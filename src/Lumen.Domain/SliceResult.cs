@@ -7,6 +7,9 @@ public sealed record SliceResult(IReadOnlyList<Slice> Slices, IReadOnlyList<Slic
 
     public string? FallbackReason { get; init; }
 
+    /// <summary>What the slices are missing, in a sentence: files that could not be read for links. Null when nothing is.</summary>
+    public string? Notice { get; init; }
+
     public TimeSpan Duration { get; init; }
 
     public static SliceResult Fallback(string reason, TimeSpan duration) => new([], []) { FellBack = true, FallbackReason = reason, Duration = duration };

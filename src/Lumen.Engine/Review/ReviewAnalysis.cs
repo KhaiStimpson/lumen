@@ -93,7 +93,7 @@ public sealed partial class ReviewAnalysis(
 
             SliceProgress(session, "Building feature slices: reading the repository…");
             RepositoryIndex index = await BuildIndexAsync(checkout, budget.Token).ConfigureAwait(false);
-            int indexed = index.CSharp.Count + index.Razor.Count + index.Scripts.Count + index.WebForms.Count;
+            int indexed = index.CSharp.Count + index.Razor.Count + index.Scripts.Count + index.WebForms.Count + index.TypeScript.Count;
             session.Index = index;
             times = times with { Index = step.Elapsed };
 
@@ -110,7 +110,13 @@ public sealed partial class ReviewAnalysis(
             SliceResult result = await Task.Run(() => Slicer.Slice(graph, Slicer.Facts(snapshot, triage), options.Slicer, budget.Token), budget.Token).ConfigureAwait(false);
             result = result with { Duration = stopwatch.Elapsed };
             session.SliceRun = new SlicingRun(graph, result, times with { Slicing = step.Elapsed, Total = stopwatch.Elapsed });
-            await cache.SetCacheAsync(key, JsonSerializer.Serialize(result, Json), ct).ConfigureAwait(false);
+
+            // Slices that miss files are not kept: the next look may read them.
+            if (result.Notice is null)
+            {
+                await cache.SetCacheAsync(key, JsonSerializer.Serialize(result, Json), ct).ConfigureAwait(false);
+            }
+
             LogSliced(logger, session.Key, result.Slices.Count, stopwatch.ElapsedMilliseconds);
             return result;
         }
@@ -140,14 +146,14 @@ public sealed partial class ReviewAnalysis(
         ? string.Create(CultureInfo.InvariantCulture, $"{span.TotalMinutes:0.#} min")
         : string.Create(CultureInfo.InvariantCulture, $"{span.TotalSeconds:0.#} s");
 
-    /// <summary>Every file at head, reading the ones the link resolver understands (code, views, scripts, WebForms).</summary>
+    /// <summary>Every file at head, reading the ones the link resolver understands (code, views, scripts, TypeScript, WebForms).</summary>
     public static async Task<RepositoryIndex> BuildIndexAsync(IPullRequestCheckout checkout, CancellationToken ct)
     {
         IReadOnlyList<string> paths = await checkout.ListHeadFilesAsync(ct).ConfigureAwait(false);
         List<string> indexed = paths.Where(RepositoryIndex.IsIndexed).ToList();
         IReadOnlyDictionary<string, string> texts = await checkout.ReadHeadFilesAsync(indexed, ct).ConfigureAwait(false);
         IEnumerable<KeyValuePair<string, string>> files = paths.Select(p => new KeyValuePair<string, string>(p, texts.GetValueOrDefault(p) ?? ""));
-        return RepositoryIndex.Build(files, Parsed);
+        return RepositoryIndex.Build(files, Parsed, ct);
     }
 
     /// <summary>
@@ -156,9 +162,9 @@ public sealed partial class ReviewAnalysis(
     /// </summary>
     public static async Task<RepositoryIndex> MemberIndexAsync(Domain.PullRequestSnapshot snapshot, IPullRequestCheckout checkout, int memberUnitLines, CancellationToken ct)
     {
-        List<string> large = [.. snapshot.Files.Where(f => f.Kind != Domain.FileChangeKind.Deleted && f.Additions + f.Deletions > memberUnitLines).Select(f => f.Path)];
+        List<string> large = [.. snapshot.Files.Where(f => f.Kind != Domain.FileChangeKind.Deleted && f.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && f.Additions + f.Deletions > memberUnitLines).Select(f => f.Path)];
         IReadOnlyDictionary<string, string> texts = large.Count == 0 ? new Dictionary<string, string>() : await checkout.ReadHeadFilesAsync(large, ct).ConfigureAwait(false);
-        return RepositoryIndex.Build(texts, Parsed);
+        return RepositoryIndex.Build(texts, Parsed, ct);
     }
 
     /// <summary>
@@ -245,6 +251,7 @@ public sealed partial class ReviewAnalysis(
         {
             FellBack = result.FellBack,
             FallbackReason = result.FallbackReason ?? "",
+            Notice = result.Notice ?? "",
             DurationMs = (long)result.Duration.TotalMilliseconds,
         };
         ready.Slices.AddRange(result.Slices.Select(s =>

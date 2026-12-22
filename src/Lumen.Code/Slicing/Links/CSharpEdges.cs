@@ -141,6 +141,43 @@ internal static class CSharpEdges
         }
     }
 
+    /// <summary>What each minimal API uses, so a page that calls one isn't tied to everything in the file that maps it.</summary>
+    internal static void EndpointLinks(RepositoryIndex index, Names names, List<Link> links)
+    {
+        // Only a request from TypeScript leads to one endpoint; a C# change is read a file at a time.
+        foreach (CSharpFile file in index.TypeScript.Count == 0 ? [] : index.CSharp.Values.Where(f => f.Endpoints.Count > 0))
+        {
+            foreach (MappedEndpoint endpoint in file.Endpoints)
+            {
+                string node = ApiEndpoints.NodeOf(file, endpoint);
+                string label = node[(node.IndexOf("::", StringComparison.Ordinal) + 2)..];
+
+                // A handler that is a method of the type it is mapped in is read as if it were written there.
+                List<MemberInfo> handlers = [.. file.Types.Where(t => t.SimpleName == endpoint.Type).SelectMany(t => t.Members).Where(m => m.Kind == "method" && endpoint.Names.Contains(m.Name))];
+                HashSet<string> used = [.. endpoint.Names, .. handlers.SelectMany(h => h.Names)];
+                HashSet<string> accessed = [.. endpoint.Accessed, .. handlers.SelectMany(h => h.Accessed)];
+                foreach (TypeInfo target in used.Select(n => names.ResolveSimple(n, file, used)).OfType<TypeInfo>().Distinct())
+                {
+                    if (IsDbContext(target))
+                    {
+                        foreach ((string property, string entity) in target.DbSets.Where(s => accessed.Contains(s.Key)))
+                        {
+                            if (names.ResolveSimple(entity, index.CSharp[target.Path]) is { } entityType && entityType.Path != file.Path)
+                            {
+                                links.Add(new Link(node, entityType.Path, EdgeKind.DbSet, $"`{label}` uses `{target.SimpleName}.{property}` → `{entityType.SimpleName}`"));
+                            }
+                        }
+
+                        continue;
+                    }
+
+                    IEnumerable<TypeInfo> reached = target.IsInterface && Implementations(names, target) is [var only] ? [target, only] : [target];
+                    links.AddRange(reached.Where(t => t.Path != file.Path).Select(t => new Link(node, t.Path, EdgeKind.References, $"`{label}` uses `{t.SimpleName}`")));
+                }
+            }
+        }
+    }
+
     internal static void Inject(Names names, CSharpFile file, TypeInfo type, TypeRef parameter, List<Link> links, HashSet<string> injected, bool viaFromServices)
     {
         string verb = viaFromServices ? "takes [FromServices]" : "injects";

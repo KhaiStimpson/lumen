@@ -30,6 +30,18 @@ public sealed class LinkGraph
 
     public IReadOnlyList<Link> To(string node) => _in.TryGetValue(node, out List<Link>? links) ? links : [];
 
+    /// <summary>A TypeScript file's declarations as nodes. Its links are between those, so that a page isn't tied to all of a shared file.</summary>
+    internal IEnumerable<string> Declarations(string file) =>
+        Index.TypeScript.TryGetValue(file, out TypeScriptFile? script) ? script.Declarations.Where(d => d.Name.Length > 0).Select(d => $"{file}::{d.Name}") : [];
+
+    /// <summary>The links into a file from others, whichever part of it they name.</summary>
+    internal IEnumerable<Link> Into(string file) =>
+        Index.TypeScript.ContainsKey(file) ? Declarations(file).Append($"{file}::*").SelectMany(To).Where(l => FileOf(l.From) != file).Concat(To(file)) : To(file);
+
+    /// <summary>The links out of a file to others, whichever part of it has them.</summary>
+    internal IEnumerable<Link> OutOf(string file) =>
+        Index.TypeScript.ContainsKey(file) ? Declarations(file).SelectMany(From).Where(l => FileOf(l.To) != file).Concat(From(file)) : From(file);
+
     private static void Add(Dictionary<string, List<Link>> map, string key, Link link)
     {
         if (!map.TryGetValue(key, out List<Link>? list))

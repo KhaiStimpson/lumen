@@ -24,4 +24,10 @@ public sealed record CSharpFile(string Path, string Namespace, IReadOnlyList<str
 
     /// <summary>Minimal-API routes: <c>app.MapGet("/x", …)</c> patterns with their line.</summary>
     public IReadOnlyList<(string Route, int Line)> MinimalApis { get; init; } = [];
+
+    /// <summary>The minimal APIs whose whole route is written out, with what their handlers use.</summary>
+    public IReadOnlyList<MappedEndpoint> Endpoints { get; init; } = [];
+
+    /// <summary>Methods that map routes, called on a group: "MapOrders" and "/api/orders".</summary>
+    public IReadOnlyList<(string Method, string Prefix)> GroupCalls { get; init; } = [];
 }

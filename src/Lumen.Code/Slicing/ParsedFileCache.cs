@@ -30,7 +30,9 @@ public sealed class ParsedFileCache(int capacity = 50_000)
         lock (_gate)
         {
             Misses++;
-            if (_parsed.TryAdd(key, parsed))
+
+            // Not read (its parser gave up, or couldn't start) isn't what the file holds: next time may go better.
+            if (parsed is not null && _parsed.TryAdd(key, parsed))
             {
                 _order.Enqueue(key);
                 while (_order.Count > capacity)

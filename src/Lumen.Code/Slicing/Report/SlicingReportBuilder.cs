@@ -21,7 +21,7 @@ public static partial class SlicingReportBuilder
         "UsedBySliceAndShared", "UsedByShared", "ReachedFromUnchanged", "UsedByUnchanged", "NothingUses", "Startup", "Supporting",
         "SiteWide", "Styles", "OtherTests", "BuildAndConfig", "Infrastructure", "Docs", "OtherFiles", "PagesTogether", "Controller", "Action",
         "NoEntryPoint", "OverBudget", "Failed", "Index", "Links", "Slicing", "PullRequest", "LocalBranch",
-        "SeveralImplementations", "InjectedCollection", "PageLinkBuiltAtRunTime", "UrlBuiltAtRunTime", "IdInManyViews",
+        "SeveralImplementations", "InjectedCollection", "PageLinkBuiltAtRunTime", "UrlBuiltAtRunTime", "EndpointNotCertain", "IdInManyViews",
         "IdInFewViews", "UnresolvedHandlerUrl", "Page", "other", "none", "sagaro", "slicing", "report", "slicer",
         "Ready", "NotAvailable", "NotLoaded", "Plain", "Web", "Razor", "Worker", "BlazorWebAssembly", "Legacy", "Fallback",
         "NetCore", "NetStandard", "NetFramework", "Unknown", "InvalidXml", "Unreadable", "FrameworkStandIn", "PackMissing", "NoProject",
@@ -260,7 +260,7 @@ public static partial class SlicingReportBuilder
         _ when why.StartsWith("used by ", StringComparison.Ordinal) && why.EndsWith(" and by shared code", StringComparison.Ordinal) => "UsedBySliceAndShared",
         _ when why.StartsWith("used by ", StringComparison.Ordinal) => "UsedBySlices",
         _ when why.StartsWith("app startup", StringComparison.Ordinal) => "Startup",
-        _ when why.StartsWith("site-wide", StringComparison.Ordinal) || why.StartsWith("the layout of ", StringComparison.Ordinal) || why.StartsWith("applies to ", StringComparison.Ordinal) => "SiteWide",
+        _ when why.StartsWith("maps ", StringComparison.Ordinal) || why.StartsWith("site-wide", StringComparison.Ordinal) || why.StartsWith("the layout of ", StringComparison.Ordinal) || why.StartsWith("applies to ", StringComparison.Ordinal) => "SiteWide",
         _ => "None",
     };
 
@@ -269,7 +269,7 @@ public static partial class SlicingReportBuilder
     {
         if (slice.Kind == SliceKind.Feature)
         {
-            return slice.Seed is SeedKind.RazorPage or SeedKind.WebFormsPage && slice.Id == Domain.Slice.IdFor(SliceKind.Feature, "area:" + slice.SeedPath) ? "PagesTogether" : "";
+            return slice.Seed is SeedKind.RazorPage or SeedKind.WebFormsPage or SeedKind.ReactPage && slice.Id == Domain.Slice.IdFor(SliceKind.Feature, "area:" + slice.SeedPath) ? "PagesTogether" : "";
         }
 
         if (slice.Kind != SliceKind.Supporting)
@@ -818,6 +818,7 @@ public static partial class SlicingReportBuilder
         _ when reason.EndsWith(" may be one of them", StringComparison.Ordinal) => "InjectedCollection",
         _ when reason.Contains(" links to a page built from ", StringComparison.Ordinal) => "PageLinkBuiltAtRunTime",
         _ when reason.Contains(" calls a URL built at run time ", StringComparison.Ordinal) => "UrlBuiltAtRunTime",
+        _ when reason.Contains(", which may be ", StringComparison.Ordinal) => "EndpointNotCertain",
         _ when reason.Contains(", too many to tie ", StringComparison.Ordinal) => "IdInManyViews",
         _ when reason.Contains(" views: ", StringComparison.Ordinal) => "IdInFewViews",
         _ when reason.Contains(", which no page loading it resolves", StringComparison.Ordinal) => "UnresolvedHandlerUrl",

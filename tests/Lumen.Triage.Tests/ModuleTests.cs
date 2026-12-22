@@ -306,7 +306,8 @@ public sealed class ModuleTests
     [InlineData("web/vite.config.mts", true)]
     [InlineData("configs/tsconfig/base.json", true)]
     [InlineData("packages/typescript-config/react.json", true)]
-    [InlineData("package.json", false)]
+    [InlineData("package.json", true)]
+    [InlineData("package-lock.json", false)]
     [InlineData("src/tsconfig.ts", false)]
     public void SharedConfigsAreFoundByTheirFolder(string path, bool expected)
     {
@@ -387,6 +388,35 @@ public sealed class ModuleTests
 
         Assert.Null(graph.Origin("index.ts", "x"));
         Assert.Null(graph.Origin("renamed.ts", "y"));
+    }
+
+    [Theory]
+    [InlineData("""{ "name": "@acme/ui", "exports": { ".": "./src/main.ts", "./*": "./src/*.tsx" } }""", "@acme/ui", "packages/ui/src/main.ts")]
+    [InlineData("""{ "name": "@acme/ui", "exports": { ".": "./src/main.ts", "./*": "./src/*.tsx" } }""", "@acme/ui/Button", "packages/ui/src/Button.tsx")]
+    [InlineData("""{ "name": "@acme/ui", "exports": { ".": "./src/main.ts" } }""", "@acme/ui/Button", null)]
+    [InlineData("""{ "name": "@acme/ui", "exports": { "types": "./dist/main.d.ts", "import": "./dist/main.js" } }""", "@acme/ui", "packages/ui/src/main.ts")]
+    [InlineData("""{ "name": "@acme/ui", "main": "dist/main.js" }""", "@acme/ui", "packages/ui/src/main.ts")]
+    [InlineData("""{ "name": "@acme/ui", "types": "./dist/main.d.ts" }""", "@acme/ui", "packages/ui/src/main.ts")]
+    [InlineData("""{ "name": "@acme/ui" }""", "@acme/ui", "packages/ui/src/index.ts")]
+    [InlineData("""{ "name": "@acme/ui" }""", "@acme/ui/src/Button", "packages/ui/src/Button.tsx")]
+    [InlineData("""{ "name": "@acme/ui" }""", "@acme/other", null)]
+    [InlineData("""{ "name": "@acme/ui", "exports": "../../../../etc/hosts" }""", "@acme/ui/x", null)]
+    [InlineData("""{ "name": "@acme/ui", "exports": { ".": "\ud800" } }""", "@acme/ui", null)]
+    [InlineData("""{ "name": 3 }""", "@acme/ui", null)]
+    [InlineData("not json", "@acme/ui", null)]
+    public void ThePackagesOfTheRepositoryAreFoundByName(string package, string specifier, string? expected)
+    {
+        ModuleResolver resolver = Resolver(["packages/ui/src/main.ts", "packages/ui/src/index.ts", "packages/ui/src/Button.tsx"], new() { ["packages/ui/package.json"] = package });
+
+        Assert.Equal(expected, resolver.Resolve("apps/web/src/App.tsx", specifier));
+    }
+
+    [Fact]
+    public void ANameTwoPackagesHaveIsNeither()
+    {
+        ModuleResolver resolver = Resolver(["a/index.ts", "b/index.ts"], new() { ["a/package.json"] = """{ "name": "same" }""", ["b/package.json"] = """{ "name": "same" }""" });
+
+        Assert.Null(resolver.Resolve("App.tsx", "same"));
     }
 
     [Fact]

@@ -4,7 +4,7 @@
 
 [![Proudly Vibe Coded - Neon Flame](https://vibecoded.fyi/badges/flat/main/proudly-vibe-coded-neon-flame.svg)](https://vibecoded.fyi/)
 
-**Which parts of this pull request need a closer look?** Review groups changes by feature so you can read a Razor page, its handler and the code it calls together. It folds edits it can prove are mechanical and flags lines worth checking.
+**Which parts of this pull request need a closer look?** Review groups changes by feature so you can read a Razor page, its handler and the code it calls together, or a React page down to the .NET endpoint behind it. It folds edits it can prove are mechanical and flags lines worth checking.
 
 The analysis runs locally without an AI service. Review reads project files and Git objects without building or restoring the code under review.
 
@@ -265,12 +265,21 @@ re-request.
 
 ### How a change is grouped
 
-Every changed file is in exactly one slice. **Pages** are the changed entry points (Razor and WebForms pages,
+Every changed file is in exactly one slice. **Pages** are the changed entry points (Razor and WebForms pages, React pages,
 controllers, minimal APIs, hosted services, middleware, filters), each with the code only it reaches; pages that
 changed only themselves are read together by folder. **Shared code** is what two or more slices use, in groups
 named after their leading file that say who uses them. **No changed entry point** holds changed code no changed
 page reaches, grouped from its top file and saying which unchanged page reaches it. **Supporting files** are
 site-wide files and startup, styles, docs, build and config, and infrastructure.
+
+A **React page** is a component a React Router route shows (`<Route>` or `createBrowserRouter`). Its slice reads from
+the page through its components, hooks and API calls to the controller action or minimal API that answers them, and on
+to the services and data. Requests made with `fetch`, axios or your own wrapper around them are matched to C# by method
+and route. When more than one endpoint could answer, or the address is only known at run time, the match is listed
+under **Possible links** and moves no file. An endpoint that several changed pages call is shared code. The file with
+the routes joins a page's slice when only that page's route changed; otherwise it is site-wide. TypeScript is read from
+its syntax and imports (`tsconfig.json` paths, Vite aliases and workspace packages included), without type checking.
+If some TypeScript files can't be read, a note above the slices says how many.
 
 ### Anonymized slicing report
 

@@ -975,12 +975,14 @@ message SlicesReady {
   repeated Slice slices = 1;
   // Every membership edge, for "why this file is here".
   repeated SliceEdge edges = 2;
-  // Slicing failed, ran past its budget or the repository isn't Razor/WebForms-shaped: the file list stays.
+  // Slicing failed, ran past its budget or the repository has no code the slicer reads: the file list stays.
   bool fell_back = 3;
   string fallback_reason = 4;
   int64 duration_ms = 5;
   // Fingerprint of each unit's normalised changed lines (unit = path, or "path::Type.Member" in a large file).
   repeated UnitFingerprint units = 6;
+  // What the slices are missing, when some files could not be read for links; empty otherwise.
+  string notice = 7;
 }
 
 message UnitFingerprint {
