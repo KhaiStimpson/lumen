@@ -82,7 +82,7 @@ internal sealed partial class ScriptFindings
                 case "property_identifier" or "shorthand_property_identifier" or "string" when IsRawMarkup(i, node):
                     ReadRawMarkup(node);
                     break;
-                case "property_identifier" or "shorthand_property_identifier_pattern" or "string_fragment" when _tree.TextOf(i).StartsWith("VITE_", StringComparison.Ordinal):
+                case "property_identifier" or "shorthand_property_identifier_pattern" or "string_fragment" when _tree.TextOf(i).StartsWith("VITE_", StringComparison.Ordinal) && (node.Kind != "string_fragment" || IsIndex(node.Parent)):
                     ReadVariable(_tree.TextOf(i).ToString(), node);
                     break;
             }
@@ -91,7 +91,7 @@ internal sealed partial class ScriptFindings
         foreach (((int line, string member), int count) in _anys)
         {
             string text = LineText(line);
-            _found.Add(new ScriptFinding(FlagKind.WarningsSilenced, member, "any:" + text, line, line, $"`any` turns type checking off: {Shown(text)}.", count, IsCounted: true));
+            _found.Add(new ScriptFinding(FlagKind.WarningsSilenced, member, $"any:{count}:{text}", "any", line, line, $"`any` turns type checking off: {Shown(text)}.", count));
         }
     }
 
@@ -117,12 +117,13 @@ internal sealed partial class ScriptFindings
         for (int n = 0; n < lines.Length; n++)
         {
             string line = Short(lines[n]);
-            string? message = TypeCheckOff().IsMatch(line) ? "Type checking turned off" : LintOff().IsMatch(line) ? "Lint rule turned off" : null;
-            if (message is not null)
+            Match typeCheck = TypeCheckOff().Match(line);
+            if (typeCheck.Success || LintOff().IsMatch(line))
             {
+                string message = typeCheck.Success ? "Type checking turned off" : "Lint rule turned off";
                 // With the line it is for: the same words above another line silence something else.
                 string text = RedFlag.Normalise(line);
-                Add(FlagKind.WarningsSilenced, text + "|" + LineText(first + lines.Length), first + n, first + n, $"{message}: {Shown(text)}.");
+                Add(FlagKind.WarningsSilenced, text + "|" + LineText(first + lines.Length), typeCheck.Success ? typeCheck.Groups[1].Value : text, first + n, first + n, $"{message}: {Shown(text)}.");
             }
         }
     }
@@ -132,7 +133,7 @@ internal sealed partial class ScriptFindings
         if (_tree.Child(i, "body") is { } body && DropsAll(body))
         {
             string guarded = _tree.Child(node.Parent, "body") is { } tried ? Hash(_tree.Nodes[tried]) : "";
-            Add(FlagKind.SwallowedErrors, "catch:" + guarded, LineOf(node.Start), LineOf(node.End), "`catch` drops the error: nothing reports it, throws it or acts on it.");
+            Add(FlagKind.SwallowedErrors, "catch:" + guarded, "", LineOf(node.Start), LineOf(node.End), "`catch` drops the error: nothing reports it, throws it or acts on it.");
         }
     }
 
@@ -154,7 +155,7 @@ internal sealed partial class ScriptFindings
             };
             if (handler is { } drops && DropsError(drops))
             {
-                Add(FlagKind.SwallowedErrors, "handler:" + Hash(_tree.Nodes[on]), LineOf(_tree.Nodes[property].Start), LineOf(node.End),
+                Add(FlagKind.SwallowedErrors, "handler:" + Hash(_tree.Nodes[on]), "", LineOf(_tree.Nodes[property].Start), LineOf(node.End),
                     $"The error handler does nothing: {Shown("." + _tree.Text[_tree.Nodes[property].Start..node.End])}.");
             }
         }
@@ -162,7 +163,7 @@ internal sealed partial class ScriptFindings
         if (_isTest && Marked(function, given) is { } marked)
         {
             string title = given.Length > 0 && _tree.Nodes[given[0]].Kind is "string" or "template_string" ? _tree.TextOf(given[0]).ToString() : "";
-            Add(FlagKind.WeakenedTests, $"{marked.Text}:{title}", LineOf(node.Start), LineOf(marked.End), $"{(marked.IsOnly ? "Only this runs" : "Test skipped")}: {Shown(marked.Text)}.");
+            Add(FlagKind.WeakenedTests, $"{marked.Text}:{title}", marked.Text, LineOf(node.Start), LineOf(marked.End), $"{(marked.IsOnly ? "Only this runs" : "Test skipped")}: {Shown(marked.Text)}.");
         }
     }
 
@@ -174,12 +175,19 @@ internal sealed partial class ScriptFindings
     {
         int at = function;
         int? mark = null;
+        int? named = null;
         while (_tree.Nodes[at].Kind is "member_expression" or "call_expression")
         {
-            if (_tree.Nodes[at].Kind == "member_expression" && _tree.Child(at, "property") is { } property
-                && _tree.TextOf(property) is "only" or "skip" or "skipIf" or "runIf" or "fixme")
+            if (_tree.Nodes[at].Kind == "member_expression" && _tree.Child(at, "property") is { } property)
             {
-                mark = property;
+                if (_tree.TextOf(property) is "only" or "skip" or "skipIf" or "runIf" or "fixme")
+                {
+                    mark = property;
+                }
+                else if (named is null && _tree.TextOf(property) is "it" or "test" or "describe")
+                {
+                    named = property;
+                }
             }
 
             if ((_tree.Child(at, "object") ?? _tree.Child(at, "function")) is not { } inner)
@@ -190,7 +198,9 @@ internal sealed partial class ScriptFindings
             at = inner;
         }
 
-        if (_tree.Nodes[at].Kind != "identifier")
+        // "runner.it.only" and "test.describe.only" are named after the part that says what runs.
+        at = named ?? at;
+        if (_tree.Nodes[at].Kind is not ("identifier" or "property_identifier"))
         {
             return null;
         }
@@ -210,14 +220,15 @@ internal sealed partial class ScriptFindings
         {
             // it.only.each([…]) is what makes the function that it.only.each([…])('…', …) calls: one test, one finding.
             bool isMaker = _tree.Nodes[_tree.Nodes[function].Parent].Field == "function";
-            return isMaker ? null : (_tree.TextOf(marked) is "only", name.ToString() + "." + _tree.TextOf(marked).ToString(), _tree.Nodes[marked].End);
+            bool isNever = given.Length > 0 && _tree.Nodes[given[0]].Kind == "false";
+            return isMaker || isNever ? null : (_tree.TextOf(marked) is "only", name.ToString() + "." + _tree.TextOf(marked).ToString(), _tree.Nodes[marked].End);
         }
 
         foreach (int pair in given.Skip(1).Where(a => _tree.Nodes[a].Kind == "object").SelectMany(Parts).Where(p => _tree.Nodes[p].Kind == "pair"))
         {
-            if (_tree.Child(pair, "key") is { } key && _tree.Child(pair, "value") is { } value && _tree.TextOf(key) is "only" or "skip" && _tree.Nodes[value].Kind != "false")
+            if (_tree.Child(pair, "key") is { } key && _tree.Child(pair, "value") is { } value && _tree.TextOf(key).Trim("'\"") is "only" or "skip" && _tree.Nodes[value].Kind != "false")
             {
-                return (_tree.TextOf(key) is "only", $"{name} {{ {_tree.TextOf(key)}: {Short(_tree.TextOf(value))} }}", _tree.Nodes[pair].End);
+                return (_tree.TextOf(key).Trim("'\"") is "only", $"{name} {{ {_tree.TextOf(key)}: {Short(_tree.TextOf(value))} }}", _tree.Nodes[pair].End);
             }
         }
 
@@ -246,20 +257,25 @@ internal sealed partial class ScriptFindings
     private void ReadRawMarkup(TypeScriptNode node)
     {
         TypeScriptNode whole = node.Kind == "shorthand_property_identifier" ? node : _tree.Nodes[node.Parent];
-        Add(FlagKind.RawOutput, "html:" + Hash(whole), LineOf(whole.Start), LineOf(whole.End), $"React writes this to the page without encoding: {Shown(_tree.Text[whole.Start..whole.End])}.");
+        Add(FlagKind.RawOutput, "html:" + Hash(whole), null, LineOf(whole.Start), LineOf(whole.End), $"React writes this to the page without encoding: {Shown(_tree.Text[whole.Start..whole.End])}.");
     }
+
+    /// <summary><c>env['VITE_…']</c>: elsewhere the name is only a text.</summary>
+    private bool IsIndex(int text) => _tree.Nodes[text].Parent is >= 0 and int parent && _tree.Nodes[parent].Kind == "subscript_expression";
 
     private void ReadVariable(string name, TypeScriptNode node)
     {
         if (SecretNames.IsExposed(name))
         {
-            Add(FlagKind.SecretExposed, name, LineOf(node.Start), LineOf(node.Start), SecretNames.Message(name));
+            // The rest of the line may hold the value to use without one.
+            _found.Add(new ScriptFinding(FlagKind.SecretExposed, Member, name, null, LineOf(node.Start), LineOf(node.Start), SecretNames.Message(name)) { Identity = name });
         }
     }
 
     /// <summary><c>() =&gt; {}</c>, <c>() =&gt; null</c>, <c>function () {}</c> or a <c>noop</c>.</summary>
     private bool DropsError(int handler) => _tree.Nodes[handler].Kind switch
     {
+        "parenthesized_expression" => Parts(handler).All(DropsError),
         "arrow_function" or "function_expression" => _tree.Child(handler, "body") is { } body && (_tree.Nodes[body].Kind == "statement_block" ? DropsAll(body) : IsBlank(body)),
         "identifier" => _tree.TextOf(handler) is "noop",
         "member_expression" => _tree.Child(handler, "property") is { } property && _tree.TextOf(property) is "noop",
@@ -273,16 +289,19 @@ internal sealed partial class ScriptFindings
     private bool DropsAll(int block) => Parts(block).All(s => _tree.Nodes[s].Kind switch
     {
         "empty_statement" or "continue_statement" or "break_statement" => true,
+        "statement_block" => DropsAll(s),
         "return_statement" => Parts(s).All(IsBlank),
         _ => false,
     });
 
     private bool IsBlank(int value) => _tree.Nodes[value].Kind switch
     {
-        "undefined" or "null" or "true" or "false" or "number" => true,
+        "undefined" or "null" or "true" or "false" => true,
+        // Any other number may well be an error's code.
+        "number" => _tree.TextOf(value) is "0" or "1",
         "object" or "array" => !Parts(value).Any(),
-        "string" => _tree.Nodes[value].End - _tree.Nodes[value].Start <= 2,
-        "parenthesized_expression" or "as_expression" or "satisfies_expression" => IsBlank(Parts(value).First()),
+        "string" or "template_string" => _tree.Nodes[value].End - _tree.Nodes[value].Start <= 2,
+        "parenthesized_expression" or "as_expression" or "satisfies_expression" => Parts(value).Take(1).All(IsBlank),
         "unary_expression" => _tree.Child(value, "argument") is { } argument && IsBlank(argument),
         "identifier" => _tree.TextOf(value) is "undefined",
         _ => false,
@@ -291,7 +310,7 @@ internal sealed partial class ScriptFindings
     /// <summary>A node's named children without the comments.</summary>
     private IEnumerable<int> Parts(int node) => _tree.Children(node).Where(c => _tree.Nodes[c].IsNamed && _tree.Nodes[c].Kind != "comment");
 
-    private void Add(FlagKind kind, string key, int from, int to, string message) => _found.Add(new ScriptFinding(kind, Member, key, from, to, message));
+    private void Add(FlagKind kind, string key, string? alike, int from, int to, string message) => _found.Add(new ScriptFinding(kind, Member, key, alike, from, to, message));
 
     private int LineOf(int offset)
     {

@@ -132,13 +132,62 @@ public sealed class TypeScriptFlagTests
     [Theory]
     [InlineData("eslint.config.js", "    'no-console': 'off',", true)]
     [InlineData(".eslintrc.json", "    \"no-console\": [\"off\"],", true)]
+    [InlineData(".eslintrc.json", "    \"no-console\": 0,", true)]
+    [InlineData("eslint.config.js", "    max: 0,", false)]
     [InlineData("biome.json", "    \"noExplicitAny\": \"off\",", true)]
     [InlineData("eslint.config.js", "    'no-console': 'error',", false)]
     [InlineData("src/lights.json", "    \"lamp\": \"off\",", false)]
     public void ARuleTurnedOffInALintConfigIsFlagged(string path, string line, bool flagged) =>
         Assert.Equal(flagged, Added(path, line, FlagKind.WarningsSilenced).Length == 1);
 
+    [Fact]
+    public void ARuleTurnedOffNextToOneThatWasIsNew()
+    {
+        const string before = "{ 'a/x': 'off', 'a/y': 'warn' }\n";
+        Assert.Single(Changed("eslint.config.js", before, before.Replace("warn", "off", StringComparison.Ordinal)));
+        Assert.Empty(Changed("eslint.config.js", before, before.Replace("warn", "error", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void ADirectiveCopiedToANewLineIsNew()
+    {
+        const string before = "// @ts-ignore\nload(1);\nstart();\n";
+        RedFlag flag = Assert.Single(Changed(Page, before, "// @ts-ignore\nload(2);\nstart();\n// @ts-ignore\nload(1);\n"));
+        Assert.Equal(4, flag.Line);
+    }
+
+    [Fact]
+    public void AWiderDirectiveIsNew()
+    {
+        const string before = "// eslint-disable-next-line no-console\nload(1);\n";
+        Assert.Single(Changed(Page, before, before.Replace("-next-line no-console", "", StringComparison.Ordinal)));
+        Assert.Empty(Changed(Page, before, before.Replace("load(1)", "load(2)", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void OneMoreAnyFarIntoALongLineIsNew()
+    {
+        string before = $"export type T = ['{new string('a', 1200)}', any];\n";
+        Assert.Single(Changed(Page, before, before.Replace("any]", "any, any]", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void CodeTakenOutOfACommentIsNewAtTheChangeAboveIt()
+    {
+        const string before = "start();\n/*\nconst row: any = read();\n*/\nstop();\n";
+        RedFlag flag = Assert.Single(Changed(Page, before, before.Replace("/*\n", "", StringComparison.Ordinal).Replace("*/\n", "", StringComparison.Ordinal)));
+        Assert.Equal((DiffSide.Left, 2), (flag.Side, flag.Line));
+    }
+
     // Swallowed errors
+
+    [Fact]
+    public void EditingWhatADroppedErrorIsAboutIsNotNew()
+    {
+        const string before = "try { load(1); } catch { }\nsave(1).catch(() => {});\n";
+        Assert.Empty(Changed(Page, before, before.Replace("(1)", "(2)", StringComparison.Ordinal)));
+        Assert.Single(Changed(Page, before, before.Replace("(1)", "(2)", StringComparison.Ordinal) + "send().catch(() => {});\n"));
+    }
 
     [Theory]
     [InlineData("try { save(); } catch { }")]
@@ -150,6 +199,9 @@ public sealed class TypeScriptFlagTests
     [InlineData("save()?.catch(function () { });")]
     [InlineData("save().then(show, () => {});")]
     [InlineData("save().catch(noop);")]
+    [InlineData("save().catch((() => {}));")]
+    [InlineData("save().catch(() => ``);")]
+    [InlineData("try { save(); } catch { {} }")]
     [InlineData("save().catch(_.noop);")]
     public void DroppedErrorsAreFlagged(string code) => Assert.Single(Added(Page, code, FlagKind.SwallowedErrors));
 
@@ -162,6 +214,7 @@ public sealed class TypeScriptFlagTests
     [InlineData("export const f = () => { try { return load(); } catch { return <Failed />; } };")]
     [InlineData("let ok = true; try { save(); } catch { ok = false; }")]
     [InlineData("save().catch(report);")]
+    [InlineData("export const f = () => { try { return load(); } catch { return 503; } };")]
     [InlineData("save().catch(() => setFailed(true));")]
     [InlineData("save().then(() => {});")]
     [InlineData("save().finally(() => {});")]
@@ -191,7 +244,9 @@ public sealed class TypeScriptFlagTests
     [InlineData("fit('saves', () => {});", "Only this runs: `fit`.")]
     [InlineData("it.only.each([1, 2])('saves %i', () => {});", "Only this runs: `it.only`.")]
     [InlineData("test.skip('saves', () => {});", "Test skipped: `test.skip`.")]
-    [InlineData("test.describe.skip('orders', () => {});", "Test skipped: `test.skip`.")]
+    [InlineData("test.describe.skip('orders', () => {});", "Test skipped: `describe.skip`.")]
+    [InlineData("runner.it.only('saves', () => {});", "Only this runs: `it.only`.")]
+    [InlineData("it('saves', { 'skip': true }, () => {});", "Test skipped: `it { 'skip': true }`.")]
     [InlineData("it.skipIf(slow)('saves', () => {});", "Test skipped: `it.skipIf`.")]
     [InlineData("xit('saves', () => {});", "Test skipped: `xit`.")]
     [InlineData("it.skip.each`a\n${1}`('saves', () => {});", "Test skipped: `it.skip`.")]
@@ -202,6 +257,7 @@ public sealed class TypeScriptFlagTests
     [InlineData("it('saves', () => {});")]
     [InlineData("it.each([1])('saves %i', () => {});")]
     [InlineData("it('saves', { skip: false }, () => {});")]
+    [InlineData("test.skip(false, 'unsupported');")]
     [InlineData("it('runs', () => { rows.skip(2); chart.only('x'); });")]
     [InlineData("// it.only('saves', () => {});")]
     [InlineData("it('explains it.only', () => {});")]
@@ -254,6 +310,22 @@ public sealed class TypeScriptFlagTests
         Assert.Empty(Changed(".env", "VITE_API_SECRET=hunter2\n", "VITE_API_SECRET=hunter3\n"));
         Assert.Empty(Changed(".env", "A=1\n", "A=1\n# VITE_API_SECRET=\n"));
     }
+
+    [Fact]
+    public void OnlyTheVariablesNameIsKept()
+    {
+        RedFlag code = Assert.Single(Changed(Page, "export {};\n", "export {};\nconst key = import.meta.env.VITE_API_SECRET ?? 'hunter2';\n"));
+        Assert.Equal("VITE_API_SECRET", code.NormalisedLine);
+        Assert.Empty(Changed(".env", "A=1\n", "A=1\nVITE_API_URL=VITE_HUNTER_SECRET\n"));
+        Assert.Single(Changed(".env", "TITLE='VITE_API_SECRET'\n", "VITE_API_SECRET=hunter2\n"));
+        Assert.Empty(Added(Page, "export const help = 'VITE_API_SECRET';", FlagKind.SecretExposed));
+    }
+
+    [Theory]
+    [InlineData("ARG VITE_API_SECRET")]
+    [InlineData("ENV VITE_API_SECRET hunter2")]
+    [InlineData("RUN VITE_API_SECRET=hunter2 npm run build")]
+    public void ADockerfileThatSetsOneIsFlagged(string line) => Assert.Single(Added("web/Dockerfile", line, FlagKind.SecretExposed));
 
     // Files
 

@@ -56,6 +56,8 @@ public static partial class RedFlags
                     // A detector that cannot read a file finds nothing in it; the others still run.
                 }
             }
+
+            file.ForgetScripts();
         }
 
         return [.. flags.DistinctBy(f => f.Id).OrderBy(f => f.Path, StringComparer.Ordinal).ThenBy(f => f.Line)];

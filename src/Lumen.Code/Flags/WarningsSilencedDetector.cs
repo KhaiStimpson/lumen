@@ -13,11 +13,13 @@ public sealed partial class WarningsSilencedDetector : IRedFlagDetector
     public IEnumerable<RedFlag> Detect(FlagFile file, FlagContext context)
     {
         string name = Path.GetFileName(file.Path);
+        bool isLintConfig = IsLintConfig(name);
+        HashSet<string> offBefore = isLintConfig ? file.Removed.SelectMany(l => RulesOff(l.Text)).ToHashSet(StringComparer.Ordinal) : [];
         foreach (DiffLine line in file.AddedCode)
         {
             bool silenced = (file.IsCSharp && (Pragma().IsMatch(line.Text) || line.Text.Contains("SuppressMessage", StringComparison.Ordinal)))
                 || (name.Equals(".editorconfig", StringComparison.OrdinalIgnoreCase) && Severity().IsMatch(line.Text))
-                || (IsLintConfig(name) && line.Text.Length <= MaxRuleChars && RuleOff().IsMatch(line.Text) && !file.Removed.Any(r => r.Text.Length <= MaxRuleChars && RuleOff().Match(r.Text).Value == RuleOff().Match(line.Text).Value))
+                || (isLintConfig && RulesOff(line.Text).Any(r => !offBefore.Contains(r)))
                 || (IsBuildFile(file.Path) && line.Text.Contains("<NoWarn>", StringComparison.Ordinal));
             if (silenced)
             {
@@ -37,8 +39,11 @@ public sealed partial class WarningsSilencedDetector : IRedFlagDetector
         name.StartsWith(".eslintrc", StringComparison.OrdinalIgnoreCase) || name.StartsWith("eslint.config.", StringComparison.OrdinalIgnoreCase)
         || name.Equals(".oxlintrc.json", StringComparison.OrdinalIgnoreCase) || name is "biome.json" or "biome.jsonc";
 
-    // A 0 also turns a rule off, but is as often an option's value.
-    [GeneratedRegex(@"[""']?[\w@/-]+[""']?\s*:\s*\[?\s*[""']?off\b", RegexOptions.IgnoreCase)]
+    private static IEnumerable<string> RulesOff(string line) =>
+        line.Length > MaxRuleChars ? [] : RuleOff().Matches(line).Select(m => m.Groups["rule"].Value);
+
+    // A 0 turns a rule off too; without quotes around the name it is as often an option's value.
+    [GeneratedRegex(@"[""']?(?<rule>[\w@/-]+)[""']?\s*:\s*\[?\s*[""']?off\b|[""'](?<rule>[\w@/-]+)[""']\s*:\s*\[?\s*0\s*(,|\]|\}|$)", RegexOptions.IgnoreCase)]
     private static partial Regex RuleOff();
 
     [GeneratedRegex(@"^\s*#\s*pragma\s+warning\s+disable")]

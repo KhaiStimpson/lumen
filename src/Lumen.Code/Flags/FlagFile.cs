@@ -50,6 +50,9 @@ public sealed class FlagFile(ChangedFile file, string? baseText, string? headTex
     // A file renamed from .js has a base only the head's grammar can read.
     internal TypeScriptTree? BaseScript => (_baseScript ??= new(() => BaseText is { } t ? TypeScriptSource.Parse(Path, t) : null)).Value;
 
+    /// <summary>A tree can be many times its file's size, and only the file's own detectors read it.</summary>
+    internal void ForgetScripts() => (_baseScript, _headScript) = (null, null);
+
     /// <summary>A 1-based line, or empty past the end.</summary>
     public string HeadLine(int line) => LineIn(_headLines ??= HeadText?.Split('\n') ?? [], line);
 

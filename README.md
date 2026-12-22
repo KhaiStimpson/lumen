@@ -293,17 +293,18 @@ counted: the order of a class's methods, or a private function's name in a stack
 ### Red flags in TypeScript and React
 
 A red flag is a fact about a line, never a score, and a fold never hides one. In TypeScript, TSX and JSX a change is
-flagged when it brings one of these (moving one within its function doesn't count, and moving it anywhere else does):
+flagged when it brings one of these (moving one within its function, or editing a line that had one, doesn't count; moving it anywhere else does):
 
 - **Raw output**: `dangerouslySetInnerHTML`, unless the markup is a fixed text in the code.
 - **Warnings silenced**: a new `any` (not in tests), `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, a comment that turns an
-  ESLint, Oxlint, TSLint or Biome rule off, or a rule set to `off` in the linter's config.
+  ESLint, Oxlint, TSLint or Biome rule off, or a rule set to `off` (or 0) in ESLint's, Oxlint's or Biome's config.
 - **Error swallowed**: a `catch`, `.catch(…)` or second `.then(…)` handler that does nothing with the error, or only returns an empty value.
 - **Tests weakened**: a test singled out (`it.only`, `fit`) or skipped (`it.skip`, `xit`, `skipIf`, `{ skip: true }`).
 - **Secret in the browser**: a `VITE_` variable named like a secret (`VITE_API_SECRET`), in code, `.env` files, pipelines
   and Dockerfiles. Vite builds those variables into what browsers download. Keys that are meant to be public, such as a
   publishable or Firebase key, aren't flagged. Only the name is shown.
 
+The same line twice in one function is one flag. Markup that reaches an element through `{...props}` isn't followed.
 Plain `.js` files get fewer of these checks.
 
 ### How a change is grouped

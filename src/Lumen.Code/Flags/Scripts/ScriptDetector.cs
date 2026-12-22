@@ -16,58 +16,71 @@ internal sealed class ScriptDetector : IRedFlagDetector
         }
 
         ChangedLines changed = new(file.File);
-        List<ScriptFinding> now = ScriptFindings.In(head, file.Path);
-        ILookup<bool, ScriptFinding> byChange = now.ToLookup(changed.IsTouched);
-        Dictionary<(FlagKind, string, string), int> before = [];
-        Dictionary<(FlagKind, string), int> counted = [];
-        foreach (ScriptFinding finding in file.BaseScript is { } tree ? ScriptFindings.In(tree, file.Path) : [])
+        HashSet<(FlagKind, int)> unchanged = [];
+        Dictionary<(FlagKind, string, string), Stack<(int Run, ScriptFinding Finding)>> same = [];
+        Dictionary<(int, FlagKind, string), int> alike = [];
+        foreach (ScriptFinding was in file.BaseScript is { } tree ? ScriptFindings.In(tree, file.Path) : [])
         {
-            before[Same(finding)] = before.GetValueOrDefault(Same(finding)) + 1;
-            if (finding.IsCounted)
+            if (changed.RunIn(DiffSide.Left, was.From, was.To) is not { } run)
             {
-                counted[(finding.Kind, finding.Member)] = counted.GetValueOrDefault((finding.Kind, finding.Member)) + finding.Count;
+                unchanged.Add((was.Kind, was.From));
+                continue;
+            }
+
+            if (!same.TryGetValue((was.Kind, was.Member, was.Key), out Stack<(int, ScriptFinding)>? these))
+            {
+                same[(was.Kind, was.Member, was.Key)] = these = new();
+            }
+
+            these.Push((run, was));
+            Count(run, was, was.Count);
+        }
+
+        // A side with errors may have lost anything, so there only the lines that changed say what is new.
+        bool isWhole = head is { HasErrors: false } && file.BaseScript is { HasErrors: false };
+        List<RedFlag> flags = [];
+        List<(int Run, ScriptFinding Finding)> left = [];
+        foreach (ScriptFinding now in ScriptFindings.In(head, file.Path))
+        {
+            if (changed.RunIn(DiffSide.Right, now.From, now.To) is { } run)
+            {
+                if (same.TryGetValue((now.Kind, now.Member, now.Key), out Stack<(int Run, ScriptFinding Finding)>? these) && these.TryPop(out (int Run, ScriptFinding Finding) was))
+                {
+                    Count(was.Run, was.Finding, -was.Finding.Count);
+                }
+                else
+                {
+                    left.Add((run, now));
+                }
+            }
+            else if (isWhole && !unchanged.Contains((now.Kind, changed.OldLine(now.From))))
+            {
+                // The same line, but it did nothing before: the comment around it was taken away.
+                flags.Add(Flag(file, now, changed.Above(now.From)));
             }
         }
 
-        // What the change didn't touch is what was there before; the rest was there if there are any left.
-        foreach (ScriptFinding finding in byChange[false])
+        foreach ((int run, ScriptFinding now) in left)
         {
-            Take(finding);
-        }
-
-        List<ScriptFinding> added = [.. byChange[true].Where(f => !Take(f))];
-        return added.Where(f => !f.IsCounted || !TakeCounted(f)).Select(f => Flag(f, file, changed));
-
-        bool Take(ScriptFinding finding)
-        {
-            if (before.GetValueOrDefault(Same(finding)) is not (> 0 and int left))
+            if (now.Alike is null || alike.GetValueOrDefault((run, now.Kind, now.Alike)) < now.Count)
             {
-                return false;
+                flags.Add(Flag(file, now, changed.Shown(run, now.From, now.To)));
             }
 
-            before[Same(finding)] = left - 1;
-            if (finding.IsCounted)
-            {
-                counted[(finding.Kind, finding.Member)] -= finding.Count;
-            }
-
-            return true;
+            Count(run, now, -now.Count);
         }
 
-        bool TakeCounted(ScriptFinding finding)
+        return flags;
+
+        void Count(int run, ScriptFinding finding, int by)
         {
-            int left = counted.GetValueOrDefault((finding.Kind, finding.Member));
-            counted[(finding.Kind, finding.Member)] = left - finding.Count;
-            return left >= finding.Count;
+            if (finding.Alike is { } kind)
+            {
+                alike[(run, finding.Kind, kind)] = alike.GetValueOrDefault((run, finding.Kind, kind)) + by;
+            }
         }
     }
 
-    private static (FlagKind Kind, string Member, string Key) Same(ScriptFinding finding) => (finding.Kind, finding.Member, finding.Key);
-
-    private static RedFlag Flag(ScriptFinding finding, FlagFile file, ChangedLines changed)
-    {
-        // The change to it may be on a later line than it starts on, or be only what was removed from it.
-        (DiffSide side, int line) = changed.In(finding);
-        return new RedFlag(finding.Kind, file.Path, side, line, finding.Message) { Member = finding.Member };
-    }
+    private static RedFlag Flag(FlagFile file, ScriptFinding finding, (DiffSide Side, int Line) at) =>
+        new(finding.Kind, file.Path, at.Side, at.Line, finding.Message) { Member = finding.Member, NormalisedLine = finding.Identity };
 }

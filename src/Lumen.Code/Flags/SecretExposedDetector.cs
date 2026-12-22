@@ -37,6 +37,7 @@ public sealed partial class SecretExposedDetector : IRedFlagDetector
     private static IEnumerable<string> Names(string line) =>
         line.TrimStart().StartsWith('#') ? [] : Variable().Matches(line).Select(m => m.Value).Where(SecretNames.IsExposed).Distinct(StringComparer.Ordinal);
 
-    [GeneratedRegex(@"\bVITE_\w+")]
+    // Where one is given a value: "NAME=", "NAME:", "ARG NAME". On the other side of the "=" it would be a value.
+    [GeneratedRegex(@"(?<!=\s*[""']?)\bVITE_\w+\b(?=[""']?\s*[=:])|(?<=^\s*(ARG|ENV)\s+)VITE_\w+", RegexOptions.IgnoreCase)]
     private static partial Regex Variable();
 }
