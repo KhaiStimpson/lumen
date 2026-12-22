@@ -51,6 +51,58 @@ public sealed class InspectorTests
     }
 
     [AvaloniaFact]
+    public async Task EscapeClosesTheSubmitDialogBeforeTheSheetUnderIt()
+    {
+        await using AppSession session = await AppSession.OpenAsync();
+        session.Window.Width = 1100;
+        await Fixture.PumpAsync(5);
+        session.PullRequest.IsRightPaneOpen = true;
+        session.PullRequest.OpenSubmit();
+        await Fixture.PumpAsync(5);
+        Assert.True(session.PullRequest.IsSubmitOpen);
+
+        await session.PressAsync(PhysicalKey.Escape);
+
+        Assert.False(session.PullRequest.IsSubmitOpen);
+        Assert.True(session.PullRequest.IsRightPaneOpen);
+    }
+
+    [AvaloniaFact]
+    public async Task EscapeReturnsFocusToWhereItWasForThisOpeningNotAnEarlierOne()
+    {
+        await using AppSession session = await AppSession.OpenAsync();
+        session.Window.Width = 1100;
+        await Fixture.PumpAsync(5);
+        Control[] places = [.. session.Window.GetVisualDescendants().OfType<Button>().Where(b => b is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, Focusable: true }).Take(2)];
+        places[0].Focus();
+        session.PullRequest.IsRightPaneOpen = true;
+        await Fixture.PumpAsync(5);
+        session.PullRequest.IsRightPaneOpen = false;
+        await Fixture.PumpAsync(5);
+
+        places[1].Focus();
+        session.PullRequest.IsRightPaneOpen = true;
+        await Fixture.PumpAsync(5);
+        await session.PressAsync(PhysicalKey.Escape);
+
+        Assert.False(session.PullRequest.IsRightPaneOpen);
+        Assert.Same(places[1], session.Window.FocusManager?.GetFocusedElement());
+    }
+
+    [AvaloniaFact]
+    public async Task LeavingAPullRequestDropsItsToast()
+    {
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestView view = session.Window.GetVisualDescendants().OfType<PullRequestView>().Single();
+        session.PullRequest.Toast = "Copied";
+
+        view.DataContext = null;
+
+        // The toast's timer used to reach for whichever pull request was up when it ran out, or none.
+        Assert.Null(session.PullRequest.Toast);
+    }
+
+    [AvaloniaFact]
     public async Task BelowTwelveHundredPixelsTheInspectorIsASheetThatEscapeCloses()
     {
         await using AppSession session = await AppSession.OpenAsync();

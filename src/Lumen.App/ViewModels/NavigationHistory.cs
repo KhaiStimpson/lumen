@@ -74,5 +74,5 @@ public sealed class NavigationHistory
     }
 
     private static bool Same(NavigationPlace a, NavigationPlace b) =>
-        a.Path == b.Path && a.IsSource == b.IsSource && a.Side == b.Side && a.Line == b.Line && Math.Abs(a.ScrollOffset - b.ScrollOffset) < 1;
+        a.Path == b.Path && a.IsSource == b.IsSource && a.SourceSide == b.SourceSide && a.Side == b.Side && a.Line == b.Line && Math.Abs(a.ScrollOffset - b.ScrollOffset) < 1;
 }

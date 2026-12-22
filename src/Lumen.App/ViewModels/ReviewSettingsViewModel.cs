@@ -109,14 +109,18 @@ public sealed partial class ReviewSettingsViewModel(IReviewSource source) : Obse
     private async Task AddAsync(ObservableCollection<string> list, string entry, Action clear)
     {
         string trimmed = entry.Trim();
-        clear();
-        if (trimmed.Length == 0 || list.Contains(trimmed))
+        if (trimmed.Length > 0 && !list.Contains(trimmed))
         {
-            return;
+            list.Add(trimmed);
+            await SaveAsync().ConfigureAwait(true);
+            if (Error is not null)
+            {
+                // The list is back as it was; what was typed stays, to try again.
+                return;
+            }
         }
 
-        list.Add(trimmed);
-        await SaveAsync().ConfigureAwait(true);
+        clear();
     }
 
     private async Task RemoveAsync(ObservableCollection<string> list, string entry)

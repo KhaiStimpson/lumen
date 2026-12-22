@@ -155,6 +155,10 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             _viewModel.Find.PropertyChanged -= OnFindPropertyChanged;
             DetachNavigation(_viewModel);
             DetachReferences(_viewModel);
+
+            // The timer that takes a toast down belongs to this view, so a toast doesn't outlive the pull request shown in it.
+            _toast?.Cancel();
+            _viewModel.Toast = null;
         }
 
         _viewModel = DataContext as PullRequestViewModel;
@@ -420,7 +424,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
                 await App.Motion.DialogInAsync(SubmitOverlay.FindControl<Border>("SubmitDialog")!, CancellationToken.None).ConfigureAwait(true);
                 break;
 
-            case nameof(PullRequestViewModel.Toast) when _viewModel.Toast is not null:
+            case nameof(PullRequestViewModel.Toast) when _viewModel is { Toast: not null } shown:
                 _toast?.Cancel();
                 _toast = new CancellationTokenSource();
                 CancellationToken token = _toast.Token;
@@ -428,7 +432,7 @@ public sealed partial class PullRequestView : UserControl, IDisposable
                 try
                 {
                     await Task.Delay(Services.Timings.ToastHold, token).ConfigureAwait(true);
-                    _viewModel.Toast = null;
+                    shown.Toast = null;
                 }
                 catch (OperationCanceledException)
                 {

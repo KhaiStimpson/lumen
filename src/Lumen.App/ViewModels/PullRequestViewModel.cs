@@ -422,6 +422,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         OnPropertyChanged(nameof(GeneratedSummary));
         Error = null;
         NewHeadLabel = null;
+        ++_scopeVersion;
         Scope = null;
         ScopeFiles.Clear();
         Timeline.Clear();
@@ -624,6 +625,8 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         {
             await SelectFileAsync(firstReviewable).ConfigureAwait(true);
         }
+
+        await RestoreDraftsAsync().ConfigureAwait(true);
     }
 
     internal void RebuildTree()
@@ -700,13 +703,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
             try
             {
                 string key = DiffKey(file.Path);
-                GetFileDiffRequest request = new() { PullRequest = Ref, Path = file.Path, IgnoreWhitespace = IgnoreWhitespace };
-                if (Scope is { } scope)
-                {
-                    request.Range = new CommitRange { FromSha = scope.FromSha, ToSha = scope.ToSha };
-                }
-
-                diff = await _source.GetFileDiffAsync(request, linked.Token).ConfigureAwait(true);
+                diff = await _source.GetFileDiffAsync(DiffRequest(file.Path), linked.Token).ConfigureAwait(true);
                 if (linked.IsCancellationRequested)
                 {
                     return;
@@ -741,12 +738,25 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
             await LoadHeadAsync(file, version).ConfigureAwait(true);
         }
 
-        if (version == _diffVersion)
+        if (version != _diffVersion)
         {
-            RebuildCurrentDiff();
+            return;
         }
 
+        RebuildCurrentDiff();
         Slices.OnFileSelected(file);
+    }
+
+    /// <summary>What <see cref="DiffKey"/> stands for: the file's diff in the scope on screen.</summary>
+    private GetFileDiffRequest DiffRequest(string path)
+    {
+        GetFileDiffRequest request = new() { PullRequest = Ref, Path = path, IgnoreWhitespace = IgnoreWhitespace };
+        if (Scope is { } scope)
+        {
+            request.Range = new CommitRange { FromSha = scope.FromSha, ToSha = scope.ToSha };
+        }
+
+        return request;
     }
 
     partial void OnShowFullFileChanged(bool value) => FullFileLoad = ApplyShowFullFileAsync();

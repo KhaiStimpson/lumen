@@ -25,7 +25,7 @@ public static class TextSearch
             if (options.WholeWord)
             {
                 // A word boundary only means something next to a word character; "(x)" as a whole word still matches.
-                pattern = $"(?<![\\w]){pattern}(?![\\w])";
+                pattern = $"(?<![\\w])(?:{pattern})(?![\\w])";
             }
 
             RegexOptions flags = RegexOptions.CultureInvariant | (options.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase);

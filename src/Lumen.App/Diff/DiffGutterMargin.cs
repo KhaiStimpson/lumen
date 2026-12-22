@@ -29,7 +29,7 @@ internal sealed class DiffGutterMargin : AbstractMargin
 
     private int? _hoverLine;
     private (LineSide Side, int Line, int DocumentLine)? _pressed;
-    private (LineSide Side, int Line, int DocumentLine)? _lastTarget;
+    private (string? Path, LineSide Side, int Line)? _lastTarget;
 
     private double DigitWidth => Measure("0").Width;
 
@@ -310,8 +310,8 @@ internal sealed class DiffGutterMargin : AbstractMargin
             return;
         }
 
-        // Shift-click extends from the last line clicked, on the same side.
-        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) && _lastTarget is { } previous && previous.Side == target.Side)
+        // Shift-click extends from the last line clicked, on the same side of the same file.
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) && _lastTarget is { } previous && previous.Path == _owner.Diff?.Path && previous.Side == target.Side)
         {
             _owner.GutterSelection = null;
             _owner.TextView.InvalidateLayer(KnownLayer.Background);
@@ -342,7 +342,7 @@ internal sealed class DiffGutterMargin : AbstractMargin
             : start.Line;
         _owner.GutterSelection = null;
         _owner.TextView.InvalidateLayer(KnownLayer.Background);
-        _lastTarget = (start.Side, end, start.DocumentLine);
+        _lastTarget = (_owner.Diff?.Path, start.Side, end);
         CommentRequested?.Invoke(new LineCommentRequest(start.Side, end, end == start.Line ? null : start.Line));
         e.Handled = true;
     }

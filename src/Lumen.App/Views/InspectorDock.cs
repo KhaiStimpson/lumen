@@ -119,6 +119,12 @@ public sealed class InspectorDock
         }
 
         bool open = _isOpen();
+        if (!open)
+        {
+            // However it closed, the next opening remembers its own opener.
+            _opener = null;
+        }
+
         ColumnDefinition column = _grid.ColumnDefinitions[_column];
         _inspector.Classes.Set("sheet", sheet);
         if (sheet)

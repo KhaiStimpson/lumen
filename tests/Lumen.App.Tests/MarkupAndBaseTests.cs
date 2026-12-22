@@ -192,6 +192,20 @@ public sealed class MarkupAndBaseTests
     }
 
     [AvaloniaFact]
+    public async Task GoingBackToABaseSideSourceViewShowsTheBaseSideAgain()
+    {
+        await using NavigationSession session = await NavigationSession.OpenAsync(withBase: true);
+        PullRequestViewModel pr = session.PullRequest;
+        await pr.OpenSourceAsync("src/Shop.Web/Data/Entities/Customer.cs", LineSide.Left);
+        await Fixture.PumpAsync(20);
+        await session.SelectAsync(NavigationSession.InvoiceService);
+
+        await pr.GoBackAsync();
+
+        Assert.Equal(LineSide.Left, pr.Source?.Side);
+    }
+
+    [AvaloniaFact]
     public async Task TheStatusLineShowsTheBaseWorkspaceLoadingAndThenSettles()
     {
         await using NavigationSession session = await NavigationSession.OpenAsync();

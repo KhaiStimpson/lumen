@@ -24,6 +24,7 @@ public sealed partial class FeedbackViewModel : ObservableObject
     private readonly HashSet<string> _resolveIntents = new(StringComparer.Ordinal);
     private readonly HashSet<string> _prefilled = new(StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _groupCollapsed = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _resolvedShown = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ThreadChange> _threadChanges = new(StringComparer.Ordinal);
     private List<FeedbackItemViewModel> _feedbackItems = [];
     private List<Reviewer> _reviewerModels = [];
@@ -467,6 +468,7 @@ public sealed partial class FeedbackViewModel : ObservableObject
 
         foreach (FeedbackGroupViewModel group in groups)
         {
+            group.IsResolvedShown = _resolvedShown.Contains(group.Key);
             group.PropertyChanged += OnGroupChanged;
         }
 
@@ -478,9 +480,18 @@ public sealed partial class FeedbackViewModel : ObservableObject
 
     private void OnGroupChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (sender is FeedbackGroupViewModel group && e.PropertyName == nameof(FeedbackGroupViewModel.IsCollapsed))
+        if (sender is not FeedbackGroupViewModel group)
+        {
+            return;
+        }
+
+        if (e.PropertyName == nameof(FeedbackGroupViewModel.IsCollapsed))
         {
             _groupCollapsed[group.Key] = group.IsCollapsed;
+        }
+        else if (e.PropertyName == nameof(FeedbackGroupViewModel.IsResolvedShown))
+        {
+            _ = group.IsResolvedShown ? _resolvedShown.Add(group.Key) : _resolvedShown.Remove(group.Key);
         }
     }
 
@@ -884,9 +895,10 @@ public sealed partial class FeedbackViewModel : ObservableObject
     public bool CanRerequest => _review.ViewerIsAuthor && RerequestCandidates.Count > 0;
 
     [RelayCommand]
-    public async Task RerequestAsync(string? login)
+    public Task RerequestAsync(string? login) => RerequestAsync(login is { Length: > 0 } one ? [one] : RerequestCandidates.ToList());
+
+    private async Task RerequestAsync(List<string> logins)
     {
-        List<string> logins = login is { Length: > 0 } one ? [one] : RerequestCandidates.ToList();
         if (logins.Count == 0)
         {
             return;
@@ -1364,8 +1376,16 @@ public sealed partial class FeedbackViewModel : ObservableObject
                 $"{FeedbackRules.ShortSha(chip.BaseSha)} → {FeedbackRules.ShortSha(head)} · {files.Count} {(files.Count == 1 ? "file" : "files")} · +{added} −{removed}");
             SinceNote = diffRange.Note.Length > 0 ? diffRange.Note : null;
         }
+        catch (RpcException) when (version != _sinceVersion)
+        {
+            // Another base is on screen by now.
+        }
         catch (RpcException ex) when (ex.StatusCode != StatusCode.Cancelled)
         {
+            // What is up belongs to the base chosen before.
+            SinceFiles.Clear();
+            SinceUntouched.Clear();
+            SinceRangeLabel = "";
             SinceNote = $"Couldn't compare: {ex.Status.Detail}";
         }
         catch (OperationCanceledException)
@@ -1496,7 +1516,7 @@ public sealed partial class FeedbackViewModel : ObservableObject
         {
             if (reviewers.Count > 0)
             {
-                await RerequestAsync(reviewers.Count == 1 ? reviewers[0] : null).ConfigureAwait(true);
+                await RerequestAsync([.. reviewers]).ConfigureAwait(true);
                 return true;
             }
 
