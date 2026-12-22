@@ -12,10 +12,7 @@ namespace Lumen.App.Diff;
 internal sealed class DiffGutterMargin : AbstractMargin
 {
     private const double MarkerWidth = 18;
-    /// <summary>A new marker arrives with the reveal role: a fast fade, growing from 0.96.</summary>
-    private static readonly TimeSpan ArrivalDuration = GaugeMotion.Fast;
     private readonly DiffEditor _owner;
-    private readonly Dictionary<string, DateTime> _arrivals = new(StringComparer.Ordinal);
 
     public DiffGutterMargin(DiffEditor owner)
     {
@@ -148,12 +145,6 @@ internal sealed class DiffGutterMargin : AbstractMargin
                 DrawPlus(context, centerY);
             }
         }
-
-        // Evidence arrival: a new marker is revealed once — no toasts.
-        if (_arrivals.Values.Any(t => App.Time.GetUtcNow().UtcDateTime - t < ArrivalDuration))
-        {
-            Avalonia.Threading.DispatcherTimer.RunOnce(InvalidateVisual, Services.Timings.FrameInterval);
-        }
     }
 
     private void DrawPlus(DrawingContext context, double centerY)
@@ -168,75 +159,14 @@ internal sealed class DiffGutterMargin : AbstractMargin
 
     private void DrawMarker(DrawingContext context, GutterMarker marker, double centerY)
     {
-        if (marker.Kind == "Risk")
-        {
-            DrawRisk(context, marker, centerY);
-            return;
-        }
-
-        IBrush brush = _owner.Brush(MarkerBrushKey(marker));
         double size = marker.IsCurrent ? 11.0 : 9.0;
-        Point center = new(MarkerWidth / 2, centerY);
-
-        if (marker.IsNew && !App.Motion.ReducedMotion)
-        {
-            _arrivals.TryAdd(marker.Id, App.Time.GetUtcNow().UtcDateTime);
-        }
-
-        double arrival = 1;
-        if (_arrivals.TryGetValue(marker.Id, out DateTime arrived) && App.Time.GetUtcNow().UtcDateTime - arrived is var age && age < ArrivalDuration)
-        {
-            arrival = GaugeMotion.EaseEnter.Ease(age / ArrivalDuration);
-            size *= 0.96 + (0.04 * arrival);
-        }
-
-        using DrawingContext.PushedState revealed = context.PushOpacity(arrival);
-        Geometry geometry = MarkerGeometry(marker, center, size);
-        if (marker.IsResolved)
-        {
-            context.DrawGeometry(null, new Pen(brush, 1.8, lineCap: PenLineCap.Round), geometry);
-        }
-        else
-        {
-            context.DrawGeometry(brush, marker.IsCurrent ? new Pen(_owner.Brush("Gauge.Bg0"), 1.5) : null, geometry);
-        }
+        Pen? outline = marker.IsCurrent ? new Pen(_owner.Brush("Gauge.Bg0"), 1.5) : null;
+        context.DrawGeometry(_owner.Brush("Gauge.Warn"), outline, Triangle(new Point(MarkerWidth / 2, centerY), size));
     }
 
-    /// <summary>A walkthrough risky area: a hollow diamond, ticked once checked off. Never a review finding's shape.</summary>
-    private void DrawRisk(DrawingContext context, GutterMarker marker, double centerY) =>
-        DrawMarkerShape(context, _owner, marker, new Point(MarkerWidth / 2, centerY), marker.IsCurrent ? 12.0 : 10.0);
-
-    /// <summary>A marker's shape without the arrival animation (the overview ruler draws these small).</summary>
-    internal static void DrawMarkerShape(DrawingContext context, DiffEditor owner, GutterMarker marker, Point center, double size)
-    {
-        IBrush brush = owner.Brush(MarkerBrushKey(marker));
-        Geometry geometry = MarkerGeometry(marker, center, size);
-        if (marker.IsResolved || marker.Kind == "Risk")
-        {
-            context.DrawGeometry(null, new Pen(brush, marker.IsCurrent && marker.Kind == "Risk" ? 2.2 : 1.6, lineCap: PenLineCap.Round), geometry);
-        }
-        else
-        {
-            context.DrawGeometry(brush, null, geometry);
-        }
-    }
-
-    private static string MarkerBrushKey(GutterMarker marker) => marker.IsResolved ? "Gauge.Ok" : marker.Kind switch
-    {
-        "Risk" => "Gauge.Warn",
-        "CorrectnessRisk" or "SecurityRisk" => "Gauge.Crit",
-        "BehaviourChange" => "Gauge.Accent",
-        "ArchitectureDrift" => "Gauge.Code",
-        _ => "Gauge.Warn",
-    };
-
-    private static Geometry MarkerGeometry(GutterMarker marker, Point center, double size) => marker.IsResolved ? Check(center, size) : marker.Kind switch
-    {
-        "CorrectnessRisk" or "SecurityRisk" => Octagon(center, size),
-        "BehaviourChange" => new EllipseGeometry(new Rect(center.X - (size / 2), center.Y - (size / 2), size, size)),
-        "ArchitectureDrift" or "Risk" => Diamond(center, size),
-        _ => Triangle(center, size),
-    };
+    /// <summary>A marker's shape without the current one's outline (the overview ruler draws these small).</summary>
+    internal static void DrawMarkerShape(DrawingContext context, DiffEditor owner, Point center, double size) =>
+        context.DrawGeometry(owner.Brush("Gauge.Warn"), null, Triangle(center, size));
 
     private (int DocumentLine, DiffRow Row)? RowUnder(Point position)
     {
@@ -360,29 +290,6 @@ internal sealed class DiffGutterMargin : AbstractMargin
 
     private static StreamGeometry Triangle(Point c, double s) => Polygon(
         new Point(c.X, c.Y - (s * 0.6)), new Point(c.X + (s * 0.6), c.Y + (s * 0.45)), new Point(c.X - (s * 0.6), c.Y + (s * 0.45)));
-
-    private static StreamGeometry Diamond(Point c, double s) => Polygon(
-        new Point(c.X, c.Y - (s / 2)), new Point(c.X + (s / 2), c.Y), new Point(c.X, c.Y + (s / 2)), new Point(c.X - (s / 2), c.Y));
-
-    private static StreamGeometry Octagon(Point c, double s)
-    {
-        double r = s / 2;
-        double k = r * 0.414;
-        return Polygon(
-            new Point(c.X - k, c.Y - r), new Point(c.X + k, c.Y - r), new Point(c.X + r, c.Y - k), new Point(c.X + r, c.Y + k),
-            new Point(c.X + k, c.Y + r), new Point(c.X - k, c.Y + r), new Point(c.X - r, c.Y + k), new Point(c.X - r, c.Y - k));
-    }
-
-    private static StreamGeometry Check(Point c, double s)
-    {
-        StreamGeometry geometry = new();
-        using StreamGeometryContext ctx = geometry.Open();
-        ctx.BeginFigure(new Point(c.X - (s / 2), c.Y), false);
-        ctx.LineTo(new Point(c.X - (s / 8), c.Y + (s / 2.5)));
-        ctx.LineTo(new Point(c.X + (s / 2), c.Y - (s / 2.5)));
-        ctx.EndFigure(false);
-        return geometry;
-    }
 
     private static StreamGeometry Polygon(params Point[] points)
     {

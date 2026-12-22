@@ -154,11 +154,6 @@ public sealed class CodeWorkspace : IDisposable
     public Document? DocumentFor(string path) =>
         _documents.TryGetValue(RepoPath.Normalize(path), out List<DocumentId>? ids) ? Solution.GetDocument(ids[0]) : null;
 
-    public IReadOnlyList<Document> DocumentsFor(string path) =>
-        _documents.TryGetValue(RepoPath.Normalize(path), out List<DocumentId>? ids) ? [.. ids.Select(Solution.GetDocument).OfType<Document>()] : [];
-
-    public WorkspaceProject? ProjectOf(ProjectId id) => Projects.FirstOrDefault(p => p.Id == id);
-
     public void Dispose() => _workspace.Dispose();
 
     public static async Task<CodeWorkspace> BuildAsync(CodeFiles files, CodeWorkspaceOptions? options = null, IProgress<CodeWorkspaceProgress>? progress = null, CancellationToken cancellationToken = default)

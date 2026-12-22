@@ -81,11 +81,11 @@
     <Setter Property="FontSize" Value="11.5" />
     <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
   </Style>
-  <Style Selector="Border.pill.High, Border.pill.Medium, Border.pill.Low, Border.pill.open">
+  <Style Selector="Border.pill.High, Border.pill.Medium, Border.pill.open">
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="0" />
   </Style>
-  <Style Selector="Border.pill.High > TextBlock, Border.pill.Medium > TextBlock, Border.pill.Low > TextBlock, Border.pill.open > TextBlock">
+  <Style Selector="Border.pill.High > TextBlock, Border.pill.Medium > TextBlock, Border.pill.open > TextBlock">
     <Setter Property="FontSize" Value="12.5" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
@@ -94,9 +94,6 @@
   </Style>
   <Style Selector="Border.pill.Medium > TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource Gauge.Warn}" />
-  </Style>
-  <Style Selector="Border.pill.Low > TextBlock">
-    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
   </Style>
   <!-- A pull request's state is a plain word: neutral states are never green (Sagaro standard section 7) -->
   <Style Selector="Border.pill.open > TextBlock">
@@ -362,17 +359,6 @@
     <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
   </Style>
 
-  <!-- Settings switches: no On/Off captions (the row says what it does), accent when on -->
-  <Style Selector="ToggleSwitch.setting">
-    <Setter Property="OnContent" Value="{x:Null}" />
-    <Setter Property="OffContent" Value="{x:Null}" />
-    <Setter Property="MinWidth" Value="0" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style Selector="ToggleSwitch.setting:checked /template/ Border#SwitchKnobBounds">
-    <Setter Property="Background" Value="{DynamicResource Gauge.Accent}" />
-  </Style>
-
   <!-- GitHub's per-file "Viewed" tick: a 14px box that fits a file-tree row (Fluent's is 32px tall), accent when ticked -->
   <Style Selector="CheckBox.viewed">
     <Setter Property="MinWidth" Value="0" />
@@ -523,33 +509,6 @@
     <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
   </Style>
 
-  <!-- Preset card: a choice that needs a sentence to explain it -->
-  <Style Selector="RadioButton.preset">
-    <Setter Property="Template">
-      <ControlTemplate>
-        <Border Name="Root" Background="{DynamicResource Gauge.Bg1}" BorderBrush="{DynamicResource Gauge.Line2}"
-                BorderThickness="1" CornerRadius="{StaticResource Gauge.R3}" Padding="12,10">
-          <ContentPresenter Content="{TemplateBinding Content}" />
-        </Border>
-      </ControlTemplate>
-    </Setter>
-    <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="VerticalAlignment" Value="Stretch" />
-    <Setter Property="Cursor" Value="Hand" />
-  </Style>
-  <Style Selector="RadioButton.preset:pointerover /template/ Border#Root">
-    <Setter Property="Background" Value="{DynamicResource Gauge.Bg3}" />
-  </Style>
-  <Style Selector="RadioButton.preset:checked /template/ Border#Root">
-    <Setter Property="Background" Value="{DynamicResource Gauge.Sel}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Gauge.SelEdge}" />
-    <Setter Property="BorderThickness" Value="2,0,0,0" />
-    <Setter Property="Padding" Value="11,11,13,11" />
-  </Style>
-  <Style Selector="RadioButton.preset:checked TextBlock">
-    <Setter Property="Foreground" Value="{DynamicResource Gauge.SelFg}" />
-  </Style>
-
   <!-- Stepper: numbers in settings, tabular and monospace so columns of values line up -->
   <Style Selector="NumericUpDown.stepper">
     <Setter Property="CornerRadius" Value="{StaticResource Gauge.R2}" />
@@ -599,31 +558,6 @@
     <Setter Property="StrokeLineCap" Value="Round" />
     <Setter Property="StrokeJoin" Value="Round" />
     <Setter Property="Stretch" Value="Uniform" />
-  </Style>
-
-  <!-- Tabs (RadioButtons styled as underline tabs) -->
-  <Style Selector="RadioButton.tab">
-    <Setter Property="Template">
-      <ControlTemplate>
-        <Border Name="Root" Background="Transparent" Padding="0,8" Margin="0,0,20,0" BorderThickness="0,0,0,2" BorderBrush="Transparent">
-          <ContentPresenter Content="{TemplateBinding Content}" TextElement.FontSize="13" />
-        </Border>
-      </ControlTemplate>
-    </Setter>
-    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
-    <Setter Property="Cursor" Value="Hand" />
-  </Style>
-  <Style Selector="RadioButton.tab:checked /template/ Border#Root">
-    <Setter Property="BorderBrush" Value="{DynamicResource Gauge.SelEdge}" />
-  </Style>
-  <Style Selector="RadioButton.tab:checked">
-    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
-  </Style>
-  <Style Selector="RadioButton.tab TextBlock">
-    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
-  </Style>
-  <Style Selector="RadioButton.tab:checked TextBlock">
-    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
   </Style>
 
   <!-- Inputs -->
@@ -883,10 +817,6 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
   </Style>
-  <Style Selector="TextBlock.facts">
-    <Setter Property="FontSize" Value="12.5" />
-    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
-  </Style>
 
   <!-- Compact controls (the status bar): 20px, 11.5px text -->
   <Style Selector="Button.compact">
@@ -926,38 +856,6 @@
   <Style Selector="TextBlock.fieldlabel">
     <Setter Property="FontSize" Value="12" />
     <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg2}" />
-  </Style>
-
-  <!-- Entity link (Gauge g-entity): a record's name in mono fg-0, underlined fg-3, fg-2 on hover; .sans for prose names -->
-  <Style Selector="Button.entity">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="MinHeight" Value="0" />
-  </Style>
-  <Style Selector="Button.entity:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="Transparent" />
-  </Style>
-  <Style Selector="Button.entity TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource Gauge.Mono}" />
-    <Setter Property="FontSize" Value="12" />
-    <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
-    <Setter Property="TextDecorations">
-      <TextDecorationCollection>
-        <TextDecoration Location="Underline" Stroke="{DynamicResource Gauge.Fg3}" StrokeThickness="1" />
-      </TextDecorationCollection>
-    </Setter>
-  </Style>
-  <Style Selector="Button.entity:pointerover TextBlock">
-    <Setter Property="TextDecorations">
-      <TextDecorationCollection>
-        <TextDecoration Location="Underline" Stroke="{DynamicResource Gauge.Fg2}" StrokeThickness="1" />
-      </TextDecorationCollection>
-    </Setter>
-  </Style>
-  <Style Selector="Button.entity.sans TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource Gauge.Sans}" />
-    <Setter Property="FontSize" Value="13" />
   </Style>
 
   <!-- Focus (Gauge): one 2px accent ring, 2px outside the control, distinct from selection's fill and edge -->

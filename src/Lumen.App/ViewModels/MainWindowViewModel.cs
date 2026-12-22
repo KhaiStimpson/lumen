@@ -103,10 +103,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     public partial SettingsSection Section { get; set; }
 
-    public string SourceDescription => _source.Description;
-
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PullRequest), nameof(IsPullRequestOpen), nameof(IsHome), nameof(WindowTitle))]
+    [NotifyPropertyChangedFor(nameof(PullRequest), nameof(IsHome), nameof(WindowTitle))]
     public partial object Current { get; set; }
 
     /// <summary>The taskbar and Alt+Tab name: the open pull request, then the product.</summary>
@@ -147,8 +145,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
     }
 
     public PullRequestViewModel? PullRequest => Current as PullRequestViewModel;
-
-    public bool IsPullRequestOpen => PullRequest is not null;
 
     /// <summary>Ctrl+K. Its input is the title bar's search box.</summary>
     public CommandPaletteViewModel Palette { get; }

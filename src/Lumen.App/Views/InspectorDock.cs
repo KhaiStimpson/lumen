@@ -53,9 +53,6 @@ public sealed class InspectorDock
     /// <summary>True while the window is narrower than <see cref="Breakpoint"/>: the inspector is a sheet.</summary>
     public bool IsSheet { get; private set; }
 
-    /// <summary>The control that had focus when the sheet opened.</summary>
-    public IInputElement? Opener => _opener;
-
     /// <summary>Escape: closes the open sheet, if any, and gives focus back. True when it closed one.</summary>
     public static bool CloseOpenSheet()
     {

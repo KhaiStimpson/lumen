@@ -69,7 +69,6 @@ public sealed partial class PullRequestSessionManager(
             ReviewSettings settings = reviewSettings.Resolve(key.Repository);
             LogSnapshotReady(logger, key, snapshot.Files.Count, stopwatch.ElapsedMilliseconds);
             await RecordOpenedAsync(session, snapshot.HeadSha, ct).ConfigureAwait(false);
-            SessionReady?.Invoke(session);
 
             // Symbols load beside triage and slicing, after the diff is out; they never hold up the review. Whatever
             // reads the whole head (symbols, slicing) fetches the files the clone lacks first; triage reads only the
@@ -220,9 +219,6 @@ public sealed partial class PullRequestSessionManager(
         session.SetReviewState(new ReviewThreadsResult([], null), force: true);
         return (snapshot, checkout, "", new HashSet<string>());
     }
-
-    /// <summary>Raised once a session's snapshot is published.</summary>
-    public event Action<PullRequestSession>? SessionReady;
 
     /// <summary>Remembers the previous visit (for "since last review"), then records this one.</summary>
     private async Task RecordOpenedAsync(PullRequestSession session, string headSha, CancellationToken ct)

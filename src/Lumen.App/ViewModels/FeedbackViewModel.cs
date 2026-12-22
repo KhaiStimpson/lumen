@@ -242,9 +242,6 @@ public sealed partial class FeedbackViewModel : ObservableObject
 
     public bool IsFeedbackChecks => FeedbackPage == FeedbackPage.Checks;
 
-    [RelayCommand]
-    public void ShowFeedbackPage(FeedbackPage page) => FeedbackPage = page;
-
     partial void OnFeedbackPageChanged(FeedbackPage value)
     {
         if (value == FeedbackPage.SinceReview)

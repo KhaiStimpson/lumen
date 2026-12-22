@@ -8,6 +8,4 @@ public sealed partial class ThreadCardView : UserControl
     {
         InitializeComponent();
     }
-
-    public Control CardSurface => this.FindControl<Border>("Card")!;
 }

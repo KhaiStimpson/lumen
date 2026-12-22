@@ -186,20 +186,6 @@ public sealed partial class FeedbackItemViewModel : ObservableObject
         }
     }
 
-    public bool HasNoteLabel => NoteLabel.Length > 0;
-
-    /// <summary>A short word for the By reviewer list: "looks addressed", "untouched", "needs a reply", "waiting on priya-n".</summary>
-    public string StateWord => State switch
-    {
-        FeedbackState.Resolved => "resolved",
-        FeedbackState.WaitingOnReviewer => IsReplyQueued ? "reply queued" : $"waiting on {Reviewer}",
-        _ when IsQuestion => "needs a reply",
-        _ when LooksAddressed => "looks addressed",
-        _ when IsChanged => "line changed",
-        _ when Change is not null => "untouched",
-        _ => "open",
-    };
-
     /// <summary>"What priya-n saw (3f2a1c0)".</summary>
     public string SawLabel => $"What {Reviewer} saw ({FeedbackRules.ShortSha(Model.OriginalCommitSha)})";
 

@@ -43,7 +43,6 @@ public sealed partial class DossierViewModel : ObservableObject
         DossierCallers.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(DossierCallersHeading));
-            OnPropertyChanged(nameof(HasDossierCallers));
             OnPropertyChanged(nameof(DossierPeekKeysLabel));
         };
     }
@@ -351,8 +350,6 @@ public sealed partial class DossierViewModel : ObservableObject
         RefreshDossierRead();
         OnPropertyChanged(nameof(DossierCallersHeading));
     }
-
-    public bool HasDossierCallers => DossierCallers.Count > 0;
 
     /// <summary>"1", "1–4", "1–9": the digit keys that peek at a caller.</summary>
     public string DossierPeekKeysLabel => Math.Min(DossierCallers.Count, 9) switch

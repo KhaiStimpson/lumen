@@ -395,7 +395,7 @@ public sealed partial class GitHubRestClient
               reviewThreads(first: 100, after: $after) {
                 pageInfo { hasNextPage endCursor }
                 nodes {
-                  id path diffSide startDiffSide line startLine originalLine originalStartLine isResolved isOutdated
+                  id path diffSide line startLine originalLine originalStartLine isResolved isOutdated
                   viewerCanReply viewerCanResolve viewerCanUnresolve
                   comments(first: 100) {
                     nodes { id databaseId author { __typename login } body createdAt url diffHunk originalCommit { oid } pullRequestReview { id state } }

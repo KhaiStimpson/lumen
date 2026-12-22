@@ -227,7 +227,7 @@ public sealed class SliceTests
             Assert.Equal(2, pr.Slices.CurrentSlice.FlagCount);
             Assert.NotNull(pr.CurrentDiff!.CardLine("flag:f-raw"));
             Assert.Equal("Raw output", pr.Slices.ResolveFlagCard("flag:f-raw")!.Flag.KindLabel);
-            Assert.Contains(pr.Markers, m => m.Kind == "flag" && m.NewLine == line);
+            Assert.Contains(pr.Markers, m => m.Id == "f-raw" && m.NewLine == line);
 
             await pr.Slices.NextFlagAsync();
             Assert.Equal("f-raw", pr.Slices.CurrentFlag!.Id);

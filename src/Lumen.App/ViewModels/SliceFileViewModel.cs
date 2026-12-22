@@ -31,20 +31,11 @@ public sealed partial class SliceFileViewModel(SliceFile file, FileEntryViewMode
     /// <summary>"`EditModel` injects `IOrderService` · section OnPostSave": why it is here, and its handler section if any.</summary>
     public string WhyLine => Section.Length > 0 ? $"{Why} · section {Section}" : Why;
 
-    public bool HasSection => Model.Section.Length > 0;
-
     /// <summary>Test code, read last in its slice under a "Tests" heading.</summary>
     public bool IsTest { get; } = Lumen.Domain.TestPaths.IsTest(file.Path);
 
     /// <summary>Lines left to read in the file, for its row in the slice list, or "folded" when none are.</summary>
     public string LinesLabel => OpenLines > 0 ? string.Create(CultureInfo.InvariantCulture, $"{OpenLines:N0}") : "folded";
-
-    public string OutsideCallersLabel => Model.OutsideCallers switch
-    {
-        0 => "nothing uses it",
-        1 => "used by 1 unchanged file",
-        var n => string.Create(CultureInfo.InvariantCulture, $"used by {n} unchanged files"),
-    };
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LinesLabel))]

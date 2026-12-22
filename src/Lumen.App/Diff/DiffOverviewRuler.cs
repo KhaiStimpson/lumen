@@ -132,7 +132,7 @@ internal sealed class DiffOverviewRuler : Control
             }
 
             Point center = new(AddedLane + (LaneWidth / 2), Top(documentLine) + 3);
-            DiffGutterMargin.DrawMarkerShape(context, _owner, marker, center, marker.IsCurrent ? 9 : 7);
+            DiffGutterMargin.DrawMarkerShape(context, _owner, center, marker.IsCurrent ? 9 : 7);
             _hits.Add((new Rect(center.X - 5, center.Y - 5, 10, 10), documentLine, -1));
         }
 

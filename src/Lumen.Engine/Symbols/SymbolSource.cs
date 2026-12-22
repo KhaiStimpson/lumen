@@ -50,8 +50,6 @@ public sealed class SymbolSource : IDisposable
 
     public SymbolChange Change => _change;
 
-    public SymbolChange BaseChange => _baseChange;
-
     /// <summary>A workspace already built (tests, tools); <paramref name="baseWorkspace"/> answers the base side when given.</summary>
     public static SymbolSource Ready(CodeWorkspace workspace, SymbolChange change, CodeWorkspace? baseWorkspace = null, SymbolChange? baseChange = null)
     {

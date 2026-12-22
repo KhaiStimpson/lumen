@@ -55,8 +55,6 @@ public static partial class LinkResolver
 
         public PageRoute? PageOfView(string view) => PageLookup.For(Pages).ByView.GetValueOrDefault(view);
 
-        public PageRoute? PageAtRoute(string route) => PageLookup.For(Pages).ByRoute.GetValueOrDefault(route);
-
         /// <summary>"path::Type.OnPostSaveAsync" nodes for a handler name on a page model file.</summary>
         public static IEnumerable<string> Handlers(CSharpFile pageModel, string handler) => HandlerMembers(pageModel, handler, verb: null);
 

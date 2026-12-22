@@ -564,7 +564,7 @@ public sealed partial class SlicesViewModel : ObservableObject
         Flags.Where(f => f.Path == path).Select(f => new CardAnchor(FlagCardPrefix + f.Id, f.IsOldSide ? LineSide.Left : LineSide.Right, f.Line));
 
     internal IEnumerable<GutterMarker> FlagMarkers(string path) =>
-        Flags.Where(f => f.Path == path && !f.IsOldSide).Select(f => new GutterMarker(f.Id, f.Line, "flag", f == CurrentFlag, false, false));
+        Flags.Where(f => f.Path == path && !f.IsOldSide).Select(f => new GutterMarker(f.Id, f.Line, f == CurrentFlag));
 
     public FlagCardContext? ResolveFlagCard(string cardId) =>
         cardId.StartsWith(FlagCardPrefix, StringComparison.Ordinal) && Flags.FirstOrDefault(f => f.Id == cardId[FlagCardPrefix.Length..]) is { } flag

@@ -205,9 +205,6 @@ public sealed partial class PullRequestViewModel
         ShowTab(PullRequestTab.Files);
     }
 
-    [RelayCommand]
-    private Task SelectCommitCommandAsync(CommitViewModel? commit) => commit is null ? Task.CompletedTask : SelectCommitAsync(commit, extend: false);
-
     public string LastReviewedLabel => Details?.LastReviewedSha is not { Length: > 0 } sha
         ? "You haven't reviewed this pull request yet"
         : Details.LastReviewedIsOpen

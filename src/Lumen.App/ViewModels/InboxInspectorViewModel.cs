@@ -42,8 +42,6 @@ public sealed class InboxInspectorViewModel
         ? (Row.Progress.MechanicalLines + Row.Progress.BoilerplateLines > 0 ? "The rest is proved mechanical or summarised as boilerplate." : "Nothing could be folded.")
         : "Open it to fold and slice it; the figures here fill in after.";
 
-    public static string StaleNote => "New commits since the analysis: the figures are out of date until it is opened again.";
-
     public double ToRead => Row.Progress.ToReadLines;
 
     public double Boilerplate => Row.Progress.BoilerplateLines;

@@ -61,8 +61,6 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
     [ObservableProperty]
     public partial PaletteItemViewModel? Selected { get; private set; }
 
-    public bool HasItems => Items.Count > 0;
-
     public string Hint => IsSymbolMode ? "Symbols in this review · camel humps work (GIFP) · delete the @ for files and actions"
         : Query.StartsWith('>') ? "Actions · delete the > for files"
         : Query.StartsWith('#') ? "Pull requests · delete the # for files"
@@ -131,7 +129,6 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
 
         MarkGroups();
         Select(Items.FirstOrDefault());
-        OnPropertyChanged(nameof(HasItems));
         OnPropertyChanged(nameof(Hint));
     }
 
@@ -191,7 +188,6 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
 
         MarkGroups();
         Select(Items.FirstOrDefault());
-        OnPropertyChanged(nameof(HasItems));
     }
 
     /// <summary>Empty text keeps everything (commands for this screen, then views); otherwise prefix, word start, then subsequence.</summary>

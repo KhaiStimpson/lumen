@@ -46,15 +46,6 @@ public sealed class SqliteReviewStore : IReviewStore, ITriageStore, IPullRequest
 
     public string DatabasePath { get; }
 
-    /// <summary>%LOCALAPPDATA%/Sagaro/Review/review.db; the directory is created if needed.</summary>
-    public static string GetDefaultDatabasePath()
-    {
-        Directory.CreateDirectory(ReviewDataPaths.Root);
-        return Path.Combine(ReviewDataPaths.Root, "review.db");
-    }
-
-    public static SqliteReviewStore CreateDefault(TimeProvider time) => new(GetDefaultDatabasePath(), time);
-
     public async Task<string?> GetCacheAsync(string key, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);

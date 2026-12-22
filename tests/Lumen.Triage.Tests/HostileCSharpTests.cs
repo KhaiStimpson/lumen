@@ -6,6 +6,7 @@ using Lumen.Domain;
 using Lumen.TestSupport;
 using Lumen.Triage.Tests.Support;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Lumen.Triage.Tests;
 
@@ -34,27 +35,11 @@ public sealed class HostileCSharpTests
     [MemberData(nameof(DeepShapes))]
     public void APathologicallyNestedFileReadsAsAFileWithAnErrorInsteadOfOverflowingTheStack(string text)
     {
-        SyntaxTree tree = TypeFactsExtractor.Parse("src/Deep.cs", text);
+        SyntaxTree tree = CSharpSource.Parse(text, CSharpParseOptions.Default, "src/Deep.cs");
 
         Assert.Contains(tree.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Empty(TypeFactsExtractor.Extract("src/Deep.cs", text, isTest: false));
         Assert.Null(CodeFingerprint.Of(text));
         Assert.Empty(CSharpReader.Read("src/Deep.cs", text).Types);
-    }
-
-    [Fact]
-    public void ADeepFileDoesNotStopTheOtherFilesFromLinking()
-    {
-        Dictionary<string, string> sources = new()
-        {
-            ["src/Orders/IOrderStore.cs"] = "namespace Contoso.Orders; public interface IOrderStore { }",
-            ["src/Orders/OrderStore.cs"] = "namespace Contoso.Orders; public sealed class OrderStore : IOrderStore { }",
-            ["src/Orders/Deep.cs"] = "class Deep { " + string.Concat(Enumerable.Repeat("a<", 20_000)) + " }",
-        };
-
-        FileLink link = Assert.Single(CodeLinkFinder.Find(sources));
-
-        Assert.Equal(new FileLink("src/Orders/OrderStore.cs", "src/Orders/IOrderStore.cs", LinkKind.Implements), link);
     }
 
     [Fact]
@@ -83,6 +68,6 @@ public sealed class HostileCSharpTests
         string text = "class C { int X = " + new string('(', 60) + "1" + new string(')', 60) + "; Dictionary<string, List<Tuple<int, Func<int, bool>>>> F; bool G = a < b && c < d && e < f; }";
 
         Assert.False(CSharpSource.IsTooDeep(text));
-        Assert.DoesNotContain(TypeFactsExtractor.Parse("src/C.cs", text).GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(CSharpSource.Parse(text, CSharpParseOptions.Default, "src/C.cs").GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
     }
 }

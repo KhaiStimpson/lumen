@@ -295,32 +295,4 @@ public sealed partial class GitHubRestClient : IGitHubClient
 
         return new GitHubApiException(response.StatusCode, summary, gitHubMessage);
     }
-
-    private static Uri? FindNextLink(HttpResponseMessage response)
-    {
-        if (!response.Headers.TryGetValues("Link", out IEnumerable<string>? values))
-        {
-            return null;
-        }
-
-        foreach (string link in values.SelectMany(v => v.Split(',')))
-        {
-            string[] parts = link.Split(';');
-            string target = parts[0].Trim();
-            if (target.Length < 2 || target[0] != '<' || target[^1] != '>')
-            {
-                continue;
-            }
-
-            bool isNext = parts.Skip(1).Any(p =>
-                p.Replace(" ", string.Empty, StringComparison.Ordinal)
-                    .Equals("rel=\"next\"", StringComparison.OrdinalIgnoreCase));
-            if (isNext && Uri.TryCreate(target[1..^1], UriKind.Absolute, out Uri? uri))
-            {
-                return uri;
-            }
-        }
-
-        return null;
-    }
 }
