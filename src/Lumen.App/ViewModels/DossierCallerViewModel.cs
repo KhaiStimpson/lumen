@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Lumen.Contracts;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -36,7 +37,7 @@ public sealed partial class DossierCallerViewModel(SymbolUsage usage, string sli
     /// <summary>The calling member ("OrderService.SaveAsync(Order)"), or the file when the engine didn't say.</summary>
     public string Caller => Usage.Enclosing.Length > 0 ? Usage.Enclosing : FileName;
 
-    public string FileName => Location.Path[(Location.Path.LastIndexOf('/') + 1)..];
+    public string FileName => PathNames.FileName(Location.Path);
 
     /// <summary>"Pages/Orders/Edit.cshtml.cs:86 · slice 2", "Jobs/NightlyJob.cs:58 · outside this PR".</summary>
     public string WhereLabel => string.Create(CultureInfo.InvariantCulture, $"{Location.Path}:{Location.Line}")

@@ -12,7 +12,8 @@ namespace Lumen.Code.Symbols.Web;
 /// </summary>
 internal sealed class ScriptModel
 {
-    private static readonly HashSet<string> BuiltInRoots = new(StringComparer.Ordinal)
+    /// <summary>What the browser and the language define: not a page's own globals.</summary>
+    internal static readonly HashSet<string> BuiltInRoots = new(StringComparer.Ordinal)
     {
         "Object", "Math", "JSON", "Array", "String", "Number", "Boolean", "Date", "Promise", "Symbol", "Reflect", "Intl", "Element",
         "Document", "HTMLElement", "Node", "Event", "Error", "RegExp", "Map", "Set", "URL", "Function", "Proxy", "Atomics", "BigInt",

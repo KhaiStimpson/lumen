@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using Grpc.Core;
 using Lumen.App.Services;
 using Lumen.Contracts;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -574,7 +575,7 @@ public sealed partial class FeedbackViewModel : ObservableObject
         if (review.CommitSha.Length > 0)
         {
             int? behind = CommitsAfter(review.CommitSha);
-            parts.Add($"reviewed {FeedbackRules.ShortSha(review.CommitSha)}");
+            parts.Add($"reviewed {CommitSha.Abbreviate(review.CommitSha)}");
             parts.Add(behind switch
             {
                 null => "",
@@ -1370,7 +1371,7 @@ public sealed partial class FeedbackViewModel : ObservableObject
             SinceFiles.ReplaceWith(files);
             SinceUntouched.ReplaceWith(theirs.Where(i => !placed.Contains(i.Id)).OrderBy(i => LabelOrder(i)).ThenBy(WrittenAt));
             SinceRangeLabel = string.Create(CultureInfo.InvariantCulture,
-                $"{FeedbackRules.ShortSha(chip.BaseSha)} → {FeedbackRules.ShortSha(head)} · {files.Count} {(files.Count == 1 ? "file" : "files")} · +{added} −{removed}");
+                $"{CommitSha.Abbreviate(chip.BaseSha)} → {CommitSha.Abbreviate(head)} · {files.Count} {(files.Count == 1 ? "file" : "files")} · +{added} −{removed}");
             SinceNote = diffRange.Note.Length > 0 ? diffRange.Note : null;
         }
         catch (RpcException) when (version != _sinceVersion)

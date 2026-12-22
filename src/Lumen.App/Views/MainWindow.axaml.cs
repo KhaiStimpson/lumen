@@ -48,13 +48,7 @@ public sealed partial class MainWindow : Window
             if (ViewModel is { } vm)
             {
                 vm.ReportSaver = new WindowReportSaver(this);
-                vm.OpenUrlRequested += async (_, url) =>
-                {
-                    if (Services.WebLink.TryParse(url, out Uri? uri))
-                    {
-                        await Launcher.LaunchUriAsync(uri).ConfigureAwait(true);
-                    }
-                };
+                vm.OpenUrlRequested += async (_, url) => await Services.WebLink.OpenAsync(this, url).ConfigureAwait(true);
             }
         };
 

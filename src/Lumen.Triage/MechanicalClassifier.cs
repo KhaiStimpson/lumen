@@ -8,6 +8,9 @@ namespace Lumen.Triage;
 /// </summary>
 public static class MechanicalClassifier
 {
+    /// <summary>The reason a migration gets: its dangerous operations are pulled out later, so others look for it.</summary>
+    public const string MigrationReason = "Database migration";
+
     /// <summary>The built-in rules, in words, for the Settings panel.</summary>
     public static readonly IReadOnlyList<string> BuiltInDescriptions =
     [
@@ -57,7 +60,7 @@ public static class MechanicalClassifier
         if (segments.Any(s => s.Equals("Migrations", StringComparison.OrdinalIgnoreCase)) &&
             path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
         {
-            return new(true, "Database migration");
+            return new(true, MigrationReason);
         }
 
         if (hunks.SelectMany(h => h.Lines).Take(20).Any(IsGeneratedHeader))

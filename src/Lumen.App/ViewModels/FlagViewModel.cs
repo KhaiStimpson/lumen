@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Lumen.Contracts;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -19,7 +20,7 @@ public sealed partial class FlagViewModel(RedFlag flag) : ObservableObject
 
     public string Message => Model.Message;
 
-    public string FileName => Model.Path[(Model.Path.LastIndexOf('/') + 1)..];
+    public string FileName => PathNames.FileName(Model.Path);
 
     public string LocationLabel => string.Create(CultureInfo.InvariantCulture, $"{FileName}:{Model.Line}");
 

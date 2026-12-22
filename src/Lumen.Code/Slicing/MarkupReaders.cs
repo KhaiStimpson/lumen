@@ -1,3 +1,4 @@
+using Lumen.Code.Symbols.Web;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -509,12 +510,6 @@ public static partial class MarkupReaders
         };
     }
 
-    private static readonly HashSet<string> BuiltInRoots = new(StringComparer.Ordinal)
-    {
-        "Object", "Math", "JSON", "Array", "String", "Number", "Boolean", "Date", "Promise", "Symbol", "Reflect", "Intl", "Element",
-        "Document", "HTMLElement", "Node", "Event", "Error", "RegExp", "Map", "Set", "URL", "Function", "Proxy", "Atomics", "BigInt",
-    };
-
     private static List<MarkupRef> GlobalDefinitions(string[] lines)
     {
         List<MarkupRef> found = new();
@@ -525,7 +520,7 @@ public static partial class MarkupReaders
             {
                 found.Add(new MarkupRef("$.fn." + m.Groups["plugin"].Value, i + 1));
             }
-            else if (m.Success && !BuiltInRoots.Contains(m.Groups["name"].Value.Split('.')[0]) && !m.Groups["name"].Value.Contains(".prototype", StringComparison.Ordinal))
+            else if (m.Success && !ScriptModel.BuiltInRoots.Contains(m.Groups["name"].Value.Split('.')[0]) && !m.Groups["name"].Value.Contains(".prototype", StringComparison.Ordinal))
             {
                 found.Add(new MarkupRef(m.Groups["name"].Value, i + 1));
             }
@@ -548,7 +543,7 @@ public static partial class MarkupReaders
 
             foreach (Match m in DottedName().Matches(line))
             {
-                if (!BuiltInRoots.Contains(m.Groups["name"].Value.Split('.')[0]))
+                if (!ScriptModel.BuiltInRoots.Contains(m.Groups["name"].Value.Split('.')[0]))
                 {
                     found.Add(new MarkupRef(m.Groups["name"].Value, i + 1));
                 }

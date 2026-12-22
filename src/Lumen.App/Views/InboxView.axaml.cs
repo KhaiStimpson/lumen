@@ -259,10 +259,9 @@ public sealed partial class InboxView : UserControl
 
     private async void OnOpenOnGitHub(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel?.Inspector is { HasUrl: true } inspector && Services.WebLink.TryParse(inspector.Url, out Uri? uri)
-            && TopLevel.GetTopLevel(this)?.Launcher is { } launcher)
+        if (ViewModel?.Inspector is { HasUrl: true } inspector)
         {
-            await launcher.LaunchUriAsync(uri).ConfigureAwait(true);
+            await Services.WebLink.OpenAsync(this, inspector.Url).ConfigureAwait(true);
         }
     }
 

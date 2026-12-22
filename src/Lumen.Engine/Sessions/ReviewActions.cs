@@ -1,4 +1,5 @@
 using Lumen.Domain;
+using Lumen.Domain.Display;
 using Lumen.Triage;
 
 namespace Lumen.Engine.Sessions;
@@ -46,14 +47,14 @@ public sealed partial class ReviewActions(
         {
             if (!await checkout.EnsureCommitAsync(toSha, ct).ConfigureAwait(false))
             {
-                throw new ReviewActionException(ReviewActionError.NotFound, $"Commit {Short(toSha)} isn't available any more.");
+                throw new ReviewActionException(ReviewActionError.NotFound, $"Commit {CommitSha.Abbreviate(toSha)} isn't available any more.");
             }
 
             if (!await checkout.EnsureCommitAsync(fromSha, ct).ConfigureAwait(false))
             {
                 throw new ReviewActionException(
                     ReviewActionError.NotFound,
-                    $"Commit {Short(fromSha)} is gone from GitHub (history was rewritten), so there's nothing to compare with.");
+                    $"Commit {CommitSha.Abbreviate(fromSha)} is gone from GitHub (history was rewritten), so there's nothing to compare with.");
             }
 
             bool isForcePush = !await checkout.IsAncestorAsync(fromSha, toSha, ct).ConfigureAwait(false);
@@ -62,7 +63,7 @@ public sealed partial class ReviewActions(
             DiffRangeResult result = new(
                 files,
                 isForcePush,
-                isForcePush ? $"History was rewritten since {Short(fromSha)}; comparing file contents." : null);
+                isForcePush ? $"History was rewritten since {CommitSha.Abbreviate(fromSha)}; comparing file contents." : null);
             session.Ranges[(fromSha, toSha, ignoreWhitespace)] = result;
             return result;
         }
@@ -510,8 +511,6 @@ public sealed partial class ReviewActions(
             throw new ReviewActionException(ReviewActionError.GitHub, $"GitHub didn't accept it: {ex.Message}");
         }
     }
-
-    private static string Short(string sha) => sha.Length > 7 ? sha[..7] : sha;
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{PullRequest}: couldn't work out whether thread {ThreadId} changed")]
     private static partial void LogThreadChangeFailed(ILogger logger, Exception exception, PullRequestKey pullRequest, string threadId);

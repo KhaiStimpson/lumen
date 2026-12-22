@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using Avalonia;
+using Avalonia.Controls;
 
 namespace Lumen.App.Services;
 
@@ -31,6 +33,15 @@ public static class WebLink
 
         uri = parsed;
         return true;
+    }
+
+    /// <summary>Opens the link in the browser, when it is a web address and <paramref name="from"/> is in a window.</summary>
+    public static async Task OpenAsync(Visual from, string? url)
+    {
+        if (TryParse(url, out Uri? uri) && TopLevel.GetTopLevel(from)?.Launcher is { } launcher)
+        {
+            await launcher.LaunchUriAsync(uri).ConfigureAwait(true);
+        }
     }
 
     // C0 and C1 controls, and the bidirectional embeddings, overrides and isolates (U+202A to U+202E, U+2066 to U+2069),

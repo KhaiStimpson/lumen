@@ -81,6 +81,4 @@ public static class FeedbackRules
     public static IEnumerable<TimelineItem> PeopleReviews(IEnumerable<TimelineItem> timeline, string author) =>
         timeline.Where(t => t.Kind == TimelineItemKind.Review && t.Verdict != ReviewVerdict.Pending && !IsBot(t.Author) && !SameLogin(t.Author, author))
             .OrderBy(t => t.CreatedAt?.ToDateTimeOffset() ?? DateTimeOffset.MinValue);
-
-    public static string ShortSha(string sha) => sha.Length > 7 ? sha[..7] : sha;
 }

@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using Lumen.App.Services;
 using Lumen.Contracts;
 using Lumen.Domain;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -313,7 +314,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             {
                 pr.Feedback.ShowSinceReview(login);
                 return Task.CompletedTask;
-            }, commits switch { < 0 => FeedbackRules.ShortSha(sha), 1 => "1 commit", _ => $"{commits} commits" }));
+            }, commits switch { < 0 => CommitSha.Abbreviate(sha), 1 => "1 commit", _ => $"{commits} commits" }));
         }
     }
 

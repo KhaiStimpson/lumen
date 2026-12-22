@@ -1,6 +1,7 @@
 using System.Globalization;
 using Lumen.App.Diff;
 using Lumen.Contracts;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -97,5 +98,5 @@ public sealed class HoverCardViewModel
 
     public bool IsInChange { get; }
 
-    private static string FileName(string path) => path[(path.LastIndexOf('/') + 1)..];
+    private static string FileName(string path) => PathNames.FileName(path);
 }

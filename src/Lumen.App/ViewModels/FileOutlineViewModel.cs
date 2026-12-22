@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Lumen.Contracts;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -28,7 +29,7 @@ public sealed partial class FileOutlineViewModel : ObservableObject
 
     public string Path { get; }
 
-    public string Title => string.Create(CultureInfo.InvariantCulture, $"Outline · {Path[(Path.LastIndexOf('/') + 1)..]}");
+    public string Title => string.Create(CultureInfo.InvariantCulture, $"Outline · {PathNames.FileName(Path)}");
 
     public IReadOnlyList<OutlineEntryViewModel> All { get; }
 

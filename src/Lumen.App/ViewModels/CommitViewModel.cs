@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Lumen.Contracts;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -9,7 +10,7 @@ public sealed partial class CommitViewModel(CommitInfo commit, int index, DateTi
 
     public int Index { get; } = index;
 
-    public string ShortSha => Model.Sha.Length > 7 ? Model.Sha[..7] : Model.Sha;
+    public string ShortSha => CommitSha.Abbreviate(Model.Sha);
 
     public string Headline => Model.Headline;
 

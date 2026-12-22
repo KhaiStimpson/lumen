@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Lumen.Contracts;
+using Lumen.Domain.Display;
 
 namespace Lumen.App.ViewModels;
 
@@ -14,7 +15,7 @@ public sealed partial class SliceFileViewModel(SliceFile file, FileEntryViewMode
 
     public string Path => Model.Path;
 
-    public string Name => Model.Path[(Model.Path.LastIndexOf('/') + 1)..];
+    public string Name => PathNames.FileName(Model.Path);
 
     public string Directory => Model.Path.Contains('/', StringComparison.Ordinal) ? Model.Path[..Model.Path.LastIndexOf('/')] : "";
 

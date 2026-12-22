@@ -65,7 +65,7 @@ public sealed partial class GitHubRestClient
         }
 
         query.Append(" }\n").Append(queries.Count == 0 ? "" : InboxFields);
-        JsonObject data = await GraphQlNodeAsync(query.ToString(), variables, cancellationToken).ConfigureAwait(false);
+        JsonObject data = await GraphQlAsync(query.ToString(), variables, cancellationToken).ConfigureAwait(false);
 
         Dictionary<string, IReadOnlyList<InboxItem>> results = new(StringComparer.Ordinal);
         for (int i = 0; i < queries.Count; i++)
@@ -158,7 +158,7 @@ public sealed partial class GitHubRestClient
     public async Task<PullRequestDetails> GetPullRequestDetailsAsync(PullRequestKey key, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);
-        JsonObject data = await GraphQlNodeAsync(DetailsQuery, PullRequestVariables(key), cancellationToken).ConfigureAwait(false);
+        JsonObject data = await GraphQlAsync(DetailsQuery, PullRequestVariables(key), cancellationToken).ConfigureAwait(false);
         JsonObject pr = data["repository"]?["pullRequest"] as JsonObject
             ?? throw new GitHubApiException(HttpStatusCode.NotFound, $"GitHub GraphQL: pull request {key} was not found.");
         Remember(key, Str(pr["id"]));
@@ -289,7 +289,7 @@ public sealed partial class GitHubRestClient
 
             JsonObject variables = PullRequestVariables(key);
             variables["after"] = after;
-            JsonObject data = await GraphQlNodeAsync(ChecksQuery, variables, cancellationToken).ConfigureAwait(false);
+            JsonObject data = await GraphQlAsync(ChecksQuery, variables, cancellationToken).ConfigureAwait(false);
             pullRequest = data["repository"]?["pullRequest"];
         }
     }
@@ -422,7 +422,7 @@ public sealed partial class GitHubRestClient
                 variables["after"] = after;
             }
 
-            JsonObject data = await GraphQlNodeAsync(ThreadsQuery, variables, cancellationToken).ConfigureAwait(false);
+            JsonObject data = await GraphQlAsync(ThreadsQuery, variables, cancellationToken).ConfigureAwait(false);
             JsonObject pr = data["repository"]?["pullRequest"] as JsonObject
                 ?? throw new GitHubApiException(HttpStatusCode.NotFound, $"GitHub GraphQL: pull request {key} was not found.");
             Remember(key, Str(pr["id"]));
@@ -540,7 +540,7 @@ public sealed partial class GitHubRestClient
             input["pullRequestReviewId"] = pendingReviewId;
         }
 
-        JsonObject data = await GraphQlNodeAsync(
+        JsonObject data = await GraphQlAsync(
             """
             mutation($input: AddPullRequestReviewThreadReplyInput!) {
               addPullRequestReviewThreadReply(input: $input) {
@@ -571,7 +571,7 @@ public sealed partial class GitHubRestClient
         string mutation = resolved
             ? "mutation($threadId: ID!) { resolveReviewThread(input: { threadId: $threadId }) { thread { id isResolved } } }"
             : "mutation($threadId: ID!) { unresolveReviewThread(input: { threadId: $threadId }) { thread { id isResolved } } }";
-        return GraphQlNodeAsync(mutation, new JsonObject { ["threadId"] = threadId }, cancellationToken);
+        return GraphQlAsync(mutation, new JsonObject { ["threadId"] = threadId }, cancellationToken);
     }
 
     public async Task RequestReviewersAsync(PullRequestKey key, IReadOnlyList<string> logins, CancellationToken cancellationToken)
@@ -596,7 +596,7 @@ public sealed partial class GitHubRestClient
     {
         ArgumentNullException.ThrowIfNull(key);
         string pullRequestId = await PullRequestIdAsync(key, cancellationToken).ConfigureAwait(false);
-        JsonObject data = await GraphQlNodeAsync(
+        JsonObject data = await GraphQlAsync(
             """
             mutation($pullRequestId: ID!, $commitOID: GitObjectID) {
               addPullRequestReview(input: { pullRequestId: $pullRequestId, commitOID: $commitOID }) { pullRequestReview { id } }
@@ -628,7 +628,7 @@ public sealed partial class GitHubRestClient
             input["startSide"] = SideName(comment.StartSide ?? comment.Side);
         }
 
-        JsonObject data = await GraphQlNodeAsync(
+        JsonObject data = await GraphQlAsync(
             """
             mutation($input: AddPullRequestReviewThreadInput!) {
               addPullRequestReviewThread(input: $input) { thread { id comments(first: 1) { nodes { id } } } }
@@ -645,7 +645,7 @@ public sealed partial class GitHubRestClient
     {
         ArgumentException.ThrowIfNullOrEmpty(commentId);
         ArgumentException.ThrowIfNullOrWhiteSpace(body);
-        return GraphQlNodeAsync(
+        return GraphQlAsync(
             """
             mutation($id: ID!, $body: String!) {
               updatePullRequestReviewComment(input: { pullRequestReviewCommentId: $id, body: $body }) { pullRequestReviewComment { id } }
@@ -658,7 +658,7 @@ public sealed partial class GitHubRestClient
     public Task DeletePendingCommentAsync(string commentId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(commentId);
-        return GraphQlNodeAsync(
+        return GraphQlAsync(
             "mutation($id: ID!) { deletePullRequestReviewComment(input: { id: $id }) { pullRequestReview { id } } }",
             new JsonObject { ["id"] = commentId },
             cancellationToken);
@@ -668,7 +668,7 @@ public sealed partial class GitHubRestClient
     public Task DeletePendingReviewAsync(string reviewId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(reviewId);
-        return GraphQlNodeAsync(
+        return GraphQlAsync(
             "mutation($id: ID!) { deletePullRequestReview(input: { pullRequestReviewId: $id }) { pullRequestReview { id } } }",
             new JsonObject { ["id"] = reviewId },
             cancellationToken);
@@ -692,7 +692,7 @@ public sealed partial class GitHubRestClient
             input["body"] = body;
         }
 
-        JsonObject data = await GraphQlNodeAsync(
+        JsonObject data = await GraphQlAsync(
             """
             mutation($input: SubmitPullRequestReviewInput!) {
               submitPullRequestReview(input: $input) { pullRequestReview { id url } }
@@ -716,9 +716,10 @@ public sealed partial class GitHubRestClient
             }
         }
 
-        PullRequestNode node = await GetPullRequestNodeAsync(key, PullRequestIdQuery, null, cancellationToken).ConfigureAwait(false);
-        Remember(key, node.Id);
-        return node.Id;
+        JsonObject node = await PullRequestNodeAsync(key, PullRequestIdQuery, null, cancellationToken).ConfigureAwait(false);
+        string id = Str(node["id"]);
+        Remember(key, id);
+        return id;
     }
 
     private void Remember(PullRequestKey key, string id)
@@ -742,7 +743,7 @@ public sealed partial class GitHubRestClient
     };
 
     /// <summary>A GraphQL request whose result is read as a tree; errors become exceptions.</summary>
-    private async Task<JsonObject> GraphQlNodeAsync(string query, JsonObject variables, CancellationToken cancellationToken)
+    private async Task<JsonObject> GraphQlAsync(string query, JsonObject variables, CancellationToken cancellationToken)
     {
         JsonObject body = new() { ["query"] = query, ["variables"] = variables };
         using HttpRequestMessage request = new(HttpMethod.Post, new Uri("graphql", UriKind.Relative))
