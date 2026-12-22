@@ -63,7 +63,7 @@ public static class SyntaxToken
     {
         Contracts.CodeSymbolKind.Class or Contracts.CodeSymbolKind.Record or Contracts.CodeSymbolKind.Delegate => Type,
         Contracts.CodeSymbolKind.Struct or Contracts.CodeSymbolKind.RecordStruct => Struct,
-        Contracts.CodeSymbolKind.Interface => Interface,
+        Contracts.CodeSymbolKind.Interface or Contracts.CodeSymbolKind.TypeAlias => Interface,
         Contracts.CodeSymbolKind.Enum => Enum,
         Contracts.CodeSymbolKind.TypeParameter => TypeParameter,
         Contracts.CodeSymbolKind.Method or Contracts.CodeSymbolKind.Constructor or Contracts.CodeSymbolKind.LocalFunction

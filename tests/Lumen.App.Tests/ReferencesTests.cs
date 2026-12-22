@@ -89,6 +89,16 @@ public sealed class ReferencesTests
     }
 
     [AvaloniaFact]
+    public void AFinishedSearchSaysWhatItMayHaveMissedAndStillThatItFoundNothing()
+    {
+        ReferencesViewModel panel = new(UsageSearch.References, "total", _ => Task.CompletedTask, _ => { }, CancellationToken.None);
+
+        panel.Apply(new UsagesUpdate { Status = SymbolStatus.Ready, StatusMessage = "Types aren't worked out.", Done = true });
+
+        Assert.Equal(("Types aren't worked out.", "No references found.", false), (panel.Note, panel.EmptyLabel, panel.HasMessage));
+    }
+
+    [AvaloniaFact]
     public async Task ResultsStreamWithProgressAndCancelKeepsWhatWasFound()
     {
         await using NavigationSession session = await NavigationSession.OpenAsync(NavigationSession.InvoiceService);

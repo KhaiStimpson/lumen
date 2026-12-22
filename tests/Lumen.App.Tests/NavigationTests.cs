@@ -212,7 +212,7 @@ public sealed class NavigationTests
         await session.PressAsync(PhysicalKey.F12);
         await Fixture.WaitUntilAsync(() => pr.Toast is not null);
         Assert.Contains("CancellationToken", pr.Toast, StringComparison.Ordinal);
-        Assert.Contains("framework or package assembly", pr.Toast, StringComparison.Ordinal);
+        Assert.Contains("a framework or package, so there's no source", pr.Toast, StringComparison.Ordinal);
         Assert.Contains(navigable!.Assembly, pr.Toast, StringComparison.Ordinal);
         Assert.Equal(NavigationSession.InvoiceService, pr.SelectedFile!.Path);
 

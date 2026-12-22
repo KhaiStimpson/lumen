@@ -63,6 +63,11 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
     /// <summary>Classification, navigable spans, outline and folds for one file; null when the file isn't in the workspace.</summary>
     public async Task<FileSemantics?> FileAsync(string path, CancellationToken ct = default)
     {
+        if (IsTypeScript(path))
+        {
+            return await TypeScriptFileAsync(RepoPath.Normalize(path), ct).ConfigureAwait(false);
+        }
+
         if (IsWebFile(path))
         {
             return await WebFileAsync(path, ct).ConfigureAwait(false);
@@ -364,6 +369,11 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
     /// <summary>The symbols at a position (several when overload resolution was ambiguous), or empty.</summary>
     public async Task<IReadOnlyList<ISymbol>> SymbolsAtAsync(string path, int line, int column, CancellationToken ct = default)
     {
+        if (IsTypeScript(path))
+        {
+            return [];
+        }
+
         if (IsWebFile(path))
         {
             return await RazorSymbolsAtAsync(path, line, column, ct).ConfigureAwait(false);
@@ -449,6 +459,11 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
 
     public async Task<IReadOnlyList<DefinitionResult>> DefinitionAsync(string path, int line, int column, CancellationToken ct = default)
     {
+        if (IsTypeScript(path))
+        {
+            return await TypeScriptDefinitionAsync(RepoPath.Normalize(path), line, column, ct).ConfigureAwait(false);
+        }
+
         if (IsWebFile(path) && await WebDefinitionAsync(RepoPath.Normalize(path), line, column, ct).ConfigureAwait(false) is { } links)
         {
             return links;
@@ -474,6 +489,11 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
 
     public async Task<HoverResult?> HoverAsync(string path, int line, int column, CancellationToken ct = default)
     {
+        if (IsTypeScript(path))
+        {
+            return await TypeScriptHoverAsync(RepoPath.Normalize(path), line, column, ct).ConfigureAwait(false);
+        }
+
         if (IsWebFile(path) && await WebHoverAsync(RepoPath.Normalize(path), line, column, ct).ConfigureAwait(false) is { } web)
         {
             return web.Hover with { Link = web.Link };

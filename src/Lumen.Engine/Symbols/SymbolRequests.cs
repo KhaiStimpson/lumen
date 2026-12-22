@@ -192,7 +192,7 @@ public static class SymbolRequests
                 try
                 {
                     IReadOnlyList<Usage> result = await queries.UsagesAsync(subject, search, progress, ct).ConfigureAwait(false);
-                    UsagesUpdate last = new() { Status = SymbolStatus.Ready, Done = true };
+                    UsagesUpdate last = new() { Status = SymbolStatus.Ready, StatusMessage = await queries.NoteOnAsync(subject, ct).ConfigureAwait(false), Done = true };
                     last.FinalUsages.AddRange(result.Select(u => Usage(u, request.Side)));
                     last.SearchedDocuments = last.TotalDocuments = queries.Workspace.Stats.Files;
                     channel.Writer.TryWrite(last);
@@ -308,7 +308,7 @@ public static class SymbolRequests
         : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{span.TotalSeconds:0.#} s");
 
     /// <summary>
-    /// The queries for a file the symbol service reads (C#, Razor, WebForms, scripts, stylesheets) on the side asked
+    /// The queries for a file the symbol service reads (C#, Razor, WebForms, scripts, TypeScript, stylesheets) on the side asked
     /// for, or the status that explains why there are none. The base side is built on the first request for it.
     /// </summary>
     private static async Task<(SymbolQueries? Queries, SymbolStatus Status, string Message)> ResolveAsync(SymbolSource source, string path, CodeSide side, CancellationToken ct)

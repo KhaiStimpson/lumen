@@ -40,4 +40,7 @@ public enum CodeSymbolKind
 
     /// <summary>A Razor <c>@section</c>.</summary>
     Section,
+
+    /// <summary>A TypeScript <c>type</c>.</summary>
+    TypeAlias,
 }

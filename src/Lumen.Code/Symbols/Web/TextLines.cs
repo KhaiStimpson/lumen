@@ -57,5 +57,8 @@ internal sealed class TextLines
         return Math.Max(end, _starts[line - 1]);
     }
 
+    /// <summary>The start of a line: a bundle's one line is too much to copy for every name on it.</summary>
+    public string LineText(int line, int max) => line < 1 || line > _starts.Count ? "" : _text[_starts[line - 1]..Math.Min(LineEnd(line), _starts[line - 1] + max)];
+
     public string LineText(int line) => line < 1 || line > _starts.Count ? "" : _text[_starts[line - 1]..LineEnd(line)];
 }

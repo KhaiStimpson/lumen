@@ -36,6 +36,45 @@ public sealed class EngineSymbolsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TypeScriptIsAnsweredOnBothSidesAndSaysWhatASearchMayMiss()
+    {
+        FixtureRepository repo = _repo.Value;
+        repo.Git("checkout", "-q", FixtureRepository.HeadBranch);
+        Directory.CreateDirectory(Path.Combine(repo.Root, "web"));
+        Commit("stock.ts", "export interface Stock {\n  count: number;\n}\nexport const read = (stock: Stock) => stock.count;\n");
+        repo.Git("branch", "stock-base");
+        Commit("stock.ts", "export interface Stock {\n  id: string;\n  count: number;\n}\nexport const read = (stock: Stock) => stock.count;\n");
+
+        (PullRequestRef pr, _) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = repo.Root, BaseRef = "stock-base", HeadRef = FixtureRepository.HeadBranch } });
+
+        SymbolAtRequest atHead = At(pr, "web/stock.ts", 5, 45);
+        SymbolLocation head = Assert.Single((await Client.GetDefinitionAsync(atHead)).Definitions).Location;
+        SymbolLocation old = Assert.Single((await Client.GetDefinitionAsync(new SymbolAtRequest(atHead) { Side = CodeSide.Base, Line = 4 })).Definitions).Location;
+        Assert.Equal(("count", 3, CodeSide.Head, CodeSymbolKind.Property), (head.SymbolName, head.Line, head.Side, head.SymbolKind));
+        Assert.Equal(("count", 2, CodeSide.Base), (old.SymbolName, old.Line, old.Side));
+
+        FileSymbols file = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = "web/stock.ts" });
+        Assert.Equal((SymbolStatus.Ready, "Stock id count read"), (file.Status, string.Join(' ', file.Outline.Select(o => o.Name))));
+
+        using AsyncServerStreamingCall<UsagesUpdate> call = Client.FindUsages(new FindUsagesRequest { PullRequest = pr, Path = "web/stock.ts", Line = 3, Column = 3 });
+        List<UsagesUpdate> updates = [];
+        await foreach (UsagesUpdate update in call.ResponseStream.ReadAllAsync())
+        {
+            updates.Add(update);
+        }
+
+        Assert.Equal([3, 5], updates[^1].FinalUsages.Select(u => u.Location.Line).Order());
+        Assert.Contains("types aren't worked out", updates[^1].StatusMessage, StringComparison.Ordinal);
+
+        void Commit(string name, string text)
+        {
+            File.WriteAllText(Path.Combine(repo.Root, "web", name), text);
+            repo.Git("add", "-A");
+            repo.Git("commit", "-q", "-m", "Change stock");
+        }
+    }
+
+    [Fact]
     public async Task ALocalBranchAnswersEverySymbolCall()
     {
         (PullRequestRef pr, List<PullRequestEvent> events) = await OpenAsync(new WatchPullRequestRequest { Local = new LocalBranchRef { ClonePath = _repo.Value.Root, BaseRef = "main", HeadRef = FixtureRepository.HeadBranch } });

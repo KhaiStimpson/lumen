@@ -488,5 +488,5 @@ public sealed class ModuleTests
         new(paths.Concat(configs?.Keys ?? Enumerable.Empty<string>()).ToHashSet(StringComparer.Ordinal), configs ?? []);
 
     private static ModuleGraph Graph(Dictionary<string, string> files) =>
-        new(files.ToDictionary(f => f.Key, f => Read(f.Value)), Resolver([.. files.Keys]));
+        new(files.ToDictionary(f => f.Key, f => Read(f.Value)).GetValueOrDefault, Resolver([.. files.Keys]));
 }

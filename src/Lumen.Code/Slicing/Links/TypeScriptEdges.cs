@@ -68,7 +68,7 @@ internal static class TypeScriptEdges
 
                 if (!isTest)
                 {
-                    foreach (ScriptRequest request in requests.Of(file.Path, declaration))
+                    foreach (ScriptRequest request in requests.Of(file.Path, declaration).DistinctBy(r => r with { End = 0 }))
                     {
                         RequestLinks(endpoints, request, from, who, links);
                     }

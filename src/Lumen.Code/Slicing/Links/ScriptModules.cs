@@ -18,7 +18,7 @@ internal sealed class ScriptModules
     {
         _files = files;
         _resolver = new ModuleResolver(paths, configs);
-        _graph = new ModuleGraph(files.ToDictionary(f => f.Key, f => f.Value.Module, StringComparer.Ordinal), _resolver);
+        _graph = new ModuleGraph(p => files.GetValueOrDefault(p)?.Module, _resolver);
         foreach (TypeScriptFile file in files.Values)
         {
             Dictionary<string, (string, string)> names = new(StringComparer.Ordinal);

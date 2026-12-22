@@ -41,6 +41,8 @@
                  Text="Found so far; the complete list replaces these when the search ends." IsVisible="{Binding IsStreamed}" />
       <TextBlock Grid.Row="1" Name="ReferencesMessage" Classes="caption" Margin="14,0,14,4" TextWrapping="Wrap" Text="{Binding Message}"
                  IsVisible="{Binding HasMessage}" />
+      <TextBlock Grid.Row="1" Name="ReferencesNote" Classes="caption" Margin="14,0,14,4" TextWrapping="Wrap" Text="{Binding Note}"
+                 IsVisible="{Binding HasNote}" />
 
       <Panel Grid.Row="2">
         <ScrollViewer Name="ReferencesScroll" HorizontalScrollBarVisibility="Disabled">
