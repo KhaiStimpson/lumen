@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Lumen.Code.Triage;
 
@@ -13,12 +14,13 @@ public sealed partial class CodeFingerprint
 {
     private static readonly CSharpParseOptions ParseOptions = new(LanguageVersion.Preview, DocumentationMode.Parse);
 
-    private CodeFingerprint(SyntaxNode root, IReadOnlyList<SyntaxToken> tokens, IReadOnlyList<string> comments, IReadOnlyList<string> structure)
+    private CodeFingerprint(SyntaxNode root, IReadOnlyList<SyntaxToken> tokens, IReadOnlyList<string> comments, IReadOnlyList<string> structure, IReadOnlyList<int> structureAt)
     {
         Root = root;
         Tokens = tokens;
         Comments = comments;
         Structure = structure;
+        StructureAt = structureAt;
     }
 
     public SyntaxNode Root { get; }
@@ -30,6 +32,26 @@ public sealed partial class CodeFingerprint
 
     /// <summary>Preprocessor directives, disabled text and skipped tokens: anything that changes what compiles.</summary>
     public IReadOnlyList<string> Structure { get; }
+
+    /// <summary>How many tokens come before each entry of <see cref="Structure"/>: which code a directive covers.</summary>
+    public IReadOnlyList<int> StructureAt { get; }
+
+    /// <summary>Line numbers (from 1) whose line break is inside a token, so inside a string: it is part of the value.</summary>
+    public IReadOnlySet<int> LinesEndingInsideAToken => _linesEndingInsideAToken ??= FindLinesEndingInsideAToken();
+
+    private HashSet<int>? _linesEndingInsideAToken;
+
+    private HashSet<int> FindLinesEndingInsideAToken()
+    {
+        HashSet<int> lines = [];
+        foreach (SyntaxToken token in Tokens.Where(t => t.Text.Contains('\n', StringComparison.Ordinal)))
+        {
+            LinePositionSpan span = token.SyntaxTree!.GetLineSpan(token.Span).Span;
+            lines.UnionWith(Enumerable.Range(span.Start.Line + 1, span.End.Line - span.Start.Line));
+        }
+
+        return lines;
+    }
 
     /// <summary>Null when the text does not parse cleanly: a file with errors proves nothing.</summary>
     public static CodeFingerprint? Of(string text)
@@ -44,18 +66,19 @@ public sealed partial class CodeFingerprint
         List<SyntaxToken> tokens = new();
         List<string> comments = new();
         List<string> structure = new();
+        List<int> structureAt = new();
         foreach (SyntaxToken token in root.DescendantTokens(descendIntoTrivia: false))
         {
-            Collect(token.LeadingTrivia, comments, structure);
+            Collect(token.LeadingTrivia, tokens.Count, comments, structure, structureAt);
             if (!token.IsKind(SyntaxKind.EndOfFileToken))
             {
                 tokens.Add(token);
             }
 
-            Collect(token.TrailingTrivia, comments, structure);
+            Collect(token.TrailingTrivia, tokens.Count, comments, structure, structureAt);
         }
 
-        return new CodeFingerprint(root, tokens, comments, structure);
+        return new CodeFingerprint(root, tokens, comments, structure, structureAt);
     }
 
     public static bool SameTokens(IReadOnlyList<SyntaxToken> a, IReadOnlyList<SyntaxToken> b) =>
@@ -66,7 +89,7 @@ public sealed partial class CodeFingerprint
 
     public static string Normalise(string text) => Whitespace().Replace(text, " ").Trim();
 
-    private static void Collect(SyntaxTriviaList trivia, List<string> comments, List<string> structure)
+    private static void Collect(SyntaxTriviaList trivia, int tokensBefore, List<string> comments, List<string> structure, List<int> structureAt)
     {
         foreach (SyntaxTrivia t in trivia)
         {
@@ -83,7 +106,9 @@ public sealed partial class CodeFingerprint
                     break;
                 default:
                     // Directives, disabled text, skipped tokens, conflict markers: all can change what compiles.
-                    structure.Add(t.Kind() + ":" + Normalise(t.ToFullString()));
+                    // Disabled text keeps its spacing: it is code in another configuration, strings included.
+                    structure.Add(t.Kind() + ":" + (t.IsKind(SyntaxKind.DisabledTextTrivia) ? t.ToFullString() : Normalise(t.ToFullString())));
+                    structureAt.Add(tokensBefore);
                     break;
             }
         }

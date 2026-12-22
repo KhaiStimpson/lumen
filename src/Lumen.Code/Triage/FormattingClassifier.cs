@@ -7,7 +7,7 @@ namespace Lumen.Code.Triage;
 public sealed class FormattingClassifier : IHunkClassifier
 {
     public HunkVerdict? Classify(HunkContext context) =>
-        CSharpHunkProof.For(context) is { SameTokens: true, SameComments: true, SameStructure: true }
+        CSharpHunkProof.For(context) is { SameTokens: true, SameComments: true, SameLayout: true }
             ? new(ChangeClass.Formatting, FoldKind.Mechanical, ["formatting only"])
             : null;
 }

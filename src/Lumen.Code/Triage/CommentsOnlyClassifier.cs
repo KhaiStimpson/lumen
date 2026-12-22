@@ -10,7 +10,7 @@ public sealed class CommentsOnlyClassifier : IHunkClassifier
 {
     public HunkVerdict? Classify(HunkContext context)
     {
-        if (CSharpHunkProof.For(context) is not { SameTokens: true, SameStructure: true, SameComments: false } proof)
+        if (CSharpHunkProof.For(context) is not { SameTokens: true, SameLayout: true, SameComments: false } proof)
         {
             return null;
         }
