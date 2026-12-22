@@ -90,5 +90,5 @@ internal sealed class TsCodeFile(string path, string text, ModuleFile module)
 }
 
 /// <param name="Start">What is called.</param>
-/// <param name="UrlStart">The text it is given first, or as its <c>url</c>; -1 when that isn't a text.</param>
-internal sealed record TsCallSite(int Start, int Length, int UrlStart, int UrlLength);
+/// <param name="Texts">The texts it is given, of which one may be an address.</param>
+internal sealed record TsCallSite(int Start, int Length, IReadOnlyList<(int Start, int Length)> Texts);

@@ -88,7 +88,8 @@ internal static partial class TsCodeReader
         private TsNameUse UseOf(int node)
         {
             int parent = tree.Nodes[node].Parent;
-            while (tree.Nodes[parent].Kind is "generic_type" or "parenthesized_expression" or "non_null_expression")
+            while (tree.Nodes[parent].Kind is "generic_type" or "parenthesized_expression" or "non_null_expression"
+                || (tree.Nodes[parent].Kind == "satisfies_expression" && tree.Nodes[parent].Start == tree.Nodes[node].Start))
             {
                 (node, parent) = (parent, tree.Nodes[parent].Parent);
             }

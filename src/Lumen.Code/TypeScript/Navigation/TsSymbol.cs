@@ -18,7 +18,7 @@ internal sealed class TsSymbol(int id, string name, string word, CodeSymbolKind 
     public List<TsSpan> Places { get; } = [span];
 
     /// <summary>The symbol it is a member of, or -1.</summary>
-    public int Container { get; init; } = -1;
+    public int Container { get; set; } = -1;
 
     /// <summary>Declared at the top of its file, where other files can import it from.</summary>
     public bool IsTopLevel { get; init; }

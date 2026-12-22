@@ -342,6 +342,7 @@ public sealed class TypeScriptNavigationTests
     [InlineData("const item = {\n  id: 1,\n} as const;\nitem.|id;", 2)]
     [InlineData("interface Item {\n  id: number;\n}\nconst item = { |id: 1 } as Item;", 2)]
     [InlineData("interface Item {\n  id: number;\n}\nconst item = { |id: 1 } as unknown as Item;", 4)]
+    [InlineData("interface Item {\n  id: number;\n}\nconst item = ({ |id: 1 }) as Item;", 2)]
     public async Task ScopesAndMembersFollowTheLanguage(string marked, int expectedLine)
     {
 
@@ -361,6 +362,7 @@ public sealed class TypeScriptNavigationTests
     [InlineData("interface Item {\n  id: number;\n}\n({ id: 1 } satisfies Item).|id;")]
     [InlineData("interface Factory {\n  make(): void;\n}\ndeclare const Maker: Factory;\nnew Maker().|make();")]
     [InlineData("class Item {\n  static read() {}\n}\nnew Item().|read();")]
+    [InlineData("const Item = class { static read() {} } as unknown;\nItem.|read();")]
     public async Task WhatCouldBeSeveralThingsHasNoAnswer(string marked)
     {
         (int line, int column) = Caret(marked, out string text);
@@ -413,6 +415,18 @@ public sealed class TypeScriptNavigationTests
     }
 
     [Fact]
+    public async Task AConstructorsPropertyIsFoundInOtherFiles()
+    {
+        Dictionary<string, string> files = new()
+        {
+            ["model.ts"] = "export class Model {\n  constructor(public item: number) {}\n}",
+            ["use.ts"] = "import { Model } from './model';\nnew Model(1).item;",
+        };
+
+        Assert.Equal(["model.ts:2 Definition", "use.ts:2 Reference"], Shown(await UsagesAsync(files, "model.ts", "|item", UsageSearch.References)));
+    }
+
+    [Fact]
     public async Task AVarThatRepeatsAParameterIsThatParameter()
     {
         Dictionary<string, string> files = new() { ["a.ts"] = "function f(value: number) {\n  var value;\n  return value;\n}" };
@@ -423,9 +437,9 @@ public sealed class TypeScriptNavigationTests
     [Fact]
     public async Task ACallInParenthesesIsACall()
     {
-        Dictionary<string, string> files = new() { ["a.ts"] = "function work() {}\n(work)();\n(work!)();" };
+        Dictionary<string, string> files = new() { ["a.ts"] = "function work() {}\n(work)();\n(work!)();\n(work satisfies () => void)();" };
 
-        Assert.Equal(["a.ts:2 Call", "a.ts:3 Call"], Shown(await UsagesAsync(files, "a.ts", "|work", UsageSearch.Callers)));
+        Assert.Equal(["a.ts:2 Call", "a.ts:3 Call", "a.ts:4 Call"], Shown(await UsagesAsync(files, "a.ts", "|work", UsageSearch.Callers)));
     }
 
     [Fact]
@@ -450,6 +464,9 @@ public sealed class TypeScriptNavigationTests
     [InlineData("export function load() { fetch('/api/|orders'); fetch('/api/backorders'); }", 7)]
     [InlineData("export function load() { fetch('/api/orders'); fetch('/api/|backorders'); }", 9)]
     [InlineData("export function load() { return fetch('/api/|orders').then(r => r.json()).catch(() => []); }", 7)]
+    [InlineData("function get(label: string, url: string) { return fetch(url); }\nexport function load() { return get('/api/|orders', '/api/orders'); }", 0)]
+    [InlineData("function get(label: string, url: string) { return fetch(url); }\nexport function load() { return get('orders', '/api/|orders'); }", 7)]
+    [InlineData("const url = '/api/orders';\nfunction get(label: string, url: string) { return fetch(url); }\nexport function load() { return get('|orders', url); }", 0)]
     public async Task AnAddressIsTheOneItsOwnCallRequests(string marked, int expectedLine)
     {
         (int line, int column) = Caret(marked, out string text);

@@ -256,6 +256,18 @@ internal static partial class TsCodeReader
             }
         }
 
+        /// <summary>The type an expression itself is given by an <c>as</c>.</summary>
+        private int? CastOf(int node)
+        {
+            int parent = tree.Nodes[node].Parent;
+            while (tree.Nodes[parent].Kind == "parenthesized_expression")
+            {
+                parent = tree.Nodes[parent].Parent;
+            }
+
+            return tree.Nodes[parent].Kind == "as_expression" ? Cast(parent) : null;
+        }
+
         /// <summary>The type in <c>x as Order</c>; null for <c>as const</c>, which says nothing of the kind.</summary>
         private int? Cast(int node)
         {
@@ -329,7 +341,7 @@ internal static partial class TsCodeReader
                     _owners[written] = symbol;
                 }
                 // { … } as unknown as Order: nothing says that its keys are an order's.
-                else if (shape is not null && (tree.Child(i, "type") is not null || tree.Nodes[written].Parent == given))
+                else if (shape is not null && (tree.Child(i, "type") is not null || CastOf(written) == type))
                 {
                     _written[written] = shape;
                 }
@@ -338,7 +350,7 @@ internal static partial class TsCodeReader
             {
                 symbol.Shape = ValueShape(written);
             }
-            else if (made == "class")
+            else if (made == "class" && type is null)
             {
                 Owns(written, "body", symbol);
             }
@@ -384,6 +396,7 @@ internal static partial class TsCodeReader
                 && file.Symbols.Count > 0 && file.Symbols[^1] is { } parameter && parameter.Places[0].Start == tree.Nodes[pattern].Start)
             {
                 owner.Members[parameter.Name] = parameter;
+                parameter.Container = owner.Id;
             }
         }
 
@@ -538,11 +551,16 @@ internal static partial class TsCodeReader
                 return;
             }
 
-            int? url = arguments.Length == 0 ? null
-                : tree.Nodes[arguments[0]].Kind != "object" ? arguments[0]
-                : Named(arguments[0]).Where(p => tree.Child(p, "key") is { } key && tree.TextOf(key) is "url").Select(p => tree.Child(p, "value")).FirstOrDefault();
-            bool isText = url is { } u && tree.Nodes[u].Kind is "string" or "template_string" && Length(url.Value) > 2;
-            file.Calls.TryAdd(node.End, new TsCallSite(tree.Nodes[callee].Start, Length(callee), isText ? tree.Nodes[url!.Value].Start + 1 : -1, isText ? Length(url!.Value) - 2 : 0));
+            if (arguments.Length > 0 && tree.Nodes[arguments[0]].Kind == "object")
+            {
+                arguments = [.. Named(arguments[0]).Where(p => tree.Child(p, "key") is { } key && tree.TextOf(key) is "url").Select(p => tree.Child(p, "value")).OfType<int>().Take(1)];
+            }
+
+            // A word alone is an address to client.get('orders'); to useGet('orders', url) it is any name.
+            bool isMember = tree.Nodes[callee].Kind != "identifier";
+            (int, int)[] texts = [.. arguments.Where(a => tree.Nodes[a].Kind is "string" or "template_string" && Length(a) > 2 && (isMember || tree.TextOf(a).Contains('/')))
+                .Select(a => (tree.Nodes[a].Start + 1, Length(a) - 2))];
+            file.Calls.TryAdd(node.End, new TsCallSite(tree.Nodes[callee].Start, Length(callee), texts));
         }
 
         private void Member(int i, TypeScriptNode node)

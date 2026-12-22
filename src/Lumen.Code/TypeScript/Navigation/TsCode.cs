@@ -332,11 +332,18 @@ internal sealed class TsCode
         return found;
     }
 
-    /// <summary>Where a request is written: its call, and the text of its address when that is written there.</summary>
-    public static TsCallSite? SiteOf(TsCodeFile file, ScriptRequest request)
+    /// <summary>Where a request is written: the text of its address, or its call when that is written elsewhere; null when neither is there.</summary>
+    public static TsRequestSite? SiteOf(TsCodeFile file, ScriptRequest request)
     {
-        TsCallSite? call = file.Calls.GetValueOrDefault(request.End);
-        return call is null || (call.UrlStart >= 0 && IsAddress(file.Text.Substring(call.UrlStart, call.UrlLength), request.Path)) ? call : call with { UrlStart = -1 };
+        if (!file.Calls.TryGetValue(request.End, out TsCallSite? call))
+        {
+            return null;
+        }
+
+        // Which of two texts a wrapper requests is its own to say.
+        return call.Texts.Where(t => IsAddress(file.Text.Substring(t.Start, t.Length), request.Path)).ToArray() is [var address]
+            ? new TsRequestSite(address.Start, address.Length, IsAddress: true)
+            : new TsRequestSite(call.Start, call.Length, IsAddress: false);
     }
 
     private static bool IsAddress(string text, string path)
@@ -347,3 +354,5 @@ internal sealed class TsCode
 }
 
 internal sealed record TsRequest(string Path, ScriptRequest Request, ApiEndpoint Endpoint);
+
+internal readonly record struct TsRequestSite(int Start, int Length, bool IsAddress);

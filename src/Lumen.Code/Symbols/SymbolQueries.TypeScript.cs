@@ -61,11 +61,11 @@ public sealed partial class SymbolQueries
             }
         }
 
-        foreach ((TsCallSite site, TsRequest request) in await RequestsInAsync(code, file, ct).ConfigureAwait(false))
+        foreach ((TsRequestSite site, TsRequest request) in await RequestsInAsync(code, file, ct).ConfigureAwait(false))
         {
-            (int line, int column) = file.Lines.Position(site.UrlStart);
+            (int line, int column) = file.Lines.Position(site.Start);
             SymbolPlace place = EndpointPlace(request.Endpoint);
-            runs.Add(new NavigableRun(line, column, OneLine(file, site.UrlStart, site.UrlLength), NavigationTarget.Link, place, Requests(file, request), "", place.Kind));
+            runs.Add(new NavigableRun(line, column, OneLine(file, site.Start, site.Length), NavigationTarget.Link, place, Requests(file, request), "", place.Kind));
         }
 
         // One word that reads a prop and declares a variable goes to the prop.
@@ -189,9 +189,9 @@ public sealed partial class SymbolQueries
             return Loaded(code, file, start, length) is { } loaded ? new TypeScriptAt(file, new TsTarget(loaded, null), null, null) : null;
         }
 
-        foreach ((TsCallSite site, TsRequest request) in await RequestsInAsync(code, file, ct).ConfigureAwait(false))
+        foreach ((TsRequestSite site, TsRequest request) in await RequestsInAsync(code, file, ct).ConfigureAwait(false))
         {
-            if (offset >= site.UrlStart && offset <= site.UrlStart + site.UrlLength)
+            if (offset >= site.Start && offset <= site.Start + site.Length)
             {
                 return new TypeScriptAt(file, null, null, request);
             }
@@ -388,11 +388,10 @@ public sealed partial class SymbolQueries
                 continue;
             }
 
-            TsCallSite? site = TsCode.SiteOf(file, request.Request);
+            TsRequestSite? site = TsCode.SiteOf(file, request.Request);
             string line = file.Lines.LineText(request.Request.Line);
             int indent = line.Length - line.TrimStart().Length;
-            (int start, int length) = site is null ? (file.Lines.Offset(request.Request.Line, indent), line.Length - indent)
-                : site.UrlStart >= 0 ? (site.UrlStart, site.UrlLength) : (site.Start, site.Length);
+            (int start, int length) = site is { } at ? (at.Start, at.Length) : (file.Lines.Offset(request.Request.Line, indent), line.Length - indent);
             usages.Add(new Usage(PlaceAt(file, start, length, request.Endpoint.Label, CodeSymbolKind.Method), UsageKind.Request, Requests(file, request)));
         }
 
@@ -409,19 +408,19 @@ public sealed partial class SymbolQueries
 
     // Places
 
-    private async Task<List<(TsCallSite Site, TsRequest Request)>> RequestsInAsync(TsCode code, TsCodeFile file, CancellationToken ct)
+    private async Task<List<(TsRequestSite Site, TsRequest Request)>> RequestsInAsync(TsCode code, TsCodeFile file, CancellationToken ct)
     {
         // Reading every file to resolve one address is only worth it when there is an address.
-        if (!file.Calls.Values.Any(c => c.UrlStart >= 0 && file.Text.AsSpan(c.UrlStart, c.UrlLength).Contains('/')))
+        if (!file.Calls.Values.Any(c => c.Texts.Any(t => file.Text.AsSpan(t.Start, t.Length).Contains('/'))))
         {
             return [];
         }
 
         ApiEndpoints endpoints = (await workspace.WebAsync(ct).ConfigureAwait(false)).Endpoints;
-        List<(TsCallSite, TsRequest)> found = [];
+        List<(TsRequestSite, TsRequest)> found = [];
         foreach (TsRequest request in endpoints.IsEmpty ? [] : await code.RequestsAsync(endpoints, file.Path, ct).ConfigureAwait(false))
         {
-            if (TsCode.SiteOf(file, request.Request) is { UrlStart: >= 0 } site)
+            if (TsCode.SiteOf(file, request.Request) is { IsAddress: true } site)
             {
                 found.Add((site, request));
             }
@@ -521,7 +520,7 @@ public sealed partial class SymbolQueries
     {
         TsSymbol? best = null;
         int size = int.MaxValue;
-        foreach (TsSymbol symbol in file.Symbols.Where(s => s.Name.Length > 0 && s.Import is null && (s.IsTopLevel || s.Container >= 0 || s.Kind is CodeSymbolKind.LocalFunction or CodeSymbolKind.Method)))
+        foreach (TsSymbol symbol in file.Symbols.Where(s => s.Name.Length > 0 && s.Import is null && s.Kind != CodeSymbolKind.Parameter && (s.IsTopLevel || s.Container >= 0 || s.Kind is CodeSymbolKind.LocalFunction or CodeSymbolKind.Method)))
         {
             foreach (TsSpan span in symbol.Places.Where(p => offset >= p.From && offset < p.To && p.To - p.From > over && p.To - p.From < size))
             {
