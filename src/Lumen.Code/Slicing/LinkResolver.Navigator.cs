@@ -1,7 +1,6 @@
 using Lumen.Code.Slicing.Links;
 using static Lumen.Code.Slicing.Links.BuildOutputLinks;
 using static Lumen.Code.Slicing.Links.PageResolution;
-using static Lumen.Code.Slicing.Links.ScriptEdges;
 using static Lumen.Code.Slicing.Links.ScriptResolution;
 using static Lumen.Code.Slicing.Links.StyleEdges;
 using static Lumen.Code.Slicing.Links.ViewResolution;

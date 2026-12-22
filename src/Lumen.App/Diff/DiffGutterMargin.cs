@@ -4,7 +4,6 @@ using Avalonia.Input;
 using Avalonia.Media;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
-using Lumen.App.Motion;
 
 namespace Lumen.App.Diff;
 

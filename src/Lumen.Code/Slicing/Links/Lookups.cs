@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using static Lumen.Code.Slicing.Links.BuildOutputLinks;
 
 namespace Lumen.Code.Slicing.Links;
 

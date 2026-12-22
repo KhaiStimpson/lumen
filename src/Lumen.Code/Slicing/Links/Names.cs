@@ -1,6 +1,4 @@
 using System.Text.RegularExpressions;
-using static Lumen.Code.Slicing.Links.CSharpEdges;
-using static Lumen.Code.Slicing.Links.StyleEdges;
 
 namespace Lumen.Code.Slicing.Links;
 

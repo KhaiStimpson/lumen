@@ -1,5 +1,4 @@
 using static Lumen.Code.Slicing.Links.PageResolution;
-using static Lumen.Code.Slicing.Links.StyleEdges;
 using static Lumen.Code.Slicing.Links.WebFormsEdges;
 
 namespace Lumen.Code.Slicing.Links;
