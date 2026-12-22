@@ -15,6 +15,9 @@ public sealed record MemberInfo(string Name, string Kind, int StartLine, int End
     /// <summary>Attribute names on the member, without the "Attribute" suffix.</summary>
     public IReadOnlyList<string> Attributes { get; init; } = [];
 
+    /// <summary>An action's <c>[Route]</c> and <c>[HttpGet]</c> attributes.</summary>
+    public IReadOnlyList<RouteTemplate> Routes { get; init; } = [];
+
     /// <summary>Types of parameters marked [FromServices] (handler injection).</summary>
     public IReadOnlyList<TypeRef> FromServices { get; init; } = [];
 

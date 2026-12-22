@@ -1,9 +1,21 @@
+using Lumen.Code.Slicing.Links;
+using Lumen.Code.TypeScript;
+using Lumen.Code.TypeScript.Modules;
+using Lumen.ParseWorker;
+
 namespace Lumen.Code.Slicing;
 
 /// <summary>Every file the slicer reads: C#, Razor, scripts and WebForms markup, parsed once per head.</summary>
 public sealed class RepositoryIndex
 {
+    /// <summary>
+    /// TypeScript files that couldn't be read before the rest are left unread too: each can take seconds to give up on.
+    /// </summary>
+    private const int MaxUnread = 20;
+
     private readonly Dictionary<string, List<TypeInfo>> _bySimpleName = new(StringComparer.Ordinal);
+    private readonly Lazy<ScriptModules> _modules;
+    private readonly Lazy<ApiEndpoints> _endpoints;
 
     public RepositoryIndex(
         IReadOnlyDictionary<string, CSharpFile> csharp,
@@ -12,7 +24,9 @@ public sealed class RepositoryIndex
         IReadOnlyDictionary<string, WebFormsFile> webForms,
         IReadOnlySet<string> allPaths,
         IReadOnlyDictionary<string, StyleFile>? styles = null,
-        IReadOnlyDictionary<string, BuildConfigFile>? buildConfigs = null)
+        IReadOnlyDictionary<string, BuildConfigFile>? buildConfigs = null,
+        IReadOnlyDictionary<string, TypeScriptFile>? typeScript = null,
+        IReadOnlyDictionary<string, string>? moduleConfigs = null)
     {
         CSharp = csharp;
         Razor = razor;
@@ -21,6 +35,9 @@ public sealed class RepositoryIndex
         AllPaths = allPaths;
         Styles = styles ?? new Dictionary<string, StyleFile>();
         BuildConfigs = buildConfigs ?? new Dictionary<string, BuildConfigFile>();
+        TypeScript = typeScript ?? new Dictionary<string, TypeScriptFile>();
+        _modules = new Lazy<ScriptModules>(() => new ScriptModules(TypeScript, moduleConfigs ?? new Dictionary<string, string>(), AllPaths));
+        _endpoints = new Lazy<ApiEndpoints>(() => new ApiEndpoints(this));
         foreach (TypeInfo type in csharp.Values.SelectMany(f => f.Types))
         {
             if (!_bySimpleName.TryGetValue(type.SimpleName, out List<TypeInfo>? list))
@@ -48,6 +65,16 @@ public sealed class RepositoryIndex
     /// <summary>bundleconfig.json and compilerconfig.json: which sources build which outputs.</summary>
     public IReadOnlyDictionary<string, BuildConfigFile> BuildConfigs { get; }
 
+    /// <summary>TypeScript, TSX and JSX. Plain JavaScript is in <see cref="Scripts"/>.</summary>
+    public IReadOnlyDictionary<string, TypeScriptFile> TypeScript { get; }
+
+    /// <summary>TypeScript files that should have been read and weren't: their links are missing.</summary>
+    public int UnreadTypeScript { get; private init; }
+
+    internal ScriptModules Modules => _modules.Value;
+
+    internal ApiEndpoints ApiEndpoints => _endpoints.Value;
+
     public IReadOnlySet<string> AllPaths { get; }
 
     public IReadOnlyList<string> GlobalUsings { get; }
@@ -72,8 +99,10 @@ public sealed class RepositoryIndex
             return false;
         }
 
-        return IsBuildConfig(p) || Path.GetExtension(p).ToLowerInvariant() is ".cs" or ".cshtml" or ".js" or ".mjs" or ".aspx" or ".ascx" or ".master" or ".css" or ".scss" or ".sass" or ".less";
+        return IsBuildConfig(p) || TypeScriptSource.IsTypeScript(p) || ModuleResolver.IsConfig(p) || Path.GetExtension(p).ToLowerInvariant() is ".cs" or ".cshtml" or ".js" or ".mjs" or ".aspx" or ".ascx" or ".master" or ".css" or ".scss" or ".sass" or ".less";
     }
+
+    public static bool IsTypeScript(string path) => TypeScriptSource.IsTypeScript(path);
 
     private static bool IsBuildConfig(string path) => Path.GetFileName(path).ToLowerInvariant() is "bundleconfig.json" or "compilerconfig.json";
 
@@ -82,9 +111,9 @@ public sealed class RepositoryIndex
 
     /// <summary>
     /// Parses files, reusing <paramref name="cache"/>'s parse of any file whose path and content are unchanged, so a new
-    /// commit only re-reads what it changed.
+    /// commit only re-reads what it changed. <paramref name="missing"/> TypeScript files had no text to give.
     /// </summary>
-    public static RepositoryIndex Build(IEnumerable<KeyValuePair<string, string>> files, ParsedFileCache? cache)
+    public static RepositoryIndex Build(IEnumerable<KeyValuePair<string, string>> files, ParsedFileCache? cache, int missing = 0, CancellationToken cancellationToken = default)
     {
         Dictionary<string, CSharpFile> csharp = new(StringComparer.Ordinal);
         Dictionary<string, RazorFile> razor = new(StringComparer.Ordinal);
@@ -92,6 +121,8 @@ public sealed class RepositoryIndex
         Dictionary<string, WebFormsFile> webForms = new(StringComparer.Ordinal);
         Dictionary<string, StyleFile> styles = new(StringComparer.Ordinal);
         Dictionary<string, BuildConfigFile> buildConfigs = new(StringComparer.Ordinal);
+        Dictionary<string, TypeScriptFile> typeScript = new(StringComparer.Ordinal);
+        Dictionary<string, string> moduleConfigs = new(StringComparer.Ordinal);
         HashSet<string> all = new(StringComparer.Ordinal);
         List<(string Path, string Text)> toParse = new();
         foreach ((string rawPath, string text) in files)
@@ -103,18 +134,43 @@ public sealed class RepositoryIndex
             // minified, or too big to be hand-written (generated code, bundles).
             if (IsIndexed(path) && text.Length <= MaxIndexedChars)
             {
+                if (ModuleResolver.IsConfig(path))
+                {
+                    moduleConfigs[path] = text;
+                }
+
+                // Navigation asks for an index without the texts of TypeScript, which it doesn't read.
+                if (TypeScriptSource.IsTypeScript(path) && (text.Length == 0 || text.Length > ParseLimits.MaxChars))
+                {
+                    continue;
+                }
+
                 toParse.Add((path, text));
             }
         }
 
         // Parsed in parallel, added in the files' order so the graph (and its link order) doesn't depend on timing.
         object?[] results = new object?[toParse.Count];
-        Parallel.For(0, toParse.Count, i =>
+        int unread = 0;
+        Parallel.For(0, toParse.Count, new ParallelOptions { CancellationToken = cancellationToken }, i =>
         {
             (string path, string text) = toParse[i];
             try
             {
-                results[i] = cache is null ? Parse(path, text) : cache.GetOrParse(path, text, Parse);
+                bool isTypeScript = TypeScriptSource.IsTypeScript(path);
+                if (!isTypeScript || Volatile.Read(ref unread) < MaxUnread)
+                {
+                    results[i] = cache is null ? Parse(path, text, cancellationToken) : cache.GetOrParse(path, text, (p, t) => Parse(p, t, cancellationToken));
+                }
+
+                if (isTypeScript && results[i] is null)
+                {
+                    Interlocked.Increment(ref unread);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
 #pragma warning disable CA1031 // Parsing arbitrary repository files: whatever one file throws, the others still index.
             catch (Exception)
@@ -144,17 +200,21 @@ public sealed class RepositoryIndex
                 case StyleFile style:
                     styles[path] = style;
                     break;
+                case TypeScriptFile file:
+                    typeScript[path] = file;
+                    break;
                 case BuildConfigFile config:
                     buildConfigs[path] = config;
                     break;
             }
         }
 
-        return new RepositoryIndex(csharp, razor, scripts, webForms, all, styles, buildConfigs);
+        return new RepositoryIndex(csharp, razor, scripts, webForms, all, styles, buildConfigs, typeScript, moduleConfigs) { UnreadTypeScript = unread + missing };
     }
 
-    private static object? Parse(string path, string text) => IsBuildConfig(path) ? MarkupReaders.ReadBuildConfig(path, text) : Path.GetExtension(path).ToLowerInvariant() switch
+    private static object? Parse(string path, string text, CancellationToken cancellationToken) => IsBuildConfig(path) ? MarkupReaders.ReadBuildConfig(path, text) : Path.GetExtension(path).ToLowerInvariant() switch
     {
+        _ when TypeScriptSource.IsTypeScript(path) => TypeScriptSource.Parse(path, text, cancellationToken) is { } tree ? TypeScriptReader.Read(path, tree) : null,
         ".cs" => CSharpReader.Read(path, text),
         ".cshtml" => MarkupReaders.ReadRazor(path, text),
         ".js" or ".mjs" => MarkupReaders.ReadScript(path, text),

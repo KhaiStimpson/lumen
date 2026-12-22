@@ -6,6 +6,7 @@ using static Lumen.Code.Slicing.Links.PageResolution;
 using static Lumen.Code.Slicing.Links.RazorEdges;
 using static Lumen.Code.Slicing.Links.ScriptEdges;
 using static Lumen.Code.Slicing.Links.StyleEdges;
+using static Lumen.Code.Slicing.Links.TypeScriptEdges;
 using static Lumen.Code.Slicing.Links.WebFormsEdges;
 
 namespace Lumen.Code.Slicing;
@@ -46,6 +47,8 @@ public static partial class LinkResolver
         CollocatedLinks(index, links);
         ScriptLinks(index, pages, links);
         StyleLinks(index, links);
+        EndpointLinks(index, resolver, links);
+        TypeScriptLinks(index, links);
 
         return new LinkGraph(index, links);
     }

@@ -84,6 +84,13 @@ public static class ReportLeakCheck
             script.IdSelectors.ToList().ForEach(i => Add(i.Value, "an element id"));
         }
 
+        foreach (TypeScriptFile file in index.TypeScript.Values)
+        {
+            file.Declarations.ToList().ForEach(d => Add(d.Name, "a name in a script"));
+            file.Routes.ToList().ForEach(r => Add(r.Path, "a route"));
+            file.Module.Imports.ToList().ForEach(i => Add(i.Specifier, "a module name"));
+        }
+
         foreach (WebFormsFile form in index.WebForms.Values)
         {
             Add(form.CodeBehind, "a file name");

@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
+using Lumen.Code.Slicing.Links;
 using Lumen.Domain;
 
 namespace Lumen.Code.Slicing;
@@ -9,6 +11,9 @@ public static partial class Slicer
     {
         /// <summary>Member nodes growth starts from besides the files (a minimal API's route).</summary>
         public IReadOnlyList<string> Nodes { get; init; } = [];
+
+        /// <summary>For a page: the C# files whose changed endpoints only it calls. They are its own with all they use, whoever calls the rest of them.</summary>
+        public HashSet<string> Whole { get; init; } = new(StringComparer.Ordinal);
     }
 
     private static List<Seed> Seeds(RepositoryIndex index, IReadOnlyList<ChangedFileFacts> changes)
@@ -55,7 +60,17 @@ public static partial class Slicer
             return new Seed(page, Path.GetFileNameWithoutExtension(page), SeedKind.WebFormsPage, index.CSharp.ContainsKey(page + ".cs") ? [page, page + ".cs"] : [page], $"WebForms page `{Path.GetFileName(page)}`");
         }
 
-        if (!index.CSharp.TryGetValue(path, out CSharpFile? cs) || TestPaths.IsTest(path))
+        if (TestPaths.IsTest(path))
+        {
+            return null;
+        }
+
+        if (index.TypeScript.ContainsKey(path))
+        {
+            return index.Modules.Pages.TryGetValue(path, out ScriptPage? shown) ? new Seed(path, PageTitle(path, shown), SeedKind.ReactPage, [path], $"page {RoutesOf(shown.Routes.Select(r => r.Route.Path))}") : null;
+        }
+
+        if (!index.CSharp.TryGetValue(path, out CSharpFile? cs))
         {
             return null;
         }
@@ -79,6 +94,16 @@ public static partial class Slicer
         return null;
     }
 
+    /// <summary>The component's name; the folder's for the many that are called index.</summary>
+    private static string PageTitle(string path, ScriptPage page) =>
+        page.Title is "index" or TypeScript.Modules.ModuleReader.Default && path.Split('/') is [.., var folder, _] ? folder : page.Title;
+
+    private static string RoutesOf(IEnumerable<string> paths)
+    {
+        List<string> routes = [.. paths.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(p => $"`{p}`")];
+        return routes.Count <= 3 ? string.Join(", ", routes) : string.Create(CultureInfo.InvariantCulture, $"{string.Join(", ", routes.Take(2))} and {routes.Count - 2} more");
+    }
+
     private static string Describe(SeedKind kind) => kind switch
     {
         SeedKind.ApiController => "controller",
@@ -100,43 +125,88 @@ public static partial class Slicer
 
     // Growth
 
+    /// <summary>A page reaches its API through a hook, a client and a wrapper: more files than C# has between a page and its data.</summary>
+    private const int TypeScriptDepth = 2;
+
     private static Dictionary<string, Link?> Grow(LinkGraph graph, IEnumerable<string> starts, Seed? seed, int depthCap, HashSet<string> stops, HashSet<string>? only = null)
     {
         Dictionary<string, Link?> reached = new(StringComparer.Ordinal);
-        Queue<(string Node, int Depth)> queue = new();
+        LinkedList<(string Node, int Depth)> queue = new();
         foreach (string start in starts)
         {
             reached[start] = null;
-            queue.Enqueue((start, 0));
+            queue.AddLast((start, 0));
+            foreach (string declaration in graph.Declarations(start))
+            {
+                reached[declaration] = null;
+                queue.AddLast((declaration, 0));
+            }
         }
 
-        while (queue.Count > 0)
+        while (queue.First is { Value: (string node, int depth) })
         {
-            (string node, int depth) = queue.Dequeue();
-            if (depth >= depthCap || (depth > 0 && (StopsGrowth(graph, node, seed) || stops.Contains(LinkGraph.FileOf(node)) || (only is not null && !only.Contains(LinkGraph.FileOf(node))))))
+            queue.RemoveFirst();
+            string file = LinkGraph.FileOf(node);
+            bool isTypeScript = graph.Index.TypeScript.ContainsKey(file);
+            bool isEndpoint = reached[node] is { Kind: EdgeKind.Endpoint } && node != file;
+            if (depth >= (isTypeScript ? depthCap * TypeScriptDepth : depthCap)
+                || (depth > 0 && ((!isEndpoint && StopsGrowth(graph, node, seed)) || stops.Contains(file) || (only is not null && !only.Contains(file)))))
             {
                 continue;
             }
 
             foreach (Link link in graph.From(node).Where(l => l.MakesMembership && l.Kind != EdgeKind.Tests && l.To.Length > 0))
             {
-                foreach (string target in new[] { link.To, LinkGraph.FileOf(link.To) }.Distinct(StringComparer.Ordinal))
+                string target = LinkGraph.FileOf(link.To);
+                if (link.Kind == EdgeKind.Endpoint)
                 {
-                    if (reached.TryAdd(target, link))
+                    // What a client's own statements call (an interceptor that refreshes the token) is behind every page.
+                    if (node == file && depth > 0)
                     {
-                        queue.Enqueue((target, depth + 1));
+                        continue;
+                    }
+
+                    // The API starts anew here, with the one action: the rest of the controller is other pages'.
+                    if (reached.TryAdd(link.To, link))
+                    {
+                        queue.AddLast((link.To, 1));
+                    }
+
+                    if (reached.TryAdd(target, link) && seed is not null && seed.Whole.Contains(target))
+                    {
+                        queue.AddLast((target, 1));
+                    }
+
+                    continue;
+                }
+
+                if (isTypeScript && target == file)
+                {
+                    if (reached.TryAdd(link.To, link))
+                    {
+                        queue.AddFirst((link.To, depth));
+                    }
+
+                    continue;
+                }
+
+                foreach (string next in new[] { link.To, target }.Distinct(StringComparer.Ordinal))
+                {
+                    if (reached.TryAdd(next, link))
+                    {
+                        queue.AddLast((next, depth + 1));
                     }
                 }
             }
 
             // A file's handler members carry what the handlers use: walk them from the file.
-            if (!node.Contains("::", StringComparison.Ordinal))
+            if (node == file)
             {
                 foreach (string member in graph.To(node).Where(l => l.From.StartsWith(node + "::", StringComparison.Ordinal)).Select(l => l.From))
                 {
                     if (reached.TryAdd(member, null))
                     {
-                        queue.Enqueue((member, depth));
+                        queue.AddLast((member, depth));
                     }
                 }
             }
@@ -153,6 +223,11 @@ public static partial class Slicer
         if (SiteWideNames.Any(n => name.StartsWith(n, StringComparison.OrdinalIgnoreCase)) || Path.GetFileName(file) == "Program.cs" || Path.GetFileName(file) == "Startup.cs")
         {
             return true;
+        }
+
+        if (graph.Index.TypeScript.ContainsKey(file))
+        {
+            return !(seed?.Files.Contains(file) ?? false) && (graph.Index.Modules.Pages.ContainsKey(file) || graph.Index.Modules.Routers.Contains(file));
         }
 
         string view = file.EndsWith(".cshtml.cs", StringComparison.Ordinal) ? file[..^3] : file;

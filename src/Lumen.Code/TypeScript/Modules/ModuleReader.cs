@@ -3,7 +3,7 @@ namespace Lumen.Code.TypeScript.Modules;
 /// <summary>Reads a file's imports and exports from its tree. Only literal specifiers count: a built one names nothing.</summary>
 internal static class ModuleReader
 {
-    private const string Default = "default";
+    internal const string Default = "default";
     private const string All = "*";
 
     public static ModuleFile Read(TypeScriptTree tree)
@@ -187,7 +187,7 @@ internal static class ModuleReader
         }
     }
 
-    private static IEnumerable<int> BoundNames(TypeScriptTree tree, int pattern) => tree.Nodes[pattern].Kind switch
+    internal static IEnumerable<int> BoundNames(TypeScriptTree tree, int pattern) => tree.Nodes[pattern].Kind switch
     {
         "identifier" or "shorthand_property_identifier_pattern" => [pattern],
         "pair_pattern" => tree.Child(pattern, "value") is { } value ? BoundNames(tree, value) : [],

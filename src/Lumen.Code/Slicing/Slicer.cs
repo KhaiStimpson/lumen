@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Lumen.Domain;
 
 namespace Lumen.Code.Slicing;
@@ -6,7 +7,7 @@ namespace Lumen.Code.Slicing;
 /// <summary>
 /// Turns a change into slices, each changed file in exactly one of them:
 /// <list type="bullet">
-/// <item>a feature slice per changed entry point (Razor page, WebForms page, controller, minimal API, hosted service,
+/// <item>a feature slice per changed entry point (Razor page, WebForms page, React page, controller, minimal API, hosted service,
 /// middleware, filter), grown along membership links with a depth cap;</item>
 /// <item>shared groups: code two or more slices reach, grouped by what uses what and named after the file at the top;</item>
 /// <item>groups: changed code no changed entry point reaches, grown from the files nothing else in the change uses;</item>
@@ -18,7 +19,7 @@ namespace Lumen.Code.Slicing;
 /// </summary>
 public static partial class Slicer
 {
-    public const string Version = "slicer/4";
+    public const string Version = "slicer/5";
 
     private static readonly string[] SiteWideNames = ["_Layout", "_ViewImports", "_ViewStart"];
 
@@ -74,16 +75,23 @@ public static partial class Slicer
         List<Seed> seeds = Seeds(index, changes);
         if (seeds.Count == 0 && deleted.Count == 0 && !changes.Any(c => IsCode(index, c.Path)))
         {
-            return SliceResult.Fallback("No changed code the slicer reads (C#, Razor, scripts, styles or WebForms): showing the file list.", stopwatch.Elapsed);
+            return SliceResult.Fallback("No changed code the slicer reads (C#, Razor, TypeScript, scripts, styles or WebForms): showing the file list.", stopwatch.Elapsed);
         }
 
         Work work = new(graph, changes, options, cancellationToken);
-        return work.Run(seeds, deleted) with { Duration = stopwatch.Elapsed };
+        return work.Run(seeds, deleted) with { Duration = stopwatch.Elapsed, Notice = UnreadNotice(index) };
     }
+
+    private static string? UnreadNotice(RepositoryIndex index) => index.UnreadTypeScript switch
+    {
+        0 => null,
+        1 => "1 TypeScript file could not be read, so its links are missing from these slices.",
+        int count => string.Create(CultureInfo.InvariantCulture, $"{count} TypeScript files could not be read, so their links are missing from these slices."),
+    };
 
     /// <summary>Files the link resolver reads: the ones a slice can be grown through.</summary>
     private static bool IsCode(RepositoryIndex index, string path) =>
-        index.CSharp.ContainsKey(path) || index.Razor.ContainsKey(path) || index.Scripts.ContainsKey(path) || index.WebForms.ContainsKey(path) || index.Styles.ContainsKey(path);
+        index.CSharp.ContainsKey(path) || index.Razor.ContainsKey(path) || index.Scripts.ContainsKey(path) || index.WebForms.ContainsKey(path) || index.Styles.ContainsKey(path) || index.TypeScript.ContainsKey(path);
 
     /// <summary>Reading order: entities and input models → data → services → page model → view → styles → script → tests.</summary>
     public static int Order(RepositoryIndex index, string path) => (int)Role(index, path);
@@ -96,12 +104,12 @@ public static partial class Slicer
         }
 
         string extension = Path.GetExtension(path).ToLowerInvariant();
-        if (extension is ".cshtml" or ".aspx" or ".ascx" or ".master")
+        if (extension is ".cshtml" or ".aspx" or ".ascx" or ".master" or ".tsx" or ".jsx")
         {
             return NodeRole.View;
         }
 
-        if (extension is ".js" or ".mjs")
+        if (extension is ".js" or ".mjs" or ".ts" or ".mts" or ".cts")
         {
             return NodeRole.Script;
         }
@@ -142,11 +150,17 @@ public static partial class Slicer
     }
 
     /// <summary>
-    /// Changed members of a C# file: "Type.Member" for an edited member (a constructor is "Type.Type"), or just "Type"
+    /// Changed declarations of a TypeScript file ("useOrders", "orderApi.list"), and changed members of a C# file: "Type.Member" for an edited member (a constructor is "Type.Type"), or just "Type"
     /// when the whole type is new. Nested types keep their outer type ("EditModel.InputModel.IsAdmin").
     /// </summary>
     public static IReadOnlyList<string> ChangedMembers(RepositoryIndex index, ChangedFileFacts change)
     {
+        if (index.TypeScript.TryGetValue(change.Path, out TypeScriptFile? script))
+        {
+            // An object or class is named by the members that changed; loose statements have no name.
+            return [.. script.Declarations.Where(d => d.Name.Length > 0 && d.Members.Count == 0 && Touches(change.ChangedHeadLines, d.StartLine, d.EndLine)).Select(d => d.Name)];
+        }
+
         if (!index.CSharp.TryGetValue(change.Path, out CSharpFile? file))
         {
             return [];

@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Lumen.Code.Slicing;
 
 /// <summary>Syntax-only C# reading: no build or restore needed, so it works on any checkout.</summary>
-public static class CSharpReader
+public static partial class CSharpReader
 {
     private static readonly CSharpParseOptions Options = new(LanguageVersion.Preview, DocumentationMode.None);
 
@@ -68,6 +68,8 @@ public static class CSharpReader
             Registrations = Registrations(tree, walk),
             RequestPaths = RequestPaths(walk),
             MinimalApis = MinimalApis(tree, walk),
+            Endpoints = Endpoints(tree, walk),
+            GroupCalls = GroupCalls(walk),
         };
     }
 
@@ -169,6 +171,7 @@ public static class CSharpReader
             Names = allNames,
             Constructed = Constructed(walk, type),
             Accessed = Accessed(walk, type),
+            Routes = Routes(type.AttributeLists),
         };
     }
 
@@ -213,10 +216,13 @@ public static class CSharpReader
     /// The simple names in <paramref name="scope"/> that can name a type. With <paramref name="fields"/>, the type's
     /// own fields, properties and constructor parameters used there are kept too, so a handler's calls can be traced.
     /// </summary>
-    private static HashSet<string> TypeNames(SyntaxWalk walk, SyntaxNode scope, HashSet<string> declared, Dictionary<string, TypeRef>? fields)
+    private static HashSet<string> TypeNames(SyntaxWalk walk, SyntaxNode scope, HashSet<string> declared, Dictionary<string, TypeRef>? fields) =>
+        TypeNames(walk.Within(scope, walk.SimpleNames), declared, fields);
+
+    private static HashSet<string> TypeNames(IEnumerable<SimpleNameSyntax> written, HashSet<string> declared, Dictionary<string, TypeRef>? fields)
     {
         HashSet<string> names = new(StringComparer.Ordinal);
-        foreach (SimpleNameSyntax name in walk.Within(scope, walk.SimpleNames))
+        foreach (SimpleNameSyntax name in written)
         {
             string text = name.Identifier.ValueText;
             if (InTypePosition(name))
@@ -337,6 +343,7 @@ public static class CSharpReader
             FromServices = fromServices,
             Constructed = Constructed(walk, member),
             Accessed = Accessed(walk, member),
+            Routes = Routes(member.AttributeLists),
         };
     }
 

@@ -44,9 +44,13 @@ public sealed partial class SlicesViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SliceCountLabel))]
     public partial bool HasSlices { get; private set; }
 
-    /// <summary>Slicing ran but fell back to the file list (not Razor/WebForms-shaped, failed or over budget).</summary>
+    /// <summary>Slicing ran but fell back to the file list (no code the slicer reads, failed or over budget).</summary>
     [ObservableProperty]
     public partial string? SliceFallbackReason { get; private set; }
+
+    /// <summary>What the slices are missing, when the engine could not read some files.</summary>
+    [ObservableProperty]
+    public partial string? SliceNotice { get; private set; }
 
     /// <summary>The engine's slices stage: its progress messages while it builds slices.</summary>
     internal const string SlicesStage = "slices";
@@ -189,6 +193,7 @@ public sealed partial class SlicesViewModel : ObservableObject
         if (slices.FellBack)
         {
             SliceFallbackReason = slices.FallbackReason.Length > 0 ? slices.FallbackReason : "Slices aren't available for this change.";
+            SliceNotice = null;
             HasSlices = false;
             return;
         }
@@ -225,6 +230,7 @@ public sealed partial class SlicesViewModel : ObservableObject
 
         HasSlices = _slices.Count > 0;
         SliceFallbackReason = null;
+        SliceNotice = slices.Notice.Length > 0 ? slices.Notice : null;
         RecountSlices();
         if (_sinceLook is { } since)
         {
@@ -885,6 +891,7 @@ public sealed partial class SlicesViewModel : ObservableObject
         SliceGroups.Clear();
         HasSlices = false;
         SliceFallbackReason = null;
+        SliceNotice = null;
         CurrentSlice = null;
         Flags.Clear();
         FixedFlags.Clear();

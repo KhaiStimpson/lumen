@@ -45,4 +45,7 @@ public enum EdgeKind
 
     /// <summary>A script uses a namespace member (<c>Shop.OrderLines.render</c>) or jQuery plugin only one other script defines.</summary>
     UsesGlobal,
+
+    /// <summary>TypeScript requests what a C# controller action or minimal API answers, matched by method and route.</summary>
+    Endpoint,
 }

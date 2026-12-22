@@ -33,6 +33,29 @@ public sealed class SliceTests
     }
 
     [AvaloniaFact]
+    public async Task ANoteAboveTheSlicesSaysWhatTheyMiss()
+    {
+        FixtureReviewSource source = Fixture.CreateSource();
+        PullRequestViewModel pr = await Fixture.LoadAsync(source);
+        try
+        {
+            SlicesReady ready = Slices(pr);
+            ready.Notice = "2 TypeScript files could not be read, so their links are missing from these slices.";
+            source.Publish(new PullRequestEvent { SlicesReady = ready });
+            await Fixture.WaitUntilAsync(() => pr.Slices.SliceNotice is not null);
+            Assert.Equal(ready.Notice, pr.Slices.SliceNotice);
+            Assert.True(pr.Slices.HasSlices);
+
+            source.Publish(new PullRequestEvent { SlicesReady = Slices(pr) });
+            await Fixture.WaitUntilAsync(() => pr.Slices.SliceNotice is null);
+        }
+        finally
+        {
+            await pr.DisposeAsync();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task SharedGroupsCodeGroupsAndSupportingFilesEachHaveTheirHeadingAndSayWhatTheyAre()
     {
         FixtureReviewSource source = Fixture.CreateSource();

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Lumen.Code.Slicing.Links;
 using Lumen.Domain;
 
 namespace Lumen.Code.Slicing;
@@ -45,7 +46,7 @@ public static partial class Slicer
         Dictionary<string, List<int>> Users,
         Dictionary<string, Link> Via);
 
-    private sealed class Work(LinkGraph graph, IReadOnlyList<ChangedFileFacts> changes, SlicerOptions options, CancellationToken cancellationToken)
+    private sealed partial class Work(LinkGraph graph, IReadOnlyList<ChangedFileFacts> changes, SlicerOptions options, CancellationToken cancellationToken)
     {
         private readonly RepositoryIndex _index = graph.Index;
         private readonly Dictionary<string, ChangedFileFacts> _changed = changes.ToDictionary(c => c.Path, StringComparer.Ordinal);
@@ -65,8 +66,10 @@ public static partial class Slicer
 
         // 1. entry points and what they share
 
-        private void EntryPoints(List<Seed> seeds)
+        private void EntryPoints(List<Seed> changedSeeds)
         {
+            List<Seed> seeds = PagesFirst(changedSeeds);
+
             // Tests are placed afterwards, beside what they test: growth never reaches them. A layout, view imports or
             // the composition root is every page's, so no page takes it (a script selecting an id the layout declares
             // reaches the layout, and stops there).
@@ -86,6 +89,7 @@ public static partial class Slicer
                 Place(at[owner], file, own ? seed.Why : via?.Reason ?? "reached from the entry point", via);
             }
 
+            RouterLines(seeds, at);
             SharedGroups(parts, at);
         }
 
@@ -101,7 +105,7 @@ public static partial class Slicer
             Dictionary<string, int> own = new(StringComparer.Ordinal);
             for (int i = 0; i < seeds.Count; i++)
             {
-                foreach (string file in seeds[i].Files)
+                foreach (string file in seeds[i].Files.Concat(seeds[i].Whole))
                 {
                     own.TryAdd(file, i);
                 }
@@ -113,7 +117,9 @@ public static partial class Slicer
             for (int round = 0; round < 24; round++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                HashSet<string> stops = new(shared, StringComparer.Ordinal);
+
+                // Shared TypeScript is grown through: each page goes on from the functions it uses, not from the file.
+                HashSet<string> stops = new(shared.Where(f => !_index.TypeScript.ContainsKey(f)), StringComparer.Ordinal);
                 stops.UnionWith(walls);
                 reached = [.. seeds.Select(seed => Grow(graph, seed.Files.Concat(seed.Nodes), seed, options.DepthCap, stops, only))];
                 reachers = new Dictionary<string, List<int>>(StringComparer.Ordinal);
@@ -162,7 +168,10 @@ public static partial class Slicer
             {
                 // Grown from the shared files the seeds reach themselves, so the rest get the link that leads to them.
                 List<string> direct = shared.Where(f => users[f].Count > 0).OrderBy(f => f, StringComparer.Ordinal).ToList();
-                foreach ((string? node, Link? link) in Grow(graph, direct.Count > 0 ? direct : shared.OrderBy(f => f, StringComparer.Ordinal), null, options.DepthCap, walls, only))
+
+                // Not from TypeScript: the seeds grew through what they use of it, and the rest of the file is no one's.
+                List<string> starts = [.. (direct.Count > 0 ? direct : [.. shared.Order(StringComparer.Ordinal)]).Where(f => !_index.TypeScript.ContainsKey(f))];
+                foreach ((string? node, Link? link) in Grow(graph, starts, null, options.DepthCap, walls, only))
                 {
                     if (link is null || !eligible.Contains(node) || owner.ContainsKey(node))
                     {
@@ -328,10 +337,18 @@ public static partial class Slicer
 
             List<int> at = new();
             List<int> singles = new();
+            Dictionary<int, Link> joined = [];
             for (int i = 0; i < seeds.Count; i++)
             {
                 int owned = parts.Owner.Count(kv => kv.Value == i);
                 bool usesShared = parts.Users.Any(kv => kv.Value.Contains(i) && !_changed[kv.Key].AllMechanical);
+                if (ApiSlice(parts.Owner.Where(kv => kv.Value == i).Select(kv => kv.Key)) is { } api)
+                {
+                    at.Add(api.Draft);
+                    joined[i] = api.Via;
+                    continue;
+                }
+
                 if (owned <= 1 && !usesShared)
                 {
                     at.Add(-1);
@@ -344,7 +361,11 @@ public static partial class Slicer
 
             foreach ((string file, int owner) in parts.Owner.Where(kv => at[kv.Value] >= 0).OrderBy(kv => kv.Key, StringComparer.Ordinal))
             {
-                if (seeds[owner].Key == file)
+                if (seeds[owner].Key == file && joined.TryGetValue(owner, out Link? api))
+                {
+                    Place(at[owner], file, api.Reason, api, OutsideCallers(file));
+                }
+                else if (seeds[owner].Key == file)
                 {
                     int callers = OutsideCallers(file);
                     string where = WhereUsed(file, callers);
@@ -379,9 +400,15 @@ public static partial class Slicer
                     continue;
                 }
 
+                if (IsToolConfig(file))
+                {
+                    Place(Bucket(SliceKind.Supporting, "config", "Build and config", "project files, settings and package lists"), file, "read by the build, not by the app's code", null);
+                    continue;
+                }
+
                 // Nothing names it (a mapping profile, a validator: found by convention). If everything it uses in this
                 // change sits in one slice, it is read there.
-                List<Link> into = graph.From(file).Where(l => l.MakesMembership && l.Kind != EdgeKind.Tests && _home.ContainsKey(LinkGraph.FileOf(l.To))).ToList();
+                List<Link> into = graph.OutOf(file).Where(l => l.MakesMembership && l.Kind != EdgeKind.Tests && _home.ContainsKey(LinkGraph.FileOf(l.To))).ToList();
                 List<int> homes = into.Select(l => _home[LinkGraph.FileOf(l.To)]).Distinct().ToList();
                 if (homes is [var only] && _drafts[only].Kind is SliceKind.Feature or SliceKind.Shared or SliceKind.Group)
                 {
@@ -396,7 +423,7 @@ public static partial class Slicer
 
         /// <summary>Unchanged files that point at it: callers, a layout loading it, an unchanged test.</summary>
         private int OutsideCallers(string file) =>
-            graph.To(file)
+            graph.Into(file)
                 .Where(l => l.Kind is not (EdgeKind.PageLink or EdgeKind.Possible) && !_changed.ContainsKey(LinkGraph.FileOf(l.From)))
                 .Select(l => LinkGraph.FileOf(l.From)).Distinct(StringComparer.Ordinal).Count();
 
@@ -425,12 +452,12 @@ public static partial class Slicer
             while (queue.Count > 0 && budget-- > 0 && found.Count <= 3)
             {
                 (string file, int depth) = queue.Dequeue();
-                if (depth >= options.DepthCap)
+                if (depth >= (_index.TypeScript.ContainsKey(file) ? options.DepthCap * TypeScriptDepth : options.DepthCap))
                 {
                     continue;
                 }
 
-                foreach (Link link in graph.To(file).Where(l => l.MakesMembership && l.Kind != EdgeKind.Tests))
+                foreach (Link link in graph.Into(file).Where(l => l.MakesMembership && l.Kind != EdgeKind.Tests))
                 {
                     string from = LinkGraph.FileOf(link.From);
                     if (TestPaths.IsTest(from) || !seen.Add(from))
@@ -469,6 +496,20 @@ public static partial class Slicer
             List<string> loose = new();
             foreach (string test in tests)
             {
+                if (_index.TypeScript.ContainsKey(test))
+                {
+                    if (!TestPaths.IsNamedTest(test))
+                    {
+                        helpers.Add(test);
+                    }
+                    else if (!PlaceTest(test))
+                    {
+                        loose.Add(test);
+                    }
+
+                    continue;
+                }
+
                 if (!_index.CSharp.TryGetValue(test, out CSharpFile? cs))
                 {
                     loose.Add(test);
@@ -516,6 +557,7 @@ public static partial class Slicer
             string name = Path.GetFileNameWithoutExtension(test);
             Link? named = name.LastIndexOf("Test", StringComparison.Ordinal) is > 0 and var at
                 ? links.FirstOrDefault(l => l.Reason.StartsWith($"`{name}` tests `{name[..at]}`", StringComparison.Ordinal))
+                : TestPaths.IsNamedTest(test) ? links.FirstOrDefault(l => Path.GetFileNameWithoutExtension(l.To) == Path.GetFileNameWithoutExtension(name) || l.Reason.EndsWith($"tests `{Path.GetFileNameWithoutExtension(name)}`", StringComparison.Ordinal))
                 : null;
             List<Link> requesting = links.Where(l => l.Reason.EndsWith("(requests it)", StringComparison.Ordinal)).ToList();
             List<Link> constructing = links.Where(l => l.Reason.EndsWith("(constructs it)", StringComparison.Ordinal)).ToList();
@@ -648,6 +690,7 @@ public static partial class Slicer
                     found.Add(loaded);
                 }
 
+                found.UnionWith(EveryRoutes());
                 _siteWide = found;
             }
 
@@ -661,7 +704,8 @@ public static partial class Slicer
             string name = Path.GetFileNameWithoutExtension(file.Replace(".cshtml", "", StringComparison.OrdinalIgnoreCase));
             return file is "Program.cs" or "Startup.cs" || path.EndsWith(".master", StringComparison.OrdinalIgnoreCase)
                 || (path.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase) && SiteWideNames.Any(n => name.StartsWith(n, StringComparison.OrdinalIgnoreCase)))
-                || (_index.Razor.TryGetValue(path, out RazorFile? view) && (view.IsLayout || view.IsViewImports));
+                || (_index.Razor.TryGetValue(path, out RazorFile? view) && (view.IsLayout || view.IsViewImports))
+                || (_index.TypeScript.ContainsKey(path) && _index.Modules.Routers.Contains(path));
         }
 
         private string SiteWideWhy(ChangedFileFacts change)
@@ -679,8 +723,21 @@ public static partial class Slicer
                     : string.Create(CultureInfo.InvariantCulture, $"{(view.IsLayout ? "the layout of" : "applies to")} {views} {(views == 1 ? "view" : "views")}: site-wide");
             }
 
+            if (_index.TypeScript.ContainsKey(path))
+            {
+                if (_index.Modules.Routers.Contains(path))
+                {
+                    return RouterWhy(change);
+                }
+
+                if (!graph.Into(path).Any())
+                {
+                    return "app startup: it mounts the routes";
+                }
+            }
+
             // Brought in by something site-wide: a module the layout's script imports, the Sass a loaded stylesheet is built from.
-            if (_siteWide is not null && graph.To(path).FirstOrDefault(l => l.MakesMembership && (_siteWide.Contains(LinkGraph.FileOf(l.From)) || IsSiteWide(LinkGraph.FileOf(l.From)))) is { } brought)
+            if (_siteWide is not null && graph.Into(path).FirstOrDefault(l => l.MakesMembership && (_siteWide.Contains(LinkGraph.FileOf(l.From)) || IsSiteWide(LinkGraph.FileOf(l.From)))) is { } brought)
             {
                 return $"{brought.Reason}: site-wide";
             }
@@ -746,10 +803,13 @@ public static partial class Slicer
         private void MergeThinPages()
         {
             List<int> thin = Enumerable.Range(0, _drafts.Count)
-                .Where(i => _drafts[i] is { Kind: SliceKind.Feature, Dropped: false, Seed: { Kind: SeedKind.RazorPage or SeedKind.WebFormsPage } seed } draft
+                .Where(i => _drafts[i] is { Kind: SliceKind.Feature, Dropped: false, Seed: { Kind: SeedKind.RazorPage or SeedKind.WebFormsPage or SeedKind.ReactPage } seed } draft
                     && !seed.Key.StartsWith("area:", StringComparison.Ordinal)
                     && draft.Files.Count > 0 && draft.Files.All(f => seed.Files.Contains(f.Path))
-                    && draft.Files.Sum(f => _changed[f.Path].OpenLines) <= options.ThinPageLines)
+                    && draft.Files.Sum(f => _changed[f.Path].OpenLines) <= options.ThinPageLines
+
+                    // React pages that share a changed hook or endpoint stay apart, or the shared code would vanish into them.
+                    && (seed.Kind != SeedKind.ReactPage || !_drafts.Exists(d => d.Users.Contains(i))))
                 .ToList();
             foreach (IGrouping<string, int> pages in thin.GroupBy(i => Folder(_drafts[i].Seed!.Key), StringComparer.Ordinal).Where(g => g.Count() >= 2))
             {
@@ -799,7 +859,7 @@ public static partial class Slicer
         {
             if (!("/" + folder + "/").Contains("/Pages/", StringComparison.Ordinal))
             {
-                return Path.GetFileName(folder) is { Length: > 0 } name ? name : "Pages";
+                return Path.GetFileName(folder) is { Length: > 0 } name && name != "pages" ? name : "Pages";
             }
 
             string[] parts = PageTitle(folder + "/_.cshtml").Split(" / ")[..^1];
@@ -836,6 +896,11 @@ public static partial class Slicer
                 if (draft.Kind == SliceKind.Feature && draft.Seed is { } seed && !seed.Key.StartsWith("area:", StringComparison.Ordinal))
                 {
                     files = Sections(graph, seed, files, _changed, options);
+                }
+
+                if (draft is { Kind: SliceKind.Feature, Seed.Kind: SeedKind.ReactPage })
+                {
+                    files = [.. files.Select(f => f with { Order = PageFirst(f.Path, draft.Seed) })];
                 }
 
                 List<string> uses = _drafts.Where(d => d.Kind == SliceKind.Shared && !d.Dropped && d.Files.Count > 0 && d.Users.Contains(i))
@@ -933,7 +998,7 @@ public static partial class Slicer
                 return (cs.Types.FirstOrDefault(t => t.SimpleName == stem) ?? cs.Types.First(t => !t.Name.Contains('.', StringComparison.Ordinal))).SimpleName;
             }
 
-            return Path.GetFileName(path);
+            return TypeScriptEdges.ShortName(path);
         }
 
         /// <summary>Which file names a group: behaviour before data, code before tests.</summary>
