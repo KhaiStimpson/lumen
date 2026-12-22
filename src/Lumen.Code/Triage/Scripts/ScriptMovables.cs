@@ -1,5 +1,6 @@
 using Lumen.Code.Symbols.Web;
 using Lumen.Code.TypeScript;
+using Lumen.Code.TypeScript.Modules;
 using Lumen.Code.TypeScript.Navigation;
 using Lumen.Triage;
 
@@ -221,37 +222,33 @@ internal static class ScriptMovables
         }
 
         string name = from.Name;
-        TsCodeFile was = NamesOf(context, from.Path, true, fromBase);
-        TsCodeFile now = NamesOf(context, to.Path, false, toHead);
-        if (!IsModule(was) || !IsModule(now))
+        FileNames was = NamesByText(context, from.Path, true, fromBase);
+        FileNames now = NamesByText(context, to.Path, false, toHead);
+        if (!was.IsModule || !now.IsModule)
         {
             return "a file without imports or exports shares its names with others";
         }
 
-        HashSet<string> given = [.. now.Module.Exports.Where(e => e.Specifier is null && e.Source == name).Select(e => e.Name)];
-        string[] exported = [.. was.Module.Exports.Where(e => e.Specifier is null && e.Source == name).Select(e => e.Name)];
-        TsCodeFile? left = ScriptHunkProof.Side(context, from.Path, isBase: false) is { } fromHead ? NamesOf(context, from.Path, false, fromHead) : null;
-        if (!exported.All(e => left?.Module.Exports.Any(x => x.Name == e && x.Specifier is { } s && x.Source is { } source && given.Contains(source) && IsFile(from.Path, s, to.Path)) == true))
+        HashSet<string> given = [.. now.Exported[name]];
+        string[] exported = [.. was.Exported[name]];
+        FileNames? left = ScriptHunkProof.Side(context, from.Path, isBase: false) is { } fromHead ? NamesByText(context, from.Path, false, fromHead) : null;
+        if (!exported.All(e => left?.PassedOn[e].Any(x => x.Source is { } source && given.Contains(source) && IsFile(from.Path, x.Specifier!, to.Path)) == true))
         {
             return $"other files may still import it from {from.Path}";
         }
 
-        if (left is null ? context.Sources.Head(from.Path) is not null : !left.Names.Where(n => Means(left, n)).All(n => IsOther(n) || IsImported(n, from.Path, to.Path, given)))
+        if (left is null ? context.Sources.Head(from.Path) is not null : !left.Uses[name].All(n => IsOther(n) || IsImported(n, from.Path, to.Path, given)))
         {
             return $"{from.Path} still uses the name";
         }
 
-        TsCodeFile? there = ScriptHunkProof.Side(context, to.Path, isBase: true) is { } toBase ? NamesOf(context, to.Path, true, toBase) : null;
-        if (there is null ? context.Sources.Base(to.Path) is not null : !there.Names.Where(n => Means(there, n)).All(n => IsOther(n) || IsImported(n, to.Path, from.Path, exported)))
+        FileNames? there = ScriptHunkProof.Side(context, to.Path, isBase: true) is { } toBase ? NamesByText(context, to.Path, true, toBase) : null;
+        if (there is null ? context.Sources.Base(to.Path) is not null : !there.Uses[name].All(n => IsOther(n) || IsImported(n, to.Path, from.Path, exported)))
         {
             return $"{to.Path} already used the name";
         }
 
         return null;
-
-        static bool IsModule(TsCodeFile file) => file.Module.Imports.Any(i => i.Names.Count > 0) || file.Module.Exports.Count > 0;
-
-        bool Means(TsCodeFile file, TsName use) => use.Owner is null && use.Module is null && file.Text.AsSpan(use.Start, use.Length).SequenceEqual(name);
 
         // A parameter or a variable inside a function that happens to have the same name.
         static bool IsOther(TsName use) => use.Symbol is { IsTopLevel: false, Import: null };
@@ -259,6 +256,18 @@ internal static class ScriptMovables
         static bool IsImported(TsName use, string path, string target, IReadOnlyCollection<string> names) =>
             use.Symbol?.Import is { } import && names.Contains(import.Name) && IsFile(path, import.Specifier, target);
     }
+
+    /// <summary>A file's names to look up: a file that is split asks once for every declaration that moved.</summary>
+    private static FileNames NamesByText(HunkContext context, string path, bool isBase, ScriptFingerprint file) =>
+        context.Workspace.GetOrAdd((isBase ? "script-uses:base:" : "script-uses:head:") + path, () =>
+        {
+            TsCodeFile names = NamesOf(context, path, isBase, file);
+            return new FileNames(
+                names.Module.Imports.Any(i => i.Names.Count > 0) || names.Module.Exports.Count > 0,
+                names.Names.Where(n => n.Owner is null && n.Module is null).ToLookup(n => names.Text.Substring(n.Start, n.Length)),
+                names.Module.Exports.Where(e => e.Specifier is null && e.Source is not null).ToLookup(e => e.Source!, e => e.Name),
+                names.Module.Exports.Where(e => e.Specifier is not null).ToLookup(e => e.Name));
+        });
 
     /// <summary>Whether a relative import names the file; an alias or a package may or may not.</summary>
     private static bool IsFile(string path, string specifier, string target)
@@ -333,6 +342,11 @@ internal static class ScriptMovables
 
         return string.Join('/', parts);
     }
+
+    /// <param name="Uses">Every use of a name that isn't a member's.</param>
+    /// <param name="Exported">The names a declaration is exported under.</param>
+    /// <param name="PassedOn">What is exported from another module, by the name it gets.</param>
+    private sealed record FileNames(bool IsModule, ILookup<string, TsName> Uses, ILookup<string, string> Exported, ILookup<string, ModuleExport> PassedOn);
 
     /// <param name="Node">All that moves, with its <c>export</c>.</param>
     /// <param name="Before">The comments between it and what is before it.</param>
