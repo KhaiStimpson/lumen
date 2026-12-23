@@ -38,7 +38,7 @@ third-party software below, each under its own licence. Every component is used 
 | tree-sitter-javascript (native, tree-sitter-javascript.dll, as built for TreeSitter.DotNet) | MIT | Copyright (c) 2014 Max Brunsfeld | https://github.com/tree-sitter/tree-sitter-javascript |
 | ICU headers (in tree-sitter.dll) | Unicode licence (ICU 58 and later) | Unicode, Inc. | https://github.com/unicode-org/icu |
 
-Build-time tools (Grpc.Tools, Microsoft.CodeAnalysis.BannedApiAnalyzers) and the test packages are not shipped.
+Build-time tools (Grpc.Tools, Sagaro.Rules, Sagaro.Rules.Essentials) and the test packages are not shipped.
 
 ## Licence texts
 

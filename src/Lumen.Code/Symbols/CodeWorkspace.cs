@@ -71,7 +71,9 @@ public sealed class CodeWorkspace : IDisposable
     internal Task<Web.WebCode> WebAsync(CancellationToken cancellationToken) => _web.Value.WaitAsync(cancellationToken);
 
     /// <summary>The web side when it is built already: C# answers never wait for it.</summary>
+#pragma warning disable SR5011 // Never blocks: the task has completed successfully.
     internal Web.WebCode? WebIfReady() => _web.IsValueCreated && _web.Value.IsCompletedSuccessfully ? _web.Value.Result : null;
+#pragma warning restore SR5011
 
     private async Task<Web.WebCode> BuildWebAsync()
     {

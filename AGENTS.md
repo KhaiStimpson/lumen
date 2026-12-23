@@ -62,7 +62,7 @@ pwsh ./scripts/gauge-check.ps1          # the Gauge check: kit drift, contrast, 
 - Opt-in suites that touch the network or a local clone are listed in README.md under Tests.
 - Settings are central: `Directory.Build.props` (framework, nullable, analyzers, warnings as errors),
   `Directory.Packages.props` (every package version, once; a `PackageReference` has no `Version`), `global.json`
-  (the SDK), `.editorconfig` (style and analyzer severities), `BannedSymbols.txt` (banned APIs).
+  (the SDK), `.editorconfig` (style and analyzer severities), `.config/dotnet-tools.json` (the Sagaro Rules CLI).
 
 ## Code style
 
@@ -82,7 +82,30 @@ it in new and changed code anyway.
 - Expected failures are gRPC status codes (`RpcException`), not a Result type. No try/catch for control flow.
 - Logging uses source-generated `[LoggerMessage]` methods.
 - Time comes from an injected `TimeProvider`. `DateTime.Now`, `DateTime.UtcNow`, `DateTimeOffset.Now`,
-  `Thread.Sleep` and friends are banned (`BannedSymbols.txt`).
+  `Thread.Sleep` and friends fail the build (Sagaro Rules, below).
+
+## Sagaro Rules
+
+The `Sagaro.Rules` analyzer runs the `Sagaro.Rules.Essentials` pack in every build, and warnings are errors. Test
+folders and generated code are left out.
+
+| Rule | Reports |
+|---|---|
+| SR5000 | Reading the system clock: inject a `TimeProvider` |
+| SR5010 | `Thread.Sleep` |
+| SR5011 | Blocking on a task: `.Result`, `.Wait()`, `.GetAwaiter().GetResult()` |
+| SR5020 | `new HttpClient()` |
+| SR5030 | `Console.Write` and `Console.WriteLine`, in `Lumen.App` only (`src/Lumen.App/.sagaro/rules/SR5030-on.yaml`) |
+
+- Fix a finding rather than suppress it. Where the rule is wrong or the call is deliberate, suppress that line only and
+  say why: `#pragma warning disable SR5011 // Never blocks: the task has completed successfully.`, then `restore`.
+- The CLI is a local tool, pinned to the packages' version. Restore the solution first:
+
+```bash
+dotnet tool restore
+dotnet sagaro-rules list Lumen.slnx     # every rule, and whether it runs
+dotnet sagaro-rules check Lumen.slnx    # findings without a build; also lists those a #pragma suppresses
+```
 
 ## Tests
 
@@ -145,4 +168,4 @@ dotnet run --project src/Lumen.App -- --fixture tests/fixtures/contoso-shop-42 -
   `ci: ...`, `docs: ...`, `chore: ...`.
 - Branch from `main`; pull requests are squash merged. Rebase on `main` to catch up; don't merge `main` in.
 - Changing a standard means editing this file and the config that enforces it (`.editorconfig`,
-  `Directory.Build.props`, `BannedSymbols.txt`, CI) in the same pull request.
+  `Directory.Build.props`, `.sagaro/rules/`, CI) in the same pull request.
