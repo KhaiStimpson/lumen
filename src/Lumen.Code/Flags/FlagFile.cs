@@ -1,3 +1,4 @@
+using Lumen.Code.TypeScript;
 using Lumen.Domain;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -11,6 +12,10 @@ public sealed class FlagFile(ChangedFile file, string? baseText, string? headTex
     private static readonly CSharpParseOptions Parse = new(LanguageVersion.Preview);
     private SyntaxTree? _baseTree;
     private SyntaxTree? _headTree;
+    private Lazy<TypeScriptTree?>? _baseScript;
+    private Lazy<TypeScriptTree?>? _headScript;
+    private string[]? _baseLines;
+    private string[]? _headLines;
     private HashSet<string>? _addedNormalised;
     private HashSet<string>? _headNormalised;
     private Dictionary<int, IfStatementSyntax>? _baseIfs;
@@ -38,6 +43,22 @@ public sealed class FlagFile(ChangedFile file, string? baseText, string? headTex
     public SyntaxTree? HeadTree => IsCSharp && HeadText is { } t ? _headTree ??= CSharpSource.Parse(t, Parse) : null;
 
     public SyntaxTree? BaseTree => IsCSharp && BaseText is { } t ? _baseTree ??= CSharpSource.Parse(t, Parse) : null;
+
+    /// <summary>Head syntax for TypeScript, TSX and JSX; null when it is something else or can't be read.</summary>
+    internal TypeScriptTree? HeadScript => (_headScript ??= new(() => HeadText is { } t ? TypeScriptSource.Parse(Path, t) : null)).Value;
+
+    // A file renamed from .js has a base only the head's grammar can read.
+    internal TypeScriptTree? BaseScript => (_baseScript ??= new(() => BaseText is { } t ? TypeScriptSource.Parse(Path, t) : null)).Value;
+
+    /// <summary>A tree can be many times its file's size, and only the file's own detectors read it.</summary>
+    internal void ForgetScripts() => (_baseScript, _headScript) = (null, null);
+
+    /// <summary>A 1-based line, or empty past the end.</summary>
+    public string HeadLine(int line) => LineIn(_headLines ??= HeadText?.Split('\n') ?? [], line);
+
+    public string BaseLine(int line) => LineIn(_baseLines ??= BaseText?.Split('\n') ?? [], line);
+
+    private static string LineIn(string[] lines, int line) => line >= 1 && line <= lines.Length ? lines[line - 1] : "";
 
     /// <summary>Whether an added line with the same normalised text exists: a moved line was not removed.</summary>
     public bool StillAdded(string text) =>
