@@ -146,6 +146,10 @@ public sealed partial class Tracking(
             foreach (ChangedFile file in await ChangedSinceAsync(checkout, snapshot, old, settings, ct).ConfigureAwait(false))
             {
                 reply.Files.Add(ProtoMapper.ToProto(file));
+                if (snapshot.Files.All(f => f.Path != file.Path))
+                {
+                    reply.Undone.Add(ProtoMapper.ToSummary(file, viewed: false));
+                }
             }
         }
         else
@@ -172,7 +176,9 @@ public sealed partial class Tracking(
 
     /// <summary>
     /// Files whose patch changed: merge-base(old, base)..old against merge-base..new, compared on their normalised changed
-    /// lines. Each is reduced to the diff from the old head.
+    /// lines and their old name. Each is reduced to the diff from the old head. A file only the old patch touched counts when
+    /// it differs between the two heads (under the name it went back to, when a rename was undone); otherwise its change was
+    /// merged into the base. One the change has renamed since is listed under its new name alone.
     /// </summary>
     public static async Task<IReadOnlyList<ChangedFile>> ChangedSinceAsync(
         IPullRequestCheckout checkout,
@@ -186,7 +192,7 @@ public sealed partial class Tracking(
             .ToDictionary(f => f.Path, StringComparer.Ordinal);
         Dictionary<string, ChangedFile> newFiles = snapshot.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
         List<string> changed = oldFiles.Keys.Union(newFiles.Keys, StringComparer.Ordinal)
-            .Where(path => Patch(oldFiles.GetValueOrDefault(path)) != Patch(newFiles.GetValueOrDefault(path)))
+            .Where(path => Differs(oldFiles.GetValueOrDefault(path), newFiles.GetValueOrDefault(path)))
             .ToList();
         if (changed.Count == 0)
         {
@@ -195,8 +201,21 @@ public sealed partial class Tracking(
 
         Dictionary<string, ChangedFile> range = ChangedFiles.FromUnifiedDiff(await checkout.GetRangeDiffAsync(old, snapshot.HeadSha, false, null, ct).ConfigureAwait(false), settings.MechanicalPaths)
             .ToDictionary(f => f.Path, StringComparer.Ordinal);
-        return [.. changed.Select(path => range.GetValueOrDefault(path) ?? newFiles.GetValueOrDefault(path) ?? oldFiles[path])];
+        HashSet<string> renamed = newFiles.Values.Select(RenamedFrom).OfType<string>().Where(path => !newFiles.ContainsKey(path)).ToHashSet(StringComparer.Ordinal);
+        return
+        [
+            .. changed.Where(path => !renamed.Contains(path))
+                .Select(path => range.GetValueOrDefault(path) ?? newFiles.GetValueOrDefault(path) ?? range.Values.FirstOrDefault(f => RenamedFrom(f) == path))
+                .OfType<ChangedFile>()
+                .DistinctBy(f => f.Path),
+        ];
     }
+
+    /// <summary>A pure rename has no changed lines, so its patch alone looks like that of a file the change never touched.</summary>
+    private static bool Differs(ChangedFile? before, ChangedFile? after) =>
+        before is null || after is null || RenamedFrom(before) != RenamedFrom(after) || Patch(before) != Patch(after);
+
+    private static string? RenamedFrom(ChangedFile file) => file.Kind == Domain.FileChangeKind.Renamed ? file.OldPath : null;
 
     /// <summary>A file's patch as its changed lines, without line numbers or context: equal patches mean nothing to re-read.</summary>
     public static string Patch(ChangedFile? file) =>

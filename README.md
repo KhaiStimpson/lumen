@@ -134,7 +134,7 @@ filter), `Backspace` in an empty field removes the last filter.
 | `O` | Open or close the current file's folds |
 | `Shift+O` | Open every fold in the slice |
 | `M` | Mark the slice reviewed (says what's still open first; press again to confirm) |
-| `U` | Since my last look |
+| `U` | Since my last look: only what changed since you last opened it. Files whose change was undone are listed under **No longer in this change** |
 | `T` | Slices or the file tree |
 | `I` | Show or hide the right pane |
 | `D` | The Dossier: what the member at the caret touches |

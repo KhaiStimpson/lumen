@@ -385,4 +385,18 @@ public sealed class UnifiedDiffParserTests
         Assert.True(file.ContainsNewLine(7));
         Assert.False(file.ContainsNewLine(8));
     }
+
+    [Fact]
+    public void AFileReplacedByASymlinkIsOneModifiedFile()
+    {
+        ChangedFile file = Assert.Single(ChangedFiles.FromUnifiedDiff(
+            "diff --git a/run.sh b/run.sh\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/run.sh\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-one\n-two\n"
+            + "diff --git a/run.sh b/run.sh\nnew file mode 120000\nindex 0000000..2222222\n--- /dev/null\n+++ b/run.sh\n@@ -0,0 +1,1 @@\n+../elsewhere\n\\ No newline at end of file\n"));
+
+        Assert.Equal(FileChangeKind.Modified, file.Kind);
+        Assert.Equal((1, 2), (file.Additions, file.Deletions));
+        DiffHunk hunk = Assert.Single(file.Hunks);
+        Assert.Equal((1, 2, 1, 1), (hunk.OldStart, hunk.OldCount, hunk.NewStart, hunk.NewCount));
+        Assert.Equal("@@ -1,2 +1,1 @@", hunk.Header);
+    }
 }

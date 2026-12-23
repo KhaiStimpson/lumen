@@ -1063,6 +1063,8 @@ message SinceLastLook {
   // Flag ids new since the last look, and ids that were there and are now gone.
   repeated string new_flag_ids = 6;
   repeated RedFlag fixed_flags = 7;
+  // Of files, those the change no longer touches: what it did to them was undone since the last look.
+  repeated ChangedFileSummary undone = 8;
 }
 
 // Local branches
