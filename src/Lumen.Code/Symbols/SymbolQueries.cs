@@ -401,7 +401,9 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
     {
         SyntaxNode? root = await document.GetSyntaxRootAsync(ct).ConfigureAwait(false);
         SemanticModel? model = await document.GetSemanticModelAsync(ct).ConfigureAwait(false);
-        if (root is null || model is null)
+
+        // A view's generated code that is too deep to read is replaced by something shorter, so a place in it may not exist.
+        if (root is null || model is null || position > root.FullSpan.End)
         {
             return [];
         }

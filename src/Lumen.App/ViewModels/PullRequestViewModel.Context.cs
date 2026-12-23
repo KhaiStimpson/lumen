@@ -318,7 +318,7 @@ public sealed partial class PullRequestViewModel
     }
 
     /// <summary>Since my last look: each file reduced to its range diff, from the engine's per-file comparison.</summary>
-    internal void ApplySinceLookScope(SinceLastLook since, string label, string? note)
+    internal void ApplySinceLookScope(SinceLastLook since, IReadOnlyList<FileEntryViewModel> undone, string label, string? note)
     {
         ++_scopeVersion;
         string key = $"since:{since.OldHeadSha}..{since.NewHeadSha}";
@@ -328,8 +328,9 @@ public sealed partial class PullRequestViewModel
             _diffCache[$"{key}|{(IgnoreWhitespace ? "w" : "")}|{file.Path}"] = file;
         }
 
+        // A file the change no longer touches isn't in the pull request's list: the engine describes it.
         ScopeFiles.ReplaceWith(since.Files
-            .Select(f => Files.FirstOrDefault(e => e.Path == f.Path))
+            .Select(f => Files.FirstOrDefault(e => e.Path == f.Path) ?? undone.FirstOrDefault(e => e.Path == f.Path))
             .OfType<FileEntryViewModel>());
         _applyingScope = true;
         try

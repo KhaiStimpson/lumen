@@ -177,6 +177,149 @@ public sealed class EngineTrackingTests : IAsyncLifetime
         Assert.Equal([OrderService], since.Files.Select(f => f.Path));
     }
 
+    [Fact]
+    public async Task SinceMyLastLookSurvivesAFileReplacedByASymlink()
+    {
+        List<PullRequestEvent> first = await WatchAsync(refresh: false);
+        PullRequestRef pr = first.First(e => e.Snapshot is not null).Snapshot.PullRequest;
+
+        // Written straight into the index: creating a symlink needs a privilege on Windows.
+        _repo.Write("target.txt", "../elsewhere");
+        string blob = _repo.Git("hash-object", "-w", "target.txt").Trim();
+        File.Delete(_repo.PathOf("target.txt"));
+        _repo.Git("update-index", "--cacheinfo", $"120000,{blob},{OrderService}");
+        _repo.Git("commit", "-q", "-m", "Link the service");
+        List<PullRequestEvent> second = await WatchAsync(refresh: true);
+
+        SinceLastLook since = await Client.GetSinceLastLookAsync(new GetSinceLastLookRequest { PullRequest = pr });
+
+        Assert.Single(second.First(e => e.Snapshot is not null).Snapshot.Files, f => f.Path == OrderService);
+        Assert.Equal([OrderService], since.Files.Select(f => f.Path));
+        Assert.Empty(since.Undone);
+    }
+
+    [Fact]
+    public async Task AFileWhoseChangeWasUndoneIsListedAndSaidToBe()
+    {
+        List<PullRequestEvent> first = await WatchAsync(refresh: false);
+        PullRequestRef pr = first.First(e => e.Snapshot is not null).Snapshot.PullRequest;
+        _repo.Git("checkout", "-q", "main", "--", OrderService);
+        _repo.Git("commit", "-q", "-m", "Undo the service change");
+        List<PullRequestEvent> second = await WatchAsync(refresh: true);
+
+        SinceLastLook since = await Client.GetSinceLastLookAsync(new GetSinceLastLookRequest { PullRequest = pr });
+
+        Assert.DoesNotContain(second.First(e => e.Snapshot is not null).Snapshot.Files, f => f.Path == OrderService);
+        Assert.Equal([OrderService], since.Files.Select(f => f.Path));
+        ChangedFileSummary undone = Assert.Single(since.Undone);
+        Assert.Equal(OrderService, undone.Path);
+        Assert.True(undone.Additions + undone.Deletions > 0);
+    }
+
+    [Fact]
+    public async Task ARenameSinceMyLastLookIsListedOnceUnderItsNewName()
+    {
+        List<PullRequestEvent> first = await WatchAsync(refresh: false);
+        PullRequestRef pr = first.First(e => e.Snapshot is not null).Snapshot.PullRequest;
+        const string renamed = "src/Shop.Web/Services/OrdersService.cs";
+        _repo.Git("mv", OrderService, renamed);
+        _repo.Git("commit", "-q", "-m", "Rename the service");
+        await WatchAsync(refresh: true);
+
+        SinceLastLook since = await Client.GetSinceLastLookAsync(new GetSinceLastLookRequest { PullRequest = pr });
+
+        Assert.Equal([renamed], since.Files.Select(f => f.Path));
+        Assert.Empty(since.Undone);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARenameWithoutChangedLinesIsListedWhenItIsMadeAndWhenItIsUndone(bool edited)
+    {
+        const string before = "src/Shop.Web/Services/PaymentMethods.cs";
+        const string after = "src/Shop.Web/Services/PaymentKinds.cs";
+        string text = string.Concat(Enumerable.Range(0, 20).Select(i => $"// Line {i}\n"));
+        _repo.Git("checkout", "-q", "main");
+        CommitText(before, text);
+        _repo.Git("checkout", "-q", FixtureRepository.HeadBranch);
+        _repo.Git("rebase", "-q", "main");
+        PullRequestRef pr = (await WatchAsync(refresh: false)).First(e => e.Snapshot is not null).Snapshot.PullRequest;
+
+        _repo.Git("mv", before, after);
+        CommitText(after, edited ? text.Replace("Line 3\n", "Line three\n", StringComparison.Ordinal) : text);
+        await WatchAsync(refresh: true);
+        SinceLastLook made = await Client.GetSinceLastLookAsync(new GetSinceLastLookRequest { PullRequest = pr });
+
+        Assert.Equal([after], made.Files.Select(f => f.Path));
+        Assert.Empty(made.Undone);
+
+        _repo.Git("mv", after, before);
+        CommitText(before, text);
+        await WatchAsync(refresh: true);
+        SinceLastLook undone = await Client.GetSinceLastLookAsync(new GetSinceLastLookRequest { PullRequest = pr });
+
+        Assert.Equal([before], undone.Files.Select(f => f.Path));
+        Assert.Equal([before], undone.Undone.Select(f => f.Path));
+    }
+
+    [Fact]
+    public async Task AFileRenamedSinceMyLastLookIsNotCalledUndoneWhenItsRenameHidesItsOldChange()
+    {
+        const string before = "src/Shop.Web/Services/PaymentMethods.cs";
+        const string after = "src/Shop.Web/Services/PaymentKinds.cs";
+        string text = string.Concat(Enumerable.Range(0, 20).Select(i => $"// Line {i}\n"));
+        _repo.Git("checkout", "-q", "main");
+        CommitText(before, text);
+        _repo.Git("checkout", "-q", FixtureRepository.HeadBranch);
+        _repo.Git("rebase", "-q", "main");
+        CommitText(before, string.Concat(Enumerable.Range(0, 20).Select(i => $"int changed{i};\n")));
+        PullRequestRef pr = (await WatchAsync(refresh: false)).First(e => e.Snapshot is not null).Snapshot.PullRequest;
+        _repo.Git("mv", before, after);
+        CommitText(after, text);
+        await WatchAsync(refresh: true);
+
+        SinceLastLook since = await Client.GetSinceLastLookAsync(new GetSinceLastLookRequest { PullRequest = pr });
+
+        Assert.Equal([after], since.Files.Select(f => f.Path));
+        Assert.Empty(since.Undone);
+    }
+
+    [Fact]
+    public async Task AChainOfLocalConstantsDoesNotEndTheEngine()
+    {
+        const string path = "src/Old/Chain.cs";
+        _repo.Write("src/Old/Old.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>");
+        _repo.Write(path, "class Chain { int M() { const int a0 = 1; " + string.Concat(Enumerable.Range(1, 1_500).Select(i => $"const int a{i} = a{i - 1} + 1; ")) + "return a1500; } }");
+        _repo.Git("add", "-A");
+        _repo.Git("commit", "-q", "-m", "Chain");
+        PullRequestRef pr = (await WatchAsync(refresh: false)).First(e => e.Snapshot is not null).Snapshot.PullRequest;
+
+        FileSymbols symbols = await Client.GetFileSymbolsAsync(new FileSymbolsRequest { PullRequest = pr, Path = path });
+
+        Assert.NotNull(symbols);
+    }
+
+    private void CommitText(string path, string text)
+    {
+        _repo.Write(path, text);
+        _repo.Git("add", "-A");
+        _repo.Git("commit", "-q", "-m", "Change a file");
+    }
+
+    [Fact]
+    public async Task AFileOfOneEndlessExpressionDoesNotEndTheEngine()
+    {
+        _repo.Write("src/Shop.Web/Services/Endless.cs", "class C { object o; object M() { return o" + string.Concat(Enumerable.Repeat("?.a", 6_000)) + "; } }");
+        _repo.Write("src/Shop.Web/wwwroot/js/endless.js", string.Concat(Enumerable.Repeat("<!--\n", 6_000)));
+        _repo.Git("add", "-A");
+        _repo.Git("commit", "-q", "-m", "Endless");
+
+        List<PullRequestEvent> events = await WatchAsync(refresh: false);
+
+        Assert.False(events.Single(e => e.SlicesReady is not null).SlicesReady.FellBack);
+    }
+
     private static readonly string[] Paths = ["Shared.cs", "A.cs", "B.cs"];
 
     [Fact]

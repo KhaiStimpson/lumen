@@ -181,4 +181,8 @@ public sealed partial class SliceViewModel : ObservableObject
     /// <summary>Since-my-last-look: lines in the range diff for this slice.</summary>
     [ObservableProperty]
     public partial int SinceLines { get; set; }
+
+    /// <summary>Since-my-last-look: a file in this slice changed. A new binary or a rename has no lines to count.</summary>
+    [ObservableProperty]
+    public partial bool ChangedSinceLook { get; set; }
 }

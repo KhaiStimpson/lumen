@@ -41,10 +41,22 @@ internal sealed class ScriptModel
 
     public static ScriptModel Empty { get; } = new();
 
+    /// <summary>
+    /// HTML-like comment marks (<c>&lt;!--</c>, <c>--&gt;</c>) a script may hold. Acornima's tokenizer recurses once per such
+    /// comment with no stack guard, overflows from under 1,000 in a row, and a stack overflow kills the engine.
+    /// </summary>
+    private const int MaxHtmlComments = 300;
+
     /// <summary>Analyses <paramref name="text"/>[<paramref name="start"/>, +<paramref name="length"/>).</summary>
     public static ScriptModel Analyze(string text, int start, int length)
     {
         ScriptModel model = new();
+        ReadOnlySpan<char> script = text.AsSpan(start, length);
+        if (script.Count("<!--") + script.Count("-->") > MaxHtmlComments)
+        {
+            return model;
+        }
+
         List<(int Start, int End)> comments = new();
         ParserOptions options = new()
         {
@@ -63,7 +75,7 @@ internal sealed class ScriptModel
         };
 
         Acornima.Ast.Program? program = null;
-        bool looksLikeModule = text.AsSpan(start, length).Contains("import ", StringComparison.Ordinal) || text.AsSpan(start, length).Contains("export ", StringComparison.Ordinal);
+        bool looksLikeModule = script.Contains("import ", StringComparison.Ordinal) || script.Contains("export ", StringComparison.Ordinal);
         foreach (bool asModule in looksLikeModule ? [true, false] : new[] { false, true })
         {
             comments.Clear();
@@ -742,6 +754,9 @@ internal sealed class ScriptModel
 
         // Globals and plugins
 
+        /// <summary>Each member of a chain names all the ones before it, so an endless chain would take gigabytes.</summary>
+        private const int MaxDottedParts = 50;
+
         /// <summary>"Shop.OrderLines.render" for a chain under a capitalised root (or window.X), with each segment's span.</summary>
         private static List<(string Name, int Start, int Length)>? Dotted(Expression expression)
         {
@@ -749,6 +764,11 @@ internal sealed class ScriptModel
             Expression current = expression;
             while (current is MemberExpression { Computed: false, Property: Identifier property } member)
             {
+                if (parts.Count == MaxDottedParts)
+                {
+                    return null;
+                }
+
                 parts.Add((property.Name, property.Start, property.End - property.Start));
                 current = member.Object;
             }

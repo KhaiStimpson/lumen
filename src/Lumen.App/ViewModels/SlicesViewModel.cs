@@ -155,6 +155,11 @@ public sealed partial class SlicesViewModel : ObservableObject
     /// <summary>The slice that holds every changed test when <see cref="TestsInOneSlice"/> is on.</summary>
     internal const string TestsSliceId = "s-tests";
 
+    private const string UndoneSliceId = "s-undone";
+
+    /// <summary>Since my last look: the files the change no longer touches. Not one of the change's slices, so it is never counted as one.</summary>
+    private SliceViewModel? _undone;
+
     /// <summary>
     /// Where changed tests go: false keeps each with the code it tests (the engine's grouping, read last in that
     /// slice); true gathers them into one Tests slice. A per-user setting; switching regroups in place.
@@ -234,11 +239,7 @@ public sealed partial class SlicesViewModel : ObservableObject
         RecountSlices();
         if (_sinceLook is { } since)
         {
-            Dictionary<string, int> lines = since.Files.ToDictionary(f => f.Path, f => f.Hunks.Sum(h => h.Lines.Count(l => l.Kind != DiffLineKind.Context)), StringComparer.Ordinal);
-            foreach (SliceViewModel slice in _slices)
-            {
-                slice.SinceLines = slice.Files.Sum(f => lines.GetValueOrDefault(f.Path));
-            }
+            CountSinceLines(since);
         }
 
         RebuildSliceGroups();
@@ -246,10 +247,13 @@ public sealed partial class SlicesViewModel : ObservableObject
         if (HasSlices)
         {
             _review.ShowFileList = false;
-            SliceViewModel? kept = place is null ? null : _slices.FirstOrDefault(s => !s.IsMechanicalOnly && s.Files.Any(f => f.Path == place));
+
+            // Since my last look, only what is listed can open.
+            List<SliceViewModel> open = _sinceLook is null ? _slices : SliceOrder();
+            SliceViewModel? kept = place is null ? null : open.FirstOrDefault(s => !s.IsMechanicalOnly && s.Files.Any(f => f.Path == place));
             SliceViewModel? start = StartSliceId is { } wanted ? _slices.FirstOrDefault(s => s.Id == wanted) : null;
             StartSliceId = null;
-            _ = SelectSliceAsync(start ?? kept ?? _slices.FirstOrDefault(s => s.IsFeature && !s.IsTestsSlice) ?? _slices.FirstOrDefault(s => !s.IsMechanicalOnly && !s.IsDeleted) ?? _slices[0]);
+            _ = SelectSliceAsync(start ?? kept ?? open.FirstOrDefault(s => s.IsFeature && !s.IsTestsSlice) ?? open.FirstOrDefault(s => !s.IsMechanicalOnly && !s.IsDeleted) ?? open.FirstOrDefault());
         }
     }
 
@@ -315,7 +319,7 @@ public sealed partial class SlicesViewModel : ObservableObject
     private void RebuildSliceGroups()
     {
         SliceGroups.Clear();
-        List<SliceViewModel> visible = _slices.Where(s => _sinceLook is null || s.SinceLines > 0).ToList();
+        List<SliceViewModel> visible = _slices.Where(s => _sinceLook is null || s.ChangedSinceLook).ToList();
         List<SliceViewModel> shared = visible.Where(s => s.IsShared).ToList();
         List<SliceViewModel> pages = visible.Where(s => s.IsFeature && !s.IsTestsSlice).ToList();
         List<SliceViewModel> tests = visible.Where(s => s.IsTestsSlice).ToList();
@@ -358,6 +362,11 @@ public sealed partial class SlicesViewModel : ObservableObject
         if (nothing.Count > 0)
         {
             SliceGroups.Add(new SliceGroupViewModel("Nothing to read", nothing));
+        }
+
+        if (_undone is { } undone)
+        {
+            SliceGroups.Add(new SliceGroupViewModel("No longer in this change", [undone]));
         }
     }
 
@@ -417,7 +426,7 @@ public sealed partial class SlicesViewModel : ObservableObject
             return;
         }
 
-        foreach (SliceViewModel other in _slices)
+        foreach (SliceViewModel other in ListedSlices())
         {
             other.IsCurrent = other == slice;
             other.IsExpanded = other == slice;
@@ -427,7 +436,7 @@ public sealed partial class SlicesViewModel : ObservableObject
         MarkReviewed.IsArmed = false;
         UpdateMarkReviewed();
         _review.ShowTab(PullRequestTab.Files);
-        if (slice.Files.FirstOrDefault(f => f.File is not null)?.File is { } first && slice.Files.All(f => f.Path != _review.SelectedFile?.Path))
+        if (FilesToOpen(slice).FirstOrDefault()?.File is { } first && slice.Files.All(f => f.Path != _review.SelectedFile?.Path))
         {
             await _review.SelectFileAsync(first).ConfigureAwait(true);
         }
@@ -435,6 +444,10 @@ public sealed partial class SlicesViewModel : ObservableObject
         HighlightSliceFile();
         _review.NotifyFilePositionChanged();
     }
+
+    /// <summary>The files a slice can open on: since my last look, one that didn't change has no diff to show.</summary>
+    private IEnumerable<SliceFileViewModel> FilesToOpen(SliceViewModel slice) =>
+        slice.Files.Where(f => f.File is not null && (_sinceLook is null || _sinceLook.Files.Any(changed => changed.Path == f.Path)));
 
     /// <summary>A click on a slice in the list: opens it with its files showing, or folds its files away if it is already open.</summary>
     [RelayCommand]
@@ -479,7 +492,7 @@ public sealed partial class SlicesViewModel : ObservableObject
 
         SliceViewModel slice = order[next];
         await SelectSliceAsync(slice).ConfigureAwait(true);
-        SliceFileViewModel? target = landOnLast ? slice.Files.LastOrDefault(f => f.File is not null) : slice.Files.FirstOrDefault(f => f.File is not null);
+        SliceFileViewModel? target = landOnLast ? FilesToOpen(slice).LastOrDefault() : FilesToOpen(slice).FirstOrDefault();
         if (target?.File is { } entry)
         {
             await _review.SelectFileAsync(entry).ConfigureAwait(true);
@@ -495,9 +508,9 @@ public sealed partial class SlicesViewModel : ObservableObject
     internal void OnFileSelected(FileEntryViewModel file)
     {
         if (HasSlices && CurrentSlice?.Files.Any(f => f.Path == file.Path) != true
-            && _slices.FirstOrDefault(s => s.Files.Any(f => f.Path == file.Path)) is { } owner)
+            && ListedSlices().FirstOrDefault(s => s.Files.Any(f => f.Path == file.Path)) is { } owner)
         {
-            foreach (SliceViewModel other in _slices)
+            foreach (SliceViewModel other in ListedSlices())
             {
                 other.IsCurrent = other == owner;
             }
@@ -511,7 +524,7 @@ public sealed partial class SlicesViewModel : ObservableObject
 
     private void HighlightSliceFile()
     {
-        foreach (SliceViewModel slice in _slices)
+        foreach (SliceViewModel slice in ListedSlices())
         {
             foreach (SliceFileViewModel file in slice.Files)
             {
@@ -699,6 +712,12 @@ public sealed partial class SlicesViewModel : ObservableObject
     [RelayCommand]
     public async Task MarkSliceReviewedAsync()
     {
+        if (CurrentSlice is not null && CurrentSlice == _undone)
+        {
+            _review.Toast = "These files are no longer in the change, so there is nothing to mark.";
+            return;
+        }
+
         if (CurrentSlice is not { } slice || slice.Units.Count == 0)
         {
             return;
@@ -775,9 +794,12 @@ public sealed partial class SlicesViewModel : ObservableObject
         if (!on)
         {
             _sinceLook = null;
+            bool leavesUndone = _undone is not null && CurrentSlice == _undone;
+            _undone = null;
             foreach (SliceViewModel slice in _slices)
             {
                 slice.SinceLines = 0;
+                slice.ChangedSinceLook = false;
             }
 
             foreach (FlagViewModel flag in Flags)
@@ -794,6 +816,11 @@ public sealed partial class SlicesViewModel : ObservableObject
             if (_review.Scope?.Key.StartsWith("since:", StringComparison.Ordinal) == true)
             {
                 await _review.ClearScopeAsync().ConfigureAwait(true);
+            }
+
+            if (leavesUndone)
+            {
+                await SelectSliceAsync(SliceOrder().FirstOrDefault()).ConfigureAwait(true);
             }
 
             return;
@@ -819,6 +846,37 @@ public sealed partial class SlicesViewModel : ObservableObject
         }
     }
 
+    /// <summary>Per slice, whether it changed since the last look and by how many lines; returns the lines in all.</summary>
+    private int CountSinceLines(SinceLastLook since)
+    {
+        Dictionary<string, int> lines = since.Files.ToDictionary(f => f.Path, f => f.Hunks.Sum(h => h.Lines.Count(l => l.Kind != DiffLineKind.Context)), StringComparer.Ordinal);
+        foreach (SliceViewModel slice in _slices)
+        {
+            slice.SinceLines = slice.Files.Sum(f => lines.GetValueOrDefault(f.Path));
+            slice.ChangedSinceLook = slice.Files.Any(f => lines.ContainsKey(f.Path));
+        }
+
+        return lines.Values.Sum();
+    }
+
+    /// <summary>Files whose change was undone since the last look belong to no slice: they are listed, with nothing to mark.</summary>
+    private static SliceViewModel UndoneSlice(List<FileEntryViewModel> files)
+    {
+        Slice slice = new() { Id = UndoneSliceId, Title = "Undone since your last look", Kind = SliceKind.Supporting, Caption = "what the change did here is gone" };
+        slice.Files.AddRange(files.Select((f, i) => new SliceFile { Path = f.Path, Order = i, Why = "undone since your last look" }));
+        int lines = files.Sum(f => f.Model.Additions + f.Model.Deletions);
+        return new SliceViewModel(
+            slice,
+            [.. files.Select((f, i) => new SliceFileViewModel(slice.Files[i], f, i + 1) { OpenLines = f.Model.Additions + f.Model.Deletions })],
+            [])
+        {
+            OpenLines = lines,
+            ChangedLines = lines,
+        };
+    }
+
+    private List<SliceViewModel> ListedSlices() => _undone is null ? _slices : [.. _slices, _undone];
+
     internal void ApplySinceLastLook(SinceLastLook since)
     {
         _sinceLook = since;
@@ -833,20 +891,18 @@ public sealed partial class SlicesViewModel : ObservableObject
             SinceLookLabel = $"Since your last look · {CommitSha.Abbreviate(since.OldHeadSha)} → {CommitSha.Abbreviate(since.NewHeadSha)}";
         }
 
-        Dictionary<string, int> lines = since.Files.ToDictionary(f => f.Path, f => f.Hunks.Sum(h => h.Lines.Count(l => l.Kind != DiffLineKind.Context)), StringComparer.Ordinal);
-        foreach (SliceViewModel slice in _slices)
-        {
-            slice.SinceLines = slice.Files.Sum(f => lines.GetValueOrDefault(f.Path));
-        }
-
-        int changedSlices = _slices.Count(s => s.SinceLines > 0 && !s.IsMechanicalOnly);
-        int unchanged = _slices.Count(s => s.SinceLines == 0 && !s.IsMechanicalOnly);
+        List<FileEntryViewModel> undone = [.. since.Undone.Select(f => new FileEntryViewModel(f))];
+        _undone = undone.Count > 0 ? UndoneSlice(undone) : null;
+        int lines = CountSinceLines(since);
+        int changedSlices = _slices.Count(s => s.ChangedSinceLook && !s.IsMechanicalOnly);
+        int unchanged = _slices.Count(s => !s.ChangedSinceLook && !s.IsMechanicalOnly);
         SinceLookSummary = string.Create(CultureInfo.InvariantCulture,
-            $"{changedSlices} slice{(changedSlices == 1 ? "" : "s")} changed · {lines.Values.Sum():N0} lines to read · {unchanged} unchanged");
+            $"{changedSlices} slice{(changedSlices == 1 ? "" : "s")} changed · {lines:N0} lines to read · {unchanged} unchanged")
+            + (undone.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $" · {undone.Count} file{(undone.Count == 1 ? "" : "s")} no longer in this change"));
         ApplyFlagChanges();
         RebuildSliceGroups();
 
-        _review.ApplySinceLookScope(since, SinceLookLabel, SinceLookNote);
+        _review.ApplySinceLookScope(since, undone, SinceLookLabel, SinceLookNote);
         if (SliceOrder().FirstOrDefault() is { } first)
         {
             _ = SelectSliceAsync(first);
@@ -887,6 +943,7 @@ public sealed partial class SlicesViewModel : ObservableObject
         _slicesReady = null;
         _units.Clear();
         _marks.Clear();
+        _undone = null;
         _sinceLook = null;
         SliceGroups.Clear();
         HasSlices = false;

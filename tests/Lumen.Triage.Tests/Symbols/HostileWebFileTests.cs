@@ -1,3 +1,5 @@
+using Lumen.Code;
+using Lumen.Code.Symbols;
 using Lumen.Code.Symbols.Web;
 
 namespace Lumen.Triage.Tests.Symbols;
@@ -84,5 +86,52 @@ public sealed class HostileWebFileTests
         Assert.Equal(
             [(1, true), (text.IndexOf("@size;", StringComparison.Ordinal) + 1, false), (text.LastIndexOf("@size", StringComparison.Ordinal) + 1, false)],
             model.Names.Where(n => n.Kind == StyleNameKind.Variable).OrderBy(n => n.Start).Select(n => (n.Start, n.IsDefinition)));
+    }
+
+    [Theory]
+    [InlineData("<!--\n")]
+    [InlineData("-->\n")]
+    [InlineData("/**/<!-- a\n")]
+    public void AScriptOfNothingButHtmlCommentsIsLeftUnparsed(string line)
+    {
+        string text = string.Concat(Enumerable.Repeat(line, 20_000));
+
+        Assert.False(ScriptModel.Analyze(text, 0, text.Length).Parsed);
+    }
+
+    [Fact]
+    public void AScriptWithAFewHtmlCommentsIsRead()
+    {
+        const string text = "<!--\nfunction greet() { return '<!-- hi -->'; }\n-->\n";
+
+        Assert.Equal("greet", Assert.Single(ScriptModel.Analyze(text, 0, text.Length).Declarations).Name);
+    }
+
+    [Fact]
+    public void AnEndlessDottedNameIsNotSpelledOutAtEveryDot()
+    {
+        string text = "App" + string.Concat(Enumerable.Repeat(".part", 1_000)) + ";\nShop.OrderLines.render();\n";
+
+        ScriptModel model = ScriptModel.Analyze(text, 0, text.Length);
+
+        Assert.InRange(model.Globals.Max(g => g.Name.Length), 1, 500);
+        Assert.Contains(model.Globals, g => g.Name == "Shop.OrderLines.render");
+    }
+
+    [Fact]
+    public async Task HoveringInAViewTooDeepToReadFindsNothing()
+    {
+        // The view's own text is short of nesting; its generated C# is one endless expression.
+        string view = "@model string\n@{ var x = Model" + string.Concat(Enumerable.Repeat("?.a", 2_000)) + "; }\n<p>@Model.Length</p>\n";
+        Dictionary<string, string> files = new(StringComparer.Ordinal)
+        {
+            ["src/Web/Web.csproj"] = "<Project Sdk=\"Microsoft.NET.Sdk.Web\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>",
+            ["src/Web/Views/Home/Index.cshtml"] = view,
+        };
+        CodeFiles code = new("", [.. files.Keys], (paths, _) => Task.FromResult<IReadOnlyDictionary<string, string>>(paths.Where(files.ContainsKey).ToDictionary(p => p, p => files[p], StringComparer.Ordinal)));
+        SymbolQueries queries = new(await CodeWorkspace.BuildAsync(code), SymbolChange.None);
+
+        Assert.NotNull(await queries.FileAsync("src/Web/Views/Home/Index.cshtml"));
+        Assert.Empty(await queries.SymbolsAtAsync("src/Web/Views/Home/Index.cshtml", 3, 13));
     }
 }
