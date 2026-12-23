@@ -171,11 +171,15 @@ public sealed class SymbolSource : IDisposable
     {
         if (build.IsCompletedSuccessfully)
         {
+#pragma warning disable SR5011 // Never blocks: the task has completed successfully.
             build.Result?.Dispose();
+#pragma warning restore SR5011
         }
         else
         {
+#pragma warning disable SR5011 // Never blocks: the continuation only runs once the task has completed successfully.
             build.ContinueWith(t => t.Result?.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+#pragma warning restore SR5011
         }
     }
 }

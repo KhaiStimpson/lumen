@@ -30,7 +30,9 @@
   </ItemGroup>
 
   <ItemGroup Label="Build">
-    <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
+    <!-- Keep both at the version of sagaro.rules.cli in .config/dotnet-tools.json. -->
+    <PackageVersion Include="Sagaro.Rules" Version="0.2.0" />
+    <PackageVersion Include="Sagaro.Rules.Essentials" Version="0.2.0" />
   </ItemGroup>
 
   <ItemGroup Label="Tests">
