@@ -104,7 +104,7 @@ folders and generated code are left out.
 ```bash
 dotnet tool restore
 dotnet sagaro-rules list Lumen.slnx     # every rule, and whether it runs
-dotnet sagaro-rules check Lumen.slnx    # findings without a build; also lists those a #pragma suppresses
+dotnet sagaro-rules check Lumen.slnx    # findings without a build
 ```
 
 ## Tests
