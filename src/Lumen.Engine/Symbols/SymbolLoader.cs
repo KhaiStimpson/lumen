@@ -3,6 +3,7 @@ using System.Globalization;
 using Lumen.Code.Symbols;
 using Lumen.Contracts;
 using Lumen.Domain;
+using Lumen.Engine.Hosting;
 using Lumen.Engine.Sessions;
 
 namespace Lumen.Engine.Symbols;
@@ -12,7 +13,7 @@ namespace Lumen.Engine.Symbols;
 /// triage and slicing, never before the diff; it reports under its own progress stage; a failure leaves the review
 /// working and every symbol answer says why there are none.
 /// </summary>
-public sealed partial class SymbolLoader(CodeWorkspaceOptions options, TimeProvider time, ILogger<SymbolLoader> logger)
+public sealed partial class SymbolLoader(CodeWorkspaceOptions options, EngineWork work, TimeProvider time, ILogger<SymbolLoader> logger)
 {
     /// <summary>The progress stage the app can watch while symbols load; SymbolsReady ends it.</summary>
     public const string Stage = "symbols";
@@ -27,9 +28,9 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, TimeProvi
         int headBuilds = 0, baseBuilds = 0;
         bool announced = false;
         SymbolSource source = SymbolSource.Start(
-            token => BuildAsync(session, checkout, first: Interlocked.Increment(ref headBuilds) == 1, token),
+            token => CountedAsync(() => BuildAsync(session, checkout, first: Interlocked.Increment(ref headBuilds) == 1, token), token),
             SymbolChange.From(snapshot.Files),
-            token => BuildBaseAsync(session, checkout, first: Interlocked.Increment(ref baseBuilds) == 1, token),
+            token => CountedAsync(() => BuildBaseAsync(session, checkout, first: Interlocked.Increment(ref baseBuilds) == 1, token), token),
             SymbolChange.BaseOf(snapshot.Files),
             time,
             ex => LogFailed(logger, ex, session.Key),
@@ -51,6 +52,25 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, TimeProvi
             });
         session.SetSymbols(source);
         return source;
+    }
+
+    /// <summary>A build counts as work until its views and scripts are read too, which goes on after the workspace is handed over.</summary>
+    private async Task<CodeWorkspace> CountedAsync(Func<Task<CodeWorkspace>> build, CancellationToken ct)
+    {
+        using IDisposable building = work.Begin();
+        CodeWorkspace workspace = await build().ConfigureAwait(false);
+        if (!ct.IsCancellationRequested)
+        {
+            _ = CountedAsync(workspace.WebReadyAsync(ct));
+        }
+
+        return workspace;
+    }
+
+    private async Task CountedAsync(Task reading)
+    {
+        using IDisposable running = work.Begin();
+        await reading.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     private async Task<CodeWorkspace> BuildAsync(PullRequestSession session, IPullRequestCheckout checkout, bool first, CancellationToken ct)

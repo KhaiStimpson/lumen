@@ -34,7 +34,14 @@ public static class EngineHost
         IServiceCollection services = builder.Services;
         services.AddSingleton(options);
         services.AddSingleton(TimeProvider.System);
-        services.AddGrpc(o => o.MaxSendMessageSize = 64 * 1024 * 1024);
+        services.AddSingleton<EngineWork>();
+        services.AddSingleton<ManagedHeap>();
+        services.AddSingleton<IdleMemory>();
+        services.AddGrpc(o =>
+        {
+            o.MaxSendMessageSize = 64 * 1024 * 1024;
+            o.Interceptors.Add<EngineWorkInterceptor>();
+        });
 
         services.AddSingleton<IGitHubTokenSource, GhCliTokenSource>();
         services.AddHttpClient<IGitHubClient, GitHubRestClient>();
@@ -78,6 +85,7 @@ public static class EngineHost
 
         services.AddHostedService<WorktreeCleanup>();
         services.AddHostedService<IdleReviewCleanup>();
+        services.AddHostedService(sp => sp.GetRequiredService<IdleMemory>());
 
         configureServices?.Invoke(services);
 

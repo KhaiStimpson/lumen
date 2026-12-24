@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Lumen.Contracts;
 using Lumen.Domain;
+using Lumen.Engine.Hosting;
 using Lumen.Engine.Mapping;
 using Lumen.GitHub;
 using Lumen.Triage;
@@ -23,6 +24,8 @@ public sealed partial class PullRequestSessionManager(
     PullRequestPrefetcher prefetcher,
     EngineOptions options,
     SessionLifetime lifetime,
+    EngineWork work,
+    IdleMemory memory,
     TimeProvider time,
     ILogger<PullRequestSessionManager> logger) : IDisposable
 {
@@ -134,7 +137,7 @@ public sealed partial class PullRequestSessionManager(
         if (collect)
         {
             // An idle engine allocates nothing, so nothing else would ever collect this or give it back to Windows.
-            _ = Task.Run(() => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true));
+            memory.CollectWhenQuiet();
         }
     }
 
@@ -176,6 +179,7 @@ public sealed partial class PullRequestSessionManager(
         PullRequestKey key = session.Key;
         CancellationToken ct = session.Cancellation;
         Stopwatch stopwatch = Stopwatch.StartNew();
+        using IDisposable loading = work.Begin();
 
         try
         {
