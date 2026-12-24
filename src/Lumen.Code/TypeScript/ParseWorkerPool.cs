@@ -5,14 +5,27 @@ using Lumen.ParseWorker;
 namespace Lumen.Code.TypeScript;
 
 /// <summary>
-/// Workers kept for the next file, started when first needed. A worker that was killed or died is replaced; what it was
+/// Workers kept for the next file, started when first needed and ended once no file has come for a while: each keeps the
+/// memory of the largest file it read. A worker that was killed or died is replaced; what it was
 /// parsing isn't tried again. When none can be started the file isn't read either: a review without its TypeScript facts
 /// is better than no review.
 /// </summary>
-internal sealed class ParseWorkerPool(int size, Func<CancellationToken, ParseWorkerProcess> start) : IDisposable
+internal sealed class ParseWorkerPool : IDisposable
 {
-    private readonly SemaphoreSlim _free = new(size);
+    /// <summary>Long enough to read a repository or follow a few names without starting workers again.</summary>
+    public static readonly TimeSpan MaxIdle = TimeSpan.FromMinutes(1);
+
+    private readonly SemaphoreSlim _free;
+    private readonly Func<CancellationToken, ParseWorkerProcess> _start;
     private readonly ConcurrentBag<ParseWorkerProcess> _idle = [];
+    private readonly ITimer _unused;
+
+    public ParseWorkerPool(int size, Func<CancellationToken, ParseWorkerProcess> start, TimeProvider time)
+    {
+        _free = new SemaphoreSlim(size);
+        _start = start;
+        _unused = time.CreateTimer(_ => EndIdle(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+    }
 
     public TypeScriptTree? Parse(ScriptGrammar grammar, string text, TimeSpan limit, CancellationToken cancellationToken)
     {
@@ -39,6 +52,7 @@ internal sealed class ParseWorkerPool(int size, Func<CancellationToken, ParseWor
                 if (worker.IsUsable)
                 {
                     _idle.Add(worker);
+                    _unused.Change(MaxIdle, Timeout.InfiniteTimeSpan);
                 }
                 else
                 {
@@ -67,7 +81,7 @@ internal sealed class ParseWorkerPool(int size, Func<CancellationToken, ParseWor
 
         try
         {
-            return start(cancellationToken);
+            return _start(cancellationToken);
         }
         catch (Exception ex) when (ex is IOException or Win32Exception)
         {
@@ -76,13 +90,19 @@ internal sealed class ParseWorkerPool(int size, Func<CancellationToken, ParseWor
         }
     }
 
-    public void Dispose()
+    /// <summary>A worker taken for a file is not idle: it is left alone, and comes back.</summary>
+    private void EndIdle()
     {
         while (_idle.TryTake(out ParseWorkerProcess? worker))
         {
             worker.Dispose();
         }
+    }
 
+    public void Dispose()
+    {
+        _unused.Dispose();
+        EndIdle();
         _free.Dispose();
     }
 }

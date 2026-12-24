@@ -12,8 +12,8 @@ internal static class TypeScriptSource
     /// <summary>Real code takes milliseconds, and a full-size file about a second.</summary>
     private static readonly TimeSpan MaxTime = TimeSpan.FromSeconds(3);
 
-    // For the life of the engine; Windows ends the workers with it.
-    private static readonly ParseWorkerPool Workers = new(Math.Clamp(Environment.ProcessorCount / 2, 1, 4), stop => new ParseWorkerProcess(stop));
+    // The pool is for the life of the engine; Windows ends its workers with it.
+    private static readonly ParseWorkerPool Workers = new(Math.Clamp(Environment.ProcessorCount / 2, 1, 4), stop => new ParseWorkerProcess(stop), TimeProvider.System);
 
     public static bool IsTypeScript(string path) => GrammarFor(path) is not null;
 
