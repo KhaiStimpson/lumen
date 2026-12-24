@@ -1,10 +1,12 @@
 using Grpc.Core;
+using Lumen.Code.Symbols;
 using Lumen.Contracts;
 using Lumen.Domain;
 using Lumen.Engine.Hosting;
 using Lumen.Engine.Sessions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Lumen.Engine.Tests;
 
@@ -110,25 +112,25 @@ public sealed class IdleMemoryTests : IAsyncLifetime
     [InlineData(true)]
     public async Task ViewsStillBeingReadForAWorkspaceLetGoCountAsWork(bool fromBase)
     {
-        PullRequestKey key = new(new RepositoryRef("acme", "billing"), 44);
-        using PullRequestSession session = new(new PullRequestTarget(key), _time);
-        Domain.PullRequestSnapshot snapshot = new(key, "base", "head", "base", new PullRequestMetadata("Views", "sam", "open", false, "main", "views", "", null, _time.GetUtcNow()), [], []);
-        using Symbols.SymbolSource source = _engine.Services.GetRequiredService<Symbols.SymbolLoader>().Start(session, snapshot, new ViewsCheckout());
-        await source.Completion;
-        Task reading;
-        using (Symbols.SymbolLease lease = (await (fromBase ? source.BaseAsync(CancellationToken.None) : source.HeadAsync(CancellationToken.None)))!)
+        PullRequestSession opened = await OpenAsync(42);
+        using PullRequestSession session = new(new PullRequestTarget(new PullRequestKey(opened.Key.Repository, 44)), _time);
+        TaskCompletionSource reading = new();
+        GatedLoader loader = new(reading.Task, Work, _time);
+        using Symbols.SymbolSource source = loader.Start(session, opened.Snapshot!, _checkout);
+        Assert.NotNull(await source.Completion);
+        using (Symbols.SymbolLease? lease = fromBase ? await source.BaseAsync(CancellationToken.None) : null)
         {
-            reading = lease.Queries.Workspace.WebReadyAsync(CancellationToken.None);
+            Assert.Equal(fromBase, lease is not null);
         }
 
         Assert.True(source.Release());
-        Assert.False(reading.IsCompleted, "The views were read too soon for this to show anything.");
-        while (Work.IsUnderWay)
-        {
-            await Task.Delay(5, TestContext.Current.CancellationToken);
-        }
+        _engine.Services.GetRequiredService<IdleMemory>().CollectWhenQuiet();
 
-        Assert.True(reading.IsCompleted);
+        await LookAsync(expected: 0);
+
+        reading.SetResult();
+        await QuietAsync();
+        await LookAsync(expected: 1);
     }
 
     [Fact]
@@ -239,30 +241,11 @@ public sealed class IdleMemoryTests : IAsyncLifetime
         Assert.True(condition());
     }
 
-    /// <summary>Views enough that reading them takes a while.</summary>
-    private sealed class ViewsCheckout : IPullRequestCheckout
+    /// <summary>Views and scripts that go on being read until the test says so.</summary>
+    private sealed class GatedLoader(Task reading, EngineWork work, TimeProvider time)
+        : Symbols.SymbolLoader(new CodeWorkspaceOptions(), work, time, NullLogger<Symbols.SymbolLoader>.Instance)
     {
-        private static readonly string View = string.Concat(Enumerable.Range(0, 400).Select(i => $"<form asp-page=\"/Orders/Edit\"><input id=\"field{i}\" class=\"wide row-{i}\" /> @Model.Total</form>\n"));
-
-        private static readonly IReadOnlyList<string> Paths = [.. Enumerable.Range(0, 200).Select(i => $"src/Shop.Web/Pages/View{i}.cshtml")];
-
-        public string RootPath => "";
-
-        public string BaseSha => "base";
-
-        public string HeadSha => "head";
-
-        public string MergeBaseSha => "base";
-
-        public Task<string> GetDiffAsync(CancellationToken cancellationToken) => Task.FromResult("");
-
-        public Task<string?> ReadBaseFileAsync(string path, CancellationToken cancellationToken) => Task.FromResult<string?>(View);
-
-        public Task<string?> ReadHeadFileAsync(string path, CancellationToken cancellationToken) => Task.FromResult<string?>(View);
-
-        public Task<IReadOnlyList<string>> ListHeadFilesAsync(CancellationToken cancellationToken) => Task.FromResult(Paths);
-
-        public Task<IReadOnlyList<string>?> ListBaseFilesAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>?>(Paths);
+        protected override Task ReadViewsAsync(CodeWorkspace workspace) => reading;
     }
 
     private sealed class CountedHeap : ManagedHeap

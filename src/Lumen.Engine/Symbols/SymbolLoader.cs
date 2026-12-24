@@ -13,7 +13,7 @@ namespace Lumen.Engine.Symbols;
 /// triage and slicing, never before the diff; it reports under its own progress stage; a failure leaves the review
 /// working and every symbol answer says why there are none.
 /// </summary>
-public sealed partial class SymbolLoader(CodeWorkspaceOptions options, EngineWork work, TimeProvider time, ILogger<SymbolLoader> logger)
+public partial class SymbolLoader(CodeWorkspaceOptions options, EngineWork work, TimeProvider time, ILogger<SymbolLoader> logger)
 {
     /// <summary>The progress stage the app can watch while symbols load; SymbolsReady ends it.</summary>
     public const string Stage = "symbols";
@@ -55,18 +55,19 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, EngineWor
     }
 
     /// <summary>
-    /// A build counts as work until its views and scripts are read too. That goes on after the workspace is handed over, and
-    /// even after it is let go: nothing stops it, and until it ends it holds all of the workspace.
+    /// Reads a workspace's views and scripts, which goes on after the workspace is handed over, and even after it is let go:
+    /// nothing stops it, so no token here, and until it ends it holds all of the workspace.
     /// </summary>
+    protected virtual Task ReadViewsAsync(CodeWorkspace workspace) => workspace.WebReadyAsync();
+
+    /// <summary>A build counts as work until its views and scripts are read too.</summary>
     private async Task<CodeWorkspace> CountedAsync(Func<Task<CodeWorkspace>> build, CancellationToken ct)
     {
         using IDisposable building = work.Begin();
         CodeWorkspace workspace = await build().ConfigureAwait(false);
         if (!ct.IsCancellationRequested)
         {
-#pragma warning disable CA2016 // Not the build's token: letting the workspace go cancels that, and the reading goes on.
-            _ = CountedAsync(workspace.WebReadyAsync());
-#pragma warning restore CA2016
+            _ = CountedAsync(ReadViewsAsync(workspace));
         }
 
         return workspace;
