@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
 using Avalonia.Media;
@@ -13,6 +14,10 @@ public static class Converters
     /// <summary>A share of changed lines → a star column width, for the plan's tier bar (0 collapses the segment).</summary>
     public static readonly IValueConverter LinesToStar =
         new FuncValueConverter<double, GridLength>(n => n > 0 ? new GridLength(n, GridUnitType.Star) : new GridLength(0));
+
+    /// <summary>A folder's depth → its row's indent in the file tree.</summary>
+    public static readonly IValueConverter TreeIndent =
+        new FuncValueConverter<int, Thickness>(depth => new Thickness(depth * 16, 0, 0, 0));
 
     public static readonly IValueConverter IsZero =
         new FuncValueConverter<int, bool>(n => n == 0);

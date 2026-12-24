@@ -400,6 +400,9 @@ public sealed partial class PullRequestView : UserControl, IDisposable
 
         switch (e.PropertyName)
         {
+            case nameof(PullRequestViewModel.ShowsFileTree) when _viewModel.ShowsFileTree:
+                Dispatcher.UIThread.Post(FileTree.ComeBack, DispatcherPriority.Loaded);
+                break;
             case nameof(PullRequestViewModel.IsRightPaneOpen):
                 ApplyRightPane(_viewModel.IsRightPaneOpen);
                 break;

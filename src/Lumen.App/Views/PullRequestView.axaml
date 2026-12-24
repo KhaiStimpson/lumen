@@ -6,6 +6,60 @@
              xmlns:diff="using:Lumen.App.Diff"
              x:Class="Lumen.App.Views.PullRequestView"
              x:DataType="vm:PullRequestViewModel">
+  <UserControl.Resources>
+    <ControlTheme x:Key="FileTreeChevron" TargetType="ToggleButton">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Width" Value="12" />
+      <Setter Property="Height" Value="12" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent">
+            <Path Name="Chevron" Data="M 1,0 10,10 l -9,10 -1,-1 L 8,10 -0,1 Z" Fill="{DynamicResource TreeViewItemForeground}" Stretch="Uniform"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:checked /template/ Path#Chevron">
+        <Setter Property="Data" Value="M0,1 L10,10 20,1 19,0 10,8 1,0 Z" />
+      </Style>
+    </ControlTheme>
+
+    <!-- A file tree row, drawn as Fluent's TreeViewItem: indent, chevron on a folder, then the row -->
+    <ControlTheme x:Key="FileTreeRow" TargetType="ListBoxItem" x:DataType="vm:FileTreeNode">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource TreeViewItemForeground}" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="PART_LayoutRoot" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" MinHeight="{TemplateBinding MinHeight}">
+            <Grid ColumnDefinitions="Auto,*" Margin="{Binding Depth, Converter={x:Static views:Converters.TreeIndent}}">
+              <Panel Width="12" Margin="12,0">
+                <ToggleButton Theme="{StaticResource FileTreeChevron}" IsVisible="{Binding IsFolder}" IsChecked="{Binding IsExpanded}"
+                              AutomationProperties.Name="Open or close the folder" />
+              </Panel>
+              <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" Background="Transparent" VerticalAlignment="Center"
+                                Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <!-- Quiet selection, not the platform accent -->
+      <Style Selector="^:pointerover /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource Gauge.Bg2}" />
+      </Style>
+      <Style Selector="^:selected /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource Gauge.Sel}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Gauge.SelEdge}" />
+        <Setter Property="BorderThickness" Value="2,0,0,0" />
+      </Style>
+      <Style Selector="^:selected /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource Gauge.SelFg}" />
+      </Style>
+    </ControlTheme>
+  </UserControl.Resources>
   <Panel>
     <DockPanel>
       <!-- Status bar (Gauge g-statusbar): engine state, branch, progress, pending review -->
@@ -274,12 +328,15 @@
             </Border>
           </StackPanel>
 
-          <TreeView Grid.Row="3" Name="FileTree" ItemsSource="{Binding Tree}" SelectedItem="{Binding SelectedNode}"
-                    Margin="6,0,6,0" Background="Transparent">
-            <TreeView.Styles>
-              <Style Selector="TreeViewItem" x:DataType="vm:FileTreeNode">
-                <Setter Property="IsExpanded" Value="{Binding IsExpanded}" />
-              </Style>
+          <views:FileTreeView Grid.Row="3" x:Name="FileTree" ItemsSource="{Binding TreeRows}" SelectedItem="{Binding SelectedNode}"
+                              Margin="6,0,6,0" Background="Transparent" BorderThickness="0" ItemContainerTheme="{StaticResource FileTreeRow}"
+                              ScrollViewer.HorizontalScrollBarVisibility="Auto">
+            <views:FileTreeView.ItemsPanel>
+              <ItemsPanelTemplate>
+                <views:FileTreePanel />
+              </ItemsPanelTemplate>
+            </views:FileTreeView.ItemsPanel>
+            <views:FileTreeView.Styles>
               <Style Selector="TextBlock.name">
                 <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg0}" />
               </Style>
@@ -289,9 +346,9 @@
               <Style Selector="TextBlock.name.mechanical">
                 <Setter Property="Foreground" Value="{DynamicResource Gauge.Fg3}" />
               </Style>
-            </TreeView.Styles>
-            <TreeView.ItemTemplate>
-              <TreeDataTemplate DataType="vm:FileTreeNode" ItemsSource="{Binding Children}">
+            </views:FileTreeView.Styles>
+            <views:FileTreeView.ItemTemplate>
+              <DataTemplate x:DataType="vm:FileTreeNode">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" Margin="0,3,6,3">
                   <Path Data="{StaticResource Icon.Folder}" Stroke="{DynamicResource Gauge.Fg3}" Classes="stroke"
                         Width="12" Height="12" Margin="0,0,8,0" IsVisible="{Binding IsFolder}" />
@@ -329,9 +386,9 @@
                     <TextBlock Text="moved" FontSize="11.5" />
                   </Border>
                 </Grid>
-              </TreeDataTemplate>
-            </TreeView.ItemTemplate>
-          </TreeView>
+              </DataTemplate>
+            </views:FileTreeView.ItemTemplate>
+          </views:FileTreeView>
 
           <!-- Generated / mechanical changes are collapsed, not hidden -->
           <StackPanel Grid.Row="4" Margin="10,6,10,12" IsVisible="{Binding GeneratedFiles.Count, Converter={x:Static views:Converters.IsPositive}}">

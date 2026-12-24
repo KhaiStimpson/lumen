@@ -11,6 +11,11 @@
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 
+  <!-- For any list a big change can make long: a row has its controls only while it is near the screen -->
+  <ItemsPanelTemplate x:Key="RowsAsTheyShow">
+    <VirtualizingStackPanel />
+  </ItemsPanelTemplate>
+
   <!-- Code sizes at 100% zoom; CodeAreaSettings overrides both at the application level when zoom changes -->
   <x:Double x:Key="CodeFontSize">12</x:Double>
   <x:Double x:Key="CodeSnippetFontSize">12</x:Double>

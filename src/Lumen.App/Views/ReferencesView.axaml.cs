@@ -38,12 +38,13 @@ public partial class ReferencesView : UserControl
 
     private void BringSelectedIntoView()
     {
-        if (_viewModel?.Selected is not { } selected)
+        if (_viewModel?.Selected is not { } selected || this.FindControl<ItemsControl>("ReferenceLines") is not { } list)
         {
             return;
         }
 
-        this.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => ReferenceEquals(b.DataContext, selected))?.BringIntoView();
+        // The first result has its file's name above it, which a new list opens on.
+        list.ScrollIntoView(ReferenceEquals(_viewModel.Lines.ElementAtOrDefault(1), selected) ? 0 : list.Items.IndexOf(selected));
     }
 
     private async void OnListKeyDown(object? sender, KeyEventArgs e)

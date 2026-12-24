@@ -21,6 +21,9 @@ public sealed partial class FileTreeNode : ObservableObject
 
     public bool IsFolder => File is null;
 
+    /// <summary>How many folders it is in, for its row's indent.</summary>
+    public int Depth { get; private set; }
+
     public ObservableCollection<FileTreeNode> Children { get; } = [];
 
     [ObservableProperty]
@@ -54,8 +57,7 @@ public sealed partial class FileTreeNode : ObservableObject
             Compact(child);
         }
 
-        // Folders before files at each level, like an editor's explorer.
-        Sort(root);
+        Arrange(root, 0);
         return [.. root.Children];
     }
 
@@ -81,14 +83,16 @@ public sealed partial class FileTreeNode : ObservableObject
         }
     }
 
-    private static void Sort(FileTreeNode node)
+    /// <summary>Folders before files at each level, like an editor's explorer.</summary>
+    private static void Arrange(FileTreeNode node, int depth)
     {
         List<FileTreeNode> sorted = node.Children.OrderBy(c => c.IsFolder ? 0 : 1).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
         node.Children.Clear();
         foreach (FileTreeNode child in sorted)
         {
+            child.Depth = depth;
             node.Children.Add(child);
-            Sort(child);
+            Arrange(child, depth + 1);
         }
     }
 }

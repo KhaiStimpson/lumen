@@ -50,6 +50,14 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         Slices = new SlicesViewModel(this, source, _lifetime.Token);
         Slices.PropertyChanged += OnSlicesPropertyChanged;
         InitialiseReferences();
+        TreeRows.RowsShown += (_, _) =>
+        {
+            // A folder closed over the file being read took the selection with it: its row is selected again.
+            if (SelectedNode is null)
+            {
+                SelectShownNode();
+            }
+        };
         Dossier = new DossierViewModel(this, source, _lifetime.Token);
     }
 
@@ -296,7 +304,11 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     public ObservableCollection<FileEntryViewModel> Files { get; } = [];
 
-    public ObservableCollection<FileTreeNode> Tree { get; } = [];
+    /// <summary>The changed files under their folders; the view shows <see cref="TreeRows"/>.</summary>
+    public IReadOnlyList<FileTreeNode> Tree { get; private set; } = [];
+
+    /// <summary>The tree's rows: what is in an open folder.</summary>
+    public FileTreeRows TreeRows { get; } = [];
 
     public ObservableCollection<FileEntryViewModel> GeneratedFiles { get; } = [];
 
@@ -400,8 +412,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         Triage = null;
         Files.Clear();
         GeneratedFiles.Clear();
-        Tree.Clear();
-        _nodes.Clear();
+        SetTree([]);
         SelectedFile = null;
         SelectedNode = null;
         CurrentDiff = null;
@@ -596,8 +607,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
         Files.Clear();
         GeneratedFiles.Clear();
-        Tree.Clear();
-        _nodes.Clear();
+        SetTree([]);
         foreach (ChangedFileSummary file in snapshot.Files)
         {
             FileEntryViewModel entry = new(file);
@@ -625,21 +635,27 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     internal void RebuildTree()
     {
-        Tree.Clear();
-        _nodes.Clear();
         string filter = FileFilter.Trim();
         IEnumerable<FileEntryViewModel> source = Scope is null ? (IEnumerable<FileEntryViewModel>)Files : ScopeFiles;
         IEnumerable<FileEntryViewModel> visible = source.Where(f => !f.IsMechanical && (filter.Length == 0 || f.Path.Contains(filter, StringComparison.OrdinalIgnoreCase)));
-        foreach (FileTreeNode node in FileTreeNode.Build(visible))
-        {
-            Tree.Add(node);
-        }
+        SetTree(FileTreeNode.Build(visible));
+        SelectShownNode();
+    }
 
-        foreach (FileTreeNode node in Tree.SelectMany(n => n.Descendants().Prepend(n)).Where(n => n.File is not null))
+    private void SetTree(IReadOnlyList<FileTreeNode> tree)
+    {
+        Tree = tree;
+        _nodes.Clear();
+        foreach (FileTreeNode node in tree.SelectMany(n => n.Descendants().Prepend(n)).Where(n => n.File is not null))
         {
             _nodes[node.Path] = node;
         }
 
+        TreeRows.Show(tree);
+    }
+
+    private void SelectShownNode()
+    {
         if (SelectedFile is not null)
         {
             SelectedNode = _nodes.GetValueOrDefault(SelectedFile.Path);
