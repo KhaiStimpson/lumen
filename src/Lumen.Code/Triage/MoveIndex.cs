@@ -24,7 +24,7 @@ internal sealed class MoveIndex
     {
         ChangedFile[] files = [.. context.Snapshot.Files.Where(f => CSharpHunkProof.IsCSharp(f.Path) || TypeScriptSource.IsTypeScript(f.Path))];
         (List<Movable> Removed, List<Movable> Added)[] found = new (List<Movable>, List<Movable>)[files.Length];
-        Parallel.For(0, files.Length, i =>
+        Parallel.For(0, files.Length, AnalysisThreads.Options(), i =>
         {
             ChangedFile file = files[i];
             HashSet<int> removedLines = file.Hunks.SelectMany(h => h.Lines).Where(l => l.Kind == DiffLineKind.Removed).Select(l => l.OldNumber!.Value).ToHashSet();

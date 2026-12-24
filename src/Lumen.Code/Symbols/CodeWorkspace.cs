@@ -262,7 +262,7 @@ public sealed class CodeWorkspace : IDisposable
     {
         List<KeyValuePair<string, string>> wanted = [.. texts.Where(kv => kv.Value.Length <= maxChars)];
         PackedText[] packed = new PackedText[wanted.Count];
-        Parallel.For(0, wanted.Count, i => packed[i] = PackedText.Of(wanted[i].Value));
+        Parallel.For(0, wanted.Count, AnalysisThreads.Options(), i => packed[i] = PackedText.Of(wanted[i].Value));
         Dictionary<string, PackedText> byPath = new(wanted.Count, StringComparer.Ordinal);
         for (int i = 0; i < packed.Length; i++)
         {

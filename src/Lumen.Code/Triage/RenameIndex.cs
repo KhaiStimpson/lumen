@@ -25,7 +25,7 @@ internal sealed class RenameIndex
     public static RenameIndex For(HunkContext context) =>
         context.Workspace.GetOrAdd("rename-index", () => new RenameIndex(context));
 
-    private RenameIndex(HunkContext context) => Parallel.ForEach(context.Sources.Paths.Where(CSharpHunkProof.IsCSharp), path =>
+    private RenameIndex(HunkContext context) => Parallel.ForEach(context.Sources.Paths.Where(CSharpHunkProof.IsCSharp), AnalysisThreads.Options(), path =>
     {
         if (context.Sources.Base(path) is { } baseText && CodeFingerprint.Of(baseText) is { } before)
         {

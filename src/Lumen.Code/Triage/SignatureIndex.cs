@@ -16,7 +16,7 @@ internal sealed class SignatureIndex
         string[] paths = [.. context.Sources.Paths.Where(CSharpHunkProof.IsCSharp)];
         Dictionary<string, ChangedFile> files = context.Snapshot.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
         FileSignatures[] found = new FileSignatures[paths.Length];
-        Parallel.For(0, paths.Length, i => found[i] = Read(context.Sources, paths[i], files.GetValueOrDefault(paths[i])));
+        Parallel.For(0, paths.Length, AnalysisThreads.Options(), i => found[i] = Read(context.Sources, paths[i], files.GetValueOrDefault(paths[i])));
 
         Dictionary<string, int> declaredNames = found.SelectMany(f => f.Declared).GroupBy(n => n, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         foreach (FileSignatures file in found)
@@ -59,8 +59,15 @@ internal sealed class SignatureIndex
 
         // Leaky member renames, harvested from hunks whose token streams differ only by identifiers.
         // Each hunk is judged by a whole file of its own, so a file of many hunks is as much work as many files.
-        List<(string From, string To)> renames = before is null || file is null ? [] : [.. file.Hunks.AsParallel().AsOrdered().SelectMany(h => RenamesIn(before, baseText!, h))];
+        List<(string From, string To)> renames = before is null || file is null ? [] : RenamesIn(before, baseText!, file.Hunks);
         return new FileSignatures([.. declared.Select(m => NameOf(m)!)], after?.Identifiers() ?? [], changes, renames);
+    }
+
+    private static List<(string From, string To)> RenamesIn(CodeFingerprint before, string baseText, IReadOnlyList<DiffHunk> hunks)
+    {
+        List<(string From, string To)>[] found = new List<(string From, string To)>[hunks.Count];
+        Parallel.For(0, hunks.Count, AnalysisThreads.Options(), i => found[i] = RenamesIn(before, baseText, hunks[i]));
+        return [.. found.SelectMany(renames => renames)];
     }
 
     private static List<(string From, string To)> RenamesIn(CodeFingerprint before, string baseText, DiffHunk hunk) =>

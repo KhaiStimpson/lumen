@@ -56,7 +56,7 @@ public sealed class RepositoryIndexBuilder(ParsedFileCache? cache)
 
         // Parsed in parallel, added in the files' order so the graph (and its link order) doesn't depend on timing.
         object?[] results = new object?[toParse.Count];
-        Parallel.For(0, toParse.Count, new ParallelOptions { CancellationToken = cancellationToken }, i =>
+        Parallel.For(0, toParse.Count, AnalysisThreads.Options(cancellationToken), i =>
         {
             (string path, string text) = toParse[i];
             try

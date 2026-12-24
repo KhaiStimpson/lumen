@@ -142,7 +142,7 @@ internal sealed partial class WebCode
         ConcurrentDictionary<string, RazorDocument> razor = new(StringComparer.Ordinal);
         ConcurrentDictionary<string, ScriptModel> scripts = new(StringComparer.Ordinal);
         ConcurrentDictionary<string, StyleModel> styles = new(StringComparer.Ordinal);
-        Parallel.ForEach(workspace.WebTexts.Where(kv => RepositoryIndex.IsIndexed(kv.Key)), new ParallelOptions { CancellationToken = ct }, kv =>
+        Parallel.ForEach(workspace.WebTexts.Where(kv => RepositoryIndex.IsIndexed(kv.Key)), AnalysisThreads.Options(ct), kv =>
         {
             (string path, string text) = kv;
             try
