@@ -134,7 +134,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>"+ var payload = …": the commented line from the loaded diff, with its sign; empty when the diff isn't loaded.</summary>
     private string QuoteFor(string path, LineSide side, int line)
     {
-        if (!_diffCache.TryGetValue(DiffKey(path), out FileDiff? diff))
+        if (!TryGetDiff(path, out FileDiff? diff))
         {
             return "";
         }

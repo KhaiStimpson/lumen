@@ -83,8 +83,8 @@ public sealed partial class PullRequestViewModel
             return null;
         }
 
-        string key = DiffKey(path);
-        if (_diffCache.TryGetValue(key, out FileDiff? diff))
+        DiffKey key = DiffKeyFor(path);
+        if (TryGetDiff(path, out FileDiff? diff))
         {
             return diff;
         }
@@ -101,7 +101,7 @@ public sealed partial class PullRequestViewModel
 
         if (!linked.IsCancellationRequested)
         {
-            _diffCache[key] = diff;
+            _diffCache.Set(key, diff);
         }
 
         return diff;

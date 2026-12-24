@@ -18,7 +18,6 @@ public sealed partial class PullRequestViewModel
     /// <summary>The engine's progress stage while it builds the code workspace (SymbolLoader.Stage).</summary>
     internal const string SymbolsStage = "symbols";
 
-    private readonly Dictionary<(string Path, CodeSide Side), FileSymbols> _symbolCache = [];
     private CancellationTokenSource? _symbolsLoad;
 
     /// <summary>The shown file's symbols (head and base), or <see cref="CodeSymbols.None"/> while they load or when there are none.</summary>
@@ -84,10 +83,7 @@ public sealed partial class PullRequestViewModel
         SymbolsDetail = detail.Count == 0 ? null : string.Join('\n', detail);
 
         // Files asked about while the workspace was failing have their answer; anything not READY may be better now.
-        foreach ((string Path, CodeSide Side) key in _symbolCache.Where(p => p.Value.Status != SymbolStatus.Ready).Select(p => p.Key).ToList())
-        {
-            _symbolCache.Remove(key);
-        }
+        _symbolCache.RemoveWhere(symbols => symbols.Status != SymbolStatus.Ready);
 
         if (ShownPath is { } path && !CurrentSymbols.IsReady(LineSide.Right))
         {
@@ -125,7 +121,7 @@ public sealed partial class PullRequestViewModel
 
         if (symbols.Status is SymbolStatus.Ready or SymbolStatus.UnsupportedFile)
         {
-            _symbolCache[(path, side)] = symbols;
+            _symbolCache.Set((path, side), symbols);
         }
 
         return symbols;
@@ -195,7 +191,6 @@ public sealed partial class PullRequestViewModel
     private void ResetSymbols()
     {
         _symbolsLoad?.Cancel();
-        _symbolCache.Clear();
         CurrentSymbols = CodeSymbols.None;
         FileSymbolsNote = null;
         SymbolsStatus = "";

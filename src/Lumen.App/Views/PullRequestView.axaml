@@ -825,11 +825,12 @@
         <Grid Grid.Row="3" Name="CodeAndResults" RowDefinitions="*,Auto,0">
           <Border Name="CodeSurface" Background="{DynamicResource Gauge.Bg0}" ClipToBounds="True">
             <Panel>
-              <diff:DiffEditor Name="Editor" Diff="{Binding CurrentDiff}" Markers="{Binding Markers}" FocusRange="{Binding FocusRange}"
+              <!-- ShowDiff gives the diff to the editor on screen, unified or split, and not to the other -->
+              <diff:DiffEditor Name="Editor" Markers="{Binding Markers}" FocusRange="{Binding FocusRange}"
                                FindMatches="{Binding Find.FindMatches}" CurrentFindMatch="{Binding Find.CurrentFindMatch}" IsVisible="{Binding !ShowsSplit}"
                                WordWrap="{Binding IsWordWrapApplied}" Symbols="{Binding CurrentSymbols}" AllowComments="{Binding AllowsComments}"
                                NumberSide="{Binding UnifiedNumberSide}" />
-              <diff:SplitDiffView Name="SplitEditor" Diff="{Binding CurrentDiff}" Markers="{Binding Markers}" FocusRange="{Binding FocusRange}"
+              <diff:SplitDiffView Name="SplitEditor" Markers="{Binding Markers}" FocusRange="{Binding FocusRange}"
                                   FindMatches="{Binding Find.FindMatches}" CurrentFindMatch="{Binding Find.CurrentFindMatch}" IsVisible="{Binding ShowsSplit}"
                                   Symbols="{Binding CurrentSymbols}" />
               <!-- Hover card, code menu and definition picker stand by the code they are about (not popups: they stay in the window) -->

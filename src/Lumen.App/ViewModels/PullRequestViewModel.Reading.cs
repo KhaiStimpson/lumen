@@ -63,7 +63,7 @@ public sealed partial class PullRequestViewModel
     }
 
     /// <summary>Lines in the head file, when it has been read (full-file view).</summary>
-    private int SelectedFileLength => SelectedFile is { } file && _headCache.GetValueOrDefault(file.Path) is { } text
+    private int SelectedFileLength => SelectedFile is { } file && _headCache.TryGetValue(file.Path, out string? text) && text is not null
         ? text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n').Length
         : 0;
 

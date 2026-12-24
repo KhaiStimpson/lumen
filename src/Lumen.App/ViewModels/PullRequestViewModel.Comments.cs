@@ -68,7 +68,7 @@ public sealed partial class PullRequestViewModel
     /// <summary>One side's text of lines <paramref name="from"/>..<paramref name="to"/> from the loaded diff.</summary>
     internal string? LinesText(string path, int from, int to, LineSide side = LineSide.Right)
     {
-        if (!_diffCache.TryGetValue(DiffKey(path), out FileDiff? diff))
+        if (!TryGetDiff(path, out FileDiff? diff))
         {
             return null;
         }

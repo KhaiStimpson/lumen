@@ -19,11 +19,6 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     private readonly IReviewSource _source;
     private readonly CancellationTokenSource _lifetime = new();
 
-    // Keyed by scope, whitespace mode and path (see DiffKey).
-    private readonly Dictionary<string, FileDiff> _diffCache = new(StringComparer.Ordinal);
-
-    // Head-side file text for the full-file view; null when the file has none (deleted) or couldn't be loaded.
-    private readonly Dictionary<string, string?> _headCache = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FileTreeNode> _nodes = new(StringComparer.Ordinal);
     private readonly WatchPullRequestRequest _watchRequest;
     private Task? _watch;
@@ -39,6 +34,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
     {
         _time = time ?? TimeProvider.System;
         _source = source;
+        InitialiseCaches();
         Feedback = new FeedbackViewModel(this, source, _lifetime.Token);
         _watchRequest = request.Clone();
         _watchRequest.Refresh = false;
@@ -406,8 +402,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         _watchCts.Dispose();
         _watchCts = new CancellationTokenSource();
         ++_diffVersion;
-        _diffCache.Clear();
-        _headCache.Clear();
+        ClearCaches();
         _expandedFolds.Clear();
         Triage = null;
         Files.Clear();
@@ -707,19 +702,19 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         CancellationTokenSource reload = _watchCts;
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, reload.Token);
 
-        if (!_diffCache.TryGetValue(DiffKey(file.Path), out FileDiff? diff))
+        if (!TryGetDiff(file.Path, out FileDiff? diff))
         {
             IsDiffLoading = true;
             try
             {
-                string key = DiffKey(file.Path);
+                DiffKey key = DiffKeyFor(file.Path);
                 diff = await _source.GetFileDiffAsync(DiffRequest(file.Path), linked.Token).ConfigureAwait(true);
                 if (linked.IsCancellationRequested)
                 {
                     return;
                 }
 
-                _diffCache[key] = diff;
+                _diffCache.Set(key, diff);
             }
             catch (OperationCanceledException) when (linked.IsCancellationRequested)
             {
@@ -757,7 +752,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         Slices.OnFileSelected(file);
     }
 
-    /// <summary>What <see cref="DiffKey"/> stands for: the file's diff in the scope on screen.</summary>
+    /// <summary>What <see cref="DiffKeyFor"/> stands for: the file's diff in the scope on screen.</summary>
     private GetFileDiffRequest DiffRequest(string path)
     {
         GetFileDiffRequest request = new() { PullRequest = Ref, Path = path, IgnoreWhitespace = IgnoreWhitespace };
@@ -795,7 +790,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
 
     private async Task LoadHeadAsync(FileEntryViewModel file, int version)
     {
-        if (_headCache.ContainsKey(file.Path))
+        if (_headCache.TryGetValue(file.Path, out _))
         {
             return;
         }
@@ -810,7 +805,7 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
                 return;
             }
 
-            _headCache[file.Path] = source.Exists ? source.Text : null;
+            _headCache.Set(file.Path, source.Exists ? source.Text : null);
         }
         catch (OperationCanceledException) when (linked.IsCancellationRequested)
         {
@@ -859,8 +854,6 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
         }
     }
 
-    private string DiffKey(string path) => $"{Scope?.Key ?? "pr"}|{(IgnoreWhitespace ? "w" : "")}|{path}";
-
     internal void RebuildCurrentDiff()
     {
         if (SourceDocument() is { } source)
@@ -870,14 +863,14 @@ public sealed partial class PullRequestViewModel : ObservableObject, IAsyncDispo
             return;
         }
 
-        if (SelectedFile is null || !_diffCache.TryGetValue(DiffKey(SelectedFile.Path), out FileDiff? diff))
+        if (SelectedFile is null || !TryGetDiff(SelectedFile.Path, out FileDiff? diff))
         {
             return;
         }
 
         string path = SelectedFile.Path;
         // The full file is the head's; a range that ends earlier shows its hunks only.
-        string? head = ShowFullFile && ScopeEndsAtHead ? _headCache.GetValueOrDefault(path) : null;
+        string? head = ShowFullFile && ScopeEndsAtHead && _headCache.TryGetValue(path, out string? text) ? text : null;
         IEnumerable<CardAnchor> anchors = (ScopeEndsAtHead ? CardAnchors(path) : CommitCardAnchors(path)).Concat(PeekAnchors(path)).Concat(LensAnchors(path, diff, head));
 
         // Triage spans are lines of the whole pull request's diff, so folds apply only when no range is chosen.

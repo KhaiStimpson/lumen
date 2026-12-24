@@ -179,6 +179,28 @@ public sealed partial class PullRequestView : UserControl, IDisposable
             AttachReferences(_viewModel);
             ApplyRightPane(_viewModel.IsRightPaneOpen);
         }
+
+        ShowDiff();
+    }
+
+    /// <summary>
+    /// Only the editor on screen gets the diff: laying out, colouring and pairing a big file a second time for a hidden
+    /// one costs as much as showing it. The hidden one keeps the file it last showed while that is still the file being
+    /// read, so toggling the split view goes back to the same place in it.
+    /// </summary>
+    private void ShowDiff()
+    {
+        DiffDocument? diff = _viewModel?.CurrentDiff;
+        if (_viewModel?.ShowsSplit == true)
+        {
+            SplitEditor.Diff = diff;
+            Editor.Diff = Editor.Diff?.Path == diff?.Path ? Editor.Diff : null;
+        }
+        else
+        {
+            Editor.Diff = diff;
+            SplitEditor.Diff = SplitEditor.Diff?.Path == diff?.Path ? SplitEditor.Diff : null;
+        }
     }
 
     /// <summary>Folds, red flags, threads and comment drafts each have their own card.</summary>
@@ -400,6 +422,9 @@ public sealed partial class PullRequestView : UserControl, IDisposable
 
         switch (e.PropertyName)
         {
+            case nameof(PullRequestViewModel.CurrentDiff) or nameof(PullRequestViewModel.ShowsSplit):
+                ShowDiff();
+                break;
             case nameof(PullRequestViewModel.ShowsFileTree) when _viewModel.ShowsFileTree:
                 Dispatcher.UIThread.Post(FileTree.ComeBack, DispatcherPriority.Loaded);
                 break;

@@ -323,9 +323,10 @@ public sealed partial class PullRequestViewModel
         ++_scopeVersion;
         string key = $"since:{since.OldHeadSha}..{since.NewHeadSha}";
         DiffScope scope = new(since.OldHeadSha, since.NewHeadSha, label, IsSinceLastReview: true) { Note = note, KeyOverride = key };
+        _sinceDiffs.Clear();
         foreach (FileDiff file in since.Files)
         {
-            _diffCache[$"{key}|{(IgnoreWhitespace ? "w" : "")}|{file.Path}"] = file;
+            _sinceDiffs[new DiffKey(key, IgnoreWhitespace, file.Path)] = file;
         }
 
         // A file the change no longer touches isn't in the pull request's list: the engine describes it.
@@ -371,6 +372,7 @@ public sealed partial class PullRequestViewModel
             commit.IsSelected = false;
         }
 
+        _sinceDiffs.Clear();
         ScopeFiles.Clear();
         RebuildTree();
         FileEntryViewModel? file = SelectedFile is { } current ? Files.FirstOrDefault(f => f.Path == current.Path) : null;

@@ -487,13 +487,13 @@ public sealed partial class PullRequestViewModel
 
         if (side == LineSide.Right && Files.Any(f => f.Path == target.Path))
         {
-            string key = DiffKey(target.Path);
-            if (!_diffCache.TryGetValue(key, out FileDiff? diff))
+            if (!TryGetDiff(target.Path, out FileDiff? diff))
             {
+                DiffKey key = DiffKeyFor(target.Path);
                 try
                 {
                     diff = await _source.GetFileDiffAsync(DiffRequest(target.Path), _lifetime.Token).ConfigureAwait(true);
-                    _diffCache[key] = diff;
+                    _diffCache.Set(key, diff);
                 }
                 catch (RpcException)
                 {
