@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
+using Lumen.Code.Symbols;
 using Lumen.Contracts;
 using Lumen.Domain;
 using Lumen.Engine.Hosting;
@@ -96,11 +97,12 @@ public sealed partial class PullRequestSessionManager(
 
     /// <summary>
     /// Lets go of what reviews nobody is watching hold: their code after a short while, everything after a long one. A
-    /// watched review keeps all of it, except a base side it no longer asks about.
+    /// watched review keeps all of it, except a base side it no longer asks about and what old questions left compiled.
     /// </summary>
     public void ReleaseIdle()
     {
         bool collect;
+        List<CodeWorkspace> unused;
         lock (_startGate)
         {
             bool released = false;
@@ -129,6 +131,8 @@ public sealed partial class PullRequestSessionManager(
                 released |= session.Symbols?.ReleaseBaseUnused(now - lifetime.KeepBaseFor) ?? false;
             }
 
+            unused = [.. _sessions.Values.SelectMany(s => s.Symbols?.Unused(now - lifetime.KeepCompiledFor) ?? [])];
+
             // Once more at the next check: a build or a query that was still running has ended by then.
             collect = released || _releasedBefore;
             _releasedBefore = released;
@@ -137,6 +141,26 @@ public sealed partial class PullRequestSessionManager(
         if (collect)
         {
             // An idle engine allocates nothing, so nothing else would ever collect this or give it back to Windows.
+            memory.CollectWhenQuiet();
+        }
+
+        if (unused.Count > 0)
+        {
+            // Not under the gate: loading a large solution afresh takes half a second.
+            _ = Task.Run(() => Trim(unused));
+        }
+    }
+
+    private void Trim(List<CodeWorkspace> workspaces)
+    {
+        bool trimmed = false;
+        foreach (CodeWorkspace workspace in workspaces)
+        {
+            trimmed |= workspace.Trim();
+        }
+
+        if (trimmed)
+        {
             memory.CollectWhenQuiet();
         }
     }

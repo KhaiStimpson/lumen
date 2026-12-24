@@ -80,6 +80,8 @@ public sealed class RepositoryIndex
     /// <summary>Files larger than this (about 2 MB) are generated or bundled, not read for links.</summary>
     public const int MaxIndexedChars = 2_000_000;
 
+    private const int FilesPerPart = 1_000;
+
     /// <summary>
     /// The files worth reading for links: code, views, scripts, stylesheets, WebForms markup and bundling configs; never
     /// build output, vendored libraries or minified files.
@@ -110,7 +112,13 @@ public sealed class RepositoryIndex
     public static RepositoryIndex Build(IEnumerable<KeyValuePair<string, string>> files, ParsedFileCache? cache, int missing = 0, CancellationToken cancellationToken = default)
     {
         RepositoryIndexBuilder builder = new(cache);
-        builder.Add(files, cancellationToken);
+
+        // Navigation keeps its texts packed and unpacks each as it is read here: only one part is unpacked at a time.
+        foreach (KeyValuePair<string, string>[] part in files.Chunk(FilesPerPart))
+        {
+            builder.Add(part, cancellationToken);
+        }
+
         return builder.Build(missing);
     }
 }

@@ -140,7 +140,7 @@ public sealed class CodeWorkspace : IDisposable
         lock (_gate)
         {
             // A query that waits for the views finds them in the solution it started with.
-            if (_disposed || WebIfReady() is null || !_code.HasCompiled)
+            if (_disposed || WebIfReady() is null || !_code.HasRead)
             {
                 return false;
             }

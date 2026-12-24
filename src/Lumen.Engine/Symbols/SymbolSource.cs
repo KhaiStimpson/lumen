@@ -89,6 +89,9 @@ public sealed class SymbolSource : IDisposable
     /// <summary>Lets the base workspace go when no query has read it since <paramref name="since"/>.</summary>
     public bool ReleaseBaseUnused(DateTimeOffset since) => _base.ReleaseUnused(since);
 
+    /// <summary>The workspaces no query has read since <paramref name="since"/>.</summary>
+    public IEnumerable<CodeWorkspace> Unused(DateTimeOffset since) => new[] { _head.Unused(since), _base.Unused(since) }.OfType<CodeWorkspace>();
+
     /// <summary>Lets both workspaces go for good.</summary>
     public void Dispose()
     {

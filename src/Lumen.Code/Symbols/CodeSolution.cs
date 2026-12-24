@@ -16,8 +16,8 @@ internal sealed class CodeSolution(IReadOnlyDictionary<string, List<DocumentId>>
 
     public Solution Solution => _workspace.CurrentSolution;
 
-    /// <summary>Something was compiled, and the solution holds on to it.</summary>
-    public bool HasCompiled => Solution.Projects.Any(p => p.TryGetCompilation(out _));
+    /// <summary>Something was parsed or compiled, and the solution holds on to it. One file's question can parse its whole project.</summary>
+    public bool HasRead => Solution.Projects.Any(p => p.TryGetCompilation(out _) || p.Documents.Any(d => d.TryGetSyntaxTree(out _)));
 
     public void Add(SolutionInfo solution) => _workspace.AddSolution(solution);
 

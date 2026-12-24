@@ -6,6 +6,7 @@ using Lumen.Code.Symbols;
 using Lumen.Contracts;
 using Lumen.Domain;
 using Lumen.Engine.Sessions;
+using Lumen.Engine.Symbols;
 using Lumen.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -114,6 +115,30 @@ public sealed class SessionLifetimeTests : IAsyncLifetime
         }
 
         Assert.Fail("The watch ended.");
+    }
+
+    [Fact]
+    public async Task AWatchedReviewKeepsItsWorkspacesButNotWhatOldQuestionsCompiled()
+    {
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(90));
+        using AsyncServerStreamingCall<PullRequestEvent> watch = Client.WatchPullRequest(Local, cancellationToken: cts.Token);
+        PullRequestRef pr = await UntilReadyAsync(watch, cts.Token);
+        IReadOnlyList<string> before = await AnswersAsync(pr);
+        SymbolSource symbols = Sessions.Find(Key(pr))!.Symbols!;
+        CodeWorkspace head = (await symbols.Completion)!;
+        CodeWorkspace @base = (await symbols.BaseCompletion!)!;
+        await head.WebReadyAsync(cts.Token);
+        await @base.WebReadyAsync(cts.Token);
+        (WeakReference compiledHead, WeakReference compiledBase) = Workspaces(pr);
+
+        _time.Advance(new SessionLifetime().KeepCompiledFor + TimeSpan.FromSeconds(1));
+        Sessions.ReleaseIdle();
+
+        await CollectedAsync(compiledHead);
+        await CollectedAsync(compiledBase);
+        Assert.Same(head, await symbols.Completion);
+        Assert.Same(@base, await symbols.BaseCompletion!);
+        Assert.Equal(before, await AnswersAsync(pr));
     }
 
     [Fact]

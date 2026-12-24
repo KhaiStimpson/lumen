@@ -16,6 +16,12 @@ public sealed record SessionLifetime
     /// <summary>How many reviews that were left keep their code at once: the one just left.</summary>
     public int ReviewsKeepingCode { get; init; } = 1;
 
+    /// <summary>
+    /// How long a workspace nobody asks about keeps its trees and compilations, even while the review is open. They are most
+    /// of what it holds, and the next question makes the ones it needs again, in about a second on a large repository.
+    /// </summary>
+    public TimeSpan KeepCompiledFor { get; init; } = TimeSpan.FromMinutes(3);
+
     /// <summary>How long the base side stays unused before it goes, even while the review is open: it is a second copy of the repository.</summary>
     public TimeSpan KeepBaseFor { get; init; } = TimeSpan.FromMinutes(10);
 

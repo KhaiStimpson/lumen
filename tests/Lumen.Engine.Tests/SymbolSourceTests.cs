@@ -120,6 +120,27 @@ public sealed class SymbolSourceTests
     }
 
     [Fact]
+    public async Task AWorkspaceIsUnusedOnceNobodyHasReadItForAWhile()
+    {
+        using SymbolSource source = Start(BuildAsync);
+        DateTimeOffset Ago(int minutes) => _time.GetUtcNow() - TimeSpan.FromMinutes(minutes);
+        SymbolLease reading = (await source.HeadAsync(CancellationToken.None))!;
+        CodeWorkspace workspace = reading.Queries.Workspace;
+        _time.Advance(TimeSpan.FromHours(1));
+
+        Assert.Empty(source.Unused(Ago(3)));
+        reading.Dispose();
+        Assert.Empty(source.Unused(Ago(3)));
+        _time.Advance(TimeSpan.FromMinutes(4));
+
+        Assert.Same(workspace, Assert.Single(source.Unused(Ago(3))));
+        await workspace.WebReadyAsync();
+        workspace.Trim();
+        using SymbolLease again = (await source.HeadAsync(CancellationToken.None))!;
+        Assert.Equal("Greeter", await OutlineAsync(again));
+    }
+
+    [Fact]
     public async Task QueriesAnswerWhileWorkspacesComeAndGo()
     {
         using SymbolSource source = Start(BuildAsync);

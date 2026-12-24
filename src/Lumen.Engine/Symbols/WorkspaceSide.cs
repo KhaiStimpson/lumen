@@ -100,6 +100,17 @@ internal sealed class WorkspaceSide(
         }
     }
 
+    /// <summary>The finished workspace when no query has read it since <paramref name="since"/>; null otherwise.</summary>
+    public CodeWorkspace? Unused(DateTimeOffset since)
+    {
+        lock (_gate)
+        {
+#pragma warning disable SR5011 // Never blocks: the task has completed.
+            return _current is { Users: 0, Completion.IsCompletedSuccessfully: true } load && load.LastUsed <= since ? load.Completion.Result : null;
+#pragma warning restore SR5011
+        }
+    }
+
     /// <summary>Lets the workspace go for good: later queries get none.</summary>
     public void Close()
     {
