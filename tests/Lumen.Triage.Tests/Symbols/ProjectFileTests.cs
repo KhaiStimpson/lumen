@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Lumen.Code.Symbols;
 
 namespace Lumen.Triage.Tests.Symbols;
@@ -47,6 +48,50 @@ public sealed class ProjectFileTests
         Assert.False(VersionRange.Parse("6.*").Satisfies(at("7.0.0")!));
         Assert.True(at("1.0.0")! > at("1.0.0-rc.1")!);
         Assert.True(at("1.0.0-rc.10")! > at("1.0.0-rc.2")!);
+    }
+
+    [Fact]
+    public void ProjectsReadThroughTheSamePropsFilesEachGetTheirOwnValues()
+    {
+        Dictionary<string, string> files = new()
+        {
+            ["Directory.Build.props"] = """
+                <Project>
+                  <PropertyGroup><TargetFramework>net10.0</TargetFramework><AssemblyName>Acme.$(MSBuildProjectName)</AssemblyName></PropertyGroup>
+                  <ItemGroup>
+                    <Compile Include="$(MSBuildThisFileDirectory)shared/Common.cs" />
+                    <Using Include="Acme.Web" Condition="'$(MSBuildProjectName)' == 'Web'" />
+                  </ItemGroup>
+                </Project>
+                """,
+            ["broken/Directory.Build.props"] = "<Project>",
+            ["src/Web/Web.csproj"] = """<Project Sdk="Microsoft.NET.Sdk.Web" />""",
+            ["src/Core/Core.csproj"] = """<Project Sdk="Microsoft.NET.Sdk" />""",
+            ["broken/One.csproj"] = """<Project Sdk="Microsoft.NET.Sdk" />""",
+            ["broken/Two.csproj"] = """<Project Sdk="Microsoft.NET.Sdk" />""",
+        };
+        Dictionary<string, XDocument?> props = [];
+        List<string> parsed = [];
+        ProjectFile Shared(string path) => ProjectFileReader.Read(
+            path,
+            p =>
+            {
+                parsed.Add(p);
+                return files.GetValueOrDefault(p);
+            },
+            files.ContainsKey,
+            props: props);
+
+        ProjectFile web = Shared("src/Web/Web.csproj");
+        ProjectFile core = Shared("src/Core/Core.csproj");
+
+        Assert.Equal(("Acme.Web", "Acme.Core"), (web.AssemblyName, core.AssemblyName));
+        Assert.Equal(["shared/Common.cs"], web.CompileIncludes);
+        Assert.Equal(["shared/Common.cs"], core.CompileIncludes);
+        Assert.Equal("Acme.Web", Assert.Single(web.Usings).Name);
+        Assert.Empty(core.Usings);
+        Assert.Equal(["Acme.One", "Acme.Two"], new[] { Shared("broken/One.csproj"), Shared("broken/Two.csproj") }.Select(p => p.AssemblyName));
+        Assert.Equal(parsed.Distinct(), parsed);
     }
 
     [Fact]

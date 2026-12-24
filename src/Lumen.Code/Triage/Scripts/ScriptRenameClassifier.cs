@@ -19,7 +19,7 @@ internal sealed class ScriptRenameClassifier : IHunkClassifier
     public HunkVerdict? Classify(HunkContext context)
     {
         if (ScriptHunkProof.For(context) is not { SameTokens: false } proof || Between(proof.Before.Tokens, proof.After.Tokens) is not { Count: > 0 } map || !CommentsFollow(proof, map)
-            || !map.All(m => context.Workspace.GetOrAdd($"script-rename:{context.File.Path}:{m.Key}>{m.Value}", () => IsPrivateRename(context, m.Key, m.Value))))
+            || !map.All(m => context.Workspace.GetOrAddForFile(context, $"script-rename:{m.Key}>{m.Value}", () => IsPrivateRename(context, m.Key, m.Value))))
         {
             return null;
         }
@@ -77,14 +77,14 @@ internal sealed class ScriptRenameClassifier : IHunkClassifier
     private static bool IsPrivateRename(HunkContext context, string from, string to)
     {
         if (Special.Contains(from) || Special.Contains(to)
-            || ScriptHunkProof.Side(context, context.File.Path, isBase: true)?.Tree is not { } before || ScriptHunkProof.Side(context, context.File.Path, isBase: false)?.Tree is not { } after
+            || ScriptHunkProof.Side(context, isBase: true)?.Tree is not { } before || ScriptHunkProof.Side(context, isBase: false)?.Tree is not { } after
             || Mentions(before, to) || Mentions(after, from) || Mentions(before, "eval") || MayHideAUse(context.File.Path, before, from))
         {
             return false;
         }
 
-        TsCodeFile old = context.Workspace.GetOrAdd("script-names:base:" + context.File.Path, () => TsCodeReader.Read(context.File.Path, before));
-        TsCodeFile now = context.Workspace.GetOrAdd("script-names:head:" + context.File.Path, () => TsCodeReader.Read(context.File.Path, after));
+        TsCodeFile old = context.Workspace.GetOrAddForFile(context, "script-names:base", () => TsCodeReader.Read(context.File.Path, before));
+        TsCodeFile now = context.Workspace.GetOrAddForFile(context, "script-names:head", () => TsCodeReader.Read(context.File.Path, after));
         return UsesOf(old, before, from, to) is { } was && UsesOf(now, after, to, from) is { } @is && was.SequenceEqual(@is);
     }
 

@@ -19,8 +19,6 @@ internal sealed class WebFile(string path, WebFileKind kind, string text)
 
     public List<FoldRun> Folds { get; } = [];
 
-    public RazorDocument? Razor { get; init; }
-
     /// <summary>The link at a position (the caret just after one still counts).</summary>
     public WebLink? LinkAt(int line, int column) =>
         Links.FirstOrDefault(l => l.Line == line && column >= l.Column && column < l.Column + Math.Max(1, l.Length))

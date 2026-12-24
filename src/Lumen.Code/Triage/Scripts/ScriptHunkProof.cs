@@ -18,11 +18,11 @@ internal sealed record ScriptHunkProof(ScriptFingerprint Before, ScriptFingerpri
 
     /// <summary>Null when the file isn't TypeScript, a side has errors or can't be read in full, or the hunk touches a comment that is for a tool.</summary>
     public static ScriptHunkProof? For(HunkContext context) =>
-        context.Workspace.GetOrAdd($"script-proof:{context.File.Path}:{context.Hunk.OldStart}:{context.Hunk.NewStart}", () => Create(context));
+        context.Workspace.GetOrAddForHunk(context, "script-proof", () => Create(context));
 
-    /// <summary>A side of a changed file, read once.</summary>
-    public static ScriptFingerprint? Side(HunkContext context, string path, bool isBase) =>
-        context.Workspace.GetOrAdd((isBase ? "script:base:" : "script:head:") + path, () => (isBase ? context.Sources.Base(path) : context.Sources.Head(path)) is { } text ? ScriptFingerprint.Of(path, text) : null);
+    /// <summary>A side of the hunk's file, read once.</summary>
+    public static ScriptFingerprint? Side(HunkContext context, bool isBase) =>
+        context.Workspace.GetOrAddForFile(context, isBase ? "script:base" : "script:head", () => (isBase ? context.BaseText : context.HeadText) is { } text ? ScriptFingerprint.Of(context.File.Path, text) : null);
 
     private static ScriptHunkProof? Create(HunkContext context)
     {
@@ -31,7 +31,7 @@ internal sealed record ScriptHunkProof(ScriptFingerprint Before, ScriptFingerpri
         // A renamed file may be read by another grammar: .ts and .tsx disagree on <T>x.
         if (!TypeScriptSource.IsTypeScript(path) || context.File.Kind == FileChangeKind.Added || (context.File.OldPath is { } old && Path.GetExtension(old) != Path.GetExtension(path))
             || context.Hunk.Lines.Any(l => ScriptFingerprint.IsForATool(path, l.Text))
-            || Side(context, path, isBase: true) is not { } before || Side(context, path, isBase: false) is null || HunkApplier.ApplyToBase(context.BaseText!, context.Hunk) is not { } applied)
+            || Side(context, isBase: true) is not { } before || Side(context, isBase: false) is null || HunkApplier.ApplyToBase(context.BaseText!, context.Hunk) is not { } applied)
         {
             return null;
         }

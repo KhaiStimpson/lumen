@@ -78,7 +78,7 @@
             <TextBlock Name="PaletteSymbolNote" Classes="caption" Text="{Binding Palette.SymbolNote}" IsVisible="{Binding Palette.HasSymbolNote}" />
           </StackPanel>
           <ScrollViewer Grid.Row="2" Name="PaletteScroll">
-            <ItemsControl Name="PaletteItems" ItemsSource="{Binding Palette.Items}" Margin="6">
+            <ItemsControl Name="PaletteItems" ItemsSource="{Binding Palette.Items}" ItemsPanel="{StaticResource RowsAsTheyShow}" Margin="6">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:PaletteItemViewModel">
                   <StackPanel>

@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace Lumen.Code.Slicing;
 
 /// <summary>A member declared in a type: its name and the 1-based head lines it spans.</summary>
@@ -8,9 +10,10 @@ public sealed record MemberInfo(string Name, string Kind, int StartLine, int End
 
     /// <summary>
     /// Simple names in this member that can name a type (see <see cref="TypeInfo.Names"/>), and the type's own fields,
-    /// properties and constructor parameters it uses (<c>_orders</c> in <c>_orders.Save()</c>).
+    /// properties and constructor parameters it uses (<c>_orders</c> in <c>_orders.Save()</c>). Read only for the members
+    /// a request can enter through (<see cref="LinkResolver.IsEntryMember"/> and the methods minimal APIs map); empty for the others.
     /// </summary>
-    public IReadOnlySet<string> Names { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+    public IReadOnlySet<string> Names { get; init; } = FrozenSet<string>.Empty;
 
     /// <summary>Attribute names on the member, without the "Attribute" suffix.</summary>
     public IReadOnlyList<string> Attributes { get; init; } = [];
@@ -21,9 +24,6 @@ public sealed record MemberInfo(string Name, string Kind, int StartLine, int End
     /// <summary>Types of parameters marked [FromServices] (handler injection).</summary>
     public IReadOnlyList<TypeRef> FromServices { get; init; } = [];
 
-    /// <summary>Types constructed with <c>new</c> in this member.</summary>
-    public IReadOnlySet<string> Constructed { get; init; } = new HashSet<string>(StringComparer.Ordinal);
-
-    /// <summary>Member-access names (<c>x.Orders</c> gives "Orders"), for DbSet use.</summary>
-    public IReadOnlySet<string> Accessed { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+    /// <summary>Member-access names (<c>x.Orders</c> gives "Orders"), for DbSet use; read for the same members as <see cref="Names"/>.</summary>
+    public IReadOnlySet<string> Accessed { get; init; } = FrozenSet<string>.Empty;
 }

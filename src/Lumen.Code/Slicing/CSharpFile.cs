@@ -3,15 +3,10 @@ namespace Lumen.Code.Slicing;
 /// <summary>One C# file: namespace, usings, its types, string literals (script paths in tag helpers) and DI registrations.</summary>
 public sealed record CSharpFile(string Path, string Namespace, IReadOnlyList<string> Usings, IReadOnlyList<TypeInfo> Types)
 {
-    public bool HasGlobalUsings { get; init; }
-
     public IReadOnlyList<string> GlobalUsings { get; init; } = [];
 
     /// <summary>String literals that look like script or page paths ("/js/x.js", "?handler=X").</summary>
     public IReadOnlyList<string> PathLiterals { get; init; } = [];
-
-    /// <summary>Simple names used in top-level statements (Program.cs).</summary>
-    public IReadOnlySet<string> TopLevelNames { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
     /// <summary><c>services.AddX&lt;TService, TImpl&gt;()</c>: service → implementation simple names, with the line.</summary>
     public IReadOnlyList<(string Service, string Implementation, int Line)> Registrations { get; init; } = [];

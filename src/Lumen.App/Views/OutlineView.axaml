@@ -17,7 +17,7 @@
                Text="{Binding Filter}" />
       <Panel Grid.Row="2">
         <ScrollViewer Name="OutlineScroll" HorizontalScrollBarVisibility="Disabled">
-          <ItemsControl Name="OutlineItems" ItemsSource="{Binding Items}">
+          <ItemsControl Name="OutlineItems" ItemsSource="{Binding Items}" ItemsPanel="{StaticResource RowsAsTheyShow}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:OutlineEntryViewModel">
                 <Button Classes="row outlinerow" Classes.current="{Binding IsSelected}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"

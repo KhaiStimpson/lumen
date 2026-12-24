@@ -125,7 +125,7 @@ public sealed class TypeScriptSourceTests
         {
             started.Add(new ParseWorkerProcess(stop));
             return started[^1];
-        });
+        }, TimeProvider.System);
         TypeScriptTree? Read(string text, TimeSpan limit) => pool.Parse(ScriptGrammar.TypeScript, text, limit, TestContext.Current.CancellationToken);
 
         Assert.NotNull(Read("const x = 1;", TimeSpan.FromMinutes(1)));
@@ -143,9 +143,63 @@ public sealed class TypeScriptSourceTests
     }
 
     [Fact]
+    public void WorkersThatNoFileNeedsAnyMoreAreEndedAndStartedAgainForTheNextOne()
+    {
+        List<ParseWorkerProcess> started = [];
+        ManualTimer time = new();
+        using ParseWorkerPool pool = new(1, stop =>
+        {
+            started.Add(new ParseWorkerProcess(stop));
+            return started[^1];
+        }, time);
+        TypeScriptTree? Read() => pool.Parse(ScriptGrammar.TypeScript, "const x = 1;", TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.NotNull(Read());
+        Assert.Equal(ParseWorkerPool.MaxIdle, time.Due);
+        Assert.NotNull(Read());
+        ParseWorkerProcess worker = Assert.Single(started);
+        Assert.True(worker.IsUsable);
+
+        time.Fire();
+
+        Assert.False(worker.IsUsable);
+        Assert.NotNull(Read());
+        Assert.Equal(2, started.Count);
+    }
+
+    /// <summary>One timer that goes off when told to.</summary>
+    private sealed class ManualTimer : TimeProvider, ITimer
+    {
+        private TimerCallback? _callback;
+
+        public TimeSpan Due { get; private set; }
+
+        public void Fire() => _callback!(null);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            _callback = callback;
+            Change(dueTime, period);
+            return this;
+        }
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            Due = dueTime;
+            return true;
+        }
+
+        public void Dispose()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    [Fact]
     public void AWorkerThatCannotStartLeavesTheFileUnread()
     {
-        using ParseWorkerPool pool = new(1, _ => throw new EndOfStreamException());
+        using ParseWorkerPool pool = new(1, _ => throw new EndOfStreamException(), TimeProvider.System);
         using CancellationTokenSource cancelled = new();
         cancelled.Cancel();
 

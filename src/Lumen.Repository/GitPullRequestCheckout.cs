@@ -100,7 +100,7 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
         GitNames.Sha(sha);
         string relative = GitNames.Relative(path);
         IReadOnlyDictionary<string, string>? env = await _environment(cancellationToken).ConfigureAwait(false);
-        IReadOnlyDictionary<string, string> texts = await GitObjectReader.ReadAsync(_gitDir, sha, [relative], p => p, env, cancellationToken).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string> texts = await GitObjectReader.ReadTextAsync(_gitDir, sha, [relative], p => p, env, cancellationToken).ConfigureAwait(false);
         return texts.GetValueOrDefault(relative);
     }
 
@@ -140,34 +140,71 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
 
     /// <summary>Several merge-base files through one <c>git cat-file --batch</c>.</summary>
     public Task<IReadOnlyDictionary<string, string>> ReadBaseFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken) =>
-        ReadFilesAsync(MergeBaseSha, paths, GitObjectReader.Text, cancellationToken);
+        ReadFilesAsync(MergeBaseSha, paths, GitObjectReader.ReadTextAsync, cancellationToken);
 
     /// <summary>
     /// Several head files through one <c>git cat-file --batch</c>: the slicer and the code workspace read every code file
     /// in the repository.
     /// </summary>
     public Task<IReadOnlyDictionary<string, string>> ReadHeadFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken) =>
-        ReadFilesAsync(HeadSha, paths, GitObjectReader.Text, cancellationToken);
+        ReadFilesAsync(HeadSha, paths, GitObjectReader.ReadTextAsync, cancellationToken);
+
+    public async Task FetchHeadFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
+    {
+        Tree tree = await TreeAsync(HeadSha, cancellationToken).ConfigureAwait(false);
+        string[] wanted = [.. paths.Select(p => tree.Blobs.GetValueOrDefault(p)).OfType<string>().Distinct(StringComparer.Ordinal)];
+        if (wanted.Length == 0)
+        {
+            return;
+        }
+
+        await _fetchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            const string missing = " missing";
+            GitResult held = await _git.RunAsync(_gitDir, ["cat-file", "--batch-check"], cancellationToken, NoLazyFetch, throwOnError: false, standardInput: string.Join('\n', wanted) + "\n").ConfigureAwait(false);
+            string[] lacking = [.. held.StandardOutput.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.EndsWith(missing, StringComparison.Ordinal)).Select(l => l[..^missing.Length])];
+            if (lacking.Length > 0)
+            {
+                IReadOnlyDictionary<string, string>? env = await _environment(cancellationToken).ConfigureAwait(false);
+                await FetchContentsAsync(lacking, env, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _fetchGate.Release();
+        }
+    }
 
     public async Task<string?> ReadHeadFileAsync(string path, CancellationToken cancellationToken)
     {
         string relative = HeadPath(path);
         IReadOnlyDictionary<string, string>? env = await _environment(cancellationToken).ConfigureAwait(false);
-        IReadOnlyDictionary<string, string> texts = await GitObjectReader.ReadAsync(_gitDir, HeadSha, [relative], p => p, env, cancellationToken).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string> texts = await GitObjectReader.ReadTextAsync(_gitDir, HeadSha, [relative], p => p, env, cancellationToken).ConfigureAwait(false);
         return texts.GetValueOrDefault(relative);
     }
 
     public Task<IReadOnlyDictionary<string, byte[]>> ReadBinaryFilesAsync(IReadOnlyList<string> paths, bool fromBase, CancellationToken cancellationToken) =>
-        ReadFilesAsync(fromBase ? MergeBaseSha : HeadSha, paths, bytes => bytes, cancellationToken);
+        ReadFilesAsync(fromBase ? MergeBaseSha : HeadSha, paths, GitObjectReader.ReadBytesAsync, cancellationToken);
+
+    /// <summary>One of <see cref="GitObjectReader"/>'s two ways to read files.</summary>
+    private delegate Task<IReadOnlyDictionary<string, T>> BlobReader<T>(
+        string workingDirectory,
+        string commit,
+        IReadOnlyList<string> paths,
+        Func<string, string> relative,
+        IReadOnlyDictionary<string, string>? environment,
+        CancellationToken cancellationToken,
+        ICollection<string>? absent = null);
 
     /// <summary>
     /// A commit's files from the clone. The clone is blobless, so it holds a file's contents only once something asked
     /// for them: the ones it lacks are fetched together, in one round trip, rather than one at a time as git would.
     /// </summary>
-    private async Task<IReadOnlyDictionary<string, T>> ReadFilesAsync<T>(string commit, IReadOnlyList<string> paths, Func<byte[], T> decode, CancellationToken cancellationToken)
+    private async Task<IReadOnlyDictionary<string, T>> ReadFilesAsync<T>(string commit, IReadOnlyList<string> paths, BlobReader<T> read, CancellationToken cancellationToken)
     {
         List<string> absent = new();
-        IReadOnlyDictionary<string, T> held = await GitObjectReader.ReadAsync(_gitDir, commit, paths, GitNames.Relative, NoLazyFetch, decode, cancellationToken, absent).ConfigureAwait(false);
+        IReadOnlyDictionary<string, T> held = await read(_gitDir, commit, paths, GitNames.Relative, NoLazyFetch, cancellationToken, absent).ConfigureAwait(false);
         if (absent.Count == 0)
         {
             return held;
@@ -189,7 +226,7 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
         try
         {
             List<string> still = new();
-            foreach ((string path, T file) in await GitObjectReader.ReadAsync(_gitDir, commit, lacking, GitNames.Relative, NoLazyFetch, decode, cancellationToken, still).ConfigureAwait(false))
+            foreach ((string path, T file) in await read(_gitDir, commit, lacking, GitNames.Relative, NoLazyFetch, cancellationToken, still).ConfigureAwait(false))
             {
                 files[path] = file;
             }
@@ -199,7 +236,7 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
                 await FetchContentsAsync([.. still.Select(p => tree.Blobs[GitNames.Relative(p)]).Distinct(StringComparer.Ordinal)], env, cancellationToken).ConfigureAwait(false);
 
                 // Whatever the fetch didn't bring (an old git, a server that refuses) git fetches as it is read.
-                foreach ((string path, T file) in await GitObjectReader.ReadAsync(_gitDir, commit, still, GitNames.Relative, env, decode, cancellationToken).ConfigureAwait(false))
+                foreach ((string path, T file) in await read(_gitDir, commit, still, GitNames.Relative, env, cancellationToken).ConfigureAwait(false))
                 {
                     files[path] = file;
                 }

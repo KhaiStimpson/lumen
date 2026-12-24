@@ -33,7 +33,7 @@ public sealed partial class ReviewEngineService(
         IServerStreamWriter<PullRequestEvent> responseStream,
         ServerCallContext context)
     {
-        PullRequestSession session;
+        ReviewTarget target;
         if (request.Local is { ClonePath.Length: > 0 } local)
         {
             try
@@ -44,7 +44,7 @@ public sealed partial class ReviewEngineService(
                     local.BaseRef = await localRepositories.DefaultBaseAsync(local.ClonePath, context.CancellationToken).ConfigureAwait(false);
                 }
 
-                session = sessions.GetOrStart(ProtoMapper.FromProto(local), request.Refresh);
+                target = ProtoMapper.FromProto(local);
             }
             catch (ArgumentException ex)
             {
@@ -53,10 +53,10 @@ public sealed partial class ReviewEngineService(
         }
         else
         {
-            session = sessions.GetOrStart(ProtoMapper.ToKey(request.PullRequest), request.Refresh);
+            target = new PullRequestTarget(ProtoMapper.ToKey(request.PullRequest));
         }
 
-        await foreach (PullRequestEvent evt in session.SubscribeAsync(context.CancellationToken).ConfigureAwait(false))
+        await foreach (PullRequestEvent evt in sessions.Watch(target, request.Refresh, context.CancellationToken).ConfigureAwait(false))
         {
             await responseStream.WriteAsync(evt, context.CancellationToken).ConfigureAwait(false);
         }
@@ -78,7 +78,7 @@ public sealed partial class ReviewEngineService(
 
     public override async Task<FileDiff> GetFileDiff(GetFileDiffRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequireSession(request.PullRequest);
+        PullRequestSession session = await RequireSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         Domain.PullRequestSnapshot snapshot = session.Snapshot
             ?? throw new RpcException(new Status(StatusCode.FailedPrecondition, "Pull request is still loading."));
 
@@ -103,7 +103,7 @@ public sealed partial class ReviewEngineService(
 
     public override async Task<SourceFile> GetSourceFile(GetSourceFileRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequireSession(request.PullRequest);
+        PullRequestSession session = await RequireSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         IPullRequestCheckout checkout = session.Checkout
             ?? throw new RpcException(new Status(StatusCode.FailedPrecondition, "Pull request is still loading."));
         try
@@ -122,7 +122,7 @@ public sealed partial class ReviewEngineService(
 
     public override async Task<PostReviewCommentReply> PostReviewComment(PostReviewCommentRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequirePostableSession(request.PullRequest);
+        PullRequestSession session = await RequirePostableSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         Domain.PullRequestSnapshot snapshot = session.Snapshot
             ?? throw new RpcException(new Status(StatusCode.FailedPrecondition, "Pull request is still loading."));
 
@@ -141,7 +141,7 @@ public sealed partial class ReviewEngineService(
 
     public override async Task<SetFileViewedReply> SetFileViewed(SetFileViewedRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequirePostableSession(request.PullRequest);
+        PullRequestSession session = await RequirePostableSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         Domain.PullRequestSnapshot snapshot = session.Snapshot
             ?? throw new RpcException(new Status(StatusCode.FailedPrecondition, "Pull request is still loading."));
         if (snapshot.FindFile(request.Path) is null)
@@ -289,7 +289,7 @@ public sealed partial class ReviewEngineService(
 
     public override async Task<Contracts.PullRequestDetails> GetPullRequestDetails(GetPullRequestDetailsRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequirePostableSession(request.PullRequest);
+        PullRequestSession session = await RequirePostableSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         if (request.Refresh || session.Details is null)
         {
             await sessions.RefreshDetailsAsync(session, context.CancellationToken).ConfigureAwait(false);
@@ -303,7 +303,7 @@ public sealed partial class ReviewEngineService(
 
     public override async Task<Contracts.DiffRange> GetDiffRange(GetDiffRangeRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequireSession(request.PullRequest);
+        PullRequestSession session = await RequireSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         if (request.Range is not { FromSha.Length: > 0, ToSha.Length: > 0 } range)
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Give both ends of the range."));
@@ -317,7 +317,7 @@ public sealed partial class ReviewEngineService(
 
     public override async Task<Contracts.TimelineItem> PostIssueComment(PostIssueCommentRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequirePostableSession(request.PullRequest);
+        PullRequestSession session = await RequirePostableSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         Domain.TimelineItem item = await RunAsync(() => actions.PostIssueCommentAsync(session, request.Body, context.CancellationToken)).ConfigureAwait(false);
         return ProtoMapper.ToProto(item);
     }
@@ -326,14 +326,14 @@ public sealed partial class ReviewEngineService(
 
     public override async Task<Contracts.ReviewThread> ReplyToThread(ReplyToThreadRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequirePostableSession(request.PullRequest);
+        PullRequestSession session = await RequirePostableSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         Domain.ReviewThread thread = await RunAsync(() => actions.ReplyAsync(session, request.ThreadId, request.Body, context.CancellationToken)).ConfigureAwait(false);
         return ProtoMapper.ToProto(thread);
     }
 
     public override async Task<Contracts.ReviewThread> SetThreadResolved(SetThreadResolvedRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequirePostableSession(request.PullRequest);
+        PullRequestSession session = await RequirePostableSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         Domain.ReviewThread thread = await RunAsync(() => actions.SetResolvedAsync(session, request.ThreadId, request.Resolved, context.CancellationToken)).ConfigureAwait(false);
         return ProtoMapper.ToProto(thread);
     }
@@ -342,14 +342,14 @@ public sealed partial class ReviewEngineService(
 
     public override async Task<Contracts.PendingReview> GetPendingReview(GetPendingReviewRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequirePostableSession(request.PullRequest);
+        PullRequestSession session = await RequirePostableSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         await sessions.RefreshReviewStateAsync(session, context.CancellationToken).ConfigureAwait(false);
         return ProtoMapper.ToProto(session.PendingReview);
     }
 
     public override async Task<Contracts.PendingReview> AddPendingComment(AddPendingCommentRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequirePostableSession(request.PullRequest);
+        PullRequestSession session = await RequirePostableSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         Domain.PullRequestSnapshot snapshot = session.Snapshot
             ?? throw new RpcException(new Status(StatusCode.FailedPrecondition, "Pull request is still loading."));
         NewReviewComment comment = NewComment(session.Key, snapshot.HeadSha, request.Path, request.Line, request.Body, request.Side, request.StartLine, request.StartSide);
@@ -360,21 +360,21 @@ public sealed partial class ReviewEngineService(
 
     public override async Task<Contracts.PendingReview> UpdatePendingComment(UpdatePendingCommentRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequirePostableSession(request.PullRequest);
+        PullRequestSession session = await RequirePostableSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         Domain.PendingReview? pending = await RunAsync(() => actions.UpdatePendingAsync(session, request.CommentId, request.Body, context.CancellationToken)).ConfigureAwait(false);
         return ProtoMapper.ToProto(pending);
     }
 
     public override async Task<Contracts.PendingReview> DeletePendingComment(DeletePendingCommentRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequirePostableSession(request.PullRequest);
+        PullRequestSession session = await RequirePostableSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         Domain.PendingReview? pending = await RunAsync(() => actions.DeletePendingAsync(session, request.CommentId, context.CancellationToken)).ConfigureAwait(false);
         return ProtoMapper.ToProto(pending);
     }
 
     public override async Task<SubmitReviewReply> SubmitReview(SubmitReviewRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequirePostableSession(request.PullRequest);
+        PullRequestSession session = await RequirePostableSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         Domain.ReviewEvent reviewEvent = request.Event switch
         {
             Contracts.ReviewEvent.Approve => Domain.ReviewEvent.Approve,
@@ -396,14 +396,14 @@ public sealed partial class ReviewEngineService(
     /// <summary>A local branch has no review threads, so it has no changes to report.</summary>
     public override async Task<ThreadChanges> GetThreadChanges(GetThreadChangesRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequireSession(request.PullRequest);
+        PullRequestSession session = await RequireSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         (string head, IReadOnlyList<Sessions.ThreadChange> changes) = await RunAsync(() => actions.GetThreadChangesAsync(session, context.CancellationToken)).ConfigureAwait(false);
         return ProtoMapper.ToProto(head, changes);
     }
 
     public override async Task<RequestReviewersReply> RequestReviewers(RequestReviewersRequest request, ServerCallContext context)
     {
-        PullRequestSession session = RequirePostableSession(request.PullRequest);
+        PullRequestSession session = await RequirePostableSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
         IReadOnlyList<PullRequestReviewer> reviewers = await RunAsync(() => actions.RequestReviewersAsync(session, [.. request.Logins], context.CancellationToken)).ConfigureAwait(false);
         RequestReviewersReply reply = new();
         reply.Reviewers.AddRange(reviewers.Select(ProtoMapper.ToProto));
@@ -476,55 +476,63 @@ public sealed partial class ReviewEngineService(
     }
 
     public override Task<MarksUpdated> SetMarked(SetMarkedRequest request, ServerCallContext context) =>
-        RunAsync(() => tracking.SetMarkedAsync(RequireSession(request.PullRequest), [.. request.Units], request.Marked, context.CancellationToken));
+        RunAsync(async () => await tracking.SetMarkedAsync(await RequireSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false), [.. request.Units], request.Marked, context.CancellationToken).ConfigureAwait(false));
 
     public override Task<SinceLastLook> GetSinceLastLook(GetSinceLastLookRequest request, ServerCallContext context) =>
-        RunAsync(() => tracking.SinceLastLookAsync(RequireSession(request.PullRequest), context.CancellationToken));
+        RunAsync(async () => await tracking.SinceLastLookAsync(await RequireSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false), context.CancellationToken).ConfigureAwait(false));
 
-    public override Task<SlicingReportReply> GetSlicingReport(GetSlicingReportRequest request, ServerCallContext context) =>
-        RunAsync(() => Review.SlicingReports.ExportAsync(RequireSession(request.PullRequest), time, context.CancellationToken));
+    public override async Task<SlicingReportReply> GetSlicingReport(GetSlicingReportRequest request, ServerCallContext context)
+    {
+        PullRequestSession session = await RequireSessionAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
+
+        // The report reads the workspace itself, for up to a minute.
+        using Symbols.SymbolLease? symbols = session.Symbols is { } source ? await source.KeepHeadAsync(context.CancellationToken).ConfigureAwait(false) : null;
+        return await RunAsync(() => Review.SlicingReports.ExportAsync(session, time, context.CancellationToken)).ConfigureAwait(false);
+    }
 
     // Code area: symbols
 
-#pragma warning disable CA2000 // SymbolsOf hands out the session's own SymbolSource (the session disposes it), or an empty one with nothing to release.
-    public override Task<FileSymbols> GetFileSymbols(FileSymbolsRequest request, ServerCallContext context) =>
-        Symbols.SymbolRequests.GetFileSymbolsAsync(SymbolsOf(request.PullRequest), request, context.CancellationToken);
+#pragma warning disable CA2000 // SymbolsOfAsync hands out the session's own SymbolSource (the session disposes it), or an empty one with nothing to release.
+    public override async Task<FileSymbols> GetFileSymbols(FileSymbolsRequest request, ServerCallContext context) =>
+        await Symbols.SymbolRequests.GetFileSymbolsAsync(await SymbolsOfAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false), request, context.CancellationToken).ConfigureAwait(false);
 
-    public override Task<SymbolDefinitions> GetDefinition(SymbolAtRequest request, ServerCallContext context) =>
-        Symbols.SymbolRequests.GetDefinitionAsync(SymbolsOf(request.PullRequest), request, context.CancellationToken);
+    public override async Task<SymbolDefinitions> GetDefinition(SymbolAtRequest request, ServerCallContext context) =>
+        await Symbols.SymbolRequests.GetDefinitionAsync(await SymbolsOfAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false), request, context.CancellationToken).ConfigureAwait(false);
 
-    public override Task<SymbolHover> GetHover(SymbolAtRequest request, ServerCallContext context) =>
-        Symbols.SymbolRequests.GetHoverAsync(SymbolsOf(request.PullRequest), request, context.CancellationToken);
+    public override async Task<SymbolHover> GetHover(SymbolAtRequest request, ServerCallContext context) =>
+        await Symbols.SymbolRequests.GetHoverAsync(await SymbolsOfAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false), request, context.CancellationToken).ConfigureAwait(false);
 
     public override async Task FindUsages(FindUsagesRequest request, IServerStreamWriter<UsagesUpdate> responseStream, ServerCallContext context)
     {
-        await foreach (UsagesUpdate update in Symbols.SymbolRequests.FindUsagesAsync(SymbolsOf(request.PullRequest), request, context.CancellationToken).ConfigureAwait(false))
+        Symbols.SymbolSource symbols = await SymbolsOfAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false);
+        await foreach (UsagesUpdate update in Symbols.SymbolRequests.FindUsagesAsync(symbols, request, context.CancellationToken).ConfigureAwait(false))
         {
             await responseStream.WriteAsync(update, context.CancellationToken).ConfigureAwait(false);
         }
     }
 
-    public override Task<SymbolSearchResults> SearchSymbols(SearchSymbolsRequest request, ServerCallContext context) =>
-        Symbols.SymbolRequests.SearchSymbolsAsync(SymbolsOf(request.PullRequest), request, context.CancellationToken);
+    public override async Task<SymbolSearchResults> SearchSymbols(SearchSymbolsRequest request, ServerCallContext context) =>
+        await Symbols.SymbolRequests.SearchSymbolsAsync(await SymbolsOfAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false), request, context.CancellationToken).ConfigureAwait(false);
 
-    public override Task<MemberLenses> GetMemberLenses(MemberLensesRequest request, ServerCallContext context) =>
-        Symbols.SymbolRequests.GetMemberLensesAsync(SymbolsOf(request.PullRequest), request, context.CancellationToken);
-#pragma warning restore CA2000
+    public override async Task<MemberLenses> GetMemberLenses(MemberLensesRequest request, ServerCallContext context) =>
+        await Symbols.SymbolRequests.GetMemberLensesAsync(await SymbolsOfAsync(request.PullRequest, context.CancellationToken).ConfigureAwait(false), request, context.CancellationToken).ConfigureAwait(false);
 
     /// <summary>The review's symbols; before its diff is published there are none yet (asking again later works).</summary>
-    private Symbols.SymbolSource SymbolsOf(PullRequestRef pullRequest) =>
-        RequireSession(pullRequest).Symbols ?? Symbols.SymbolSource.Unavailable("The review is still loading its diff; symbols load right after.");
+    private async Task<Symbols.SymbolSource> SymbolsOfAsync(PullRequestRef pullRequest, CancellationToken ct) =>
+        (await RequireSessionAsync(pullRequest, ct).ConfigureAwait(false)).Symbols ?? Symbols.SymbolSource.Unavailable("The review is still loading its diff; symbols load right after.");
+#pragma warning restore CA2000
 
     /// <summary>Posting, threads and the pending review exist only for pull requests; a local branch never reaches GitHub.</summary>
-    private PullRequestSession RequirePostableSession(PullRequestRef pullRequest)
+    private async Task<PullRequestSession> RequirePostableSessionAsync(PullRequestRef pullRequest, CancellationToken ct)
     {
-        PullRequestSession session = RequireSession(pullRequest);
+        PullRequestSession session = await RequireSessionAsync(pullRequest, ct).ConfigureAwait(false);
         return session.Target.CanPost
             ? session
             : throw new RpcException(new Status(StatusCode.FailedPrecondition, "This is a local branch: nothing is posted to GitHub."));
     }
 
-    private PullRequestSession RequireSession(PullRequestRef pullRequest) =>
-        sessions.Find(ProtoMapper.ToKey(pullRequest))
+    /// <summary>The open review; one the engine closed because nobody looked at it for a while is loaded again first.</summary>
+    private async Task<PullRequestSession> RequireSessionAsync(PullRequestRef pullRequest, CancellationToken ct) =>
+        await RunAsync(() => sessions.OpenedAsync(ProtoMapper.ToKey(pullRequest), ct)).ConfigureAwait(false)
         ?? throw new RpcException(new Status(StatusCode.NotFound, "Pull request is not open. Call WatchPullRequest first."));
 }

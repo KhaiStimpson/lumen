@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
 
@@ -63,7 +64,7 @@ internal sealed class ReviewCardGenerator(DiffEditor owner) : VisualLineElementG
 
         if (!owner.ShowCards)
         {
-            return new InlineObjectElement(1, new Border { Width = 0, Height = 0 });
+            return new InlineObjectElement(1, LeavingWithTheView(new Border { Width = 0, Height = 0 }));
         }
 
         if (!_cards.TryGetValue(id, out Control? card))
@@ -85,9 +86,27 @@ internal sealed class ReviewCardGenerator(DiffEditor owner) : VisualLineElementG
                     owner.TextView.Redraw();
                 }
             };
-            _cards[id] = card;
+            _cards[id] = LeavingWithTheView(card);
         }
 
         return new InlineObjectElement(1, card);
+    }
+
+    /// <summary>
+    /// The text view makes itself the card's parent and never takes that back, so a card scrolled away, replaced or
+    /// closed with its view would go on listening to the window for its styles, and the window would keep the card and
+    /// the whole review behind it. The card therefore has its parent only while it is in the window.
+    /// </summary>
+    private Control LeavingWithTheView(Control card)
+    {
+        card.AttachedToVisualTree += (_, _) =>
+        {
+            if (card.Parent is null)
+            {
+                ((ISetLogicalParent)card).SetParent(owner.TextView);
+            }
+        };
+        card.DetachedFromVisualTree += (_, _) => ((ISetLogicalParent)card).SetParent(null);
+        return card;
     }
 }

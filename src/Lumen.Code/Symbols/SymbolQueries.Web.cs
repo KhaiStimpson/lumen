@@ -38,7 +38,7 @@ public sealed partial class SymbolQueries
         List<ClassifiedRun> classified = new();
         List<NavigableRun> navigable = await LinkRunsAsync(web, file, ct).ConfigureAwait(false);
         List<OutlineEntry> outline = new(file.Outline);
-        if (web.ProjectionOf(path) is { } projection && workspace.GeneratedDocument(projection.GeneratedPath) is { } generated)
+        if (web.ProjectionOf(path) is { } projection && _code.GeneratedDocument(projection.GeneratedPath) is { } generated)
         {
             SourceText text = await generated.GetTextAsync(ct).ConfigureAwait(false);
             SyntaxNode? root = await generated.GetSyntaxRootAsync(ct).ConfigureAwait(false);
@@ -135,7 +135,7 @@ public sealed partial class SymbolQueries
     /// <summary>The C# type or member a markup link names, found in its declaring file.</summary>
     private async Task<ISymbol?> ResolveAsync(CSharpTarget target, CancellationToken ct)
     {
-        if (workspace.DocumentFor(target.Path) is not { } document
+        if (_code.DocumentFor(target.Path) is not { } document
             || await document.GetSyntaxRootAsync(ct).ConfigureAwait(false) is not { } root
             || await document.GetSemanticModelAsync(ct).ConfigureAwait(false) is not { } model)
         {
@@ -175,7 +175,7 @@ public sealed partial class SymbolQueries
         }
 
         WebCode web = await workspace.WebAsync(ct).ConfigureAwait(false);
-        if (web.File(path) is not { } file || web.ProjectionOf(path) is not { } projection || workspace.GeneratedDocument(projection.GeneratedPath) is not { } document)
+        if (web.File(path) is not { } file || web.ProjectionOf(path) is not { } projection || _code.GeneratedDocument(projection.GeneratedPath) is not { } document)
         {
             return null;
         }
@@ -501,7 +501,7 @@ public sealed partial class SymbolQueries
     /// <summary>Counts for a member lens: references in source (views' C# mapped back) plus markup links.</summary>
     private async Task<(int References, int Outside)> CountReferencesAsync(ISymbol symbol, CancellationToken ct)
     {
-        IEnumerable<ReferencedSymbol> references = await SymbolFinder.FindReferencesAsync(symbol, workspace.Solution, ct).ConfigureAwait(false);
+        IEnumerable<ReferencedSymbol> references = await SymbolFinder.FindReferencesAsync(symbol, _code.Solution, ct).ConfigureAwait(false);
         HashSet<(string Path, int Line, int Column)> places = new();
         foreach (ReferenceLocation location in references.SelectMany(r => r.Locations).Where(l => !l.IsImplicit && l.Location.IsInSource))
         {

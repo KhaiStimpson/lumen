@@ -61,8 +61,8 @@ public static partial class CSharpReader
             FileLinePositionSpan span = tree.GetLineSpan(call.Span);
             MappedEndpoint endpoint = new(null, $"{prefix.Template}/{template}", prefix.Method, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1)
             {
-                Names = TypeNames(call.ArgumentList.DescendantNodes().OfType<SimpleNameSyntax>(), declared, null),
-                Accessed = call.ArgumentList.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Select(a => a.Name.Identifier.ValueText).ToHashSet(StringComparer.Ordinal),
+                Names = Compact(TypeNames(call.ArgumentList.DescendantNodes().OfType<SimpleNameSyntax>(), declared, null)),
+                Accessed = Compact(call.ArgumentList.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Select(a => a.Name.Identifier.ValueText).ToHashSet(StringComparer.Ordinal)),
                 Type = call.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault()?.Identifier.ValueText,
             };
             found.AddRange(Verbs(name, call).Select(verb => endpoint with { Verb = verb }));

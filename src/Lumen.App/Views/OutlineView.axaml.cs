@@ -39,7 +39,7 @@ public partial class OutlineView : UserControl
     {
         if (_viewModel?.Selected is { } selected)
         {
-            this.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => ReferenceEquals(b.DataContext, selected))?.BringIntoView();
+            this.FindControl<ItemsControl>("OutlineItems")?.ScrollIntoView(selected);
         }
     }
 }

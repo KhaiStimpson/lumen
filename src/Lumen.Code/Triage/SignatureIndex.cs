@@ -9,78 +9,78 @@ namespace Lumen.Code.Triage;
 /// <summary>Signature changes across the pull request: leaky member renames and single-parameter changes.</summary>
 internal sealed class SignatureIndex
 {
-    private readonly Dictionary<string, HashSet<string>> _headIdentifiers = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, HashSet<string>> _baseIdentifiers = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _headIdentifiers = new(StringComparer.Ordinal);
 
     private SignatureIndex(HunkContext context)
     {
-        Dictionary<string, int> declaredNames = new(StringComparer.Ordinal);
-        Dictionary<string, CodeFingerprint> bases = new(StringComparer.Ordinal);
-        Dictionary<string, CodeFingerprint> heads = new(StringComparer.Ordinal);
-        foreach (string path in context.Sources.Paths.Where(CSharpHunkProof.IsCSharp))
-        {
-            if (context.Sources.Base(path) is { } b && context.Workspace.GetOrAdd("fingerprint:base:" + path, () => CodeFingerprint.Of(b)) is { } before)
-            {
-                bases[path] = before;
-                _baseIdentifiers[path] = before.Tokens.Where(t => t.IsKind(SyntaxKind.IdentifierToken)).Select(t => t.ValueText).ToHashSet(StringComparer.Ordinal);
-                foreach (BaseMethodDeclarationSyntax m in before.Root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>())
-                {
-                    if (NameOf(m) is { } n)
-                    {
-                        declaredNames[n] = declaredNames.GetValueOrDefault(n) + 1;
-                    }
-                }
-            }
+        string[] paths = [.. context.Sources.Paths.Where(CSharpHunkProof.IsCSharp)];
+        Dictionary<string, ChangedFile> files = context.Snapshot.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
+        FileSignatures[] found = new FileSignatures[paths.Length];
+        Parallel.For(0, paths.Length, AnalysisThreads.Options(), i => found[i] = Read(context.Sources, paths[i], files.GetValueOrDefault(paths[i])));
 
-            if (context.Sources.Head(path) is { } h && context.Workspace.GetOrAdd("fingerprint:head:" + path, () => CodeFingerprint.Of(h)) is { } after)
+        Dictionary<string, int> declaredNames = found.SelectMany(f => f.Declared).GroupBy(n => n, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        foreach (FileSignatures file in found)
+        {
+            _headIdentifiers.UnionWith(file.HeadIdentifiers);
+            foreach (ParameterChange change in file.Changes.Where(c => declaredNames[c.Name] == 1))
             {
-                heads[path] = after;
-                _headIdentifiers[path] = after.Tokens.Where(t => t.IsKind(SyntaxKind.IdentifierToken)).Select(t => t.ValueText).ToHashSet(StringComparer.Ordinal);
+                ParameterChanges[change.Name] = change;
             }
         }
 
-        // Parameter changes: a method or constructor declared once, in a file present on both sides.
-        foreach ((string path, CodeFingerprint before) in bases)
+        // In the change's own order: of two renames of one name, the last is the one kept.
+        Dictionary<string, FileSignatures> byPath = paths.Zip(found).ToDictionary(p => p.First, p => p.Second, StringComparer.Ordinal);
+        foreach ((string from, string to) in context.Snapshot.Files.SelectMany(f => byPath.TryGetValue(f.Path, out FileSignatures? file) ? file.Renames : []))
         {
-            if (!heads.TryGetValue(path, out CodeFingerprint? after))
-            {
-                continue;
-            }
+            MemberRenames[from] = to;
+        }
+    }
 
-            foreach (string name in before.Root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>().Select(NameOf).OfType<string>().Distinct())
+    private static FileSignatures Read(TriageSources sources, string path, ChangedFile? file)
+    {
+        string? baseText = sources.Base(path);
+        CodeFingerprint? before = baseText is null ? null : CodeFingerprint.Of(baseText);
+        CodeFingerprint? after = sources.Head(path) is { } headText ? CodeFingerprint.Of(headText) : null;
+        List<BaseMethodDeclarationSyntax> declared = before is null ? [] : Declarations(before.Root);
+
+        // Parameter changes: a method or constructor declared once, in a file present on both sides.
+        List<ParameterChange> changes = [];
+        if (before is not null && after is not null)
+        {
+            ILookup<string, BaseMethodDeclarationSyntax> now = Declarations(after.Root).ToLookup(m => NameOf(m)!, StringComparer.Ordinal);
+            foreach (IGrouping<string, BaseMethodDeclarationSyntax> same in declared.GroupBy(m => NameOf(m)!, StringComparer.Ordinal))
             {
-                List<BaseMethodDeclarationSyntax> b = RippleClassifier.DeclarationsOf(before.Root, name).ToList();
-                List<BaseMethodDeclarationSyntax> a = RippleClassifier.DeclarationsOf(after.Root, name).ToList();
-                if (declaredNames.GetValueOrDefault(name) == 1 && b.Count == 1 && a.Count == 1 && Compare(name, b[0], a[0]) is { } change)
+                if (same.Count() == 1 && now[same.Key].Take(2).ToList() is [var head] && Compare(same.Key, same.First(), head) is { } change)
                 {
-                    ParameterChanges[name] = change;
+                    changes.Add(change);
                 }
             }
         }
 
         // Leaky member renames, harvested from hunks whose token streams differ only by identifiers.
-        foreach (ChangedFile file in context.Snapshot.Files.Where(f => CSharpHunkProof.IsCSharp(f.Path) && bases.ContainsKey(f.Path)))
-        {
-            foreach (DiffHunk hunk in file.Hunks)
-            {
-                CSharpHunkProof? proof = CSharpHunkProof.For(context with { File = file, Hunk = hunk, BaseText = context.Sources.Base(file.Path), HeadText = context.Sources.Head(file.Path) });
-                if (proof is null || proof.Before.Tokens.Count != proof.After.Tokens.Count)
-                {
-                    continue;
-                }
-
-                for (int i = 0; i < proof.Before.Tokens.Count; i++)
-                {
-                    (SyntaxToken x, SyntaxToken y) = (proof.Before.Tokens[i], proof.After.Tokens[i]);
-                    if (x.IsKind(SyntaxKind.IdentifierToken) && y.IsKind(SyntaxKind.IdentifierToken) && x.ValueText != y.ValueText &&
-                        IsMemberDeclarationIdentifier(x))
-                    {
-                        MemberRenames[x.ValueText] = y.ValueText;
-                    }
-                }
-            }
-        }
+        // Each hunk is judged by a whole file of its own, so a file of many hunks is as much work as many files.
+        List<(string From, string To)> renames = before is null || file is null ? [] : RenamesIn(before, baseText!, file.Hunks);
+        return new FileSignatures([.. declared.Select(m => NameOf(m)!)], after?.Identifiers() ?? [], changes, renames);
     }
+
+    private static List<(string From, string To)> RenamesIn(CodeFingerprint before, string baseText, IReadOnlyList<DiffHunk> hunks)
+    {
+        List<(string From, string To)>[] found = new List<(string From, string To)>[hunks.Count];
+        Parallel.For(0, hunks.Count, AnalysisThreads.Options(), i => found[i] = RenamesIn(before, baseText, hunks[i]));
+        return [.. found.SelectMany(renames => renames)];
+    }
+
+    private static List<(string From, string To)> RenamesIn(CodeFingerprint before, string baseText, DiffHunk hunk) =>
+        CSharpHunkProof.Of(before, baseText, hunk) is { } proof && proof.Before.Tokens.Count == proof.After.Tokens.Count
+            ? [.. proof.Before.Tokens.Zip(proof.After.Tokens)
+                .Where(p => p.First.IsKind(SyntaxKind.IdentifierToken) && p.Second.IsKind(SyntaxKind.IdentifierToken) && p.First.ValueText != p.Second.ValueText && IsMemberDeclarationIdentifier(p.First))
+                .Select(p => (p.First.ValueText, p.Second.ValueText))]
+            : [];
+
+    private static List<BaseMethodDeclarationSyntax> Declarations(SyntaxNode root) => [.. root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>().Where(m => NameOf(m) is not null)];
+
+    /// <summary>What one file adds to the index: names only, so its trees can go.</summary>
+    private sealed record FileSignatures(List<string> Declared, HashSet<string> HeadIdentifiers, List<ParameterChange> Changes, List<(string From, string To)> Renames);
 
     public Dictionary<string, ParameterChange> ParameterChanges { get; } = new(StringComparer.Ordinal);
 
@@ -88,9 +88,7 @@ internal sealed class SignatureIndex
 
     public static SignatureIndex For(HunkContext context) => context.Workspace.GetOrAdd("signature-index", () => new SignatureIndex(context));
 
-    public bool StillUsed(string name) => _headIdentifiers.Values.Any(ids => ids.Contains(name));
-
-    public bool UsedInBase(string path, string name) => _baseIdentifiers.TryGetValue(path, out HashSet<string>? ids) && ids.Contains(name);
+    public bool StillUsed(string name) => _headIdentifiers.Contains(name);
 
     public static bool IsDeclarationIdentifier(SyntaxToken token) => token.Parent switch
     {

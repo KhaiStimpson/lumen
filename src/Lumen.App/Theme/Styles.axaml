@@ -575,32 +575,6 @@
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
-  <!-- Tree: quiet selection, not the platform accent -->
-  <Style Selector="TreeViewItem">
-    <Setter Property="MinHeight" Value="26" />
-    <Setter Property="Padding" Value="0" />
-  </Style>
-  <Style Selector="TreeViewItem /template/ Border#PART_LayoutRoot">
-    <Setter Property="CornerRadius" Value="0" />
-  </Style>
-  <Style Selector="TreeViewItem:pointerover /template/ Border#PART_LayoutRoot">
-    <Setter Property="Background" Value="{DynamicResource Gauge.Bg2}" />
-  </Style>
-  <Style Selector="TreeViewItem:selected /template/ Border#PART_LayoutRoot">
-    <Setter Property="Background" Value="{DynamicResource Gauge.Sel}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Gauge.SelEdge}" />
-    <Setter Property="BorderThickness" Value="2,0,0,0" />
-  </Style>
-  <Style Selector="TreeViewItem:selected:focus /template/ Border#PART_LayoutRoot">
-    <Setter Property="Background" Value="{DynamicResource Gauge.Sel}" />
-  </Style>
-  <Style Selector="TreeViewItem:selected:pointerover /template/ Border#PART_LayoutRoot">
-    <Setter Property="Background" Value="{DynamicResource Gauge.Sel}" />
-  </Style>
-  <Style Selector="TreeViewItem:selected /template/ ContentPresenter#PART_HeaderPresenter">
-    <Setter Property="Foreground" Value="{DynamicResource Gauge.SelFg}" />
-  </Style>
-
   <!-- Toggles (since last review, whitespace, split, reading order): a Gauge button; pressed = accent border and text -->
   <Style Selector="ToggleButton.chip">
     <Setter Property="Background" Value="Transparent" />
@@ -867,7 +841,7 @@
     </Setter>
   </Style>
   <!-- Inside clipped containers (segmented controls, menus, palette options) the ring is inset -->
-  <Style Selector="RadioButton.segment, Button.step, MenuItem, Button.paletteoption, TreeViewItem, ListBoxItem">
+  <Style Selector="RadioButton.segment, Button.step, MenuItem, Button.paletteoption, ListBoxItem">
     <Setter Property="FocusAdorner">
       <FocusAdornerTemplate>
         <Border BorderThickness="2" BorderBrush="{DynamicResource Gauge.Accent}" CornerRadius="{StaticResource Gauge.R2}" />

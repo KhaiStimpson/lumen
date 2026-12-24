@@ -46,6 +46,11 @@ public sealed partial class PullRequestPrefetcher(
                 {
                     PullRequestInfo info = await gitHub.GetPullRequestAsync(key, CancellationToken.None).ConfigureAwait(false);
                     _known[key] = (info, time.GetUtcNow());
+                    foreach (PullRequestKey old in _known.Where(k => time.GetUtcNow() - k.Value.At >= Fresh).Select(k => k.Key))
+                    {
+                        _known.TryRemove(old, out _);
+                    }
+
                     await workspace.PrefetchAsync(key, info.BaseSha, info.HeadSha, CancellationToken.None).ConfigureAwait(false);
                 }
                 finally

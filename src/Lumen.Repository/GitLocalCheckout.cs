@@ -52,7 +52,7 @@ internal sealed class GitLocalCheckout(GitRunner git, string root, string baseSh
 
     /// <summary>All the files in one <c>git cat-file --batch</c>, instead of a process per file.</summary>
     private Task<IReadOnlyDictionary<string, string>> ReadFilesAtAsync(string commit, IReadOnlyList<string> paths, CancellationToken cancellationToken) =>
-        GitObjectReader.ReadAsync(RootPath, commit, paths, GitNames.Relative, environment: null, cancellationToken);
+        GitObjectReader.ReadTextAsync(RootPath, commit, paths, GitNames.Relative, environment: null, cancellationToken);
 
     public async Task<IReadOnlyList<string>?> ListBaseFilesAsync(CancellationToken cancellationToken)
     {
@@ -64,7 +64,7 @@ internal sealed class GitLocalCheckout(GitRunner git, string root, string baseSh
     public Task<string?> ReadHeadFileAsync(string path, CancellationToken cancellationToken) => ReadAtAsync(HeadSha, path, cancellationToken);
 
     public Task<IReadOnlyDictionary<string, byte[]>> ReadBinaryFilesAsync(IReadOnlyList<string> paths, bool fromBase, CancellationToken cancellationToken) =>
-        GitObjectReader.ReadAsync(RootPath, fromBase ? MergeBaseSha : HeadSha, paths, GitNames.Relative, environment: null, bytes => bytes, cancellationToken);
+        GitObjectReader.ReadBytesAsync(RootPath, fromBase ? MergeBaseSha : HeadSha, paths, GitNames.Relative, environment: null, cancellationToken);
 
     private async Task<string?> ReadAtAsync(string commit, string path, CancellationToken ct)
     {

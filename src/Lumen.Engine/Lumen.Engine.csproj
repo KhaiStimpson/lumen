@@ -4,6 +4,14 @@
     <!-- Code without precompiled native code (all of Roslyn here) is compiled optimised on first use instead of starting
          unoptimised: slicing's first run on a large repository was about three times slower than later runs. -->
     <TieredCompilationQuickJit>false</TieredCompilationQuickJit>
+
+    <!-- Loading a large review allocates from every core at once: the workstation GC paused it for 18 s in all where the
+         server GC paused it for 2, and a first search for references took twice as long. Mode 1, the default today, has the
+         server GC choose how many heaps to use by what is live, up to one per core; naming a number of heaps turns that
+         off. It returns little memory by itself, so IdleMemory asks it to. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <GarbageCollectionAdaptationMode>1</GarbageCollectionAdaptationMode>
   </PropertyGroup>
 
   <ItemGroup>

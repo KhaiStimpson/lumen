@@ -71,7 +71,7 @@ public sealed class MainWindowTests
         pr.ShowFiles();
         await Fixture.PumpAsync(4);
         Assert.True(Find<RadioButton>(session.Window, "TabFiles").IsChecked);
-        TreeView tree = Find<TreeView>(session.Window, "FileTree");
+        FileTreeView tree = Find<FileTreeView>(session.Window, "FileTree");
         CheckBox box = tree.GetVisualDescendants().OfType<CheckBox>()
             .First(c => c.IsEffectivelyVisible && c.DataContext is FileTreeNode { File: { } f } && f != pr.SelectedFile
                 && c.TranslatePoint(default, tree) is { Y: >= 0 } p && p.Y + c.Bounds.Height <= tree.Bounds.Height);

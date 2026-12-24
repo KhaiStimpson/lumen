@@ -101,7 +101,7 @@
               <TextBlock Grid.Column="1" Classes="caption tertiary" Text="{Binding Dossier.DossierCallersHeading}" />
             </Grid>
             <TextBlock Name="DossierCallersStatus" Classes="caption tertiary" TextWrapping="Wrap" Text="{Binding Dossier.DossierCallersStatus}" IsVisible="{Binding Dossier.HasDossierCallersStatus}" />
-            <ItemsControl Name="DossierCallers" ItemsSource="{Binding Dossier.DossierCallers}">
+            <ItemsControl Name="DossierCallers" ItemsSource="{Binding Dossier.DossierCallers}" ItemsPanel="{StaticResource RowsAsTheyShow}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:DossierCallerViewModel">
                   <Button Classes="row" Margin="-8,0" Padding="8,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
@@ -201,7 +201,7 @@
               <Run Text="Flags" /><Run Text=" · " /><Run Text="{Binding Slices.CurrentSliceFlagCount, Mode=OneWay}" />
             </TextBlock>
             <TextBlock Classes="caption tertiary" Text="None in this slice." IsVisible="{Binding !Slices.CurrentSliceFlagCount}" />
-            <ItemsControl Name="FlagList" ItemsSource="{Binding Slices.CurrentSliceFlags}">
+            <ItemsControl Name="FlagList" ItemsSource="{Binding Slices.CurrentSliceFlags}" ItemsPanel="{StaticResource RowsAsTheyShow}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:FlagViewModel">
                   <Button Classes="row" Margin="-8,0" Padding="8,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"

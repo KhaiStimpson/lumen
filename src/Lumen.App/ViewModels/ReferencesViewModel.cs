@@ -126,6 +126,10 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
     /// <summary>The filtered results by file: what the panel lists.</summary>
     public ObservableCollection<ReferenceGroupViewModel> Groups { get; } = [];
 
+    /// <summary>What the list shows, top to bottom: each file (a <see cref="ReferenceGroupViewModel"/>), then its results.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<object> Lines { get; private set; } = [];
+
     /// <summary>The filtered results in list order, for the keys.</summary>
     public IReadOnlyList<ReferenceRowViewModel> Visible { get; private set; } = [];
 
@@ -261,6 +265,7 @@ public sealed partial class ReferencesViewModel : ObservableObject, IDisposable
         }
 
         Visible = [.. Groups.SelectMany(g => g.Rows)];
+        Lines = [.. Groups.SelectMany(g => g.Rows.Cast<object>().Prepend(g))];
         Opened = Find(keepOpened);
         Select(Find(keepSelected) ?? (Visible.Count > 0 ? Visible[0] : null));
         OnPropertyChanged(nameof(Summary));

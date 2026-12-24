@@ -298,7 +298,7 @@ internal sealed partial class WebCode
         private WebFile Razor(string path, RazorDocument document)
         {
             string text = document.Text;
-            WebFile file = new(path, WebFileKind.Razor, text) { Razor = document };
+            WebFile file = new(path, WebFileKind.Razor, text);
             string name = FileName(path);
             RazorFile? view = _index.Razor.GetValueOrDefault(path);
             List<(int Start, int Length)> code = document.CSharpSpans.OrderBy(s => s.Start).ToList();
@@ -575,7 +575,7 @@ internal sealed partial class WebCode
         private WebFile WebForms(string path, RazorDocument document)
         {
             string text = document.Text;
-            WebFile file = new(path, WebFileKind.WebForms, text) { Razor = document };
+            WebFile file = new(path, WebFileKind.WebForms, text);
             string name = FileName(path);
             foreach (Match directive in PageDirective().Matches(text))
             {

@@ -26,7 +26,7 @@ public sealed class RenameClassifier : IHunkClassifier
         RenameIndex index = RenameIndex.For(context);
         foreach ((string from, string to) in map)
         {
-            if (!index.IsSafeRename(context.File.Path, from, to))
+            if (!index.IsSafeRename(context, from, to))
             {
                 return null;
             }

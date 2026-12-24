@@ -18,9 +18,10 @@ public static partial class ProjectFileReader
     /// <summary>
     /// Reads <paramref name="projectPath"/>. <paramref name="read"/> returns a repository file's text (null when absent);
     /// <paramref name="exists"/> answers <c>Exists(...)</c> conditions. <paramref name="pick"/> chooses one framework
-    /// of several (by default the newest .NET one).
+    /// of several (by default the newest .NET one). <paramref name="props"/> keeps the files around projects parsed, for
+    /// a caller that reads many projects of one repository.
     /// </summary>
-    public static ProjectFile Read(string projectPath, Func<string, string?> read, Func<string, bool> exists, Func<IReadOnlyList<TargetFramework>, TargetFramework>? pick = null)
+    public static ProjectFile Read(string projectPath, Func<string, string?> read, Func<string, bool> exists, Func<IReadOnlyList<TargetFramework>, TargetFramework>? pick = null, Dictionary<string, XDocument?>? props = null)
     {
         projectPath = RepoPath.Normalize(projectPath);
         string? text = read(projectPath);
@@ -51,7 +52,8 @@ public static partial class ProjectFileReader
         ProjectSdk sdk = legacy ? ProjectSdk.Legacy : SdkKind(sdkName);
 
         // Pass 1 twice: once to learn the frameworks, once more with the chosen one so conditions on it hold.
-        Evaluation reader = new(read, exists);
+        props ??= new Dictionary<string, XDocument?>(StringComparer.OrdinalIgnoreCase);
+        Evaluation reader = new(read, exists, props);
         reader.Seed(projectPath, sdk, null);
         reader.Load(projectPath, project, legacy);
         List<TargetFramework> frameworks = FrameworksOf(reader.Properties);
@@ -62,7 +64,7 @@ public static partial class ProjectFileReader
             _ => (pick ?? PickNewest)(frameworks),
         };
 
-        reader = new Evaluation(read, exists);
+        reader = new Evaluation(read, exists, props);
         reader.Seed(projectPath, sdk, framework);
         reader.Load(projectPath, project, legacy);
         Dictionary<string, string> p = reader.Properties;
@@ -255,7 +257,7 @@ public static partial class ProjectFileReader
     private static partial Regex PropertyReference();
 
     /// <summary>One evaluation of a project and the files around it: properties in order, items kept for later.</summary>
-    private sealed class Evaluation(Func<string, string?> read, Func<string, bool> exists)
+    private sealed class Evaluation(Func<string, string?> read, Func<string, bool> exists, Dictionary<string, XDocument?> props)
     {
         private readonly List<(XElement Element, string Directory, string File)> _items = [];
         private readonly HashSet<string> _loaded = new(StringComparer.OrdinalIgnoreCase);
@@ -276,7 +278,7 @@ public static partial class ProjectFileReader
         private XElement Eager(XElement item)
         {
             string here = Properties.GetValueOrDefault("MSBuildThisFileDirectory") ?? "";
-            if (!item.ToString().Contains("$(MSBuildThisFile", StringComparison.Ordinal))
+            if (!item.DescendantsAndSelf().Any(NamesThisFile))
             {
                 return item;
             }
@@ -297,6 +299,10 @@ public static partial class ProjectFileReader
 
             return copy;
         }
+
+        private static bool NamesThisFile(XElement element) =>
+            element.Attributes().Any(a => a.Value.Contains("$(MSBuildThisFile", StringComparison.Ordinal))
+                || (!element.HasElements && element.Value.Contains("$(MSBuildThisFile", StringComparison.Ordinal));
 
         public void Seed(string projectPath, ProjectSdk sdk, TargetFramework? framework)
         {
@@ -386,22 +392,7 @@ public static partial class ProjectFileReader
 
         private void LoadFile(string path, int depth)
         {
-            if (depth > MaxImportDepth || !_loaded.Add(path) || read(path) is not { } text)
-            {
-                return;
-            }
-
-            XDocument document;
-            try
-            {
-                document = XDocument.Parse(text);
-            }
-            catch (XmlException)
-            {
-                return;
-            }
-
-            if (TooDeep(document))
+            if (depth > MaxImportDepth || !_loaded.Add(path) || Parsed(path) is not { } document)
             {
                 return;
             }
@@ -414,6 +405,31 @@ public static partial class ProjectFileReader
             Walk(document.Root!, directory, depth, 0);
             _currentFile = previousFile;
             Properties["MSBuildThisFileDirectory"] = previousDirectory;
+        }
+
+        /// <summary>A file around the project as XML, shared and never changed; null when it is absent or can't be read safely.</summary>
+        private XDocument? Parsed(string path)
+        {
+            if (props.TryGetValue(path, out XDocument? document))
+            {
+                return document;
+            }
+
+            if (read(path) is { } text)
+            {
+                try
+                {
+                    document = XDocument.Parse(text);
+                }
+                catch (XmlException)
+                {
+                    // Left out, as an absent file is.
+                }
+            }
+
+            document = document is not null && TooDeep(document) ? null : document;
+            props[path] = document;
+            return document;
         }
 
         private void Walk(XElement root, string directory, int depth, int nesting)

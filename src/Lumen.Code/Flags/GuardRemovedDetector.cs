@@ -85,7 +85,7 @@ public sealed partial class GuardRemovedDetector : IRedFlagDetector
         }
 
         string text = RedFlag.Normalise(check.ToString());
-        return context.Files.Where(f => f != file && f.HeadTree is not null).Any(f => f.AddsIf(text));
+        return context.Files.Any(f => f != file && f.AddsIf(text));
     }
 
     /// <summary>

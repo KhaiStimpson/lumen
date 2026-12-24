@@ -295,6 +295,22 @@ public sealed class GitRepositoryWorkspaceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task HeadFilesFetchedAheadAreAllHeldBeforeAnyIsRead()
+    {
+        IPullRequestCheckout checkout = await CheckoutAsync();
+        IReadOnlyList<string> listed = await checkout.ListHeadFilesAsync(CancellationToken.None);
+
+        await checkout.FetchHeadFilesAsync([.. listed, "nope/missing.txt"], CancellationToken.None);
+
+        string gitDir = Path.Combine(_remote.CacheRoot, "repos", "octo", "widgets.git");
+        foreach (string path in listed)
+        {
+            string blob = (await RunGitAsync(gitDir, "rev-parse", $"{_remote.HeadSha}:{path}")).Trim();
+            await RunGitAsync(gitDir, "cat-file", "-e", blob, noLazyFetch: true);
+        }
+    }
+
+    [Fact]
     public async Task AFileNameWithALineBreakIsNotReadAndDoesNotShiftTheOthers()
     {
         // Git allows a line break in a file name. One request to git is one line, so such a name would be read as two

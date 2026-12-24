@@ -5,7 +5,6 @@ using Avalonia.VisualTree;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
-using AvaloniaEdit.TextMate;
 using Lumen.App.Motion;
 
 namespace Lumen.App.Diff;
@@ -50,7 +49,7 @@ public sealed partial class DiffEditor : UserControl
     private readonly DiffBackgroundRenderer _background;
     private readonly DiffGutterMargin _gutter;
     private readonly ReviewCardGenerator _cards;
-    private readonly TextMate.Installation _syntax;
+    private readonly SyntaxHighlighting _syntax;
     private readonly DiffOverviewRuler _ruler;
     private CancellationTokenSource? _scroll;
     private int? _pendingNewLine;
@@ -89,7 +88,7 @@ public sealed partial class DiffEditor : UserControl
         _gutter.MarkerClicked += id => MarkerClicked?.Invoke(this, id);
         _gutter.CommentRequested += request => LineCommentRequested?.Invoke(this, request);
 
-        _syntax = SyntaxThemes.Install(_editor, null);
+        _syntax = new SyntaxHighlighting(_editor);
         _ruler = new DiffOverviewRuler(this);
         Grid layout = new() { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         Panel codeHost = new();
@@ -256,7 +255,7 @@ public sealed partial class DiffEditor : UserControl
             OnDocumentReplacing();
             _editor.Document = new TextDocument(diff?.Text ?? "");
             OnDocumentReplaced();
-            SyntaxThemes.SetLanguage(_syntax, diff?.Path);
+            _syntax.SetLanguage(diff?.Path);
             SetVerticalOffset(0);
             if (anchor is null)
             {

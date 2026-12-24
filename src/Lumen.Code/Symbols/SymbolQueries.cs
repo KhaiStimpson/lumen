@@ -17,6 +17,8 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
 {
     private const int MaxLineText = 400;
 
+    private readonly CodeSolution _code = workspace.Code;
+
     /// <summary>"GetInvoices(DateOnly, DateOnly)", "InvoiceService", "count".</summary>
     public static readonly SymbolDisplayFormat NameFormat = new(
         globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
@@ -73,7 +75,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
             return await WebFileAsync(path, ct).ConfigureAwait(false);
         }
 
-        Document? document = workspace.DocumentFor(path);
+        Document? document = _code.DocumentFor(path);
         if (document is null)
         {
             return null;
@@ -379,7 +381,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
             return await RazorSymbolsAtAsync(path, line, column, ct).ConfigureAwait(false);
         }
 
-        Document? document = workspace.DocumentFor(path);
+        Document? document = _code.DocumentFor(path);
         if (document is null)
         {
             return [];
@@ -452,7 +454,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
             return [Normalize(declared)];
         }
 
-        ISymbol found = await SymbolFinder.FindSymbolAtPositionAsync(model, token.SpanStart, workspace.Workspace, ct).ConfigureAwait(false);
+        ISymbol found = await SymbolFinder.FindSymbolAtPositionAsync(model, token.SpanStart, _code.Workspace, ct).ConfigureAwait(false);
         return found is null or INamespaceSymbol ? [] : [Normalize(found)];
     }
 
@@ -549,7 +551,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
     public async Task<IReadOnlyList<Usage>> ReferencesAsync(ISymbol symbol, IProgress<UsageProgress>? progress, CancellationToken ct)
     {
         ReferenceListener listener = new(this, progress);
-        IEnumerable<ReferencedSymbol> found = await SymbolFinder.FindReferencesAsync(symbol, workspace.Solution, listener, documents: null, ct).ConfigureAwait(false);
+        IEnumerable<ReferencedSymbol> found = await SymbolFinder.FindReferencesAsync(symbol, _code.Solution, listener, documents: null, ct).ConfigureAwait(false);
         List<Usage> usages = new();
         foreach (SymbolPlace definition in DeclarationPlaces(symbol))
         {
@@ -575,7 +577,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
 
     private async Task<IReadOnlyList<Usage>> ImplementationsAsync(ISymbol symbol, IProgress<UsageProgress>? progress, CancellationToken ct)
     {
-        Solution solution = workspace.Solution;
+        Solution solution = _code.Solution;
         List<(ISymbol Symbol, UsageKind Kind)> results = new();
         switch (symbol)
         {
@@ -653,7 +655,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
 
     private async Task<IReadOnlyList<Usage>> CallersAsync(ISymbol symbol, IProgress<UsageProgress>? progress, CancellationToken ct)
     {
-        IEnumerable<SymbolCallerInfo> callers = await SymbolFinder.FindCallersAsync(symbol, workspace.Solution, ct).ConfigureAwait(false);
+        IEnumerable<SymbolCallerInfo> callers = await SymbolFinder.FindCallersAsync(symbol, _code.Solution, ct).ConfigureAwait(false);
         List<Usage> usages = new();
         foreach (SymbolCallerInfo caller in callers)
         {
@@ -702,7 +704,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
         }
 
         string enclosing = "";
-        if (location.SourceTree is { } tree && workspace.Solution.GetDocument(tree) is { } document
+        if (location.SourceTree is { } tree && _code.Solution.GetDocument(tree) is { } document
             && await document.GetSemanticModelAsync(ct).ConfigureAwait(false) is { } model
             && model.GetEnclosingSymbol(location.SourceSpan.Start, ct) is { } around)
         {
@@ -829,7 +831,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
             return [];
         }
 
-        IEnumerable<ISymbol> found = await SymbolFinder.FindSourceDeclarationsWithPatternAsync(workspace.Solution, query, SymbolFilter.TypeAndMember, ct).ConfigureAwait(false);
+        IEnumerable<ISymbol> found = await SymbolFinder.FindSourceDeclarationsWithPatternAsync(_code.Solution, query, SymbolFilter.TypeAndMember, ct).ConfigureAwait(false);
         return [.. found
             .Where(s => !s.IsImplicitlyDeclared && s is not IMethodSymbol { MethodKind: MethodKind.PropertyGet or MethodKind.PropertySet or MethodKind.EventAdd or MethodKind.EventRemove })
             .Select(s => (Symbol: s, Rank: Rank(s.Name, query)))
@@ -852,7 +854,7 @@ public sealed partial class SymbolQueries(CodeWorkspace workspace, SymbolChange 
     /// <summary>For each changed type or member of a file: its references, and how many are in files outside the change.</summary>
     public async Task<IReadOnlyList<MemberLens>> LensesAsync(string path, CancellationToken ct = default)
     {
-        Document? document = workspace.DocumentFor(path);
+        Document? document = _code.DocumentFor(path);
         if (document is null)
         {
             return [];

@@ -1,4 +1,4 @@
-using Microsoft.CodeAnalysis;
+using System.Collections.Frozen;
 
 namespace Lumen.Code.Slicing;
 
@@ -25,7 +25,7 @@ public sealed record TypeInfo(string Name, string Namespace, string Path, string
     public IReadOnlyList<MemberInfo> Members { get; init; } = [];
 
     /// <summary>DbSet&lt;T&gt; properties: property name → entity type name.</summary>
-    public IReadOnlyDictionary<string, string> DbSets { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+    public IReadOnlyDictionary<string, string> DbSets { get; init; } = FrozenDictionary<string, string>.Empty;
 
     /// <summary>
     /// Simple names in the type that can name a type (for "references"): every name written where a type stands, and
@@ -33,17 +33,17 @@ public sealed record TypeInfo(string Name, string Namespace, string Path, string
     /// locals or parameters. <c>Activity</c> in <c>Activity.Current</c> counts; <c>Notes</c> in <c>customer.Notes</c>,
     /// or a <c>Notes</c> property being assigned, does not.
     /// </summary>
-    public IReadOnlySet<string> Names { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+    public IReadOnlySet<string> Names { get; init; } = FrozenSet<string>.Empty;
 
-    public IReadOnlySet<string> Constructed { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+    public IReadOnlySet<string> Constructed { get; init; } = FrozenSet<string>.Empty;
 
-    public IReadOnlySet<string> Accessed { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+    public IReadOnlySet<string> Accessed { get; init; } = FrozenSet<string>.Empty;
 
     /// <summary>
     /// The declared type of each field, property and constructor parameter, by name: how <c>_orders.Save()</c> in a
-    /// handler is traced to <c>IOrderService</c>.
+    /// handler is traced to <c>IOrderService</c>. Empty when a request can't enter through any member.
     /// </summary>
-    public IReadOnlyDictionary<string, TypeRef> MemberTypes { get; init; } = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+    public IReadOnlyDictionary<string, TypeRef> MemberTypes { get; init; } = FrozenDictionary<string, TypeRef>.Empty;
 
     public bool IsInterface => Kind == "interface";
 

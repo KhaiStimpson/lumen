@@ -53,6 +53,9 @@ public sealed partial class CodeFingerprint
         return lines;
     }
 
+    /// <summary>Every name the file uses or declares.</summary>
+    public HashSet<string> Identifiers() => Tokens.Where(t => t.IsKind(SyntaxKind.IdentifierToken)).Select(t => t.ValueText).ToHashSet(StringComparer.Ordinal);
+
     /// <summary>Null when the text does not parse cleanly: a file with errors proves nothing.</summary>
     public static CodeFingerprint? Of(string text)
     {
