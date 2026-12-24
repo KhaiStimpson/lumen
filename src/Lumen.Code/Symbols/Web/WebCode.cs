@@ -4,6 +4,7 @@ using System.Text;
 using Lumen.Code.Slicing;
 using Lumen.Code.Slicing.Links;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Lumen.Code.Symbols.Web;
@@ -28,13 +29,13 @@ internal sealed partial class WebCode
     private readonly Dictionary<string, RazorProjection> _projections = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RazorProjection> _byGenerated = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, int[]> _counts = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _texts;
+    private readonly CodeWorkspace? _workspace;
     private readonly ConcurrentBag<string> _problems = [];
     private readonly ConcurrentBag<string> _unresolved = [];
 
-    private WebCode(Dictionary<string, string> texts) => _texts = texts;
+    private WebCode(CodeWorkspace? workspace) => _workspace = workspace;
 
-    public static WebCode Empty { get; } = new(new Dictionary<string, string>(StringComparer.Ordinal));
+    public static WebCode Empty { get; } = new(workspace: null);
 
     /// <summary>The C# endpoints, for the requests TypeScript makes.</summary>
     public ApiEndpoints Endpoints { get; private init; } = new(RepositoryIndex.Build([]));
@@ -57,7 +58,9 @@ internal sealed partial class WebCode
 
     public IReadOnlyList<(string Path, WebDeclaration Declaration)> DeclarationsOf(string key) => _declarations.TryGetValue(key, out List<(string Path, WebDeclaration Declaration)>? found) ? found : [];
 
-    public string? TextOf(string path) => _texts.GetValueOrDefault(path);
+    public string? TextOf(string path) => _workspace is { } workspace ? TextIn(workspace, path) : null;
+
+    private static string? TextIn(CodeWorkspace workspace, string path) => workspace.WebTexts.GetValueOrDefault(path) ?? workspace.SourceTexts.GetValueOrDefault(path);
 
     /// <summary>A few lines of a file from <paramref name="line"/>, for a hover's preview.</summary>
     public string Preview(string path, int line, int count = 6)
@@ -122,14 +125,10 @@ internal sealed partial class WebCode
     public static async Task<WebCode> BuildAsync(CodeWorkspace workspace, CancellationToken ct)
     {
         Stopwatch watch = Stopwatch.StartNew();
-        Dictionary<string, string> texts = new(workspace.WebTexts, StringComparer.Ordinal);
-        foreach ((string path, string text) in workspace.SourceTexts)
-        {
-            texts[path] = text;
-        }
 
-        RepositoryIndex index = RepositoryIndex.Build(workspace.AllPaths.Select(p => KeyValuePair.Create(p, texts.GetValueOrDefault(p) ?? "")));
-        WebCode web = new(texts) { Endpoints = index.ApiEndpoints };
+        // Each file's text is asked for where it is read, and never all of the C# together.
+        RepositoryIndex index = RepositoryIndex.Build(workspace.AllPaths.Select(p => KeyValuePair.Create(p, TextIn(workspace, p) ?? "")));
+        WebCode web = new(workspace) { Endpoints = index.ApiEndpoints };
         ct.ThrowIfCancellationRequested();
         LinkGraph graph = LinkResolver.Build(index);
         LinkResolver.Navigator nav = new(index);
@@ -143,7 +142,7 @@ internal sealed partial class WebCode
         ConcurrentDictionary<string, RazorDocument> razor = new(StringComparer.Ordinal);
         ConcurrentDictionary<string, ScriptModel> scripts = new(StringComparer.Ordinal);
         ConcurrentDictionary<string, StyleModel> styles = new(StringComparer.Ordinal);
-        Parallel.ForEach(texts.Where(kv => RepositoryIndex.IsIndexed(kv.Key)), new ParallelOptions { CancellationToken = ct }, kv =>
+        Parallel.ForEach(workspace.WebTexts.Where(kv => RepositoryIndex.IsIndexed(kv.Key)), new ParallelOptions { CancellationToken = ct }, kv =>
         {
             (string path, string text) = kv;
             try
@@ -196,7 +195,7 @@ internal sealed partial class WebCode
         Context context = new(web, workspace, index, graph, nav, razor, scripts, styles, inline);
 
         // Phase 4: every file's links, declarations, outline and folds.
-        foreach (string path in texts.Keys.Order(StringComparer.Ordinal))
+        foreach (string path in workspace.WebTexts.Keys.Union(workspace.SourceTexts.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             ct.ThrowIfCancellationRequested();
             try
@@ -360,11 +359,14 @@ internal sealed partial class WebCode
         Dictionary<(string, string), RazorAttributeKind> kinds = new();
         foreach (Slicing.TypeInfo type in index.Types.Where(t => t.DerivesFrom("TagHelper")))
         {
-            if (workspace.DocumentFor(type.Path) is not { } document || await document.GetSyntaxRootAsync(ct).ConfigureAwait(false) is not { } root)
+            if (workspace.DocumentFor(type.Path) is not { Project.ParseOptions: CSharpParseOptions options } document)
             {
                 continue;
             }
 
+            // Not the document's own tree: the workspace would keep it.
+            string text = (await document.GetTextAsync(ct).ConfigureAwait(false)).ToString();
+            SyntaxNode root = await CSharpSource.Parse(text, options, type.Path).GetRootAsync(ct).ConfigureAwait(false);
             ClassDeclarationSyntax? declaration = root.DescendantNodes().OfType<ClassDeclarationSyntax>().FirstOrDefault(c => c.Identifier.ValueText == type.SimpleName);
             if (declaration is null)
             {

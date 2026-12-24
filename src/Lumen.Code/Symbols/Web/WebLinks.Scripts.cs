@@ -62,12 +62,14 @@ internal sealed partial class WebCode
                 Declare(file, declaration.Start, declaration.Length, "js:" + path + ":" + declaration.Start, declaration.Name, declaration.Kind, detail);
             }
 
+            // One target for all the references to a name: a bundle has tens of thousands.
+            IReadOnlyList<WebTarget>?[] targetsOf = new IReadOnlyList<WebTarget>?[model.Declarations.Count];
             foreach (ScriptReference reference in model.References)
             {
                 ScriptDeclaration declaration = model.Declarations[reference.Declaration];
-                PlaceTarget target = imported.GetValueOrDefault(reference.Declaration) ?? DeclarationTarget(path, model, reference.Declaration);
+                IReadOnlyList<WebTarget> target = targetsOf[reference.Declaration] ??= [imported.GetValueOrDefault(reference.Declaration) ?? DeclarationTarget(path, model, reference.Declaration)];
                 (int line, int column) = file.Lines.Position(reference.Start);
-                file.Links.Add(new WebLink(line, column, reference.Length, declaration.Name, declaration.Name, UsageKind.Reference, [target]) { IsSymbol = true, Kind = declaration.Kind });
+                file.Links.Add(new WebLink(line, column, reference.Length, declaration.Name, declaration.Name, UsageKind.Reference, target) { IsSymbol = true, Kind = declaration.Kind });
             }
 
             // A function exported through a namespace (Shop.OrderLines = { render: render }) is that member too.
