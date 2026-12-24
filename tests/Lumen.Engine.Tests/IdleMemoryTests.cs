@@ -105,6 +105,32 @@ public sealed class IdleMemoryTests : IAsyncLifetime
         await LookAsync(expected: 1);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ViewsStillBeingReadForAWorkspaceLetGoCountAsWork(bool fromBase)
+    {
+        PullRequestKey key = new(new RepositoryRef("acme", "billing"), 44);
+        using PullRequestSession session = new(new PullRequestTarget(key), _time);
+        Domain.PullRequestSnapshot snapshot = new(key, "base", "head", "base", new PullRequestMetadata("Views", "sam", "open", false, "main", "views", "", null, _time.GetUtcNow()), [], []);
+        using Symbols.SymbolSource source = _engine.Services.GetRequiredService<Symbols.SymbolLoader>().Start(session, snapshot, new ViewsCheckout());
+        await source.Completion;
+        Task reading;
+        using (Symbols.SymbolLease lease = (await (fromBase ? source.BaseAsync(CancellationToken.None) : source.HeadAsync(CancellationToken.None)))!)
+        {
+            reading = lease.Queries.Workspace.WebReadyAsync(CancellationToken.None);
+        }
+
+        Assert.True(source.Release());
+        Assert.False(reading.IsCompleted, "The views were read too soon for this to show anything.");
+        while (Work.IsUnderWay)
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(reading.IsCompleted);
+    }
+
     [Fact]
     public async Task AQueryIsNotInterrupted()
     {
@@ -211,6 +237,32 @@ public sealed class IdleMemoryTests : IAsyncLifetime
         }
 
         Assert.True(condition());
+    }
+
+    /// <summary>Views enough that reading them takes a while.</summary>
+    private sealed class ViewsCheckout : IPullRequestCheckout
+    {
+        private static readonly string View = string.Concat(Enumerable.Range(0, 400).Select(i => $"<form asp-page=\"/Orders/Edit\"><input id=\"field{i}\" class=\"wide row-{i}\" /> @Model.Total</form>\n"));
+
+        private static readonly IReadOnlyList<string> Paths = [.. Enumerable.Range(0, 200).Select(i => $"src/Shop.Web/Pages/View{i}.cshtml")];
+
+        public string RootPath => "";
+
+        public string BaseSha => "base";
+
+        public string HeadSha => "head";
+
+        public string MergeBaseSha => "base";
+
+        public Task<string> GetDiffAsync(CancellationToken cancellationToken) => Task.FromResult("");
+
+        public Task<string?> ReadBaseFileAsync(string path, CancellationToken cancellationToken) => Task.FromResult<string?>(View);
+
+        public Task<string?> ReadHeadFileAsync(string path, CancellationToken cancellationToken) => Task.FromResult<string?>(View);
+
+        public Task<IReadOnlyList<string>> ListHeadFilesAsync(CancellationToken cancellationToken) => Task.FromResult(Paths);
+
+        public Task<IReadOnlyList<string>?> ListBaseFilesAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>?>(Paths);
     }
 
     private sealed class CountedHeap : ManagedHeap

@@ -54,14 +54,19 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, EngineWor
         return source;
     }
 
-    /// <summary>A build counts as work until its views and scripts are read too, which goes on after the workspace is handed over.</summary>
+    /// <summary>
+    /// A build counts as work until its views and scripts are read too. That goes on after the workspace is handed over, and
+    /// even after it is let go: nothing stops it, and until it ends it holds all of the workspace.
+    /// </summary>
     private async Task<CodeWorkspace> CountedAsync(Func<Task<CodeWorkspace>> build, CancellationToken ct)
     {
         using IDisposable building = work.Begin();
         CodeWorkspace workspace = await build().ConfigureAwait(false);
         if (!ct.IsCancellationRequested)
         {
-            _ = CountedAsync(workspace.WebReadyAsync(ct));
+#pragma warning disable CA2016 // Not the build's token: letting the workspace go cancels that, and the reading goes on.
+            _ = CountedAsync(workspace.WebReadyAsync());
+#pragma warning restore CA2016
         }
 
         return workspace;
