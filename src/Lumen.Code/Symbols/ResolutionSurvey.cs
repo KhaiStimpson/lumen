@@ -110,6 +110,9 @@ public sealed record ResolutionSurvey(
         List<double> sorted = times.Order().ToList();
         Dictionary<string, int> top = lost.OrderByDescending(kv => kv.Value).Take(25).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
         MarkupResolution? markup = await MarkupAsync(workspace, cancellationToken).ConfigureAwait(false);
+
+        // Every project is compiled now, which no reader needs.
+        workspace.Trim();
         return new ResolutionSurvey(results, workspace.Skipped, workspace.Stats, sampled, total.Elapsed, sorted, top) { Markup = markup };
     }
 
@@ -130,7 +133,7 @@ public sealed record ResolutionSurvey(
         int views = 0;
         foreach (RazorProjection projection in web.Projections)
         {
-            if (workspace.GeneratedDocument(projection.GeneratedPath) is not { } document
+            if (workspace.Code.GeneratedDocument(projection.GeneratedPath) is not { } document
                 || await document.GetSemanticModelAsync(ct).ConfigureAwait(false) is not { } model
                 || await document.GetSyntaxRootAsync(ct).ConfigureAwait(false) is not { } root)
             {

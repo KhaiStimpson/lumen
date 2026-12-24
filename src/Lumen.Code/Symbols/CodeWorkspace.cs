@@ -21,19 +21,20 @@ public sealed class CodeWorkspace : IDisposable
 {
     public const string FallbackProjectName = "(files outside any project)";
 
-    private static readonly ConcurrentDictionary<string, MetadataReference> MetadataCache = new(StringComparer.OrdinalIgnoreCase);
-
-    private readonly AdhocWorkspace _workspace;
+    private readonly SolutionInfo _solution;
     private readonly Dictionary<string, List<DocumentId>> _documents;
-    private readonly Dictionary<string, DocumentId> _generated = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<ProjectId, Web.RazorFlavor?> _flavors = new();
     private readonly Lock _gate = new();
     private readonly Lazy<Task<Web.WebCode>> _web;
     private readonly Lazy<TsCode> _typeScript;
+    private IReadOnlyList<DocumentInfo> _generated = [];
+    private volatile CodeSolution _code;
+    private bool _disposed;
 
-    private CodeWorkspace(AdhocWorkspace workspace, Dictionary<string, List<DocumentId>> documents, IReadOnlyList<WorkspaceProject> projects, IReadOnlyList<SkippedProject> skipped, WorkspaceStats stats)
+    private CodeWorkspace(SolutionInfo solution, Dictionary<string, List<DocumentId>> documents, IReadOnlyList<WorkspaceProject> projects, IReadOnlyList<SkippedProject> skipped, WorkspaceStats stats)
     {
-        _workspace = workspace;
+        _solution = solution;
+        _code = Load(solution, documents, []);
         _documents = documents;
         Projects = projects;
         Skipped = skipped;
@@ -45,16 +46,16 @@ public sealed class CodeWorkspace : IDisposable
     /// <summary>Every path of the side (the slicer's resolver needs to know a script exists even when it isn't read).</summary>
     public IReadOnlyList<string> AllPaths { get; private init; } = [];
 
-    /// <summary>Views, WebForms pages, scripts, stylesheets and bundling configs, read with the C#.</summary>
+    /// <summary>Views, WebForms pages, scripts, stylesheets and bundling configs, read with the C# and packed like it.</summary>
     public IReadOnlyDictionary<string, string> WebTexts { get; private init; } = new Dictionary<string, string>();
 
-    /// <summary>The C# files' text, by path.</summary>
+    /// <summary>The C# files' text, by path. It is held packed, and each read unpacks the file: ask for one at a time.</summary>
     public IReadOnlyDictionary<string, string> SourceTexts { get; private init; } = new Dictionary<string, string>();
 
     /// <summary>Why the views, scripts and stylesheets have no navigation, when building it failed; null otherwise.</summary>
     public string? WebProblem { get; private set; }
 
-    /// <summary>TypeScript, TSX and JSX, and the files that say where their imports lead.</summary>
+    /// <summary>TypeScript, TSX and JSX, and the files that say where their imports lead; packed too.</summary>
     public IReadOnlyDictionary<string, string> TypeScriptTexts { get; private init; } = new Dictionary<string, string>();
 
     internal bool HasTypeScript => TypeScriptTexts.Keys.Any(TypeScriptSource.IsTypeScript);
@@ -115,43 +116,58 @@ public sealed class CodeWorkspace : IDisposable
             return;
         }
 
+        List<DocumentInfo> generated = [.. documents.Select(d => DocumentInfo.Create(
+            DocumentId.CreateNewId(d.Project, d.Path),
+            Path.GetFileName(d.Path),
+            loader: TextLoader.From(TextAndVersion.Create(SourceText.From(CSharpSource.Readable(d.Text), Encoding.UTF8), VersionStamp.Create(), d.Path)),
+            filePath: d.Path,
+            isGenerated: true))];
         lock (_gate)
         {
-            Solution solution = _workspace.CurrentSolution;
-            foreach ((ProjectId project, string path, string text) in documents)
-            {
-                DocumentId id = DocumentId.CreateNewId(project, path);
-                solution = solution.AddDocument(DocumentInfo.Create(
-                    id,
-                    Path.GetFileName(path),
-                    loader: TextLoader.From(TextAndVersion.Create(SourceText.From(CSharpSource.Readable(text), Encoding.UTF8), VersionStamp.Create(), path)),
-                    filePath: path,
-                    isGenerated: true));
-                _generated[path] = id;
-            }
-
-            if (!_workspace.TryApplyChanges(solution))
-            {
-                foreach ((ProjectId _, string path, string _) in documents)
-                {
-                    _generated.Remove(path);
-                }
-            }
+            _generated = [.. _generated, .. generated];
+            _code.AddGenerated(generated);
         }
     }
 
-    /// <summary>A generated document (a view's projection) by its generated path.</summary>
-    internal Document? GeneratedDocument(string path)
+    /// <summary>
+    /// Lets go of every tree and compilation the questions so far left behind: Roslyn keeps them all, several times the size
+    /// of the files. The next question parses and binds what it needs again, from the texts held here; nothing is read from
+    /// git and the answers are the same. Queries under way keep the solution they started with. False when there was
+    /// nothing to let go.
+    /// </summary>
+    public bool Trim()
     {
         lock (_gate)
         {
-            return _generated.TryGetValue(path, out DocumentId? id) ? Solution.GetDocument(id) : null;
+            // A query that waits for the views finds them in the solution it started with.
+            if (_disposed || WebIfReady() is null || !_code.HasCompiled)
+            {
+                return false;
+            }
+
+            _code = Load(_solution, _documents, _generated);
+            return true;
         }
     }
 
-    public Solution Solution => _workspace.CurrentSolution;
+    private static CodeSolution Load(SolutionInfo solution, Dictionary<string, List<DocumentId>> documents, IReadOnlyList<DocumentInfo> generated)
+    {
+        CodeSolution code = new(documents);
+        code.Add(solution);
+        if (generated.Count > 0)
+        {
+            code.AddGenerated(generated);
+        }
 
-    public Workspace Workspace => _workspace;
+        return code;
+    }
+
+    /// <summary>The solution as it is now, for one query to read from start to end.</summary>
+    internal CodeSolution Code => _code;
+
+    public Solution Solution => _code.Solution;
+
+    public Workspace Workspace => _code.Workspace;
 
     public IReadOnlyList<WorkspaceProject> Projects { get; }
 
@@ -165,9 +181,16 @@ public sealed class CodeWorkspace : IDisposable
 
     /// <summary>The document a path is read in: its own project's (the deepest project folder holding it) when it is in several.</summary>
     public Document? DocumentFor(string path) =>
-        _documents.TryGetValue(RepoPath.Normalize(path), out List<DocumentId>? ids) ? Solution.GetDocument(ids[0]) : null;
+        _code.DocumentFor(path);
 
-    public void Dispose() => _workspace.Dispose();
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+            _code.Dispose();
+        }
+    }
 
     public static async Task<CodeWorkspace> BuildAsync(CodeFiles files, CodeWorkspaceOptions? options = null, IProgress<CodeWorkspaceProgress>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -186,23 +209,22 @@ public sealed class CodeWorkspace : IDisposable
         List<string> webPaths = all.Where(p => Web.WebCode.KindOf(p) is Web.WebFileKind.Razor or Web.WebFileKind.WebForms or Web.WebFileKind.Script or Web.WebFileKind.Style
             || Path.GetFileName(p).ToLowerInvariant() is "bundleconfig.json" or "compilerconfig.json").Where(p => Slicing.RepositoryIndex.IsIndexed(p)).ToList();
         IReadOnlyDictionary<string, string> buildTexts = await files.ReadAsync(buildFiles, cancellationToken).ConfigureAwait(false);
-        IReadOnlyDictionary<string, string> sources = await files.ReadAsync(csharp, cancellationToken).ConfigureAwait(false);
-        IReadOnlyDictionary<string, string> webTexts = await files.ReadAsync(webPaths, cancellationToken).ConfigureAwait(false);
-        IReadOnlyDictionary<string, string> typeScript = await files.ReadAsync([.. all.Where(TsCode.Reads)], cancellationToken).ConfigureAwait(false);
+        (Dictionary<string, PackedText> sources, int skippedLarge) = Pack(await files.ReadAsync(csharp, cancellationToken).ConfigureAwait(false), options.MaxFileChars);
+        (Dictionary<string, PackedText> webTexts, _) = Pack(await files.ReadAsync(webPaths, cancellationToken).ConfigureAwait(false), options.MaxFileChars);
+        (Dictionary<string, PackedText> typeScript, _) = Pack(await files.ReadAsync([.. all.Where(TsCode.Reads)], cancellationToken).ConfigureAwait(false), options.MaxFileChars);
         TimeSpan readTime = read.Elapsed;
         cancellationToken.ThrowIfCancellationRequested();
 
         Dictionary<string, string> buildByPath = new(buildTexts.Select(kv => KeyValuePair.Create(RepoPath.Normalize(kv.Key), kv.Value)), StringComparer.OrdinalIgnoreCase);
-        int skippedLarge = sources.Count(kv => kv.Value.Length > options.MaxFileChars);
-        List<string> sourcePaths = sources.Where(kv => kv.Value.Length <= options.MaxFileChars).Select(kv => RepoPath.Normalize(kv.Key)).Order(StringComparer.Ordinal).ToList();
-        Dictionary<string, string> sourceText = sources.ToDictionary(kv => RepoPath.Normalize(kv.Key), kv => kv.Value, StringComparer.OrdinalIgnoreCase);
+        List<string> sourcePaths = [.. sources.Keys.Order(StringComparer.Ordinal)];
 
-        // Project files, as XML.
+        // Project files, as XML. Most are read through the same few props files, which are parsed once for all of them.
+        Dictionary<string, XDocument?> props = new(StringComparer.OrdinalIgnoreCase);
         List<ProjectFile> parsed = new();
         List<SkippedProject> skipped = new();
         foreach (string path in projectPaths)
         {
-            ProjectFile project = ProjectFileReader.Read(path, p => buildByPath.GetValueOrDefault(p), allSet.Contains);
+            ProjectFile project = ProjectFileReader.Read(path, p => buildByPath.GetValueOrDefault(p), allSet.Contains, props: props);
             if (project.Problem is { } problem)
             {
                 skipped.Add(new SkippedProject(path, problem));
@@ -216,9 +238,7 @@ public sealed class CodeWorkspace : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         Dictionary<string, MetadataReference> committed = await CommittedAssembliesAsync(files, parsed, allSet, cancellationToken).ConfigureAwait(false);
         Builder builder = new(options, files.RootPath, parsed, sourcePaths, buildByPath, committed);
-        (SolutionInfo solution, Dictionary<string, List<DocumentId>> documents, List<WorkspaceProject> projects) = builder.Build(sourceText, progress, cancellationToken);
-        AdhocWorkspace workspace = new();
-        workspace.AddSolution(solution);
+        (SolutionInfo solution, Dictionary<string, List<DocumentId>> documents, List<WorkspaceProject> projects) = builder.Build(sources, progress, cancellationToken);
         WorkspaceStats stats = new(
             documents.Count,
             skippedLarge,
@@ -228,13 +248,28 @@ public sealed class CodeWorkspace : IDisposable
             readTime,
             total.Elapsed);
         progress?.Report(new CodeWorkspaceProgress("ready", stats.Files, stats.Projects, stats.PackagesFound, stats.PackagesMissing));
-        return new CodeWorkspace(workspace, documents, projects, skipped, stats)
+        return new CodeWorkspace(solution, documents, projects, skipped, stats)
         {
             AllPaths = all,
-            WebTexts = webTexts.Where(kv => kv.Value.Length <= options.MaxFileChars).ToDictionary(kv => RepoPath.Normalize(kv.Key), kv => kv.Value, StringComparer.Ordinal),
-            TypeScriptTexts = typeScript.Where(kv => kv.Value.Length <= options.MaxFileChars).ToDictionary(kv => RepoPath.Normalize(kv.Key), kv => kv.Value, StringComparer.Ordinal),
-            SourceTexts = sourceText.Where(kv => kv.Value.Length <= options.MaxFileChars).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
+            WebTexts = new PackedTexts(webTexts),
+            TypeScriptTexts = new PackedTexts(typeScript),
+            SourceTexts = new PackedTexts(sources),
         };
+    }
+
+    /// <summary>The files' texts packed, without the ones larger than <paramref name="maxChars"/>, and how many those are.</summary>
+    private static (Dictionary<string, PackedText> Packed, int SkippedLarge) Pack(IReadOnlyDictionary<string, string> texts, int maxChars)
+    {
+        List<KeyValuePair<string, string>> wanted = [.. texts.Where(kv => kv.Value.Length <= maxChars)];
+        PackedText[] packed = new PackedText[wanted.Count];
+        Parallel.For(0, wanted.Count, i => packed[i] = PackedText.Of(wanted[i].Value));
+        Dictionary<string, PackedText> byPath = new(wanted.Count, StringComparer.Ordinal);
+        for (int i = 0; i < packed.Length; i++)
+        {
+            byPath.Add(RepoPath.Normalize(wanted[i].Key), packed[i]);
+        }
+
+        return (byPath, texts.Count - wanted.Count);
     }
 
     /// <summary>
@@ -278,21 +313,16 @@ public sealed class CodeWorkspace : IDisposable
         return references;
     }
 
-    internal static MetadataReference Reference(string path) => MetadataCache.GetOrAdd(path, p =>
-    {
-        string xml = Path.ChangeExtension(p, ".xml");
-        return MetadataReference.CreateFromFile(p, documentation: File.Exists(xml) ? XmlDocumentationProvider.CreateFromFile(xml) : null);
-    });
-
     /// <summary>Turns project files into a solution: references, options, documents and generated global usings.</summary>
     private sealed class Builder(CodeWorkspaceOptions options, string rootPath, List<ProjectFile> projects, List<string> sources, Dictionary<string, string> buildFiles, Dictionary<string, MetadataReference> committed)
     {
         private readonly Dictionary<string, ProjectFile> _byPath = projects.ToDictionary(p => p.Path, StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, ProjectId> _ids = projects.ToDictionary(p => p.Path, _ => ProjectId.CreateNewId(), StringComparer.OrdinalIgnoreCase);
         private readonly NuGetCache _nuget = new(options.References.NuGetRoot);
+        private readonly Dictionary<string, PackedTextLoader> _loaders = new(StringComparer.Ordinal);
 
         public (SolutionInfo Solution, Dictionary<string, List<DocumentId>> Documents, List<WorkspaceProject> Projects) Build(
-            Dictionary<string, string> texts,
+            Dictionary<string, PackedText> texts,
             IProgress<CodeWorkspaceProgress>? progress,
             CancellationToken ct)
         {
@@ -443,7 +473,7 @@ public sealed class CodeWorkspace : IDisposable
         private (ProjectInfo Info, WorkspaceProject Result) ProjectInfoFor(
             ProjectFile project,
             IEnumerable<string> ownedSources,
-            Dictionary<string, string> texts,
+            Dictionary<string, PackedText> texts,
             Dictionary<string, List<DocumentId>> documents)
         {
             ProjectId id = _ids[project.Path];
@@ -471,14 +501,14 @@ public sealed class CodeWorkspace : IDisposable
 
             List<MetadataReference> metadata = frameworkAssemblies.Paths.Concat(packages.Assemblies).Concat(legacyAssemblies)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Select(Reference)
+                .Select(path => (MetadataReference)AssemblyOnDisk.At(path))
                 .Concat(legacyCommitted)
                 .ToList();
 
             List<DocumentInfo> docs = new();
             foreach (string source in ownedSources.Order(StringComparer.Ordinal))
             {
-                if (!texts.TryGetValue(source, out string? text))
+                if (!texts.TryGetValue(source, out PackedText? text))
                 {
                     continue;
                 }
@@ -608,7 +638,7 @@ public sealed class CodeWorkspace : IDisposable
             return (found, inRepository, missing);
         }
 
-        private (ProjectInfo Info, WorkspaceProject Result) FallbackProject(List<string> orphans, Dictionary<string, string> texts, Dictionary<string, List<DocumentId>> documents)
+        private (ProjectInfo Info, WorkspaceProject Result) FallbackProject(List<string> orphans, Dictionary<string, PackedText> texts, Dictionary<string, List<DocumentId>> documents)
         {
             ProjectId id = ProjectId.CreateNewId();
             TargetFramework framework = options.References.Newest() ?? new TargetFramework(FrameworkFamily.NetCore, new Version(10, 0));
@@ -617,7 +647,7 @@ public sealed class CodeWorkspace : IDisposable
             List<DocumentInfo> docs = new();
             foreach (string source in orphans)
             {
-                if (!texts.TryGetValue(source, out string? text))
+                if (!texts.TryGetValue(source, out PackedText? text))
                 {
                     continue;
                 }
@@ -637,7 +667,7 @@ public sealed class CodeWorkspace : IDisposable
                 compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: true, assemblyIdentityComparer: DesktopAssemblyIdentityComparer.Default),
                 parseOptions: new CSharpParseOptions(Microsoft.CodeAnalysis.CSharp.LanguageVersion.Preview, DocumentationMode.Parse, SourceCodeKind.Regular, framework.PreprocessorSymbols()),
                 documents: docs,
-                metadataReferences: assemblies.Paths.Select(Reference));
+                metadataReferences: assemblies.Paths.Select(AssemblyOnDisk.At));
             return (info, new WorkspaceProject
             {
                 Id = id,
@@ -649,13 +679,23 @@ public sealed class CodeWorkspace : IDisposable
             });
         }
 
-        private static DocumentInfo DocumentOf(DocumentId id, string path, string text) =>
+        private DocumentInfo DocumentOf(DocumentId id, string path, PackedText text) =>
             DocumentInfo.Create(
                 id,
                 Path.GetFileName(path),
                 folders: RepoPath.DirectoryOf(path).Split('/', StringSplitOptions.RemoveEmptyEntries),
-                loader: TextLoader.From(TextAndVersion.Create(SourceText.From(CSharpSource.Readable(text), Encoding.UTF8), VersionStamp.Create(), path)),
+                loader: LoaderOf(path, text),
                 filePath: path);
+
+        private PackedTextLoader LoaderOf(string path, PackedText text)
+        {
+            if (!_loaders.TryGetValue(path, out PackedTextLoader? loader))
+            {
+                _loaders[path] = loader = new PackedTextLoader(text, path);
+            }
+
+            return loader;
+        }
 
         /// <summary>What the SDK would generate: implicit usings, &lt;Using&gt; items, InternalsVisibleTo attributes.</summary>
         private static DocumentInfo GlobalUsings(ProjectId id, ProjectFile project, List<ProjectFile> closure)
