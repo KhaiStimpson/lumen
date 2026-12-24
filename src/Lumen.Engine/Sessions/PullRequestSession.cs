@@ -145,22 +145,19 @@ public sealed class PullRequestSession : IDisposable
     }
 
     /// <summary>
-    /// Lets go of what can be read from the repository again: the workspaces, the index and its links, and the diffs made
+    /// Lets go of what can be read from the repository again: the workspaces, and the diffs made
     /// on request. The diff, slices, marks and events stay. False when there was nothing large.
     /// </summary>
     internal bool ReleaseCode()
     {
         bool released = Symbols?.Release() ?? false;
 
-        // A running analysis still needs its index; it is let go once that is done.
+        // A running analysis keeps what it has made until it is done.
         if (!IsFinished)
         {
             return released;
         }
 
-        released |= Index is not null || SliceRun?.Graph is not null;
-        Index = null;
-        SliceRun = SliceRun is { } run ? run with { Graph = null } : null;
         Ranges.Clear();
         WhitespaceDiffs.Clear();
         ThreadChanges.Clear();
