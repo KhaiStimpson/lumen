@@ -84,10 +84,14 @@ public sealed class FileTreeTests
         Assert.DoesNotContain(file, pr.TreeRows);
         Assert.Equal(file.File, pr.SelectedFile);
 
-        // Right opens it, and Down goes on into it.
+        // Right opens it, and again goes to the first thing in it; so does Down.
         await session.PressAsync(PhysicalKey.ArrowRight);
         Assert.True(folder.IsExpanded);
         Assert.Contains(file, pr.TreeRows);
+        Assert.Same(folder, pr.SelectedNode);
+        await session.PressAsync(PhysicalKey.ArrowRight);
+        Assert.Same(folder.Children[0], pr.SelectedNode);
+        await session.PressAsync(PhysicalKey.ArrowLeft);
         Assert.Same(folder, pr.SelectedNode);
         await session.PressAsync(PhysicalKey.ArrowDown);
         Assert.Same(folder.Children[0], pr.SelectedNode);

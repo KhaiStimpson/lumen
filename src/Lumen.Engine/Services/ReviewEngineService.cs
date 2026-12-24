@@ -33,7 +33,7 @@ public sealed partial class ReviewEngineService(
         IServerStreamWriter<PullRequestEvent> responseStream,
         ServerCallContext context)
     {
-        PullRequestSession session;
+        ReviewTarget target;
         if (request.Local is { ClonePath.Length: > 0 } local)
         {
             try
@@ -44,7 +44,7 @@ public sealed partial class ReviewEngineService(
                     local.BaseRef = await localRepositories.DefaultBaseAsync(local.ClonePath, context.CancellationToken).ConfigureAwait(false);
                 }
 
-                session = sessions.GetOrStart(ProtoMapper.FromProto(local), request.Refresh);
+                target = ProtoMapper.FromProto(local);
             }
             catch (ArgumentException ex)
             {
@@ -53,10 +53,10 @@ public sealed partial class ReviewEngineService(
         }
         else
         {
-            session = sessions.GetOrStart(ProtoMapper.ToKey(request.PullRequest), request.Refresh);
+            target = new PullRequestTarget(ProtoMapper.ToKey(request.PullRequest));
         }
 
-        await foreach (PullRequestEvent evt in session.SubscribeAsync(context.CancellationToken).ConfigureAwait(false))
+        await foreach (PullRequestEvent evt in sessions.Watch(target, request.Refresh, context.CancellationToken).ConfigureAwait(false))
         {
             await responseStream.WriteAsync(evt, context.CancellationToken).ConfigureAwait(false);
         }

@@ -149,6 +149,33 @@ internal sealed class GitPullRequestCheckout : IPullRequestCheckout
     public Task<IReadOnlyDictionary<string, string>> ReadHeadFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken) =>
         ReadFilesAsync(HeadSha, paths, GitObjectReader.ReadTextAsync, cancellationToken);
 
+    public async Task FetchHeadFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
+    {
+        Tree tree = await TreeAsync(HeadSha, cancellationToken).ConfigureAwait(false);
+        string[] wanted = [.. paths.Select(p => tree.Blobs.GetValueOrDefault(p)).OfType<string>().Distinct(StringComparer.Ordinal)];
+        if (wanted.Length == 0)
+        {
+            return;
+        }
+
+        await _fetchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            const string missing = " missing";
+            GitResult held = await _git.RunAsync(_gitDir, ["cat-file", "--batch-check"], cancellationToken, NoLazyFetch, throwOnError: false, standardInput: string.Join('\n', wanted) + "\n").ConfigureAwait(false);
+            string[] lacking = [.. held.StandardOutput.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.EndsWith(missing, StringComparison.Ordinal)).Select(l => l[..^missing.Length])];
+            if (lacking.Length > 0)
+            {
+                IReadOnlyDictionary<string, string>? env = await _environment(cancellationToken).ConfigureAwait(false);
+                await FetchContentsAsync(lacking, env, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _fetchGate.Release();
+        }
+    }
+
     public async Task<string?> ReadHeadFileAsync(string path, CancellationToken cancellationToken)
     {
         string relative = HeadPath(path);

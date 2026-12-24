@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Lumen.Code.Symbols;
 using Lumen.Engine.Symbols;
 
@@ -164,6 +165,38 @@ public sealed class SymbolSourceTests
         await releasing;
 
         Assert.All(answers, a => Assert.Equal("Greeter", a));
+    }
+
+    [Fact]
+    public async Task ABuildLetGoDoesNotAnnounceItselfOverTheOneThatReplacedIt()
+    {
+        TaskCompletionSource first = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        ConcurrentQueue<string> announced = new();
+        int heads = 0;
+        using SymbolSource source = Start(
+            async ct =>
+            {
+                if (Interlocked.Increment(ref heads) > 1)
+                {
+                    throw new IOException("The second build fails.");
+                }
+
+                await first.Task;
+                return await BuildAsync(CancellationToken.None);
+            },
+            (workspace, _, _) => announced.Enqueue(workspace is null ? "none" : "ready"));
+        Task<SymbolLease?> waiting = source.HeadAsync(CancellationToken.None);
+        await UntilAsync(() => Volatile.Read(ref heads) == 1);
+        source.Release();
+        Assert.Null(await source.HeadAsync(CancellationToken.None));
+
+        first.SetResult();
+        using SymbolLease? lease = await waiting;
+        Assert.Equal("Greeter", await OutlineAsync(lease!));
+        await UntilAsync(() => !announced.IsEmpty);
+        await Task.Delay(200);
+
+        Assert.Equal(["none"], announced);
     }
 
     private SymbolSource Start(Func<CancellationToken, Task<CodeWorkspace>> head, Action<CodeWorkspace?, string?, TimeSpan>? built = null) =>

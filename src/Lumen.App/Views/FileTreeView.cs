@@ -57,7 +57,7 @@ public sealed class FileTreeView : ListBox
     {
         Key.Left => Expand(row, false, everything) || SelectParent(row),
         Key.Subtract => Expand(row, false, everything: false) || SelectParent(row),
-        Key.Right => Expand(row, true, everything),
+        Key.Right => Expand(row, true, everything) || SelectFirstChild(row),
         Key.Add => Expand(row, true, everything: false),
         Key.Enter => Expand(row, !row.IsExpanded, everything),
         Key.Divide => Expand(row, false, everything: true),
@@ -90,10 +90,26 @@ public sealed class FileTreeView : ListBox
             return false;
         }
 
-        ScrollIntoView(parent);
-        SelectedIndex = parent;
-        ContainerFromIndex(parent)?.Focus(NavigationMethod.Directional);
+        Select(parent);
         return true;
+    }
+
+    private bool SelectFirstChild(FileTreeNode row)
+    {
+        if (!row.IsFolder || ItemsSource is not FileTreeRows rows || rows.IndexOf(row) is not (>= 0 and int at) || at + 1 >= rows.Count)
+        {
+            return false;
+        }
+
+        Select(at + 1);
+        return true;
+    }
+
+    private void Select(int index)
+    {
+        ScrollIntoView(index);
+        SelectedIndex = index;
+        ContainerFromIndex(index)?.Focus(NavigationMethod.Directional);
     }
 
     private void OnDoubleTapped(object? sender, TappedEventArgs e)

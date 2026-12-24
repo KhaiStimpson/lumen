@@ -88,6 +88,9 @@ public sealed class PullRequestSession : IDisposable
     /// <summary>A call about a review no longer loaded started it, not someone opening it; until someone does.</summary>
     internal bool StartedByCall { get; set; }
 
+    /// <summary>A commit newer than the one last looked at, loaded for a call: it counts as opened once someone opens the review.</summary>
+    internal string? UnseenHead { get; set; }
+
     /// <summary>Serialises pending-review changes, so two comments can't each start a review.</summary>
     internal SemaphoreSlim ReviewGate { get; } = new(1, 1);
 
@@ -275,8 +278,7 @@ public sealed class PullRequestSession : IDisposable
         or PullRequestEvent.EventOneofCase.SymbolsReady;
 
     /// <summary>Replays everything published so far, then streams live events until cancelled.</summary>
-    public async IAsyncEnumerable<PullRequestEvent> SubscribeAsync(
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    public IAsyncEnumerable<PullRequestEvent> SubscribeAsync(CancellationToken cancellationToken)
     {
         Channel<PullRequestEvent> channel = Channel.CreateUnbounded<PullRequestEvent>(new UnboundedChannelOptions { SingleReader = true });
         lock (_gate)
@@ -289,6 +291,13 @@ public sealed class PullRequestSession : IDisposable
             _subscribers.Add(channel);
         }
 
+        return ReadAsync(channel, cancellationToken);
+    }
+
+    private async IAsyncEnumerable<PullRequestEvent> ReadAsync(
+        Channel<PullRequestEvent> channel,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
         try
         {
             await foreach (PullRequestEvent evt in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))

@@ -53,10 +53,27 @@ public sealed partial class PullRequestSessionManager(
                 existing.StartedByCall = false;
                 existing.Touch();
                 existing.Symbols?.Resume();
+                if (existing.UnseenHead is { } head)
+                {
+                    existing.UnseenHead = null;
+                    _ = Task.Run(() => RecordVisitAsync(existing, head, existing.Cancellation));
+                }
+
                 return existing;
             }
 
             return Start(target, refresh ? null : ClosedAs(key));
+        }
+    }
+
+    /// <summary>
+    /// Opens a review and watches it, in one step: a review being opened can't be let go before its watcher counts.
+    /// </summary>
+    public IAsyncEnumerable<PullRequestEvent> Watch(ReviewTarget target, bool refresh, CancellationToken cancellationToken)
+    {
+        lock (_startGate)
+        {
+            return GetOrStart(target, refresh).SubscribeAsync(cancellationToken);
         }
     }
 
@@ -168,12 +185,13 @@ public sealed partial class PullRequestSessionManager(
     private void Forget(PullRequestSession session)
     {
         _sessions.TryRemove(session.Key, out _);
-        if (session.Snapshot is { } snapshot)
+        if (session is { StartedByCall: false, Snapshot: { } snapshot })
         {
             _closed[session.Key] = new ClosedReview(session.Target, snapshot.HeadSha, session.PreviousVisit);
         }
         else if (session.Resumed is { } resumed)
         {
+            // Nobody saw what a call loaded: the review is still as it was when someone last looked at it.
             _closed[session.Key] = resumed;
         }
 
@@ -375,6 +393,28 @@ public sealed partial class PullRequestSessionManager(
             session.PreviousVisit = session.Resumed is { } resumed && resumed.HeadSha == headSha
                 ? resumed.PreviousVisit
                 : await visits.GetVisitAsync(session.Target, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogVisitNotRecorded(logger, ex, session.Key);
+        }
+
+        lock (_startGate)
+        {
+            if (session.StartedByCall && session.Resumed?.HeadSha != headSha)
+            {
+                session.UnseenHead = headSha;
+                return;
+            }
+        }
+
+        await RecordVisitAsync(session, headSha, ct).ConfigureAwait(false);
+    }
+
+    private async Task RecordVisitAsync(PullRequestSession session, string headSha, CancellationToken ct)
+    {
+        try
+        {
             await visits.RecordOpenedAsync(session.Target, headSha, time.GetUtcNow(), ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

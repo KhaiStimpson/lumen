@@ -226,6 +226,61 @@ public sealed class SessionLifetimeTests : IAsyncLifetime
         Assert.Single((await Client.SetMarkedAsync(mark)).Marks);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACommitOnlyARefusedCallLoadedIsStillNewWhenTheReviewIsOpened(bool letGoAgain)
+    {
+        PullRequestRef pr = await OpenAndLeaveAsync(Local);
+        string seen = _repo.Value.HeadSha;
+        _time.Advance(ReviewGone);
+        Sessions.ReleaseIdle();
+        _repo.Value.Git("checkout", "-q", FixtureRepository.HeadBranch);
+        _repo.Value.Git("commit", "-q", "--allow-empty", "-m", "Another commit");
+        SetMarkedRequest mark = new() { PullRequest = pr, Units = { EditModel }, Marked = true };
+        await Assert.ThrowsAsync<RpcException>(async () => await Client.SetMarkedAsync(mark));
+        await UntilAsync(() => Sessions.Find(Key(pr)) is { IsFinished: true });
+        if (letGoAgain)
+        {
+            _time.Advance(ReviewGone);
+            Sessions.ReleaseIdle();
+            Assert.Null(Sessions.Find(Key(pr)));
+            await Assert.ThrowsAsync<RpcException>(async () => await Client.SetMarkedAsync(mark));
+        }
+
+        await OpenAndLeaveAsync(Local);
+        SinceLastLook since = await Client.GetSinceLastLookAsync(new GetSinceLastLookRequest { PullRequest = pr });
+        Assert.Equal(seen, since.OldHeadSha);
+
+        // Opened now, so it is the last look from here on.
+        IPullRequestVisitStore visits = _engine.Services.GetRequiredService<IPullRequestVisitStore>();
+        ReviewTarget target = Sessions.Find(Key(pr))!.Target;
+        string? opened = null;
+        for (int i = 0; i < 100 && opened != since.NewHeadSha; i++)
+        {
+            await Task.Delay(50);
+            opened = (await visits.GetVisitAsync(target, CancellationToken.None))?.LastOpenedHead;
+        }
+
+        Assert.Equal(since.NewHeadSha, opened);
+    }
+
+    [Fact]
+    public async Task AReviewCountsAsWatchedFromTheMomentItIsOpened()
+    {
+        PullRequestRef pr = await OpenAndLeaveAsync(PullRequest(42));
+        IAsyncEnumerable<PullRequestEvent> watch = Sessions.Watch(new PullRequestTarget(Key(pr)), refresh: false, CancellationToken.None);
+
+        // Before the first event is read.
+        _time.Advance(ReviewGone);
+        Sessions.ReleaseIdle();
+
+        PullRequestSession session = Sessions.Find(Key(pr))!;
+        Assert.Equal(1, session.SubscriberCount);
+        await using IAsyncEnumerator<PullRequestEvent> events = watch.GetAsyncEnumerator();
+        Assert.True(await events.MoveNextAsync());
+    }
+
     [Fact]
     public async Task ClosingAReviewDoesNotCountAsALookAtItsChanges()
     {

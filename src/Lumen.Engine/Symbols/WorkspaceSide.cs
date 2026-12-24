@@ -176,7 +176,7 @@ internal sealed class WorkspaceSide(
     {
         Stopwatch stopwatch = Stopwatch.StartNew();
         CodeWorkspace? workspace = await load.Completion.ConfigureAwait(false);
-        if (workspace is not null || !load.Released)
+        if (!load.Released)
         {
             built?.Invoke(workspace, Problem, stopwatch.Elapsed);
         }

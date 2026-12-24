@@ -61,6 +61,9 @@ public interface IPullRequestCheckout
         return Task.FromResult(files);
     }
 
+    /// <summary>Gets the head files this checkout doesn't hold yet, all at once, for a caller about to read them in parts.</summary>
+    Task FetchHeadFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken) => Task.CompletedTask;
+
     /// <summary>Several head files at once; a file that can't be read is left out.</summary>
     async Task<IReadOnlyDictionary<string, string>> ReadHeadFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
     {

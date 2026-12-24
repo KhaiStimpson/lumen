@@ -28,10 +28,7 @@ public sealed partial class ReviewAnalysis(
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly ParsedFileCache Parsed = new();
 
-    /// <summary>
-    /// How many of the repository's files are read before they are parsed and their texts let go. Large, because a part
-    /// whose contents a clone lacks is a fetch of its own.
-    /// </summary>
+    /// <summary>How many of the repository's files are read before they are parsed and their texts let go.</summary>
     private const int FilesPerRead = 4_000;
 
     public async Task RunAsync(
@@ -153,6 +150,7 @@ public sealed partial class ReviewAnalysis(
     public static async Task<RepositoryIndex> BuildIndexAsync(IPullRequestCheckout checkout, CancellationToken ct)
     {
         IReadOnlyList<string> paths = await checkout.ListHeadFilesAsync(ct).ConfigureAwait(false);
+        await checkout.FetchHeadFilesAsync([.. paths.Where(RepositoryIndex.IsIndexed)], ct).ConfigureAwait(false);
         RepositoryIndexBuilder index = new(Parsed);
         int missing = 0;
         foreach (string[] part in paths.Chunk(FilesPerRead))
