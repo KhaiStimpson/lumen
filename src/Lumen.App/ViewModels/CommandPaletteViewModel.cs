@@ -78,6 +78,12 @@ public sealed partial class CommandPaletteViewModel : ObservableObject, IDisposa
         {
             Refresh();
         }
+        else
+        {
+            // The items act on the review that was open: kept, they would keep it after it closes.
+            Items.Clear();
+            Select(null);
+        }
     }
 
     public void Open()

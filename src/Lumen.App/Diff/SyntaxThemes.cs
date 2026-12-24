@@ -13,7 +13,8 @@ namespace Lumen.App.Diff;
 
 /// <summary>
 /// TextMate syntax highlighting coloured by the Gauge syn-* tokens (gauge-design-kit PLATFORMS.md, Code colours).
-/// The theme is built from the current variant's resources, and rebuilt when the variant changes.
+/// The theme is built from the current variant's resources; <see cref="SyntaxHighlighting"/> applies it again when the
+/// variant changes.
 /// </summary>
 public static class SyntaxThemes
 {
@@ -46,15 +47,7 @@ public static class SyntaxThemes
         ("entity.name.label", "SynLabel", false),
     ];
 
-    public static TextMate.Installation Install(TextEditor editor, string? path)
-    {
-        TextMate.Installation installation = editor.InstallTextMate(Registry);
-        Apply(installation, editor);
-        SetLanguage(installation, path);
-
-        editor.ActualThemeVariantChanged += (_, _) => Apply(installation, editor);
-        return installation;
-    }
+    public static TextMate.Installation Install(TextEditor editor) => editor.InstallTextMate(Registry);
 
     public static void SetLanguage(TextMate.Installation installation, string? path)
     {
@@ -63,7 +56,7 @@ public static class SyntaxThemes
         installation.SetGrammar(language is null ? null : Registry.GetScopeByLanguageId(language.Id));
     }
 
-    private static void Apply(TextMate.Installation installation, TextEditor editor)
+    public static void Apply(TextMate.Installation installation, TextEditor editor)
     {
         using MemoryStream json = new(Encoding.UTF8.GetBytes(ThemeJson(editor, editor.ActualThemeVariant)));
         using StreamReader reader = new(json);

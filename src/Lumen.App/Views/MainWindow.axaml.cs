@@ -78,6 +78,10 @@ public sealed partial class MainWindow : Window
                     {
                         _ = App.Motion.DialogInAsync(SlicingReportCard, CancellationToken.None);
                     }
+                    else if (e.PropertyName == nameof(MainWindowViewModel.Current))
+                    {
+                        Avalonia.Threading.Dispatcher.UIThread.Post(ForgetClosedView, Avalonia.Threading.DispatcherPriority.Background);
+                    }
                 };
                 vm.Palette.PropertyChanged += (_, e) =>
                 {
@@ -174,6 +178,30 @@ public sealed partial class MainWindow : Window
 
     /// <summary>The element each pane last had focus on, so F6 goes back there.</summary>
     private readonly Dictionary<Control, IInputElement> _paneFocus = [];
+
+    /// <summary>A view that left the window takes its panes with it: remembered, they would keep it and its review.</summary>
+    private void ForgetClosedView()
+    {
+        // AvaloniaEdit remembers whatever had the focus last, in the editor of a closed review or not, until something else has it.
+        if (FocusManager?.GetFocusedElement() is null)
+        {
+            Focus();
+        }
+
+        foreach (Control pane in _paneFocus.Where(p => !p.Key.IsAttachedToVisualTree() || p.Value is Visual last && !last.IsAttachedToVisualTree()).Select(p => p.Key).ToList())
+        {
+            _paneFocus.Remove(pane);
+        }
+
+        if (ViewModel?.IsHome == true)
+        {
+            // The inbox allocates next to nothing, so a big review's memory would sit unused for as long as it is up. Once it
+            // has drawn, one collection (about 50 ms) gives it back to the system.
+            Avalonia.Threading.Dispatcher.UIThread.Post(
+                () => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true),
+                Avalonia.Threading.DispatcherPriority.ApplicationIdle);
+        }
+    }
 
     private void MovePane(bool forward)
     {

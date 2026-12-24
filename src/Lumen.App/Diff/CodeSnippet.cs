@@ -6,7 +6,6 @@ using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
-using AvaloniaEdit.TextMate;
 
 namespace Lumen.App.Diff;
 
@@ -32,7 +31,7 @@ public sealed class CodeSnippet : UserControl
         AvaloniaProperty.Register<CodeSnippet, bool>(nameof(ShowLineNumbers), true);
 
     private readonly TextEditor _editor;
-    private readonly TextMate.Installation _syntax;
+    private readonly SyntaxHighlighting _syntax;
     private readonly NumberMargin _numbers;
 
     public CodeSnippet()
@@ -68,7 +67,7 @@ public sealed class CodeSnippet : UserControl
         _editor.TextArea.TextView.BackgroundRenderers.Add(new HighlightRenderer(this));
         _numbers = new NumberMargin(this);
         _editor.TextArea.LeftMargins.Insert(0, _numbers);
-        _syntax = SyntaxThemes.Install(_editor, null);
+        _syntax = new SyntaxHighlighting(_editor);
         Content = _editor;
     }
 
@@ -117,7 +116,7 @@ public sealed class CodeSnippet : UserControl
         }
         else if (change.Property == PathProperty)
         {
-            SyntaxThemes.SetLanguage(_syntax, Path);
+            _syntax.SetLanguage(Path);
         }
         else if (change.Property == ShowLineNumbersProperty)
         {
