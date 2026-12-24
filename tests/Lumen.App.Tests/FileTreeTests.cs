@@ -98,6 +98,25 @@ public sealed class FileTreeTests
     }
 
     [AvaloniaFact]
+    public async Task RightOnAFileGoesToTheRowBelow()
+    {
+        await using AppSession session = await AppSession.OpenAsync();
+        PullRequestViewModel pr = session.PullRequest;
+        pr.ShowFiles();
+        await Fixture.PumpAsync(10);
+        FileTreeView tree = session.Find<FileTreeView>("FileTree");
+        FileTreeNode file = pr.TreeRows.First(n => !n.IsFolder);
+        int at = pr.TreeRows.IndexOf(file);
+        tree.SelectedIndex = at;
+        await Fixture.PumpAsync();
+        tree.ContainerFromIndex(at)!.Focus();
+
+        await session.PressAsync(PhysicalKey.ArrowRight);
+
+        Assert.Equal(at + 1, tree.SelectedIndex);
+    }
+
+    [AvaloniaFact]
     public async Task AFileReadInAClosedFolderIsSelectedAgainWhenTheFolderOpens()
     {
         await using AppSession session = await AppSession.OpenAsync();

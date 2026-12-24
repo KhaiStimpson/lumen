@@ -28,9 +28,17 @@ public partial class SymbolLoader(CodeWorkspaceOptions options, EngineWork work,
         int headBuilds = 0, baseBuilds = 0;
         bool announced = false;
         SymbolSource source = SymbolSource.Start(
-            token => CountedAsync(() => BuildAsync(session, checkout, first: Interlocked.Increment(ref headBuilds) == 1, token), token),
+            build =>
+            {
+                bool first = Interlocked.Increment(ref headBuilds) == 1;
+                return CountedAsync(() => BuildAsync(checkout, message => build.UnlessReplaced(() => Progress(session, message, replay: first)), build.Stop), build.Stop);
+            },
             SymbolChange.From(snapshot.Files),
-            token => CountedAsync(() => BuildBaseAsync(session, checkout, first: Interlocked.Increment(ref baseBuilds) == 1, token), token),
+            build =>
+            {
+                bool first = Interlocked.Increment(ref baseBuilds) == 1;
+                return CountedAsync(() => BuildBaseAsync(session.Key, checkout, message => build.UnlessReplaced(() => Progress(session, message, replay: first)), build.Stop), build.Stop);
+            },
             SymbolChange.BaseOf(snapshot.Files),
             time,
             ex => LogFailed(logger, ex, session.Key),
@@ -79,9 +87,9 @@ public partial class SymbolLoader(CodeWorkspaceOptions options, EngineWork work,
         await reading.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
-    private async Task<CodeWorkspace> BuildAsync(PullRequestSession session, IPullRequestCheckout checkout, bool first, CancellationToken ct)
+    private async Task<CodeWorkspace> BuildAsync(IPullRequestCheckout checkout, Action<string> report, CancellationToken ct)
     {
-        Progress(session, "Loading symbols: listing files…", first);
+        report("Loading symbols: listing files…");
         IReadOnlyList<string> paths = await checkout.ListHeadFilesAsync(ct).ConfigureAwait(false);
         CodeFiles files = new(checkout.RootPath, paths, (wanted, token) => checkout.ReadHeadFilesAsync(wanted, token))
         {
@@ -100,10 +108,10 @@ public partial class SymbolLoader(CodeWorkspaceOptions options, EngineWork work,
             switch (p.Step)
             {
                 case "reading":
-                    Progress(session, string.Create(CultureInfo.InvariantCulture, $"Loading symbols: reading {p.Files:N0} C# files and {p.Projects} project files…"), first);
+                    report(string.Create(CultureInfo.InvariantCulture, $"Loading symbols: reading {p.Files:N0} C# files and {p.Projects} project files…"));
                     break;
                 case "projects":
-                    Progress(session, string.Create(CultureInfo.InvariantCulture, $"Loading symbols: finding references for {p.Projects}+ projects (files read in {SymbolRequests.Describe(read.Elapsed)})…"), first);
+                    report(string.Create(CultureInfo.InvariantCulture, $"Loading symbols: finding references for {p.Projects}+ projects (files read in {SymbolRequests.Describe(read.Elapsed)})…"));
                     break;
             }
         });
@@ -115,12 +123,12 @@ public partial class SymbolLoader(CodeWorkspaceOptions options, EngineWork work,
     /// <c>git ls-tree</c> and read through one <c>git cat-file --batch</c>, never into the clone. Metadata references are
     /// shared with the head (process-wide); parsing is lazy, so files unchanged since the base cost nothing until asked.
     /// </summary>
-    private async Task<CodeWorkspace> BuildBaseAsync(PullRequestSession session, IPullRequestCheckout checkout, bool first, CancellationToken ct)
+    private async Task<CodeWorkspace> BuildBaseAsync(PullRequestKey key, IPullRequestCheckout checkout, Action<string> report, CancellationToken ct)
     {
         Stopwatch stopwatch = Stopwatch.StartNew();
         try
         {
-            Progress(session, "Loading base symbols: listing the merge-base's files…", first);
+            report("Loading base symbols: listing the merge-base's files…");
             IReadOnlyList<string> paths = await checkout.ListBaseFilesAsync(ct).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("this checkout can't list the merge-base's files");
             CodeFiles files = new(checkout.RootPath, paths, (wanted, token) => checkout.ReadBaseFilesAsync(wanted, token))
@@ -136,22 +144,22 @@ public partial class SymbolLoader(CodeWorkspaceOptions options, EngineWork work,
                 }
 
                 lastStep = p.Step;
-                Progress(session, string.Create(CultureInfo.InvariantCulture, $"Loading base symbols: reading {p.Files:N0} C# files and {p.Projects} project files…"), first);
+                report(string.Create(CultureInfo.InvariantCulture, $"Loading base symbols: reading {p.Files:N0} C# files and {p.Projects} project files…"));
             });
             CodeWorkspace workspace = await CodeWorkspace.BuildAsync(files, options, progress, ct).ConfigureAwait(false);
-            Progress(session, string.Create(CultureInfo.InvariantCulture, $"Base symbols ready: {workspace.Stats.Files:N0} files in {workspace.Stats.Projects} project{(workspace.Stats.Projects == 1 ? "" : "s")} ({SymbolRequests.Describe(stopwatch.Elapsed)})."), first);
-            LogBaseReady(logger, session.Key, workspace.Stats.Projects, workspace.Stats.Files, stopwatch.ElapsedMilliseconds);
+            report(string.Create(CultureInfo.InvariantCulture, $"Base symbols ready: {workspace.Stats.Files:N0} files in {workspace.Stats.Projects} project{(workspace.Stats.Projects == 1 ? "" : "s")} ({SymbolRequests.Describe(stopwatch.Elapsed)})."));
+            LogBaseReady(logger, key, workspace.Stats.Projects, workspace.Stats.Files, stopwatch.ElapsedMilliseconds);
             return workspace;
         }
         catch (OperationCanceledException)
         {
             // Ends the "Loading base symbols" the app shows; a review replayed later must not look busy.
-            Progress(session, "Base symbols load when they are asked for.", first);
+            report("Base symbols load when they are asked for.");
             throw;
         }
         catch (Exception ex)
         {
-            Progress(session, $"Base symbols aren't available: {ex.Message}.", first);
+            report($"Base symbols aren't available: {ex.Message}.");
             throw;
         }
     }

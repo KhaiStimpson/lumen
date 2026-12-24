@@ -9,7 +9,7 @@ namespace Lumen.Engine.Symbols;
 /// </summary>
 internal sealed class WorkspaceSide(
     SymbolChange change,
-    Func<CancellationToken, Task<CodeWorkspace>>? build,
+    Func<WorkspaceBuild, Task<CodeWorkspace>>? build,
     Func<Exception, string> describe,
     TimeProvider time,
     Action<CodeWorkspace?, string?, TimeSpan>? built = null)
@@ -141,11 +141,11 @@ internal sealed class WorkspaceSide(
         return load;
     }
 
-    private async Task<CodeWorkspace?> BuildAsync(Func<CancellationToken, Task<CodeWorkspace>> start, Load load)
+    private async Task<CodeWorkspace?> BuildAsync(Func<WorkspaceBuild, Task<CodeWorkspace>> start, Load load)
     {
         try
         {
-            CodeWorkspace workspace = await start(load.Stop.Token).ConfigureAwait(false);
+            CodeWorkspace workspace = await start(new WorkspaceBuild(action => UnlessReplaced(load, action), load.Stop.Token)).ConfigureAwait(false);
             if (!load.Stop.IsCancellationRequested)
             {
                 // Views, scripts and stylesheets are read in the background: C# answers never wait for them.
@@ -176,9 +176,24 @@ internal sealed class WorkspaceSide(
     {
         Stopwatch stopwatch = Stopwatch.StartNew();
         CodeWorkspace? workspace = await load.Completion.ConfigureAwait(false);
-        if (!load.Released)
+        UnlessReplaced(load, () =>
         {
-            built?.Invoke(workspace, Problem, stopwatch.Elapsed);
+            if (workspace is not null || !load.Released)
+            {
+                built?.Invoke(workspace, Problem, stopwatch.Elapsed);
+            }
+        });
+    }
+
+    /// <summary>Under the lock, so the load can't be replaced between the check and the action.</summary>
+    private void UnlessReplaced(Load load, Action action)
+    {
+        lock (_gate)
+        {
+            if (_current is null || _current == load)
+            {
+                action();
+            }
         }
     }
 

@@ -57,7 +57,7 @@ public sealed class FileTreeView : ListBox
     {
         Key.Left => Expand(row, false, everything) || SelectParent(row),
         Key.Subtract => Expand(row, false, everything: false) || SelectParent(row),
-        Key.Right => Expand(row, true, everything) || SelectFirstChild(row),
+        Key.Right => Expand(row, true, everything) || SelectNext(row),
         Key.Add => Expand(row, true, everything: false),
         Key.Enter => Expand(row, !row.IsExpanded, everything),
         Key.Divide => Expand(row, false, everything: true),
@@ -94,9 +94,10 @@ public sealed class FileTreeView : ListBox
         return true;
     }
 
-    private bool SelectFirstChild(FileTreeNode row)
+    /// <summary>An open folder's first child; after a file, the row below it.</summary>
+    private bool SelectNext(FileTreeNode row)
     {
-        if (!row.IsFolder || ItemsSource is not FileTreeRows rows || rows.IndexOf(row) is not (>= 0 and int at) || at + 1 >= rows.Count)
+        if (ItemsSource is not FileTreeRows rows || rows.IndexOf(row) is not (>= 0 and int at) || at + 1 >= rows.Count)
         {
             return false;
         }

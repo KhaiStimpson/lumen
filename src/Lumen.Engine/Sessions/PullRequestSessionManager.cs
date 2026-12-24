@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Lumen.Code.Symbols;
 using Lumen.Contracts;
@@ -34,6 +35,7 @@ public sealed partial class PullRequestSessionManager(
     private readonly Dictionary<PullRequestKey, ClosedReview> _closed = [];
     private readonly Lock _startGate = new();
     private bool _releasedBefore;
+    private Task _visitsRecorded = Task.CompletedTask;
 
     public PullRequestSession? Find(PullRequestKey key) => _sessions.GetValueOrDefault(key);
 
@@ -56,7 +58,7 @@ public sealed partial class PullRequestSessionManager(
                 if (existing.UnseenHead is { } head)
                 {
                     existing.UnseenHead = null;
-                    _ = Task.Run(() => RecordVisitAsync(existing, head, existing.Cancellation));
+                    _visitsRecorded = RecordAfterAsync(_visitsRecorded, existing, head);
                 }
 
                 return existing;
@@ -69,11 +71,17 @@ public sealed partial class PullRequestSessionManager(
     /// <summary>
     /// Opens a review and watches it, in one step: a review being opened can't be let go before its watcher counts.
     /// </summary>
-    public IAsyncEnumerable<PullRequestEvent> Watch(ReviewTarget target, bool refresh, CancellationToken cancellationToken)
+    public async IAsyncEnumerable<PullRequestEvent> Watch(ReviewTarget target, bool refresh, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        IAsyncEnumerable<PullRequestEvent> events;
         lock (_startGate)
         {
-            return GetOrStart(target, refresh).SubscribeAsync(cancellationToken);
+            events = GetOrStart(target, refresh).SubscribeAsync(cancellationToken);
+        }
+
+        await foreach (PullRequestEvent evt in events.ConfigureAwait(false))
+        {
+            yield return evt;
         }
     }
 
@@ -389,6 +397,9 @@ public sealed partial class PullRequestSessionManager(
     {
         try
         {
+            // The look before this one may still be on its way to the store.
+            await Volatile.Read(ref _visitsRecorded).WaitAsync(ct).ConfigureAwait(false);
+
             // Closed by the engine and opened again at the same head is still the same look.
             session.PreviousVisit = session.Resumed is { } resumed && resumed.HeadSha == headSha
                 ? resumed.PreviousVisit
@@ -409,6 +420,13 @@ public sealed partial class PullRequestSessionManager(
         }
 
         await RecordVisitAsync(session, headSha, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Not stopped with the review: the commit was shown, whatever becomes of the review after that.</summary>
+    private async Task RecordAfterAsync(Task before, PullRequestSession session, string headSha)
+    {
+        await before.ConfigureAwait(false);
+        await Task.Run(() => RecordVisitAsync(session, headSha, CancellationToken.None)).ConfigureAwait(false);
     }
 
     private async Task RecordVisitAsync(PullRequestSession session, string headSha, CancellationToken ct)

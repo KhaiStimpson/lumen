@@ -266,19 +266,24 @@ public sealed class SessionLifetimeTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AReviewCountsAsWatchedFromTheMomentItIsOpened()
+    public async Task AWatchCountsFromItsFirstReadUntilItIsDisposed()
     {
         PullRequestRef pr = await OpenAndLeaveAsync(PullRequest(42));
-        IAsyncEnumerable<PullRequestEvent> watch = Sessions.Watch(new PullRequestTarget(Key(pr)), refresh: false, CancellationToken.None);
+        IAsyncEnumerator<PullRequestEvent> unread = Sessions.Watch(new PullRequestTarget(Key(pr)), refresh: false, CancellationToken.None).GetAsyncEnumerator();
+        await unread.DisposeAsync();
+        Assert.Equal(0, Sessions.Find(Key(pr))!.SubscriberCount);
 
-        // Before the first event is read.
+        await using (IAsyncEnumerator<PullRequestEvent> events = Sessions.Watch(new PullRequestTarget(Key(pr)), refresh: false, CancellationToken.None).GetAsyncEnumerator())
+        {
+            Assert.True(await events.MoveNextAsync());
+            _time.Advance(ReviewGone);
+            Sessions.ReleaseIdle();
+            Assert.Equal(1, Sessions.Find(Key(pr))!.SubscriberCount);
+        }
+
         _time.Advance(ReviewGone);
         Sessions.ReleaseIdle();
-
-        PullRequestSession session = Sessions.Find(Key(pr))!;
-        Assert.Equal(1, session.SubscriberCount);
-        await using IAsyncEnumerator<PullRequestEvent> events = watch.GetAsyncEnumerator();
-        Assert.True(await events.MoveNextAsync());
+        Assert.Null(Sessions.Find(Key(pr)));
     }
 
     [Fact]

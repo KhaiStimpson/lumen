@@ -46,9 +46,9 @@ public sealed class SymbolSource : IDisposable
     /// </summary>
     /// <param name="headBuilt">Hears of each finished head build: its workspace or the problem, and how long it took.</param>
     public static SymbolSource Start(
-        Func<CancellationToken, Task<CodeWorkspace>> build,
+        Func<WorkspaceBuild, Task<CodeWorkspace>> build,
         SymbolChange change,
-        Func<CancellationToken, Task<CodeWorkspace>> buildBase,
+        Func<WorkspaceBuild, Task<CodeWorkspace>> buildBase,
         SymbolChange baseChange,
         TimeProvider time,
         Action<Exception>? failed = null,

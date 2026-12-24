@@ -199,8 +199,50 @@ public sealed class SymbolSourceTests
         Assert.Equal(["none"], announced);
     }
 
+    [Fact]
+    public async Task ABuildLetGoSaysHowFarItIsOnlyUntilAnotherReplacesIt()
+    {
+        List<WorkspaceBuild> builds = [];
+        List<string> said = [];
+        TaskCompletionSource finish = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using SymbolSource source = SymbolSource.Start(
+            async build =>
+            {
+                lock (builds)
+                {
+                    builds.Add(build);
+                }
+
+                await finish.Task;
+                return await BuildAsync(build.Stop);
+            },
+            SymbolChange.None,
+            build => BuildAsync(build.Stop),
+            SymbolChange.None,
+            _time);
+        await UntilAsync(() => Started() == 1);
+
+        source.Release();
+        builds[0].UnlessReplaced(() => said.Add("let go"));
+        source.Resume();
+        await UntilAsync(() => Started() == 2);
+        builds[0].UnlessReplaced(() => said.Add("replaced"));
+        builds[1].UnlessReplaced(() => said.Add("current"));
+        finish.SetResult();
+
+        Assert.Equal(["let go", "current"], said);
+
+        int Started()
+        {
+            lock (builds)
+            {
+                return builds.Count;
+            }
+        }
+    }
+
     private SymbolSource Start(Func<CancellationToken, Task<CodeWorkspace>> head, Action<CodeWorkspace?, string?, TimeSpan>? built = null) =>
-        SymbolSource.Start(head, SymbolChange.None, BuildAsync, SymbolChange.None, _time, headBuilt: built);
+        SymbolSource.Start(build => head(build.Stop), SymbolChange.None, build => BuildAsync(build.Stop), SymbolChange.None, _time, headBuilt: built);
 
     private async Task<CodeWorkspace> BuildAsync(CancellationToken cancellationToken)
     {
