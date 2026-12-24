@@ -61,6 +61,17 @@ public sealed class WorkspaceMemoryTests : IDisposable
         Assert.Equal(before, await started.ReferencesAsync(symbol, null, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task ASurveyLeavesNothingCompiledBehind()
+    {
+        using CodeWorkspace workspace = await FixtureAsync();
+
+        ResolutionSurvey survey = await ResolutionSurvey.RunAsync(workspace, TimeSpan.FromMinutes(5));
+
+        Assert.True(survey.All.Identifiers > 0);
+        Assert.DoesNotContain(workspace.Solution.Projects, p => p.TryGetCompilation(out _));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("class A { }\r\n// h\u00e9llo \u4e16\u754c \ud83d\ude00\n\u2028\u0085end")]
