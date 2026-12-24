@@ -185,6 +185,7 @@ C# is coloured by the engine's symbols (types, methods, parameters, locals… as
 load; until then, and for other files, TextMate colours it. A definition outside the change opens read-only in the
 centre with a "Not part of this change" banner; one inside it opens on its diff, and says so when this change edits it.
 The status line says how far symbols have loaded ("No symbols" when a file has none: its tooltip says why).
+A review you have left lets its symbols go after a few minutes to free memory; going back to it loads them again.
 
 Views, scripts and stylesheets navigate too: a partial, tag helper, `asp-page` / `asp-page-handler`, `<script src>`,
 `?handler=` URL, `#id` selector or Sass name goes where it links (hovering says why and shows the target's first lines),
