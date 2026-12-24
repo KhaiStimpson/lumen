@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -38,10 +39,11 @@ public static partial class CSharpReader
         usings = [.. usings.Distinct(StringComparer.Ordinal)];
         List<string> globals = root.Usings.Where(u => u.GlobalKeyword.IsKind(SyntaxKind.GlobalKeyword) && u.Name is not null).Select(u => u.Name!.ToString()).ToList();
 
+        List<MappedEndpoint> endpoints = Endpoints(tree, walk);
         List<TypeInfo> types = new();
         foreach (BaseTypeDeclarationSyntax type in walk.Types)
         {
-            types.Add(ReadType(tree, walk, type, NamespaceOf(type) ?? fileNamespace));
+            types.Add(ReadType(tree, walk, type, NamespaceOf(type) ?? fileNamespace, endpoints));
         }
 
         foreach (DelegateDeclarationSyntax del in walk.Delegates)
@@ -56,21 +58,30 @@ public static partial class CSharpReader
             .Where(LooksLikePath)
             .ToList();
 
-        List<GlobalStatementSyntax> topLevel = root.Members.OfType<GlobalStatementSyntax>().ToList();
-        HashSet<string> topNames = topLevel.SelectMany(g => walk.Within(g, walk.SimpleNames)).Select(n => n.Identifier.ValueText).ToHashSet(StringComparer.Ordinal);
-
-        return new CSharpFile(path, fileNamespace, usings, types)
+        return new CSharpFile(path, fileNamespace, Compact(usings), Compact(types))
         {
-            HasGlobalUsings = globals.Count > 0,
-            GlobalUsings = globals,
-            PathLiterals = literals,
-            TopLevelNames = topNames,
-            Registrations = Registrations(tree, walk),
-            RequestPaths = RequestPaths(walk),
-            MinimalApis = MinimalApis(tree, walk),
-            Endpoints = Endpoints(tree, walk),
-            GroupCalls = GroupCalls(walk),
+            GlobalUsings = Compact(globals),
+            PathLiterals = Compact(literals),
+            Registrations = Compact(Registrations(tree, walk)),
+            RequestPaths = Compact(RequestPaths(walk)),
+            MinimalApis = Compact(MinimalApis(tree, walk)),
+            Endpoints = Compact(endpoints),
+            GroupCalls = Compact(GroupCalls(walk)),
         };
+    }
+
+    /// <summary>A model outlives its parse and there is one per file, type and member: no spare capacity, and empty ones are shared.</summary>
+    private static T[] Compact<T>(IEnumerable<T> items) => [.. items];
+
+    private static IReadOnlySet<string> Compact(HashSet<string> names)
+    {
+        if (names.Count == 0)
+        {
+            return FrozenSet<string>.Empty;
+        }
+
+        names.TrimExcess();
+        return names;
     }
 
     private static bool LooksLikePath(string value) =>
@@ -85,7 +96,7 @@ public static partial class CSharpReader
         return parts.Count == 0 ? null : string.Join('.', parts);
     }
 
-    private static TypeInfo ReadType(SyntaxTree tree, SyntaxWalk walk, BaseTypeDeclarationSyntax type, string ns)
+    private static TypeInfo ReadType(SyntaxTree tree, SyntaxWalk walk, BaseTypeDeclarationSyntax type, string ns, List<MappedEndpoint> endpoints)
     {
         FileLinePositionSpan span = tree.GetLineSpan(type.Span);
         string kind = type switch
@@ -103,7 +114,6 @@ public static partial class CSharpReader
 
         List<TypeRef> injected = new();
         Dictionary<string, TypeRef> memberTypes = new(StringComparer.Ordinal);
-        List<MemberInfo> members = new();
         Dictionary<string, string> dbSets = new(StringComparer.Ordinal);
         if (type is TypeDeclarationSyntax typed)
         {
@@ -152,27 +162,46 @@ public static partial class CSharpReader
         }
 
         HashSet<string> declared = Declared(walk, type);
-        if (type is TypeDeclarationSyntax withMembers)
-        {
-            members.AddRange(withMembers.Members.Where(m => m is not BaseTypeDeclarationSyntax).Select(m => ReadMember(tree, walk, m, declared, memberTypes)));
-        }
-
         HashSet<string> allNames = TypeNames(walk, type, declared, null);
         allNames.Remove(name);
-        return new TypeInfo(outer.Count == 0 ? name : string.Join('.', outer) + "." + name, ns, tree.FilePath, kind, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1)
+        TypeInfo info = new(outer.Count == 0 ? name : string.Join('.', outer) + "." + name, ns, tree.FilePath, kind, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1)
         {
-            BaseTypes = bases,
-            Attributes = [.. attributes.Select(a => TrimAttribute(a.Name.ToString()))],
-            AttributeText = [.. attributes.Select(a => a.ToString())],
-            Injected = injected,
-            MemberTypes = memberTypes,
-            Members = members,
-            DbSets = dbSets,
-            Names = allNames,
-            Constructed = Constructed(walk, type),
-            Accessed = Accessed(walk, type),
-            Routes = Routes(type.AttributeLists),
+            BaseTypes = Compact(bases),
+            Attributes = Compact(attributes.Select(a => TrimAttribute(a.Name.ToString()))),
+            AttributeText = Compact(attributes.Select(a => a.ToString())),
+            Injected = Compact(injected),
+            DbSets = dbSets.Count == 0 ? FrozenDictionary<string, string>.Empty : dbSets,
+            Names = Compact(allNames),
+            Constructed = Compact(Constructed(walk, type)),
+            Accessed = Compact(Accessed(walk, type)),
+            Routes = Compact(Routes(type.AttributeLists)),
         };
+        if (type is not TypeDeclarationSyntax withMembers)
+        {
+            return info;
+        }
+
+        // Only a member that a request can enter through is linked by what its body names: the others are most of a
+        // repository's members, and their names are already in the type's.
+        bool entered = false;
+        List<MemberInfo> members = [];
+        foreach (MemberDeclarationSyntax declaration in withMembers.Members.Where(m => m is not BaseTypeDeclarationSyntax))
+        {
+            MemberInfo member = ReadMember(tree, declaration);
+            if (LinkResolver.IsEntryMember(info, member) || endpoints.Any(e => e.Type == name && e.Names.Contains(member.Name)))
+            {
+                entered = true;
+                member = member with
+                {
+                    Names = Compact(TypeNames(walk, declaration, declared, memberTypes)),
+                    Accessed = Compact(Accessed(walk, declaration)),
+                };
+            }
+
+            members.Add(member);
+        }
+
+        return info with { Members = Compact(members), MemberTypes = entered ? memberTypes : FrozenDictionary<string, TypeRef>.Empty };
     }
 
     /// <summary>Names the type declares for something that is not a type: members, parameters, locals, range and pattern variables.</summary>
@@ -305,7 +334,7 @@ public static partial class CSharpReader
         return false;
     }
 
-    private static MemberInfo ReadMember(SyntaxTree tree, SyntaxWalk walk, MemberDeclarationSyntax member, HashSet<string> declared, Dictionary<string, TypeRef> fields)
+    private static MemberInfo ReadMember(SyntaxTree tree, MemberDeclarationSyntax member)
     {
         FileLinePositionSpan span = tree.GetLineSpan(member.Span);
         string name = member switch
@@ -338,12 +367,9 @@ public static partial class CSharpReader
         return new MemberInfo(name, kind, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1)
         {
             IsPublic = member.Modifiers.Any(m => m.IsKind(SyntaxKind.PublicKeyword)),
-            Names = TypeNames(walk, member, declared, fields),
-            Attributes = [.. member.AttributeLists.SelectMany(l => l.Attributes).Select(a => TrimAttribute(a.Name.ToString()))],
-            FromServices = fromServices,
-            Constructed = Constructed(walk, member),
-            Accessed = Accessed(walk, member),
-            Routes = Routes(member.AttributeLists),
+            Attributes = Compact(member.AttributeLists.SelectMany(l => l.Attributes).Select(a => TrimAttribute(a.Name.ToString()))),
+            FromServices = Compact(fromServices),
+            Routes = Compact(Routes(member.AttributeLists)),
         };
     }
 

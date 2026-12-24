@@ -28,6 +28,12 @@ public sealed partial class ReviewAnalysis(
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly ParsedFileCache Parsed = new();
 
+    /// <summary>
+    /// How many of the repository's files are read before they are parsed and their texts let go. Large, because a part
+    /// whose contents a clone lacks is a fetch of its own.
+    /// </summary>
+    private const int FilesPerRead = 4_000;
+
     public async Task RunAsync(
         PullRequestSession session,
         Domain.PullRequestSnapshot snapshot,
@@ -58,7 +64,7 @@ public sealed partial class ReviewAnalysis(
 
         SliceResult slices = await slicing.ConfigureAwait(false);
         session.Slices = slices.FellBack ? null : slices;
-        RepositoryIndex? index = slices.FellBack ? null : session.Index ?? await MemberIndexAsync(snapshot, checkout, options.MemberUnitLines, cancellationToken).ConfigureAwait(false);
+        RepositoryIndex? index = slices.FellBack ? null : await MemberIndexAsync(snapshot, checkout, options.MemberUnitLines, cancellationToken).ConfigureAwait(false);
         session.Units = Units(snapshot, triage, index, options.MemberUnitLines);
         session.Publish(new PullRequestEvent { SlicesReady = ToProto(slices, session.Units.Values) });
         await tracking.RememberAsync(session, snapshot.HeadSha, cancellationToken).ConfigureAwait(false);
@@ -75,32 +81,29 @@ public sealed partial class ReviewAnalysis(
         Stopwatch step = Stopwatch.StartNew();
         string stage = "reading the repository";
         SliceRunTimes times = new();
-        LinkGraph? graph = null;
         using CancellationTokenSource budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(options.SliceBudget);
         try
         {
             // Each step says how much it has to do and how long the last one took, so a slow repository shows where
             // the time goes in the app itself (no log needed).
-            // A head sliced before needs neither the repository's files nor its index: the slicing report builds the
-            // index when it is asked for.
+            // A head sliced before needs neither the repository's files nor its index.
             string key = CacheKey(session.Target, snapshot.HeadSha, TriageRunner.VersionFor(settings, snapshot.MergeBaseSha));
             if (await cache.GetCacheAsync(key, ct).ConfigureAwait(false) is { } cached && JsonSerializer.Deserialize<SliceResult>(cached, Json) is { } hit)
             {
-                session.SliceRun = new SlicingRun(null, hit, times with { Total = stopwatch.Elapsed, FromCache = true });
+                session.SliceRun = new SlicingRun(hit, times with { Total = stopwatch.Elapsed, FromCache = true });
                 return hit;
             }
 
             SliceProgress(session, "Building feature slices: reading the repository…");
             RepositoryIndex index = await BuildIndexAsync(checkout, budget.Token).ConfigureAwait(false);
             int indexed = index.CSharp.Count + index.Razor.Count + index.Scripts.Count + index.WebForms.Count + index.TypeScript.Count;
-            session.Index = index;
             times = times with { Index = step.Elapsed };
 
             stage = "linking files";
             SliceProgress(session, string.Create(CultureInfo.InvariantCulture, $"Building feature slices: linking {indexed:N0} files (read in {Describe(step.Elapsed)})…"));
             step.Restart();
-            graph = await Task.Run(() => LinkResolver.Build(index), budget.Token).ConfigureAwait(false);
+            LinkGraph graph = await Task.Run(() => LinkResolver.Build(index), budget.Token).ConfigureAwait(false);
             times = times with { Links = step.Elapsed };
             stage = "waiting for triage";
             TriageResult? triage = await triageTask.WaitAsync(budget.Token).ConfigureAwait(false);
@@ -109,7 +112,7 @@ public sealed partial class ReviewAnalysis(
             step.Restart();
             SliceResult result = await Task.Run(() => Slicer.Slice(graph, Slicer.Facts(snapshot, triage), options.Slicer, budget.Token), budget.Token).ConfigureAwait(false);
             result = result with { Duration = stopwatch.Elapsed };
-            session.SliceRun = new SlicingRun(graph, result, times with { Slicing = step.Elapsed, Total = stopwatch.Elapsed });
+            session.SliceRun = new SlicingRun(result, times with { Slicing = step.Elapsed, Total = stopwatch.Elapsed });
 
             // Slices that miss files are not kept: the next look may read them.
             if (result.Notice is null)
@@ -124,14 +127,14 @@ public sealed partial class ReviewAnalysis(
         {
             LogOverBudget(logger, session.Key, (long)options.SliceBudget.TotalMilliseconds);
             SliceResult over = SliceResult.Fallback($"Slicing took longer than {Describe(options.SliceBudget)} (it stopped while {stage}), so the change is shown as a file list.", stopwatch.Elapsed);
-            session.SliceRun = new SlicingRun(graph, over, times with { Total = stopwatch.Elapsed, StoppedIn = SlicingRun.Step(stage) });
+            session.SliceRun = new SlicingRun(over, times with { Total = stopwatch.Elapsed, StoppedIn = SlicingRun.Step(stage) });
             return over;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             LogSliceFailed(logger, ex, session.Key);
             SliceResult failed = SliceResult.Fallback($"Slicing failed while {stage} ({ex.GetType().Name}), so the change is shown as a file list.", stopwatch.Elapsed);
-            session.SliceRun = new SlicingRun(graph, failed, times with { Total = stopwatch.Elapsed, StoppedIn = SlicingRun.Step(stage) });
+            session.SliceRun = new SlicingRun(failed, times with { Total = stopwatch.Elapsed, StoppedIn = SlicingRun.Step(stage) });
             return failed;
         }
     }
@@ -150,15 +153,22 @@ public sealed partial class ReviewAnalysis(
     public static async Task<RepositoryIndex> BuildIndexAsync(IPullRequestCheckout checkout, CancellationToken ct)
     {
         IReadOnlyList<string> paths = await checkout.ListHeadFilesAsync(ct).ConfigureAwait(false);
-        List<string> indexed = paths.Where(RepositoryIndex.IsIndexed).ToList();
-        IReadOnlyDictionary<string, string> texts = await checkout.ReadHeadFilesAsync(indexed, ct).ConfigureAwait(false);
-        IEnumerable<KeyValuePair<string, string>> files = paths.Select(p => new KeyValuePair<string, string>(p, texts.GetValueOrDefault(p) ?? ""));
-        return RepositoryIndex.Build(files, Parsed, indexed.Count(p => RepositoryIndex.IsTypeScript(p) && !texts.ContainsKey(p)), ct);
+        RepositoryIndexBuilder index = new(Parsed);
+        int missing = 0;
+        foreach (string[] part in paths.Chunk(FilesPerRead))
+        {
+            List<string> indexed = [.. part.Where(RepositoryIndex.IsIndexed)];
+            IReadOnlyDictionary<string, string> texts = await checkout.ReadHeadFilesAsync(indexed, ct).ConfigureAwait(false);
+            index.Add(part.Select(p => new KeyValuePair<string, string>(p, texts.GetValueOrDefault(p) ?? "")), ct);
+            missing += indexed.Count(p => RepositoryIndex.IsTypeScript(p) && !texts.ContainsKey(p));
+        }
+
+        return index.Build(missing);
     }
 
     /// <summary>
-    /// Just the files <see cref="Units"/> splits by member (large changed C# files), for a head whose slices came from the
-    /// cache. Each file is parsed on its own, so their entries are the same as in the whole repository's index.
+    /// Just the files <see cref="Units"/> splits by member (large changed C# files). Each file is parsed on its own, so
+    /// their entries are the same as in the whole repository's index, which isn't kept once the change is sliced.
     /// </summary>
     public static async Task<RepositoryIndex> MemberIndexAsync(Domain.PullRequestSnapshot snapshot, IPullRequestCheckout checkout, int memberUnitLines, CancellationToken ct)
     {

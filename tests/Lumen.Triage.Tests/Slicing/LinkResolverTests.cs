@@ -462,6 +462,52 @@ public sealed class LinkResolverTests
     }
 
     [Fact]
+    public void ARepositoryReadInPartsIsLinkedTheSameAsReadAtOnce()
+    {
+        RepositoryIndexBuilder parts = new(cache: null);
+        foreach (KeyValuePair<string, string>[] part in FixtureSources.Read("head").Chunk(7))
+        {
+            parts.Add(part, CancellationToken.None);
+        }
+
+        RepositoryIndex index = parts.Build(missing: 0);
+
+        RepositoryIndex whole = FixtureSources.Index("head");
+        Assert.Equal(whole.AllPaths, index.AllPaths);
+        Assert.Equal(LinkResolver.Build(whole).All, LinkResolver.Build(index).All);
+    }
+
+    [Fact]
+    public void AFullParsedFileCacheKeepsWhatWasUsedLast()
+    {
+        ParsedFileCache cache = new(capacityChars: 3_000);
+        string Text(string name) => $"class {name} {{ }}".PadRight(500);
+        void Read(params string[] names) => RepositoryIndex.Build(names.Select(n => KeyValuePair.Create(n + ".cs", Text(n))), cache);
+
+        Read("A", "B", "C");
+        Read("A");
+        Read("D");
+        int misses = cache.Misses;
+
+        Read("A", "C", "D");
+        Assert.Equal(misses, cache.Misses);
+        Read("B");
+        Assert.Equal(misses + 1, cache.Misses);
+    }
+
+    [Fact]
+    public void ARepositoryBiggerThanTheCacheStillReusesWhatTheCacheHolds()
+    {
+        ParsedFileCache cache = new(capacityChars: 5_000);
+        List<KeyValuePair<string, string>> files = [.. Enumerable.Range(0, 20).Select(i => KeyValuePair.Create($"C{i}.cs", $"class C{i} {{ }}".PadRight(500)))];
+
+        Assert.Equal(20, RepositoryIndex.Build(files, cache).CSharp.Count);
+        Assert.Equal(20, RepositoryIndex.Build(files, cache).CSharp.Count);
+
+        Assert.Equal(5, cache.Hits);
+    }
+
+    [Fact]
     public void TypesAreQualifiedByNamespaceAndMembersAreIndexed()
     {
         RepositoryIndex index = FixtureSources.Index("head");

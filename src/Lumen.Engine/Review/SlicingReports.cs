@@ -8,36 +8,30 @@ using Lumen.Engine.Sessions;
 namespace Lumen.Engine.Review;
 
 /// <summary>
-/// The anonymized slicing report for an open review. It is built from
-/// what the session already holds, checked for leaks, and handed to the app, which shows it before the user saves it.
+/// The anonymized slicing report for an open review. It is built from the review's slices and its head's files, which are
+/// read and linked again for it, checked for leaks, and handed to the app, which shows it before the user saves it.
 /// Nothing here writes a file or uses the network.
 /// </summary>
 public static class SlicingReports
 {
     public static async Task<SlicingReportReply> ExportAsync(PullRequestSession session, TimeProvider time, CancellationToken cancellationToken)
     {
-        if (session.Snapshot is not { } snapshot || session.SliceRun is not { } run || (session.Index is null && session.Checkout is null))
+        if (session.Snapshot is not { } snapshot || session.SliceRun is not { } run || session.Checkout is not { } checkout)
         {
             throw new RpcException(new Status(StatusCode.FailedPrecondition, "The slices aren't ready yet: export the report once slicing has finished."));
         }
 
-        // Slices from the cache came without reading the repository: read it now.
-        RepositoryIndex index = session.Index ??= await ReviewAnalysis.BuildIndexAsync(session.Checkout!, cancellationToken).ConfigureAwait(false);
-
-        // A cached result has no graph with it: build it again from the index (no slicing, no git).
-        LinkGraph graph = run.Graph ?? await Task.Run(() => LinkResolver.Build(index), cancellationToken).ConfigureAwait(false);
+        RepositoryIndex index = await ReviewAnalysis.BuildIndexAsync(checkout, cancellationToken).ConfigureAwait(false);
+        LinkGraph graph = await Task.Run(() => LinkResolver.Build(index), cancellationToken).ConfigureAwait(false);
         List<ChangedFileFacts> facts = Slicer.Facts(snapshot, session.Triage);
         IReadOnlyDictionary<string, string>? views = null;
-        if (session.Checkout is { } checkout)
+        try
         {
-            try
-            {
-                views = await checkout.ReadHeadFilesAsync([.. index.Razor.Keys], cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // The section counts are left out (-1) rather than failing the report.
-            }
+            views = await checkout.ReadHeadFilesAsync([.. index.Razor.Keys], cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The section counts are left out (-1) rather than failing the report.
         }
 
         (string? symbolsStatus, Lumen.Code.Symbols.ResolutionSurvey? survey) = await SurveySymbolsAsync(session, cancellationToken).ConfigureAwait(false);
