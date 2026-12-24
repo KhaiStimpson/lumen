@@ -63,6 +63,7 @@ public static class EngineHost
         services.AddSingleton(new Lumen.Code.Symbols.CodeWorkspaceOptions());
         services.AddSingleton<Symbols.SymbolLoader>();
         services.AddSingleton<PullRequestPrefetcher>();
+        services.AddSingleton(new SessionLifetime());
         services.AddSingleton<PullRequestSessionManager>();
         services.AddSingleton<ReviewActions>();
         services.AddSingleton<Inbox.InboxService>();
@@ -76,6 +77,7 @@ public static class EngineHost
         }
 
         services.AddHostedService<WorktreeCleanup>();
+        services.AddHostedService<IdleReviewCleanup>();
 
         configureServices?.Invoke(services);
 

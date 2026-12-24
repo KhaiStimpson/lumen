@@ -25,11 +25,11 @@ public static class SymbolRequests
     public static async Task<FileSymbols> GetFileSymbolsAsync(SymbolSource source, FileSymbolsRequest request, CancellationToken ct)
     {
         FileSymbols reply = new() { Path = request.Path, Side = request.Side };
-        (SymbolQueries? queries, SymbolStatus status, string? message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
-        if (queries is null)
+        using Answer answer = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
+        if (answer.Queries is not { } queries)
         {
-            reply.Status = status;
-            reply.StatusMessage = message;
+            reply.Status = answer.Status;
+            reply.StatusMessage = answer.Message;
             return reply;
         }
 
@@ -84,11 +84,11 @@ public static class SymbolRequests
     public static async Task<SymbolDefinitions> GetDefinitionAsync(SymbolSource source, SymbolAtRequest request, CancellationToken ct)
     {
         SymbolDefinitions reply = new();
-        (SymbolQueries? queries, SymbolStatus status, string? message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
-        if (queries is null)
+        using Answer answer = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
+        if (answer.Queries is not { } queries)
         {
-            reply.Status = status;
-            reply.StatusMessage = message;
+            reply.Status = answer.Status;
+            reply.StatusMessage = answer.Message;
             return reply;
         }
 
@@ -109,11 +109,11 @@ public static class SymbolRequests
     public static async Task<SymbolHover> GetHoverAsync(SymbolSource source, SymbolAtRequest request, CancellationToken ct)
     {
         SymbolHover reply = new();
-        (SymbolQueries? queries, SymbolStatus status, string? message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
-        if (queries is null)
+        using Answer answer = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
+        if (answer.Queries is not { } queries)
         {
-            reply.Status = status;
-            reply.StatusMessage = message;
+            reply.Status = answer.Status;
+            reply.StatusMessage = answer.Message;
             return reply;
         }
 
@@ -150,10 +150,10 @@ public static class SymbolRequests
     /// </summary>
     public static async IAsyncEnumerable<UsagesUpdate> FindUsagesAsync(SymbolSource source, FindUsagesRequest request, [EnumeratorCancellation] CancellationToken ct)
     {
-        (SymbolQueries? queries, SymbolStatus status, string? message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
-        if (queries is null)
+        using Answer answer = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
+        if (answer.Queries is not { } queries)
         {
-            yield return new UsagesUpdate { Status = status, StatusMessage = message, Done = true };
+            yield return new UsagesUpdate { Status = answer.Status, StatusMessage = answer.Message, Done = true };
             yield break;
         }
 
@@ -218,11 +218,11 @@ public static class SymbolRequests
     public static async Task<SymbolSearchResults> SearchSymbolsAsync(SymbolSource source, SearchSymbolsRequest request, CancellationToken ct)
     {
         SymbolSearchResults reply = new();
-        (SymbolQueries? queries, SymbolStatus status, string? message) = await SideAsync(source, request.Side, ct).ConfigureAwait(false);
-        if (queries is null)
+        using Answer answer = await SideAsync(source, request.Side, ct).ConfigureAwait(false);
+        if (answer.Queries is not { } queries)
         {
-            reply.Status = status;
-            reply.StatusMessage = message;
+            reply.Status = answer.Status;
+            reply.StatusMessage = answer.Message;
             return reply;
         }
 
@@ -235,11 +235,11 @@ public static class SymbolRequests
     public static async Task<MemberLenses> GetMemberLensesAsync(SymbolSource source, MemberLensesRequest request, CancellationToken ct)
     {
         MemberLenses reply = new();
-        (SymbolQueries? queries, SymbolStatus status, string? message) = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
-        if (queries is null)
+        using Answer answer = await ResolveAsync(source, request.Path, request.Side, ct).ConfigureAwait(false);
+        if (answer.Queries is not { } queries)
         {
-            reply.Status = status;
-            reply.StatusMessage = message;
+            reply.Status = answer.Status;
+            reply.StatusMessage = answer.Message;
             return reply;
         }
 
@@ -311,37 +311,38 @@ public static class SymbolRequests
     /// The queries for a file the symbol service reads (C#, Razor, WebForms, scripts, TypeScript, stylesheets) on the side asked
     /// for, or the status that explains why there are none. The base side is built on the first request for it.
     /// </summary>
-    private static async Task<(SymbolQueries? Queries, SymbolStatus Status, string Message)> ResolveAsync(SymbolSource source, string path, CodeSide side, CancellationToken ct)
+    private static async Task<Answer> ResolveAsync(SymbolSource source, string path, CodeSide side, CancellationToken ct)
     {
         if (!path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !SymbolQueries.IsWebFile(path))
         {
-            return (null, SymbolStatus.UnsupportedFile, UnsupportedFileMessage);
+            return new Answer(null, SymbolStatus.UnsupportedFile, UnsupportedFileMessage);
         }
 
         return await SideAsync(source, side, ct).ConfigureAwait(false);
     }
 
-    private static async Task<(SymbolQueries? Queries, SymbolStatus Status, string Message)> SideAsync(SymbolSource source, CodeSide side, CancellationToken ct)
+#pragma warning disable CA2000 // The answer owns the lease it carries, and every caller disposes the answer.
+    private static async Task<Answer> SideAsync(SymbolSource source, CodeSide side, CancellationToken ct)
     {
-        if (side == CodeSide.Base)
+        SymbolLease? head = await source.HeadAsync(ct).ConfigureAwait(false);
+        if (head is null)
         {
-            // Not before the head: a review whose head can't be read has no base either, for the same reason.
-            if (await source.HeadAsync(ct).ConfigureAwait(false) is null)
-            {
-                return (null, SymbolStatus.NotAvailable, source.Problem ?? "Symbols aren't available for this review.");
-            }
-
-            SymbolQueries? baseQueries = await source.BaseAsync(ct).ConfigureAwait(false);
-            return baseQueries is null
-                ? (null, SymbolStatus.SideNotAvailable, source.BaseProblem ?? BaseSideMessage)
-                : (baseQueries, SymbolStatus.Ready, "");
+            // The base side too: a review whose head can't be read has no base either, for the same reason.
+            return new Answer(null, SymbolStatus.NotAvailable, source.Problem ?? "Symbols aren't available for this review.");
         }
 
-        SymbolQueries? queries = await source.HeadAsync(ct).ConfigureAwait(false);
-        return queries is null
-            ? (null, SymbolStatus.NotAvailable, source.Problem ?? "Symbols aren't available for this review.")
-            : (queries, SymbolStatus.Ready, "");
+        if (side != CodeSide.Base)
+        {
+            return new Answer(head, SymbolStatus.Ready, "");
+        }
+
+        head.Dispose();
+        SymbolLease? @base = await source.BaseAsync(ct).ConfigureAwait(false);
+        return @base is null
+            ? new Answer(null, SymbolStatus.SideNotAvailable, source.BaseProblem ?? BaseSideMessage)
+            : new Answer(@base, SymbolStatus.Ready, "");
     }
+#pragma warning restore CA2000
 
     private static async Task<(SymbolStatus Status, string Message)> NoSymbolAsync(SymbolQueries queries, string path, CodeSide side, CancellationToken ct)
     {
@@ -395,6 +396,14 @@ public static class SymbolRequests
 
     /// <summary>The two enums list the same kinds in the same order.</summary>
     private static CodeSymbolKind Kind(Lumen.Code.Symbols.CodeSymbolKind kind) => (CodeSymbolKind)(int)kind;
+
+    /// <summary>One side's queries, its workspace kept until the answer is written, or why there are none.</summary>
+    private sealed record Answer(SymbolLease? Lease, SymbolStatus Status, string Message) : IDisposable
+    {
+        public SymbolQueries? Queries => Lease?.Queries;
+
+        public void Dispose() => Lease?.Dispose();
+    }
 
     /// <summary>Reports on the caller's thread, so updates keep their order (Progress&lt;T&gt; posts to the thread pool).</summary>
     private sealed class SyncProgress<T>(Action<T> report) : IProgress<T>

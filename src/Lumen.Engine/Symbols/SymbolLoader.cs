@@ -12,49 +12,50 @@ namespace Lumen.Engine.Symbols;
 /// triage and slicing, never before the diff; it reports under its own progress stage; a failure leaves the review
 /// working and every symbol answer says why there are none.
 /// </summary>
-public sealed partial class SymbolLoader(CodeWorkspaceOptions options, ILogger<SymbolLoader> logger)
+public sealed partial class SymbolLoader(CodeWorkspaceOptions options, TimeProvider time, ILogger<SymbolLoader> logger)
 {
     /// <summary>The progress stage the app can watch while symbols load; SymbolsReady ends it.</summary>
     public const string Stage = "symbols";
 
+    /// <summary>
+    /// Starts loading the head's symbols. A workspace let go later is built again by the next question about it; whoever is
+    /// watching sees that progress, but the review doesn't replay it.
+    /// </summary>
     public SymbolSource Start(PullRequestSession session, Domain.PullRequestSnapshot snapshot, IPullRequestCheckout checkout)
     {
         CancellationToken ct = session.Cancellation;
-        SymbolChange change = SymbolChange.From(snapshot.Files);
-        Stopwatch stopwatch = Stopwatch.StartNew();
+        int headBuilds = 0, baseBuilds = 0;
+        bool announced = false;
         SymbolSource source = SymbolSource.Start(
-            () => BuildAsync(session, checkout, ct),
-            change,
+            token => BuildAsync(session, checkout, first: Interlocked.Increment(ref headBuilds) == 1, token),
+            SymbolChange.From(snapshot.Files),
+            token => BuildBaseAsync(session, checkout, first: Interlocked.Increment(ref baseBuilds) == 1, token),
+            SymbolChange.BaseOf(snapshot.Files),
+            time,
             ex => LogFailed(logger, ex, session.Key),
-            () => BuildBaseAsync(session, checkout, ct),
-            SymbolChange.BaseOf(snapshot.Files));
-        session.Symbols = source;
-        _ = source.Completion.ContinueWith(
-            async t =>
+            (workspace, problem, elapsed) =>
             {
-                CodeWorkspace? workspace = await t.ConfigureAwait(false);
                 if (ct.IsCancellationRequested)
                 {
                     return;
                 }
 
-                SymbolsReady ready = SymbolRequests.Ready(workspace, source.Problem, stopwatch.Elapsed);
-                Progress(session, ready.Message);
+                SymbolsReady ready = SymbolRequests.Ready(workspace, problem, elapsed);
+                Progress(session, ready.Message, replay: !announced);
                 session.Publish(new PullRequestEvent { SymbolsReady = ready });
+                announced = true;
                 if (workspace is not null)
                 {
-                    LogReady(logger, session.Key, workspace.Stats.Projects, workspace.Stats.Files, stopwatch.ElapsedMilliseconds);
+                    LogReady(logger, session.Key, workspace.Stats.Projects, workspace.Stats.Files, (long)elapsed.TotalMilliseconds);
                 }
-            },
-            CancellationToken.None,
-            TaskContinuationOptions.None,
-            TaskScheduler.Default).Unwrap();
+            });
+        session.SetSymbols(source);
         return source;
     }
 
-    private async Task<CodeWorkspace> BuildAsync(PullRequestSession session, IPullRequestCheckout checkout, CancellationToken ct)
+    private async Task<CodeWorkspace> BuildAsync(PullRequestSession session, IPullRequestCheckout checkout, bool first, CancellationToken ct)
     {
-        Progress(session, "Loading symbols: listing files…");
+        Progress(session, "Loading symbols: listing files…", first);
         IReadOnlyList<string> paths = await checkout.ListHeadFilesAsync(ct).ConfigureAwait(false);
         CodeFiles files = new(checkout.RootPath, paths, (wanted, token) => checkout.ReadHeadFilesAsync(wanted, token))
         {
@@ -73,10 +74,10 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, ILogger<S
             switch (p.Step)
             {
                 case "reading":
-                    Progress(session, string.Create(CultureInfo.InvariantCulture, $"Loading symbols: reading {p.Files:N0} C# files and {p.Projects} project files…"));
+                    Progress(session, string.Create(CultureInfo.InvariantCulture, $"Loading symbols: reading {p.Files:N0} C# files and {p.Projects} project files…"), first);
                     break;
                 case "projects":
-                    Progress(session, string.Create(CultureInfo.InvariantCulture, $"Loading symbols: finding references for {p.Projects}+ projects (files read in {SymbolRequests.Describe(read.Elapsed)})…"));
+                    Progress(session, string.Create(CultureInfo.InvariantCulture, $"Loading symbols: finding references for {p.Projects}+ projects (files read in {SymbolRequests.Describe(read.Elapsed)})…"), first);
                     break;
             }
         });
@@ -88,12 +89,12 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, ILogger<S
     /// <c>git ls-tree</c> and read through one <c>git cat-file --batch</c>, never into the clone. Metadata references are
     /// shared with the head (process-wide); parsing is lazy, so files unchanged since the base cost nothing until asked.
     /// </summary>
-    private async Task<CodeWorkspace> BuildBaseAsync(PullRequestSession session, IPullRequestCheckout checkout, CancellationToken ct)
+    private async Task<CodeWorkspace> BuildBaseAsync(PullRequestSession session, IPullRequestCheckout checkout, bool first, CancellationToken ct)
     {
         Stopwatch stopwatch = Stopwatch.StartNew();
         try
         {
-            Progress(session, "Loading base symbols: listing the merge-base's files…");
+            Progress(session, "Loading base symbols: listing the merge-base's files…", first);
             IReadOnlyList<string> paths = await checkout.ListBaseFilesAsync(ct).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("this checkout can't list the merge-base's files");
             CodeFiles files = new(checkout.RootPath, paths, (wanted, token) => checkout.ReadBaseFilesAsync(wanted, token))
@@ -109,22 +110,28 @@ public sealed partial class SymbolLoader(CodeWorkspaceOptions options, ILogger<S
                 }
 
                 lastStep = p.Step;
-                Progress(session, string.Create(CultureInfo.InvariantCulture, $"Loading base symbols: reading {p.Files:N0} C# files and {p.Projects} project files…"));
+                Progress(session, string.Create(CultureInfo.InvariantCulture, $"Loading base symbols: reading {p.Files:N0} C# files and {p.Projects} project files…"), first);
             });
             CodeWorkspace workspace = await CodeWorkspace.BuildAsync(files, options, progress, ct).ConfigureAwait(false);
-            Progress(session, string.Create(CultureInfo.InvariantCulture, $"Base symbols ready: {workspace.Stats.Files:N0} files in {workspace.Stats.Projects} project{(workspace.Stats.Projects == 1 ? "" : "s")} ({SymbolRequests.Describe(stopwatch.Elapsed)})."));
+            Progress(session, string.Create(CultureInfo.InvariantCulture, $"Base symbols ready: {workspace.Stats.Files:N0} files in {workspace.Stats.Projects} project{(workspace.Stats.Projects == 1 ? "" : "s")} ({SymbolRequests.Describe(stopwatch.Elapsed)})."), first);
             LogBaseReady(logger, session.Key, workspace.Stats.Projects, workspace.Stats.Files, stopwatch.ElapsedMilliseconds);
             return workspace;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
         {
-            Progress(session, $"Base symbols aren't available: {ex.Message}.");
+            // Ends the "Loading base symbols" the app shows; a review replayed later must not look busy.
+            Progress(session, "Base symbols load when they are asked for.", first);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Progress(session, $"Base symbols aren't available: {ex.Message}.", first);
             throw;
         }
     }
 
-    private static void Progress(PullRequestSession session, string message) =>
-        session.Publish(new PullRequestEvent { Progress = new AnalysisProgress { Stage = Stage, Message = message } });
+    private static void Progress(PullRequestSession session, string message, bool replay) =>
+        session.Publish(new PullRequestEvent { Progress = new AnalysisProgress { Stage = Stage, Message = message } }, replay);
 
     /// <summary>Reports synchronously, so progress events keep their order.</summary>
     private sealed class InlineProgress(Action<CodeWorkspaceProgress> report) : IProgress<CodeWorkspaceProgress>

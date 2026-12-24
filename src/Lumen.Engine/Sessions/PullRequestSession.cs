@@ -16,21 +16,24 @@ public sealed class PullRequestSession : IDisposable
     private readonly List<Channel<PullRequestEvent>> _subscribers = [];
     private readonly CancellationTokenSource _cts = new();
 
-    public PullRequestSession(ReviewTarget target)
+    private readonly TimeProvider _time;
+    private DateTimeOffset _lastUsed;
+    private bool _closed;
+
+    public PullRequestSession(ReviewTarget target, TimeProvider time)
     {
         Target = target;
-        Key = target switch
-        {
-            PullRequestTarget pr => pr.PullRequest,
-            LocalBranchTarget local => local.SyntheticKey,
-            _ => throw new ArgumentException("Unknown review target.", nameof(target)),
-        };
+        Key = KeyOf(target);
+        _time = time;
+        _lastUsed = time.GetUtcNow();
     }
 
-    public PullRequestSession(PullRequestKey key)
-        : this(new PullRequestTarget(key))
+    public static PullRequestKey KeyOf(ReviewTarget target) => target switch
     {
-    }
+        PullRequestTarget pr => pr.PullRequest,
+        LocalBranchTarget local => local.SyntheticKey,
+        _ => throw new ArgumentException("Unknown review target.", nameof(target)),
+    };
 
     /// <summary>What is being reviewed. Local sessions carry a synthetic <see cref="Key"/> (owner "local").</summary>
     public ReviewTarget Target { get; }
@@ -54,7 +57,7 @@ public sealed class PullRequestSession : IDisposable
     internal Review.SlicingRun? SliceRun { get; set; }
 
     /// <summary>The code workspace for symbol answers; null until the snapshot is published.</summary>
-    public Symbols.SymbolSource? Symbols { get; internal set; }
+    public Symbols.SymbolSource? Symbols { get; private set; }
 
     /// <summary>Red flags at this head.</summary>
     public IReadOnlyList<Domain.RedFlag> Flags { get; internal set; } = [];
@@ -79,6 +82,12 @@ public sealed class PullRequestSession : IDisposable
     /// <summary>The visit recorded before this session opened the pull request (for "since last review").</summary>
     public PullRequestVisit? PreviousVisit { get; internal set; }
 
+    /// <summary>What the review was when it was last let go; null when it is new.</summary>
+    internal ClosedReview? Resumed { get; init; }
+
+    /// <summary>A call about a review no longer loaded started it, not someone opening it; until someone does.</summary>
+    internal bool StartedByCall { get; set; }
+
     /// <summary>Serialises pending-review changes, so two comments can't each start a review.</summary>
     internal SemaphoreSlim ReviewGate { get; } = new(1, 1);
 
@@ -98,6 +107,64 @@ public sealed class PullRequestSession : IDisposable
                 return _subscribers.Count;
             }
         }
+    }
+
+    /// <summary>When it was last watched or asked about; null while someone is watching.</summary>
+    internal DateTimeOffset? IdleSince
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _subscribers.Count > 0 ? null : _lastUsed;
+            }
+        }
+    }
+
+    /// <summary>Notes that someone asked about the review.</summary>
+    internal void Touch()
+    {
+        lock (_gate)
+        {
+            _lastUsed = _time.GetUtcNow();
+        }
+    }
+
+    internal void SetSymbols(Symbols.SymbolSource symbols)
+    {
+        lock (_gate)
+        {
+            Symbols = symbols;
+            if (!_closed)
+            {
+                return;
+            }
+        }
+
+        symbols.Dispose();
+    }
+
+    /// <summary>
+    /// Lets go of what can be read from the repository again: the workspaces, the index and its links, and the diffs made
+    /// on request. The diff, slices, marks and events stay. False when there was nothing large.
+    /// </summary>
+    internal bool ReleaseCode()
+    {
+        bool released = Symbols?.Release() ?? false;
+
+        // A running analysis still needs its index; it is let go once that is done.
+        if (!IsFinished)
+        {
+            return released;
+        }
+
+        released |= Index is not null || SliceRun?.Graph is not null;
+        Index = null;
+        SliceRun = SliceRun is { } run ? run with { Graph = null } : null;
+        Ranges.Clear();
+        WhitespaceDiffs.Clear();
+        ThreadChanges.Clear();
+        return released;
     }
 
     /// <summary>Replaces details and publishes what changed (timeline, checks, a new head).</summary>
@@ -179,17 +246,36 @@ public sealed class PullRequestSession : IDisposable
         HasFailed = failed;
     }
 
-    public void Publish(PullRequestEvent evt)
+    /// <summary>Sends an event to whoever is watching and, unless <paramref name="replay"/> is false, to whoever comes later.</summary>
+    public void Publish(PullRequestEvent evt, bool replay = true)
     {
         lock (_gate)
         {
-            _log.Add(evt);
+            if (replay)
+            {
+                if (ReplacesEarlier(evt.EventCase))
+                {
+                    _log.RemoveAll(e => e.EventCase == evt.EventCase);
+                }
+
+                _log.Add(evt);
+            }
+
             foreach (Channel<PullRequestEvent> subscriber in _subscribers)
             {
                 subscriber.Writer.TryWrite(evt);
             }
         }
     }
+
+    /// <summary>These carry the whole of what they tell, and a review watched all day gets many: only the last is replayed.</summary>
+    private static bool ReplacesEarlier(PullRequestEvent.EventOneofCase kind) => kind
+        is PullRequestEvent.EventOneofCase.TimelineUpdated
+        or PullRequestEvent.EventOneofCase.ChecksUpdated
+        or PullRequestEvent.EventOneofCase.ThreadsUpdated
+        or PullRequestEvent.EventOneofCase.PendingReviewUpdated
+        or PullRequestEvent.EventOneofCase.MarksUpdated
+        or PullRequestEvent.EventOneofCase.SymbolsReady;
 
     /// <summary>Replays everything published so far, then streams live events until cancelled.</summary>
     public async IAsyncEnumerable<PullRequestEvent> SubscribeAsync(
@@ -218,16 +304,27 @@ public sealed class PullRequestSession : IDisposable
             lock (_gate)
             {
                 _subscribers.Remove(channel);
+                _lastUsed = _time.GetUtcNow();
             }
         }
     }
 
-    public void Cancel() => _cts.Cancel();
+    /// <summary>Stops the review for good: it is replaced or no longer kept. Calls that still hold it can finish.</summary>
+    internal void Close()
+    {
+        lock (_gate)
+        {
+            _closed = true;
+        }
+
+        _cts.Cancel();
+        Symbols?.Dispose();
+        ReleaseCode();
+    }
 
     public void Dispose()
     {
-        _cts.Cancel();
-        Symbols?.Dispose();
+        Close();
         _cts.Dispose();
         ReviewGate.Dispose();
     }

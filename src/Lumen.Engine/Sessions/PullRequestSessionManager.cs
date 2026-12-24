@@ -22,35 +22,153 @@ public sealed partial class PullRequestSessionManager(
     Symbols.SymbolLoader symbols,
     PullRequestPrefetcher prefetcher,
     EngineOptions options,
+    SessionLifetime lifetime,
     TimeProvider time,
     ILogger<PullRequestSessionManager> logger) : IDisposable
 {
     private readonly ConcurrentDictionary<PullRequestKey, PullRequestSession> _sessions = new();
+    private readonly Dictionary<PullRequestKey, ClosedReview> _closed = [];
     private readonly Lock _startGate = new();
+    private bool _releasedBefore;
 
     public PullRequestSession? Find(PullRequestKey key) => _sessions.GetValueOrDefault(key);
 
     public PullRequestSession GetOrStart(PullRequestKey key, bool refresh) => GetOrStart(new PullRequestTarget(key), refresh);
 
-    /// <summary>A pull request or a local branch; a local session is found later by its synthetic key.</summary>
+    /// <summary>
+    /// The review someone opens, started unless it is loaded already. A pull request or a local branch; a local session is
+    /// found later by its synthetic key.
+    /// </summary>
     public PullRequestSession GetOrStart(ReviewTarget target, bool refresh)
     {
         lock (_startGate)
         {
-            using PullRequestSession probe = new(target);
-            PullRequestKey key = probe.Key;
+            PullRequestKey key = PullRequestSession.KeyOf(target);
             if (_sessions.TryGetValue(key, out PullRequestSession? existing) && !(refresh && existing.IsFinished) && !existing.HasFailed)
             {
+                existing.StartedByCall = false;
+                existing.Touch();
+                existing.Symbols?.Resume();
                 return existing;
             }
 
-            existing?.Cancel();
-            existing?.Symbols?.Dispose();
-            PullRequestSession session = new(target);
-            _sessions[key] = session;
-            session.Completion = Task.Run(() => RunAsync(session));
+            return Start(target, refresh ? null : ClosedAs(key));
+        }
+    }
+
+    /// <summary>
+    /// The review a call is about. One no longer loaded starts again and is waited for, unless its head has moved on: the
+    /// caller's lines and units would be another commit's. Null when it was never opened.
+    /// </summary>
+    /// <exception cref="ReviewActionException">It couldn't be loaded again as the caller knew it.</exception>
+    public async Task<PullRequestSession?> OpenedAsync(PullRequestKey key, CancellationToken cancellationToken)
+    {
+        PullRequestSession? session;
+        lock (_startGate)
+        {
+            session = Find(key);
+            if ((session is null or { HasFailed: true, StartedByCall: true }) && ClosedAs(key) is { } closed)
+            {
+                session = Start(closed.Target, closed, byCall: true);
+            }
+
+            session?.Touch();
+        }
+
+        if (session is not { StartedByCall: true, Completion: { } loading })
+        {
             return session;
         }
+
+        await loading.WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (session.Snapshot is not { } snapshot)
+        {
+            throw new ReviewActionException(ReviewActionError.GitHub, "This review was closed a while ago and couldn't be loaded again. Open it again.");
+        }
+
+        return snapshot.HeadSha == session.Resumed?.HeadSha
+            ? session
+            : throw new ReviewActionException(ReviewActionError.Rejected, "This review was closed a while ago and has changed since. Open it again.");
+    }
+
+    /// <summary>
+    /// Lets go of what reviews nobody is watching hold: their code after a short while, everything after a long one. A
+    /// watched review keeps all of it, except a base side it no longer asks about.
+    /// </summary>
+    public void ReleaseIdle()
+    {
+        bool collect;
+        lock (_startGate)
+        {
+            bool released = false;
+            DateTimeOffset now = time.GetUtcNow();
+            List<(PullRequestSession Session, DateTimeOffset Since)> idle = [.. _sessions.Values
+                .Select(s => (Session: s, Since: s.IdleSince))
+                .Where(s => s.Since is not null)
+                .Select(s => (s.Session, s.Since!.Value))
+                .OrderByDescending(s => s.Value)];
+            for (int i = 0; i < idle.Count; i++)
+            {
+                (PullRequestSession session, DateTimeOffset since) = idle[i];
+                if (session.IsFinished && (i >= lifetime.ReviewsKept || now - since >= lifetime.KeepReviewFor))
+                {
+                    Forget(session);
+                    released = true;
+                }
+                else if (i >= lifetime.ReviewsKeepingCode || now - since >= lifetime.KeepCodeFor)
+                {
+                    released |= session.ReleaseCode();
+                }
+            }
+
+            foreach (PullRequestSession session in _sessions.Values)
+            {
+                released |= session.Symbols?.ReleaseBaseUnused(now - lifetime.KeepBaseFor) ?? false;
+            }
+
+            // Once more at the next check: a build or a query that was still running has ended by then.
+            collect = released || _releasedBefore;
+            _releasedBefore = released;
+        }
+
+        if (collect)
+        {
+            // An idle engine allocates nothing, so nothing else would ever collect this or give it back to Windows.
+            _ = Task.Run(() => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true));
+        }
+    }
+
+    private void Forget(PullRequestSession session)
+    {
+        _sessions.TryRemove(session.Key, out _);
+        if (session.Snapshot is { } snapshot)
+        {
+            _closed[session.Key] = new ClosedReview(session.Target, snapshot.HeadSha, session.PreviousVisit);
+        }
+        else if (session.Resumed is { } resumed)
+        {
+            _closed[session.Key] = resumed;
+        }
+
+        session.Close();
+        LogClosed(logger, session.Key);
+    }
+
+    /// <summary>How a review that has to start again was when it was let go; null when it wasn't.</summary>
+    private ClosedReview? ClosedAs(PullRequestKey key) => _closed.GetValueOrDefault(key) ?? Find(key)?.Resumed;
+
+    private PullRequestSession Start(ReviewTarget target, ClosedReview? resumed, bool byCall = false)
+    {
+        PullRequestSession session = new(target, time) { Resumed = resumed, StartedByCall = byCall };
+        Find(session.Key)?.Close();
+        _closed.Remove(session.Key);
+
+        // Before the new review counts as one nobody is watching yet.
+        _sessions.TryRemove(session.Key, out _);
+        ReleaseIdle();
+        _sessions[session.Key] = session;
+        session.Completion = Task.Run(() => RunAsync(session));
+        return session;
     }
 
     private async Task RunAsync(PullRequestSession session)
@@ -225,7 +343,10 @@ public sealed partial class PullRequestSessionManager(
     {
         try
         {
-            session.PreviousVisit = await visits.GetVisitAsync(session.Target, ct).ConfigureAwait(false);
+            // Closed by the engine and opened again at the same head is still the same look.
+            session.PreviousVisit = session.Resumed is { } resumed && resumed.HeadSha == headSha
+                ? resumed.PreviousVisit
+                : await visits.GetVisitAsync(session.Target, ct).ConfigureAwait(false);
             await visits.RecordOpenedAsync(session.Target, headSha, time.GetUtcNow(), ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -398,6 +519,9 @@ public sealed partial class PullRequestSessionManager(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{PullRequest}: snapshot ready ({Files} files) in {Elapsed} ms")]
     private static partial void LogSnapshotReady(ILogger logger, PullRequestKey pullRequest, int files, long elapsed);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{PullRequest}: closed, nobody has looked at it for a while")]
+    private static partial void LogClosed(ILogger logger, PullRequestKey pullRequest);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{PullRequest}: analysis complete in {Elapsed} ms")]
     private static partial void LogAnalysisComplete(ILogger logger, PullRequestKey pullRequest, long elapsed);
