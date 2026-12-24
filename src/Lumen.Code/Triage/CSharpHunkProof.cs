@@ -14,24 +14,20 @@ public sealed record CSharpHunkProof(CodeFingerprint Before, CodeFingerprint Aft
 
     /// <summary>Null when the file is not C#, its base was not loaded, the hunk does not apply, or either side fails to parse.</summary>
     public static CSharpHunkProof? For(HunkContext context) =>
-        context.Workspace.GetOrAdd(
-            $"proof:{context.File.Path}:{context.Hunk.OldStart}:{context.Hunk.NewStart}",
-            () => Create(context));
+        context.Workspace.GetOrAddForHunk(context, "proof", () => IsCSharp(context.File.Path) && Side(context, isBase: true) is { } before ? Of(before, context.BaseText!, context.Hunk) : null);
 
-    private static CSharpHunkProof? Create(HunkContext context)
+    /// <summary>One side of the hunk's file; null when it was not loaded or fails to parse.</summary>
+    public static CodeFingerprint? Side(HunkContext context, bool isBase) =>
+        context.Workspace.GetOrAddForFile(context, isBase ? "fingerprint:base" : "fingerprint:head", () => (isBase ? context.BaseText : context.HeadText) is { } text ? CodeFingerprint.Of(text) : null);
+
+    /// <summary>The names in one side of the hunk's file; null as for <see cref="Side"/>.</summary>
+    public static IReadOnlySet<string>? Identifiers(HunkContext context, bool isBase) =>
+        context.Workspace.GetOrAddForFile(context, isBase ? "identifiers:base" : "identifiers:head", () => Side(context, isBase)?.Identifiers());
+
+    /// <summary>As <see cref="For"/>, for a hunk of a file whose base is read already.</summary>
+    public static CSharpHunkProof? Of(CodeFingerprint before, string baseText, DiffHunk hunk)
     {
-        if (!IsCSharp(context.File.Path) || context.BaseText is not { } baseText)
-        {
-            return null;
-        }
-
-        CodeFingerprint? before = context.Workspace.GetOrAdd("fingerprint:base:" + context.File.Path, () => CodeFingerprint.Of(baseText));
-        if (before is null || HunkApplier.ApplyToBase(baseText, context.Hunk) is not { } applied)
-        {
-            return null;
-        }
-
-        if (ChangesLineEndingInAToken(before, context.Hunk))
+        if (HunkApplier.ApplyToBase(baseText, hunk) is not { } applied || ChangesLineEndingInAToken(before, hunk))
         {
             return null;
         }

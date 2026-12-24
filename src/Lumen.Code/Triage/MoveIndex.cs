@@ -22,31 +22,16 @@ internal sealed class MoveIndex
 
     private MoveIndex(HunkContext context)
     {
-        List<Movable> removed = new();
-        List<Movable> added = new();
-        foreach (ChangedFile file in context.Snapshot.Files.Where(f => CSharpHunkProof.IsCSharp(f.Path) || TypeScriptSource.IsTypeScript(f.Path)))
+        ChangedFile[] files = [.. context.Snapshot.Files.Where(f => CSharpHunkProof.IsCSharp(f.Path) || TypeScriptSource.IsTypeScript(f.Path))];
+        (List<Movable> Removed, List<Movable> Added)[] found = new (List<Movable>, List<Movable>)[files.Length];
+        Parallel.For(0, files.Length, i =>
         {
+            ChangedFile file = files[i];
             HashSet<int> removedLines = file.Hunks.SelectMany(h => h.Lines).Where(l => l.Kind == DiffLineKind.Removed).Select(l => l.OldNumber!.Value).ToHashSet();
-            HashSet<int> addedLines = file.AddedLines().ToHashSet();
-            if (TypeScriptSource.IsTypeScript(file.Path))
-            {
-                removed.AddRange(removedLines.Count > 0 ? ScriptMovables.Wholly(context, file.Path, isBase: true, removedLines) : []);
-                added.AddRange(addedLines.Count > 0 ? ScriptMovables.Wholly(context, file.Path, isBase: false, addedLines) : []);
-                continue;
-            }
-
-            if (context.Sources.Base(file.Path) is { } baseText && removedLines.Count > 0 &&
-                context.Workspace.GetOrAdd("fingerprint:base:" + file.Path, () => CodeFingerprint.Of(baseText)) is { } before)
-            {
-                removed.AddRange(Wholly(before, file.Path, baseText, removedLines));
-            }
-
-            if (context.Sources.Head(file.Path) is { } headText && addedLines.Count > 0 &&
-                context.Workspace.GetOrAdd("fingerprint:head:" + file.Path, () => CodeFingerprint.Of(headText)) is { } after)
-            {
-                added.AddRange(Wholly(after, file.Path, headText, addedLines));
-            }
-        }
+            found[i] = (Wholly(file.Path, context.Sources.Base(file.Path), removedLines), Wholly(file.Path, context.Sources.Head(file.Path), file.AddedLines().ToHashSet()));
+        });
+        List<Movable> removed = [.. found.SelectMany(f => f.Removed)];
+        List<Movable> added = [.. found.SelectMany(f => f.Added)];
 
         // Exact moves: the same tokens deleted in one place and added in another.
         Dictionary<string, Queue<Movable>> addedByKey = added.GroupBy(m => m.Key).ToDictionary(g => g.Key, g => new Queue<Movable>(g));
@@ -101,7 +86,7 @@ internal sealed class MoveIndex
         {
             _ when !sameFile && TypeScriptSource.IsTypeScript(r.Path) => (FoldKind.Open, "other files may still import it from its old file, and names in it may mean something else in the new one"),
             _ when r.Container != d.Container => (FoldKind.Open, $"moved into `{d.Container}`: names in its body may bind differently"),
-            _ when !sameFile && !r.Surroundings.Value.SequenceEqual(d.Surroundings.Value) => (FoldKind.Open, "the destination file imports different modules or namespaces: names may bind differently"),
+            _ when !sameFile && !r.Surroundings.SequenceEqual(d.Surroundings) => (FoldKind.Open, "the destination file imports different modules or namespaces: names may bind differently"),
             _ when (r.OrderCaveat ?? d.OrderCaveat) is { } order => (FoldKind.Open, order),
             _ => (FoldKind.Mechanical, null),
         };
@@ -126,6 +111,12 @@ internal sealed class MoveIndex
         }
     }
 
+    /// <summary>What of a side moved as a whole. Its tree goes again: only what may have moved is kept.</summary>
+    private static List<Movable> Wholly(string path, string? text, HashSet<int> changedLines) =>
+        text is null || changedLines.Count == 0 ? []
+        : TypeScriptSource.IsTypeScript(path) ? ScriptFingerprint.Of(path, text) is { } script ? [.. ScriptMovables.Wholly(script, path, changedLines)] : []
+        : CodeFingerprint.Of(text) is { } code ? [.. Wholly(code, path, text, changedLines)] : [];
+
     /// <summary>Outermost members whose every non-blank line is among <paramref name="changedLines"/>.</summary>
     private static IEnumerable<Movable> Wholly(CodeFingerprint fingerprint, string path, string text, HashSet<int> changedLines)
     {
@@ -141,6 +132,7 @@ internal sealed class MoveIndex
         string[] lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         SourceText source = root.SyntaxTree.GetText();
         HashSet<SyntaxNode> covered = new();
+        List<string>? usings = null;
         foreach (MemberDeclarationSyntax node in root.DescendantNodes().OfType<MemberDeclarationSyntax>())
         {
             if (node is BaseNamespaceDeclarationSyntax or GlobalStatementSyntax or EnumMemberDeclarationSyntax ||
@@ -182,7 +174,7 @@ internal sealed class MoveIndex
                 NameOf(node),
                 string.Join("\u0001", node.DescendantTokens().Select(t => $"{t.RawKind}:{t.Text}")),
                 ContainerOf(node),
-                new Lazy<IReadOnlyList<string>>(() => UsingsOf(root)),
+                usings ??= UsingsOf(root),
                 IsOrderSensitive(node) ? "member order decides initialisation order and struct layout" : null,
                 memberLines);
         }

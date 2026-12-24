@@ -48,7 +48,7 @@ public sealed class BoilerplateClassifier : IHunkClassifier
             return null;
         }
 
-        SyntaxTree tree = context.Workspace.GetOrAdd("boilerplate:head:" + file.Path, () => CSharpSource.Parse(head, new CSharpParseOptions(LanguageVersion.Preview)));
+        SyntaxTree tree = context.Workspace.GetOrAddForFile(context, "boilerplate:head", () => CSharpSource.Parse(head, new CSharpParseOptions(LanguageVersion.Preview)));
         if (tree.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
         {
             return null;

@@ -51,7 +51,7 @@ public sealed partial class WeakenedTestsDetector : IRedFlagDetector
             if (!headMethods.TryGetValue(name, out MethodDeclarationSyntax? now))
             {
                 // Moved to another changed file is not deleted.
-                bool movedTo = context.Files.Any(f => f != file && f.HeadTree?.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Any(m => m.Identifier.ValueText == name && IsTest(m)) == true);
+                bool movedTo = context.Files.Any(f => f != file && f.Head?.Tests.Contains(name) == true);
                 if (!movedTo && removedLines.Contains(LineOf(test.Identifier)))
                 {
                     yield return new RedFlag(FlagKind.WeakenedTests, file.Path, DiffSide.Left, LineOf(test.Identifier), $"Test `{name}` deleted.");
@@ -72,7 +72,7 @@ public sealed partial class WeakenedTestsDetector : IRedFlagDetector
         }
     }
 
-    private static bool IsTest(MethodDeclarationSyntax method) => method.AttributeLists.SelectMany(l => l.Attributes).Any(a => TestAttributes.Contains(AttributeName(a)));
+    internal static bool IsTest(MethodDeclarationSyntax method) => method.AttributeLists.SelectMany(l => l.Attributes).Any(a => TestAttributes.Contains(AttributeName(a)));
 
     /// <summary>Assert.*, Should*, Verify* and Expect calls in a test body.</summary>
     private static List<InvocationExpressionSyntax> Asserts(MethodDeclarationSyntax method) =>

@@ -16,7 +16,7 @@ public sealed class DestructiveMigrationClassifier : IHunkClassifier
     public HunkVerdict? Classify(HunkContext context)
     {
         if (!IsMigration(context.File.Path) ||
-            context.Workspace.GetOrAdd("migration:" + context.File.Path, () => Operations(HeadText(context))) is not { Count: > 0 } operations)
+            context.Workspace.GetOrAddForFile(context, "migration", () => Operations(HeadText(context))) is not { Count: > 0 } operations)
         {
             return null;
         }

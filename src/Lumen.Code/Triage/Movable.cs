@@ -11,7 +11,7 @@ internal sealed record Movable(
     string Name,
     string Key,
     string Container,
-    Lazy<IReadOnlyList<string>> Surroundings,
+    IReadOnlyList<string> Surroundings,
     string? OrderCaveat,
     IReadOnlyList<MovableLine> Lines);
 

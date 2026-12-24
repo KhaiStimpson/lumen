@@ -1,6 +1,5 @@
 using Lumen.Code.Symbols.Web;
 using Lumen.Code.TypeScript;
-using Lumen.Triage;
 
 namespace Lumen.Code.Triage.Scripts;
 
@@ -9,17 +8,9 @@ internal static class ScriptMovables
 {
     private const string RunsInPlace = "it runs where it stands, so its place decides what is ready by then";
 
-    /// <summary>Not asked for: a move to another file stays open whatever is there.</summary>
-    private static readonly Lazy<IReadOnlyList<string>> NoSurroundings = new([]);
-
     /// <summary>Those whose every line is among <paramref name="changedLines"/>.</summary>
-    public static IEnumerable<Movable> Wholly(HunkContext context, string path, bool isBase, HashSet<int> changedLines)
+    public static IEnumerable<Movable> Wholly(ScriptFingerprint file, string path, HashSet<int> changedLines)
     {
-        if (ScriptHunkProof.Side(context, path, isBase) is not { } file)
-        {
-            yield break;
-        }
-
         // What moves past a 'use strict' that has code above it may make it count, or stop it from counting.
         TypeScriptTree tree = file.Tree;
         if (tree.Children(0).Where(s => tree.Nodes[s].Kind != "comment").SkipWhile(s => IsText(tree, s)).Any(s => IsText(tree, s)))
@@ -54,7 +45,7 @@ internal static class ScriptMovables
                 candidate.Name,
                 "script:" + string.Join('\u0001', file.TokensOf(candidate.Node).Select(t => $"{t.Kind}\u0002{t.Text}\u0002{(t.IsLineFree ? "" : t.HasLineBefore)}")),
                 candidate.Container,
-                NoSurroundings,
+                [], // Not asked for: a move to another file stays open whatever is there.
                 named.GetValueOrDefault((candidate.Container, candidate.Name)) > 1 ? "it is declared in more than one place, and their order counts" : candidate.RunsInPlace ? RunsInPlace : null,
                 own);
         }

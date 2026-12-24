@@ -57,7 +57,7 @@ public static partial class RedFlags
                 }
             }
 
-            file.ForgetScripts();
+            file.Forget();
         }
 
         return [.. flags.DistinctBy(f => f.Id).OrderBy(f => f.Path, StringComparer.Ordinal).ThenBy(f => f.Line)];
@@ -145,20 +145,9 @@ public static partial class RedFlags
     internal static IReadOnlySet<string> BoundTypes(IEnumerable<FlagFile> files)
     {
         HashSet<string> names = new(StringComparer.Ordinal);
-        foreach (SyntaxNode root in files.Select(f => f.HeadTree?.GetRoot()).OfType<SyntaxNode>())
+        foreach (HeadFacts head in files.Select(f => f.Head).OfType<HeadFacts>())
         {
-            foreach (PropertyDeclarationSyntax property in root.DescendantNodes().OfType<PropertyDeclarationSyntax>().Where(p => HasAttribute(p.AttributeLists, "BindProperty")))
-            {
-                names.UnionWith(property.Type.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().Select(n => n.Identifier.ValueText));
-            }
-
-            foreach (MethodDeclarationSyntax method in root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(IsHandler))
-            {
-                foreach (ParameterSyntax parameter in method.ParameterList.Parameters.Where(p => p.Type is not null && !HasAttribute(p.AttributeLists, "FromServices")))
-                {
-                    names.UnionWith(parameter.Type!.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().Select(n => n.Identifier.ValueText));
-                }
-            }
+            names.UnionWith(head.BoundTypes);
         }
 
         names.ExceptWith(["int", "string", "bool", "Guid", "CancellationToken", "List", "IEnumerable", "IFormFile"]);

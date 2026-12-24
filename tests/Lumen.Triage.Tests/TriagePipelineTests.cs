@@ -28,6 +28,42 @@ public class TriagePipelineTests
     }
 
     [Fact]
+    public void WhatIsReadForAFileOrAHunkIsKeptOnlyWhileTriageIsAtIt()
+    {
+        PullRequestSnapshot snapshot = Snapshot(
+            TriageHarness.Diff("src/A.cs", string.Join('\n', Enumerable.Range(0, 30)), string.Join('\n', Enumerable.Range(0, 30)).Replace("2\n", "two\n", StringComparison.Ordinal)),
+            TestDiffs.RewrittenFile("src/B.cs", "class B { }", "class B { int X; }"));
+        List<string> created = [];
+        string Create(string what)
+        {
+            created.Add(what);
+            return what;
+        }
+
+        // Two classifiers ask for the same things, as the proofs do.
+        IHunkClassifier asks = new Fixed(context =>
+        {
+            context.Workspace.GetOrAdd("facts", () => Create("run"));
+            context.Workspace.GetOrAddForFile(context, "text", () => Create(context.File.Path));
+            context.Workspace.GetOrAddForHunk(context, "proof", () => Create($"{context.File.Path}:{context.Hunk.OldStart}"));
+            return null;
+        });
+        new TriagePipeline([asks, asks]).Run(snapshot);
+        int first = snapshot.Files[0].Hunks[0].OldStart;
+
+        Assert.Equal(["run", "src/A.cs", $"src/A.cs:{first}", .. snapshot.Files[0].Hunks.Skip(1).Select(h => $"src/A.cs:{h.OldStart}"), "src/B.cs", "src/B.cs:1"], created);
+        Assert.True(snapshot.Files[0].Hunks.Count > 1);
+
+        HunkContext one = new(snapshot, snapshot.Files[0], snapshot.Files[0].Hunks[0]);
+        HunkContext other = one with { File = snapshot.Files[1], Hunk = snapshot.Files[1].Hunks[0] };
+        object Read(HunkContext context) => context.Workspace.GetOrAddForFile(context, "tree", () => new object());
+        object before = Read(one);
+        Assert.Same(before, Read(one));
+        Assert.NotSame(before, Read(other));
+        Assert.NotSame(before, Read(one));
+    }
+
+    [Fact]
     public void UnclaimedHunkInAddedFileIsNewCode()
     {
         PullRequestSnapshot snapshot = Snapshot(TestDiffs.AddedFile("src/Fresh.cs", "class Fresh { }\nclass Other { }"));

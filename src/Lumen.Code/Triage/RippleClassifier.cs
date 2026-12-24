@@ -64,7 +64,7 @@ public sealed class RippleClassifier : IHunkClassifier
         foreach ((string from, string to) in map)
         {
             if (!index.MemberRenames.TryGetValue(from, out string? renamedTo) || renamedTo != to ||
-                index.StillUsed(from) || index.UsedInBase(context.File.Path, to))
+                index.StillUsed(from) || CSharpHunkProof.Identifiers(context, isBase: true)?.Contains(to) == true)
             {
                 return null;
             }

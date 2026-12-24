@@ -1,6 +1,8 @@
 using Lumen.Code.Flags;
 using Lumen.Domain;
 using Lumen.Triage.Tests.Support;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Lumen.Triage.Tests.Flags;
 
@@ -23,6 +25,37 @@ public sealed class RedFlagDetectorTests
     private static RedFlag One(IReadOnlyList<RedFlag> flags, FlagKind kind) => Assert.Single(flags, f => f.Kind == kind);
 
     private static void None(IReadOnlyList<RedFlag> flags, FlagKind kind) => Assert.DoesNotContain(flags, f => f.Kind == kind);
+
+    [Fact]
+    public void AFileThatWasReadKeepsWhatOthersAskOfItAndNotItsTrees()
+    {
+        const string text = """
+            public class OrderModel : PageModel
+            {
+                [BindProperty]
+                public OrderInput Input { get; set; }
+
+                [Fact]
+                public void Saves()
+                {
+                    if (Input is null) { return; }
+                }
+            }
+            """;
+        ChangedFile changed = TestDiffs.Snapshot(TestDiffs.AddedFile("src/Order.cshtml.cs", text)).Files[0];
+        FlagFile file = new(changed, null, text);
+        SyntaxTree tree = Assert.IsType<SyntaxTree>(file.HeadTree, exactMatch: false);
+        HeadFacts facts = Assert.IsType<HeadFacts>(file.Head);
+
+        file.Forget();
+
+        Assert.Same(facts, file.Head);
+        Assert.Equal(["Saves"], facts.Tests);
+        Assert.Equal(["OrderInput"], facts.BoundTypes);
+        Assert.True(file.AddsIf(RedFlag.Normalise("if (Input is null) { return; }")));
+        Assert.NotSame(tree, file.HeadTree);
+        Assert.Equal("Saves", file.HeadMember("OrderModel.Saves") is MethodDeclarationSyntax { Identifier.ValueText: { } name } ? name : null);
+    }
 
     // Weakened tests
 
