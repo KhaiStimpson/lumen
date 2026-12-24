@@ -28,7 +28,6 @@ public static partial class UnifiedDiffParser
     public static IReadOnlyList<ParsedFile> Parse(string diff)
     {
         List<ParsedFile> files = new();
-        string[] lines = diff.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 
         FileBuilder? file = null;
         HunkBuilder? hunk = null;
@@ -52,12 +51,25 @@ public static partial class UnifiedDiffParser
             {
                 files.Add(file.Build());
             }
-
-            file = null;
         }
 
-        foreach (string line in lines)
+        // Read in place: a large diff's lines, split into an array of strings first, would all be held a second time.
+        int next = 0;
+        while (next <= diff.Length)
         {
+            ReadOnlySpan<char> text = NextLine(diff, ref next);
+            if (hunk is not null && IsHunkBody(text) && (hunk.IsOpen || text[0] == '\\'))
+            {
+                hunk.Add(text);
+                continue;
+            }
+
+            if (skippingHunk && IsHunkBody(text))
+            {
+                continue;
+            }
+
+            string line = text.ToString();
             if (line.StartsWith("diff --git ", StringComparison.Ordinal))
             {
                 FlushFile();
@@ -72,17 +84,6 @@ public static partial class UnifiedDiffParser
             }
 
             if (file is null)
-            {
-                continue;
-            }
-
-            if (hunk is not null && IsHunkBody(line) && (hunk.IsOpen || line[0] == '\\'))
-            {
-                hunk.Add(line);
-                continue;
-            }
-
-            if (skippingHunk && IsHunkBody(line))
             {
                 continue;
             }
@@ -108,7 +109,22 @@ public static partial class UnifiedDiffParser
         return files;
     }
 
-    private static bool IsHunkBody(string line) =>
+    /// <summary>The line at <paramref name="start"/> without its line end (LF or CRLF), leaving <paramref name="start"/> after it.</summary>
+    private static ReadOnlySpan<char> NextLine(string diff, ref int start)
+    {
+        ReadOnlySpan<char> rest = diff.AsSpan(start);
+        int end = rest.IndexOf('\n');
+        if (end < 0)
+        {
+            start = diff.Length + 1;
+            return rest;
+        }
+
+        start += end + 1;
+        return end > 0 && rest[end - 1] == '\r' ? rest[..(end - 1)] : rest[..end];
+    }
+
+    private static bool IsHunkBody(ReadOnlySpan<char> line) =>
         line.Length > 0 && line[0] is ' ' or '+' or '-' or '\\';
 
     private static void ParseFileHeader(FileBuilder file, string line)
@@ -390,18 +406,18 @@ public static partial class UnifiedDiffParser
         private bool NewOpen => _new < (long)_newStart + _newCount;
 
         /// <summary>Adds a body line; a line past its side's count is dropped, as it has no line number to take.</summary>
-        public void Add(string line)
+        public void Add(ReadOnlySpan<char> line)
         {
             switch (line[0])
             {
                 case '+' when NewOpen:
-                    _lines.Add(new DiffLine(DiffLineKind.Added, null, (int)_new++, line[1..]));
+                    _lines.Add(new DiffLine(DiffLineKind.Added, null, (int)_new++, line[1..].ToString()));
                     break;
                 case '-' when OldOpen:
-                    _lines.Add(new DiffLine(DiffLineKind.Removed, (int)_old++, null, line[1..]));
+                    _lines.Add(new DiffLine(DiffLineKind.Removed, (int)_old++, null, line[1..].ToString()));
                     break;
                 case ' ' when OldOpen && NewOpen:
-                    _lines.Add(new DiffLine(DiffLineKind.Context, (int)_old++, (int)_new++, line[1..]));
+                    _lines.Add(new DiffLine(DiffLineKind.Context, (int)_old++, (int)_new++, line[1..].ToString()));
                     break;
                 default:
                     // "\ No newline at end of file" carries no content.

@@ -13,51 +13,68 @@ internal static class GitObjectReader
     public const long MaxBlobBytes = 64L * 1024 * 1024;
 
     /// <summary>
-    /// The text of each path at <paramref name="commit"/>; paths that are missing or aren't files are left out. Text is
-    /// decoded as <see cref="File.ReadAllText(string)"/> decodes a file (UTF-8 unless a byte order mark says otherwise, and
-    /// no byte order mark in the text). With <paramref name="absent"/>, every path git reports missing is added to it: not
-    /// in the commit, or (under <c>GIT_NO_LAZY_FETCH</c>) contents the clone doesn't have yet.
+    /// The text of each path at <paramref name="commit"/>; paths that are missing or aren't files are left out. Contents
+    /// that are already in memory come back as the same string (<see cref="BlobTexts"/>, which also says how they are
+    /// decoded). With <paramref name="absent"/>, every path git reports missing is added to it: not in the commit, or
+    /// (under <c>GIT_NO_LAZY_FETCH</c>) contents the clone doesn't have yet.
     /// </summary>
-    public static Task<IReadOnlyDictionary<string, string>> ReadAsync(
+    public static async Task<IReadOnlyDictionary<string, string>> ReadTextAsync(
         string workingDirectory,
         string commit,
         IReadOnlyList<string> paths,
         Func<string, string> relative,
         IReadOnlyDictionary<string, string>? environment,
-        CancellationToken cancellationToken,
-        ICollection<string>? absent = null) =>
-        ReadAsync(workingDirectory, commit, paths, relative, environment, Text, cancellationToken, absent);
-
-    /// <summary>The same, with each file's bytes turned into whatever <paramref name="decode"/> makes of them (the bytes themselves for an assembly).</summary>
-    public static async Task<IReadOnlyDictionary<string, T>> ReadAsync<T>(
-        string workingDirectory,
-        string commit,
-        IReadOnlyList<string> paths,
-        Func<string, string> relative,
-        IReadOnlyDictionary<string, string>? environment,
-        Func<byte[], T> decode,
         CancellationToken cancellationToken,
         ICollection<string>? absent = null)
     {
-        Dictionary<string, T> files = new(StringComparer.Ordinal);
-        await ReadBlobsAsync(workingDirectory, commit, paths, relative, environment, (path, bytes) => files[path] = decode(bytes), absent, cancellationToken)
-            .ConfigureAwait(false);
+        Dictionary<string, string> files = new(StringComparer.Ordinal);
+        await ReadBlobsAsync(
+            workingDirectory,
+            commit,
+            paths,
+            relative,
+            environment,
+            (path, blobId) => BlobTexts.Shared.TryGet(blobId, out string? text) && files.TryAdd(path, text),
+            (path, blobId, buffer, size) => files[path] = BlobTexts.Shared.Share(blobId, BlobTexts.Decode(buffer, size)),
+            absent,
+            cancellationToken).ConfigureAwait(false);
         return files;
     }
 
-    public static string Text(byte[] bytes)
+    /// <summary>The same, with each file's bytes (for an assembly).</summary>
+    public static async Task<IReadOnlyDictionary<string, byte[]>> ReadBytesAsync(
+        string workingDirectory,
+        string commit,
+        IReadOnlyList<string> paths,
+        Func<string, string> relative,
+        IReadOnlyDictionary<string, string>? environment,
+        CancellationToken cancellationToken,
+        ICollection<string>? absent = null)
     {
-        using StreamReader reader = new(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
+        Dictionary<string, byte[]> files = new(StringComparer.Ordinal);
+        await ReadBlobsAsync(
+            workingDirectory,
+            commit,
+            paths,
+            relative,
+            environment,
+            (_, _) => false,
+            (path, _, buffer, size) => files[path] = buffer.AsSpan(0, size).ToArray(),
+            absent,
+            cancellationToken).ConfigureAwait(false);
+        return files;
     }
 
+    /// <param name="known">Takes a file by its blob id alone, when it can: its contents are then read past.</param>
+    /// <param name="read">Takes a file's contents: the first <c>size</c> bytes of a buffer the next file is read into.</param>
     private static async Task ReadBlobsAsync(
         string workingDirectory,
         string commit,
         IReadOnlyList<string> paths,
         Func<string, string> relative,
         IReadOnlyDictionary<string, string>? environment,
-        Action<string, byte[]> blob,
+        Func<string, string, bool> known,
+        Action<string, string, byte[], int> read,
         ICollection<string>? absent,
         CancellationToken cancellationToken)
     {
@@ -146,6 +163,10 @@ internal static class GitObjectReader
             CancellationToken.None);
 
         await using BufferedStream output = new(process.StandardOutput.BaseStream, 1 << 16);
+
+        // One buffer for every file, grown to the largest: an array each would leave the large ones as garbage that only a
+        // full collection frees.
+        byte[] buffer = new byte[1 << 16];
         foreach ((string path, string _) in wanted)
         {
             string? header = await ReadLineAsync(output, cancellationToken).ConfigureAwait(false);
@@ -167,29 +188,24 @@ internal static class GitObjectReader
                 continue;
             }
 
-            if (parts[^2] != "blob" || size > MaxBlobBytes)
+            string blobId = parts[0];
+            if (parts[^2] != "blob" || size > MaxBlobBytes || known(path, blobId))
             {
-                await SkipAsync(output, size + 1, cancellationToken).ConfigureAwait(false);
+                await SkipAsync(output, size + 1, buffer, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
-            byte[] buffer = new byte[size];
-            int read = 0;
-            while (read < size)
+            int length = (int)size;
+            if (buffer.Length < length)
             {
-                int n = await output.ReadAsync(buffer.AsMemory(read), cancellationToken).ConfigureAwait(false);
-                if (n == 0)
-                {
-                    break;
-                }
-
-                read += n;
+                buffer = new byte[Math.Max(length, Math.Min(buffer.Length * 2, (int)MaxBlobBytes))];
             }
 
+            int filled = await output.ReadAtLeastAsync(buffer.AsMemory(0, length), length, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
             output.ReadByte(); // the newline after the content
-            if (read == size)
+            if (filled == length)
             {
-                blob(path, buffer);
+                read(path, blobId, buffer, length);
             }
         }
 
@@ -199,9 +215,8 @@ internal static class GitObjectReader
     }
 
     /// <summary>Reads past content that isn't kept (and the newline after it) without holding it.</summary>
-    private static async Task SkipAsync(Stream stream, long count, CancellationToken ct)
+    private static async Task SkipAsync(Stream stream, long count, byte[] scratch, CancellationToken ct)
     {
-        byte[] scratch = new byte[1 << 16];
         while (count > 0)
         {
             int n = await stream.ReadAsync(scratch.AsMemory(0, (int)Math.Min(scratch.Length, count)), ct).ConfigureAwait(false);
